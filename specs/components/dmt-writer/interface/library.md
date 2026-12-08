@@ -1,0 +1,71 @@
+# Library
+
+Implements: `specs/architecture/dependency-loading.md`
+
+One module file, `dmt_writer.py`.
+
+```
+model_document(model: LogicalModel, schema: str, *, repo_root: str = ".") -> dict
+profile_document(target: str, duckdb_path: str, postgres_url: str) -> dict
+write_project(model: LogicalModel, project_dir: str, target: str, duckdb_path: str, postgres_url: str, *, repo_root: str = ".") -> list[str]
+PASSWORD_ENV = "FACTPULL_PG_PASSWORD"
+class WriteError(ValueError)
+```
+
+`LogicalModel` is `fp-records`', reached through dependency loading.
+
+## Model document
+
+`model_document` returns `{"version": 1, "entities": [...]}` with one
+entity per entity type, in model order:
+
+```yaml
+- name: <entity name>
+  schema: <schema>
+  description: <entity description, or "" when None>
+  columns:
+    - {name: <field>, type: <type>, nullable: <bool>, description: <text, or "">}
+  primary_key: [<field>, ...]          # omitted when the entity has no primary key
+  foreign_keys:                        # omitted when the entity has none
+    - {name: fk_<from_entity>_<relationship name>, columns: [<from field>, ...],
+       references: "ref('<to_entity>')", referenced_columns: [<to field>, ...]}
+```
+
+Column keys appear in the order shown; `accepted_values: [...]` is added
+after `description` when the field's `accepted_values` is not `None`.
+A relationship becomes a foreign key on its `from_entity`, in model
+order.
+
+## Profile document
+
+`profile_document` returns `{"factpull": {"target": "dev", "outputs": {"dev": <output>}}}`:
+
+- `target` `duckdb`: `{"type": "duckdb", "path": <duckdb_path>, "schema": "main"}`.
+- `target` `postgres`: from `postgres_url`
+  (`postgresql://user[:password]@host[:port]/dbname`):
+  `{"type": "postgres", "host": host, "port": port or 5432, "user": user,
+  "password": "{{ env_var('FACTPULL_PG_PASSWORD', '') }}", "dbname": dbname,
+  "schema": "public"}`. The password in the URL is never copied.
+
+## Files
+
+`write_project` creates `project_dir` and `project_dir/models` if needed
+and writes, each with `yaml.safe_dump(doc, sort_keys=False,
+allow_unicode=True, default_flow_style=False)` in UTF-8:
+
+- `dmt_project.yml`: `{"name": "factpull_model", "version": "1.0.0",
+  "config-version": 1, "profile": "factpull", "model-paths": ["models"],
+  "defaults": {"schema": <schema>}}`;
+- `profiles.yml`: `profile_document(...)`;
+- `models/factpull.yml`: `model_document(model, <schema>)`;
+
+where `<schema>` is `main` for `duckdb` and `public` for `postgres`. It
+returns the three absolute paths in that order. Any other file already in
+`project_dir/models` named `factpull*.yml` is deleted first.
+
+## Errors
+
+`WriteError`, its message containing the reason, for: a `target` other
+than `duckdb` or `postgres`; a `postgres_url` that does not parse as
+above; a relationship whose `from_entity` or `to_entity` has no entity
+type (message contains the entity name).

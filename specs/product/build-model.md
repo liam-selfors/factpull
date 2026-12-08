@@ -34,8 +34,8 @@ Given a workspace with customers.csv (customer_id, name, email) and
   orders.csv (order_id, customer_id, total) where every orders.customer_id
   appears in customers.customer_id
 When "factpull build" runs with the default DuckDB target
-Then it exits 0, model/models/ declares entities customer and orders with
-  a foreign key from orders.customer_id to customer, and "dmt test" in
+Then it exits 0, model/models/factpull.yml declares entities customers and orders
+  with a foreign key from orders.customer_id to customers, and "dmt test" in
   model/ reports 0 failed tests
 ```
 
@@ -46,6 +46,6 @@ Kind: generated-test
 ```gherkin
 Given a workspace that "factpull build" has built from customers.csv
   holding 3 rows
-When "factpull query 'select count(*) from customer'" runs
+When "factpull query 'select count(*) from customers'" runs
 Then it prints 3
 ```
