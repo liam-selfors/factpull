@@ -22,3 +22,18 @@ to `1.0`, `Field.nullable` to true, and every other optional field to `None`.
 `RecordFormatError` is raised by every `*_from_dict` function and by
 `read_facts`; its message names the missing or wrongly typed key, and for
 `read_facts` the 1-based line number.
+
+## Facts file format
+
+A facts file is UTF-8 JSON Lines with no header: one line per fact, in list
+order, each line being `json.dumps(to_dict(fact), ensure_ascii=False)` (the
+default separators `", "` and `": "`) followed by `\n`. The file ends with
+`\n` after the last fact; an empty list writes an empty file. Blank or
+whitespace-only lines are ignored when reading.
+
+## Validation order
+
+`*_from_dict` checks keys in the order of the data document and raises on
+the first problem it finds, so its message names that key. A nested object
+(`evidence`, `location`, a field, a relationship, an entity type) is checked
+as a whole before the next key of its parent.

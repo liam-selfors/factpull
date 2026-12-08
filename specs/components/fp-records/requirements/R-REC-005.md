@@ -1,0 +1,3 @@
+# R-REC-005
+
+**R-REC-005** — A dataclass built with only its required fields MUST have these defaults: every list field a new empty list (not shared between instances), every dict field a new empty dict, `Evidence.confidence` `1.0`, `Field.nullable` `True`, and every other optional field `None`. Required fields: `Source.source_id`, `kind`, `content_hash`; `Location` none; `Chunk.source_id`, `index`, `start`, `end`, `text`; `Evidence.source_id`, `location`, `quote`; `Fact.kind`, `entity_type`, `entity_name`, `evidence`; `Field.name`, `type`; `EntityType.name`; `Relationship.name`, `from_entity`, `from_fields`, `to_entity`, `to_fields`; `LogicalModel` none.

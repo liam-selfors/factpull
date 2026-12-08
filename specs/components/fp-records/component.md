@@ -54,3 +54,4 @@ None.
 ## Change log
 
 - Initial draft.
+- Facts file format and validation order in the interface; defaults as R-REC-005; criteria AC-REC-006..010 (first generation scored 0.605 on mutation).
