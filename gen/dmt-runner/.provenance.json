@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:3874cf55636ec9dfee21e8c5f9c38d16f0567c0c90b793f34d29b720febcd21b",
+  "spec_bundle_hash": "sha256:7c635b353b2d726c50c189ae7098c34faf1ffca447c520f0e108be4d059f435f",
   "spec_bundle_parts": {
-    "spec": "sha256:3874cf55636ec9dfee21e8c5f9c38d16f0567c0c90b793f34d29b720febcd21b",
+    "spec": "sha256:7c635b353b2d726c50c189ae7098c34faf1ffca447c520f0e108be4d059f435f",
     "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-08T22:19:28Z",
+  "generated_at": "2026-12-08T22:31:39Z",
   "verification_run_id": "dmt-runner-attempt-1",
   "verification_report": {
     "component_id": "comp-dmt-runner",
@@ -126,7 +126,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",

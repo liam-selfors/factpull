@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:dcf10a06a0d8aa13ea891a723308112189068819025ac9241d34fe75ce46a48d
+# hotdocs-criterion: sha256:2189c62038338f79a160169e13c334cd20e17584b0dfb7032b2f4e9f9d3f588d
 import os
 import stat
 import sys
@@ -10,7 +10,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def write_fake_dmt(path, log_path, fail_apply):
+def write_fake_dmt(path, log_path, fail_on_apply):
     source = (
         "#!" + sys.executable + "\n"
         "import sys\n"
@@ -19,7 +19,8 @@ def write_fake_dmt(path, log_path, fail_apply):
         "    f.write(arg + '\\n')\n"
         "if arg == 'test':\n"
         "    print(" + repr("Tests: 2 passed, 0 failed, 0 errored") + ")\n"
-        "if " + repr(bool(fail_apply)) + " and arg == 'apply':\n"
+        "sys.stdout.flush()\n"
+        "if " + repr(bool(fail_on_apply)) + " and arg == 'apply':\n"
         "    sys.exit(1)\n"
         "sys.exit(0)\n"
     )
@@ -35,11 +36,13 @@ def read_log(log_path):
 
 
 def test_build_stops_after_failing_apply(tmp_path):
-    project_dir = tmp_path / "proj"
+    project_dir = tmp_path / "project"
     project_dir.mkdir()
+    tools = tmp_path / "tools"
+    tools.mkdir()
     log_path = tmp_path / "calls.log"
-    script = tmp_path / "fake_dmt_fail.py"
-    write_fake_dmt(script, log_path, fail_apply=True)
+    script = tools / "fake_dmt"
+    write_fake_dmt(script, log_path, fail_on_apply=True)
 
     results = dmt_runner.build(str(project_dir), dmt_command=str(script))
 
@@ -52,11 +55,13 @@ def test_build_stops_after_failing_apply(tmp_path):
 
 
 def test_build_runs_all_four_when_all_succeed(tmp_path):
-    project_dir = tmp_path / "proj"
+    project_dir = tmp_path / "project"
     project_dir.mkdir()
+    tools = tmp_path / "tools"
+    tools.mkdir()
     log_path = tmp_path / "calls.log"
-    script = tmp_path / "fake_dmt_ok.py"
-    write_fake_dmt(script, log_path, fail_apply=False)
+    script = tools / "fake_dmt"
+    write_fake_dmt(script, log_path, fail_on_apply=False)
 
     results = dmt_runner.build(str(project_dir), dmt_command=str(script))
 
@@ -64,9 +69,10 @@ def test_build_runs_all_four_when_all_succeed(tmp_path):
     assert [list(field(r, "args")) for r in results] == [
         ["compile"], ["plan"], ["apply"], ["test"]
     ]
-    for r in results:
-        assert field(r, "ok") is True
-    tests = field(results[3], "tests")
+    assert all(field(r, "ok") is True for r in results)
+    fourth = results[3]
+    assert list(field(fourth, "args")) == ["test"]
+    tests = field(fourth, "tests")
     assert tests is not None
     assert field(tests, "passed") == 2
     assert read_log(log_path) == ["compile", "plan", "apply", "test"]
