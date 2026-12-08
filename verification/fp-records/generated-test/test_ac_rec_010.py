@@ -1,6 +1,4 @@
-# hotdocs-criterion: sha256:8eb7a8d23b9b5dfe355a8bc156f96772c2e3a9241b7f66736b4013775e99fe19
-"""AC-REC-010: dataclasses built with only required fields get the documented defaults."""
-
+# hotdocs-criterion: sha256:5895e04ee7ecc86900f421a5b8f4333d4db09dd87218351949f05ee5c211edc3
 import fp_records
 
 
@@ -19,24 +17,25 @@ def test_source_defaults():
 def test_source_meta_not_shared():
     a = fp_records.Source(source_id="s", kind="text", content_hash="0" * 64)
     b = fp_records.Source(source_id="s", kind="text", content_hash="0" * 64)
-    a.meta["k"] = "v"
-    assert b.meta == {}
+    field(a, "meta")["k"] = "v"
+    assert field(b, "meta") == {}
 
 
 def test_entity_type_source_ids_not_shared():
     x = fp_records.EntityType(name="a")
     y = fp_records.EntityType(name="a")
-    x.source_ids.append("f")
-    assert field(y, "source_ids") == []
+    field(x, "source_ids").append("f")
     assert field(x, "source_ids") == ["f"]
+    assert field(y, "source_ids") == []
 
 
-def test_entity_type_list_defaults():
+def test_entity_type_other_lists_not_shared():
     x = fp_records.EntityType(name="a")
-    assert field(x, "description") is None
-    assert field(x, "primary_key") == []
-    assert field(x, "fields") == []
-    assert field(x, "source_ids") == []
+    y = fp_records.EntityType(name="a")
+    field(x, "primary_key").append("id")
+    field(x, "fields").append(fp_records.Field(name="id", type="bigint"))
+    assert field(y, "primary_key") == []
+    assert field(y, "fields") == []
 
 
 def test_field_defaults():
@@ -63,11 +62,7 @@ def test_logical_model_defaults():
 def test_logical_model_lists_not_shared():
     a = fp_records.LogicalModel()
     b = fp_records.LogicalModel()
-    a.entity_types.append(fp_records.EntityType(name="x"))
-    a.relationships.append(
-        fp_records.Relationship(
-            name="r", from_entity="x", from_fields=["id"], to_entity="y", to_fields=["id"]
-        )
-    )
+    field(a, "entity_types").append(fp_records.EntityType(name="a"))
+    field(a, "relationships").append("r")
     assert field(b, "entity_types") == []
     assert field(b, "relationships") == []

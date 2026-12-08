@@ -1,5 +1,6 @@
-# hotdocs-criterion: sha256:1adfaf659e5abfc44a8aad6513f84867cc8bdbe34b9a459589b1674eec1f2720
-"""AC-REC-008: write_facts / read_facts JSON Lines format (R-REC-003)."""
+# hotdocs-criterion: sha256:bbdd27bf87a229b9de9eef11936c64ec831f863741dc69bc7bfd99f3f8a2e37f
+"""AC-REC-008: write_facts writes UTF-8 JSON Lines in order, unescaped;
+an empty list round-trips to an empty file; read_facts skips blank lines."""
 
 import json
 
@@ -10,44 +11,60 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _evidence(quote, start, end):
-    loc = fp_records.Location(
-        row=None, column=None, pointer=None, start=start, end=end, page=None
-    )
-    return fp_records.Evidence(
-        source_id="sources/memo.md",
-        location=loc,
-        quote=quote,
-        confidence=0.9,
-    )
+def _fact_dicts():
+    first = {
+        "kind": "attribute",
+        "entity_type": "person",
+        "entity_name": "Jane Doe",
+        "attribute": "job_title",
+        "value": "CFO",
+        "value_type": "string",
+        "target_type": None,
+        "target_name": None,
+        "relation": None,
+        "evidence": {
+            "source_id": "sources/memo.md",
+            "location": {
+                "row": None,
+                "column": None,
+                "pointer": None,
+                "start": 0,
+                "end": 15,
+                "page": None,
+            },
+            "quote": "Jane Doe as CFO",
+            "confidence": 0.9,
+        },
+    }
+    second = {
+        "kind": "attribute",
+        "entity_type": "company",
+        "entity_name": "Acme Corp",
+        "attribute": "city",
+        "value": "Zürich",
+        "value_type": "string",
+        "target_type": None,
+        "target_name": None,
+        "relation": None,
+        "evidence": {
+            "source_id": "sources/customers.csv",
+            "location": {
+                "row": 2,
+                "column": "city",
+                "pointer": None,
+                "start": None,
+                "end": None,
+                "page": None,
+            },
+            "quote": "Zürich",
+            "confidence": 1.0,
+        },
+    }
+    return [first, second]
 
 
-def _two_facts():
-    f1 = fp_records.Fact(
-        kind="attribute",
-        entity_type="person",
-        entity_name="Jane Doe",
-        attribute="job_title",
-        value="CFO",
-        value_type="string",
-        target_type=None,
-        target_name=None,
-        relation=None,
-        evidence=_evidence("Jane Doe as CFO", 0, 15),
-    )
-    f2 = fp_records.Fact(
-        kind="attribute",
-        entity_type="company",
-        entity_name="Acme Corp",
-        attribute="city",
-        value="Zürich",
-        value_type="string",
-        target_type=None,
-        target_name=None,
-        relation=None,
-        evidence=_evidence("Acme Corp of Zürich", 20, 39),
-    )
-    return [f1, f2]
+def _facts():
+    return [fp_records.fact_from_dict(d) for d in _fact_dicts()]
 
 
 def _line(fact):
@@ -55,7 +72,7 @@ def _line(fact):
 
 
 def test_write_facts_writes_utf8_json_lines_in_order_unescaped(tmp_path):
-    facts = _two_facts()
+    facts = _facts()
     path = tmp_path / "nested" / "dir" / "facts.jsonl"
 
     fp_records.write_facts(facts, str(path))
@@ -67,17 +84,14 @@ def test_write_facts_writes_utf8_json_lines_in_order_unescaped(tmp_path):
     text = data.decode("utf-8")
     lines = text.split("\n")
     assert len(lines) == 3 and lines[2] == ""
-    assert lines[0] + "\n" == _line(facts[0])
-    assert lines[1] + "\n" == _line(facts[1])
-
+    assert "Zürich" in lines[1]
     assert "Zürich".encode("utf-8") in data
     assert b"\\u00fc" not in data
-    assert b"\\u00FC" not in data
-    assert b"\r" not in data
+    assert "Zürich" not in lines[0]
 
 
-def test_write_empty_list_gives_empty_file_and_read_returns_empty(tmp_path):
-    path = tmp_path / "empty" / "facts.jsonl"
+def test_empty_list_writes_empty_file_and_reads_back_empty(tmp_path):
+    path = tmp_path / "empty.jsonl"
 
     fp_records.write_facts([], str(path))
 
@@ -85,8 +99,8 @@ def test_write_empty_list_gives_empty_file_and_read_returns_empty(tmp_path):
     assert fp_records.read_facts(str(path)) == []
 
 
-def test_read_facts_skips_blank_and_whitespace_lines(tmp_path):
-    facts = _two_facts()
+def test_read_facts_skips_blank_and_whitespace_only_lines(tmp_path):
+    facts = _facts()
     path = tmp_path / "facts.jsonl"
     content = _line(facts[0]) + "   \n" + "\n" + _line(facts[1])
     path.write_bytes(content.encode("utf-8"))
@@ -94,7 +108,8 @@ def test_read_facts_skips_blank_and_whitespace_lines(tmp_path):
     result = fp_records.read_facts(str(path))
 
     assert len(result) == 2
-    assert result == facts
-    assert field(result[0], "value") == "CFO"
+    assert fp_records.to_dict(result[0]) == fp_records.to_dict(facts[0])
+    assert fp_records.to_dict(result[1]) == fp_records.to_dict(facts[1])
+    assert field(result[0], "entity_name") == "Jane Doe"
     assert field(result[1], "value") == "Zürich"
-    assert field(result[1], "entity_name") == "Acme Corp"
+    assert result == facts

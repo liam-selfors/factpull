@@ -1,6 +1,4 @@
-# hotdocs-criterion: sha256:94719b0c3239dbf5a8262374650ce18de40ab98c99137cab5dd6ea29c11babc0
-"""AC-REC-005: read_facts and source_from_dict raise RecordFormatError naming the bad key."""
-
+# hotdocs-criterion: sha256:465ae18bf49c079405271524c449b32770446e4f35f8701161074a0a3607e686
 import json
 
 import pytest
@@ -8,34 +6,38 @@ import pytest
 import fp_records
 
 
-def _valid_fact_dict():
+def _evidence_dict():
     return {
-        "kind": "attribute",
-        "entity_type": "person",
-        "entity_name": "Jane Doe",
-        "attribute": "job_title",
-        "value": "CFO",
-        "value_type": "string",
-        "target_type": None,
-        "target_name": None,
-        "relation": None,
-        "evidence": {
-            "source_id": "sources/memo.md",
-            "location": {
-                "row": None,
-                "column": None,
-                "pointer": None,
-                "start": 0,
-                "end": 15,
-                "page": None,
-            },
-            "quote": "Jane Doe as CFO",
-            "confidence": 0.9,
+        "source_id": "sources/memo.md",
+        "location": {
+            "row": None,
+            "column": None,
+            "pointer": None,
+            "start": 0,
+            "end": 9,
+            "page": None,
         },
+        "quote": "Acme Corp",
+        "confidence": 0.92,
     }
 
 
-def _valid_source_dict():
+def _entity_fact_dict():
+    return {
+        "kind": "entity",
+        "entity_type": "company",
+        "entity_name": "Acme Corp",
+        "attribute": None,
+        "value": None,
+        "value_type": None,
+        "target_type": None,
+        "target_name": None,
+        "relation": None,
+        "evidence": _evidence_dict(),
+    }
+
+
+def _source_dict():
     return {
         "source_id": "sources/customers.csv",
         "kind": "table",
@@ -46,16 +48,15 @@ def _valid_source_dict():
     }
 
 
-def test_read_facts_rejects_opinion_kind_on_line_2(tmp_path):
-    first = _valid_fact_dict()
-    second = _valid_fact_dict()
-    second["kind"] = "opinion"
-
+def test_read_facts_rejects_bad_kind_on_line_2(tmp_path):
+    good = _entity_fact_dict()
+    bad = _entity_fact_dict()
+    bad["kind"] = "opinion"
     path = tmp_path / "facts.jsonl"
     content = (
-        json.dumps(first, ensure_ascii=False)
+        json.dumps(good, ensure_ascii=False)
         + "\n"
-        + json.dumps(second, ensure_ascii=False)
+        + json.dumps(bad, ensure_ascii=False)
         + "\n"
     )
     path.write_text(content, encoding="utf-8")
@@ -68,15 +69,15 @@ def test_read_facts_rejects_opinion_kind_on_line_2(tmp_path):
     assert "line 2" in message
 
 
-def test_source_from_dict_rejects_missing_content_hash():
-    d = _valid_source_dict()
+def test_record_format_error_is_value_error():
+    assert issubclass(fp_records.RecordFormatError, ValueError)
+
+
+def test_source_from_dict_missing_content_hash():
+    d = _source_dict()
     del d["content_hash"]
 
     with pytest.raises(fp_records.RecordFormatError) as excinfo:
         fp_records.source_from_dict(d)
 
     assert "content_hash" in str(excinfo.value)
-
-
-def test_record_format_error_is_value_error():
-    assert issubclass(fp_records.RecordFormatError, ValueError)

@@ -1,7 +1,10 @@
-# hotdocs-criterion: sha256:b5ea763c4f51e4404e76644829259c022b2c790853cdcecf17b1f55382aad884
+# hotdocs-criterion: sha256:ef7680741550fdff0a6c22566be802796395fd8868dc6ebdef3585ef4f25cd72
 import re
 
 import fp_records
+
+
+HEX16 = re.compile(r"^[0-9a-f]{16}$")
 
 
 def make_fact(value, confidence):
@@ -28,22 +31,20 @@ def make_fact(value, confidence):
     )
 
 
-HEX16 = re.compile(r"\A[0-9a-f]{16}\Z")
+def test_fact_id_ignores_confidence_and_distinguishes_value():
+    low = make_fact("CFO", 0.4)
+    high = make_fact("CFO", 0.9)
+    other = make_fact("CEO", 0.4)
 
+    id_low = fp_records.fact_id(low)
+    id_high = fp_records.fact_id(high)
+    id_other = fp_records.fact_id(other)
 
-def test_ac_rec_003_fact_id_ignores_confidence_and_depends_on_value():
-    first = make_fact("CFO", 0.4)
-    second = make_fact("CFO", 0.9)
-    third = make_fact("CEO", 0.4)
+    assert id_low == id_high
+    assert id_other != id_low
+    assert id_other != id_high
 
-    id_first = fp_records.fact_id(first)
-    id_second = fp_records.fact_id(second)
-    id_third = fp_records.fact_id(third)
-
-    assert id_first == id_second
-    assert id_third != id_first
-    assert id_third != id_second
-
-    for value in (id_first, id_second, id_third):
+    for value in (id_low, id_high, id_other):
         assert isinstance(value, str)
+        assert len(value) == 16
         assert HEX16.match(value), value

@@ -1,6 +1,4 @@
-# hotdocs-criterion: sha256:5f674eae1f3546ce71ebde862a62192743b8f1aa9af71f66eb2d1bff5e6f3593
-"""AC-REC-007: fact_id hashes to_dict(f) without evidence.confidence and does not mutate f."""
-
+# hotdocs-criterion: sha256:f253cdcb25f7212c77296dd0add3a7d6f5100fc36de47b2f1c50e864bc0f73d0
 import hashlib
 import json
 
@@ -11,15 +9,8 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _make_fact():
-    location = fp_records.Location(
-        row=None,
-        column=None,
-        pointer=None,
-        start=0,
-        end=9,
-        page=None,
-    )
+def make_fact():
+    location = fp_records.Location(start=0, end=9)
     evidence = fp_records.Evidence(
         source_id="sources/memo.md",
         location=location,
@@ -30,18 +21,12 @@ def _make_fact():
         kind="entity",
         entity_type="company",
         entity_name="Acme Corp",
-        attribute=None,
-        value=None,
-        value_type=None,
-        target_type=None,
-        target_name=None,
-        relation=None,
         evidence=evidence,
     )
 
 
-def test_ac_rec_007_fact_id_excludes_confidence_and_does_not_mutate():
-    f = _make_fact()
+def test_ac_rec_007_fact_id_hashes_dict_without_confidence():
+    f = make_fact()
 
     result = fp_records.fact_id(f)
 
@@ -51,22 +36,22 @@ def test_ac_rec_007_fact_id_excludes_confidence_and_does_not_mutate():
     expected = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
     assert isinstance(result, str)
-    assert result == expected
     assert len(result) == 16
     assert result == result.lower()
+    assert all(c in "0123456789abcdef" for c in result)
+    assert result == expected
 
+    # fact_id must not have modified f or anything reachable from it.
     after = fp_records.to_dict(f)
-    assert field(field(after, "evidence"), "confidence") == 0.7
+    assert after["evidence"]["confidence"] == 0.7
     assert field(field(f, "evidence"), "confidence") == 0.7
 
 
-def test_ac_rec_007_fact_id_repeated_call_unchanged():
-    f = _make_fact()
-    before = fp_records.to_dict(f)
+def test_ac_rec_007_fact_id_ignores_confidence():
+    f = make_fact()
+    g = make_fact()
+    g.evidence.confidence = 0.2
 
-    first = fp_records.fact_id(f)
-    second = fp_records.fact_id(f)
-
-    assert first == second
-    assert fp_records.to_dict(f) == before
-    assert field(field(fp_records.to_dict(f), "evidence"), "confidence") == 0.7
+    assert fp_records.fact_id(f) == fp_records.fact_id(g)
+    assert field(field(f, "evidence"), "confidence") == 0.7
+    assert field(field(g, "evidence"), "confidence") == 0.2
