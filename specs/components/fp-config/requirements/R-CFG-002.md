@@ -1,0 +1,3 @@
+# R-CFG-002
+
+**R-CFG-002** — `load_config` MUST raise `ConfigError`, its message starting with the offending dotted key, when: a top-level table other than `sources`, `connections`, `model`, `extract`, `output` is present, or a key not in the interface's format appears in a known table (message `<table>.<key>: unknown key`); a value has the wrong type; `extract.chunk_chars` is below 500; `extract.overlap_chars` is negative or not below `chunk_chars`; `extract.min_confidence` is outside `[0, 1]`; `model.provider` or `output.target` is outside its set; `output.target` is `postgres` with an empty `postgres_url`.
