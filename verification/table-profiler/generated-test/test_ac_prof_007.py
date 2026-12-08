@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:25b4b5288bdd3761163bb9bf80ce950d2126158c5b1546a17b4e4f3cfa31f1fc
+# hotdocs-criterion: sha256:495fdfb48a15e068c81ef992f14eab77633fbffc5272abe4bc597a203103942b
 import pytest
 
 import table_profiler
@@ -23,22 +23,14 @@ CASES = [
 ]
 
 
-def _case_id(case):
-    values, expected = case
-    shown = repr(values)
-    if len(shown) > 40:
-        shown = shown[:37] + "..."
-    return shown + "->" + expected
-
-
 @pytest.mark.parametrize(
-    "values,expected",
+    "values, expected",
     CASES,
-    ids=[_case_id(c) for c in CASES],
+    ids=[str(i) for i in range(len(CASES))],
 )
-def test_infer_type_boundaries(values, expected):
+def test_ac_prof_007_infer_type_boundaries(values, expected):
     result = table_profiler.infer_type(list(values))
     assert result == expected, (
-        "infer_type(" + repr(values)[:80] + ") returned " + repr(result)
+        "infer_type(" + repr(values)[:120] + ") returned " + repr(result)
         + ", expected " + repr(expected)
     )

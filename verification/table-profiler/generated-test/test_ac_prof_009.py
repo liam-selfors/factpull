@@ -1,4 +1,7 @@
-# hotdocs-criterion: sha256:ba4d0c8293869a61380301f280754859c3937fdf45ed3262060c1c03dc47070c
+# hotdocs-criterion: sha256:38720eba0c23127d8460dc0269877941e6744c66952644625000b4cdadc4256a
+"""AC-PROF-009: find_relationships returns exactly the type-compatible inclusions,
+sorted by (from_table, from_column)."""
+
 import table_profiler
 
 
@@ -6,7 +9,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _as_tuple(inclusion):
+def as_tuple(inclusion):
     return (
         field(inclusion, "from_table"),
         field(inclusion, "from_column"),
@@ -15,7 +18,7 @@ def _as_tuple(inclusion):
     )
 
 
-def test_ac_prof_009_find_relationships_matches_types_and_skips_empty():
+def test_ac_prof_009_relationships_respect_types_and_empty_tables():
     tables = [
         ("codes", ["code"], [["1"], ["2"], ["x"]]),
         ("users", ["user_id"], [["1"], ["2"]]),
@@ -27,7 +30,7 @@ def test_ac_prof_009_find_relationships_matches_types_and_skips_empty():
     rows_by_table = {}
     for name, columns, rows in tables:
         profile = table_profiler.profile_table(
-            name, "sources/" + name + ".csv", columns, [list(r) for r in rows]
+            name, "sources/" + name + ".csv", list(columns), [list(r) for r in rows]
         )
         profiles.append(profile)
         rows_by_table[field(profile, "name")] = [list(r) for r in rows]
@@ -35,9 +38,8 @@ def test_ac_prof_009_find_relationships_matches_types_and_skips_empty():
     result = table_profiler.find_relationships(profiles, rows_by_table)
 
     assert isinstance(result, list)
-    actual = [_as_tuple(inc) for inc in result]
-    expected = [
+    got = [as_tuple(inclusion) for inclusion in result]
+    assert got == [
         ("logins", "code", "codes", "code"),
         ("logins", "user_id", "users", "user_id"),
     ]
-    assert actual == expected

@@ -1,4 +1,6 @@
-# hotdocs-criterion: sha256:0c91246addcdb33baeb3bba5b762668ca1964fb9389711dc85ca9eef9751caf1
+# hotdocs-criterion: sha256:af676176d26e477b55f06da31d26e71529bb175de18114f167470e765e2b1f90
+"""AC-PROF-001: normalize_name transforms text as the interface's "Names" section states."""
+
 import pytest
 
 import table_profiler
@@ -14,12 +16,20 @@ CASES = [
 ]
 
 
-@pytest.mark.parametrize("text,position,expected", CASES)
-def test_normalize_name_each_input(text, position, expected):
+@pytest.mark.parametrize("text, position, expected", CASES)
+def test_normalize_name_single(text, position, expected):
     result = table_profiler.normalize_name(text, position)
+    assert isinstance(result, str)
     assert result == expected
 
 
 def test_normalize_name_all_inputs_in_order():
-    results = [table_profiler.normalize_name(t, p) for t, p, _ in CASES]
-    assert results == [e for _, _, e in CASES]
+    results = [table_profiler.normalize_name(text, position) for text, position, _ in CASES]
+    assert results == [
+        "order_id",
+        "order_id",
+        "cafe_name",
+        "c_2024_total",
+        "column_5",
+        "customer_email",
+    ]

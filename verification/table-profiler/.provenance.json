@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:bde5cf90466ca9bc669b587ad20937118cfb54ee45745d6871e3256d5aaac532",
+  "spec_bundle_hash": "sha256:ff5bd439222a6b7df79740cd737456328bb0b0bc047350ddd6b9d97cb18bc5d5",
   "spec_bundle_parts": {
-    "spec": "sha256:bde5cf90466ca9bc669b587ad20937118cfb54ee45745d6871e3256d5aaac532",
+    "spec": "sha256:ff5bd439222a6b7df79740cd737456328bb0b0bc047350ddd6b9d97cb18bc5d5",
     "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-08T22:15:12Z",
+  "generated_at": "2026-12-08T22:30:26Z",
   "verification_run_id": "table-profiler-attempt-6",
   "verification_report": {
     "component_id": "comp-table-profiler",
@@ -186,7 +186,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",

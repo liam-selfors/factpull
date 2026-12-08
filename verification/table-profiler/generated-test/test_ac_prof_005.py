@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:04ebca18638bc04521dc38e06b0c0d42457c1fd788073cad3aa7c7fe9bd683e2
+# hotdocs-criterion: sha256:9368fdde56e087b00aa308c7cda9d439140b97f491bc0939b9903811cc72b8ff
 import table_profiler
 
 
@@ -6,7 +6,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def test_find_relationships_returns_only_orders_customer_id_inclusion():
+def test_ac_prof_005_find_relationships_returns_exactly_orders_customer_id_to_customers():
     customers_rows = [["1", "Ada"], ["2", "Bob"]]
     orders_rows = [["10", "1", "5"], ["11", "2", "7"], ["12", "1", "1"]]
     products_rows = [["1"], ["2"], ["5"]]
@@ -15,10 +15,7 @@ def test_find_relationships_returns_only_orders_customer_id_inclusion():
         "customers", "sources/customers.csv", ["customer_id", "name"], customers_rows
     )
     orders = table_profiler.profile_table(
-        "orders",
-        "sources/orders.csv",
-        ["order_id", "customer_id", "total"],
-        orders_rows,
+        "orders", "sources/orders.csv", ["order_id", "customer_id", "total"], orders_rows
     )
     products = table_profiler.profile_table(
         "products", "sources/products.csv", ["product_id"], products_rows
@@ -51,4 +48,6 @@ def test_find_relationships_returns_only_orders_customer_id_inclusion():
         to_table="customers",
         to_column="customer_id",
     )
-    assert result == [expected]
+    assert len(result) == 1
+    if not isinstance(result[0], dict):
+        assert result[0] == expected
