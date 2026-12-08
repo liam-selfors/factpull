@@ -1,0 +1,51 @@
+# Library
+
+One module file, `source_discovery.py`.
+
+```
+detect_kind(path: str) -> tuple[str, str] | None
+discover(paths: list[str], exclude: list[str], workspace: str, *, repo_root: str = ".") -> list[Source]
+compare(sources: list[Source], state_path: str) -> ScanResult
+save_state(sources: list[Source], state_path: str) -> None
+class DiscoveryError(Exception)
+```
+
+`Source` is `fp-records`' `Source`, reached through dependency loading
+with `repo_root`. `ScanResult` is a dataclass (`eq=True`) with the fields
+of `interface/data/ScanResult.md`.
+
+## Kinds by extension
+
+`detect_kind` looks only at the file name's last extension, compared
+case-insensitively, and returns `(kind, media_type)`:
+
+| Extension | Kind | Media type |
+| --- | --- | --- |
+| `.csv` | `table` | `text/csv` |
+| `.tsv` | `table` | `text/tab-separated-values` |
+| `.xlsx` | `table` | `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` |
+| `.json` | `tree` | `application/json` |
+| `.jsonl`, `.ndjson` | `tree` | `application/x-ndjson` |
+| `.xml` | `tree` | `application/xml` |
+| `.log` | `log` | `text/plain` |
+| `.txt` | `text` | `text/plain` |
+| `.md`, `.markdown` | `text` | `text/markdown` |
+| `.html`, `.htm` | `text` | `text/html` |
+| `.pdf` | `text` | `application/pdf` |
+| `.docx` | `text` | `application/vnd.openxmlformats-officedocument.wordprocessingml.document` |
+| `.eml` | `text` | `message/rfc822` |
+
+Any other extension, or none, returns `None`.
+
+## Source ids
+
+A file inside `workspace` gets its path relative to `workspace` with `/`
+separators (`sources/a/b.csv`). A file outside `workspace` gets its
+absolute path with `/` separators. `exclude` patterns are matched with
+`fnmatch.fnmatchcase` against the source id.
+
+## State file
+
+The state file is UTF-8 JSON: an object mapping each source id to its
+content hash, keys sorted, 2-space indent, with a trailing newline.
+`save_state` creates parent directories.

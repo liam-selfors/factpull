@@ -18,7 +18,7 @@ Components are a flat namespace; the layers below are for reading only.
 | --- | --- | --- | --- |
 | foundation | `fp-records` | Source, Location, Chunk, Fact, Evidence and LogicalModel data classes; JSON (de)serialization. | — |
 | foundation | `fp-config` | `factpull.toml`: source paths, connections, model provider and names, chunk size, target. | — |
-| read | `source-discovery` | Walks paths and connections into Sources: source id, kind, content hash; skips unchanged sources against the run directory. | `fp-records`, `fp-config` |
+| read | `source-discovery` | Walks source paths into file Sources (source id, kind, content hash) and compares them with the last run's state: new, changed, unchanged, removed. Database tables are listed by `database-reader`. | `fp-records` |
 | read | `tabular-reader` | CSV, TSV and Excel sheets into header plus typed-text rows. | `fp-records` |
 | read | `database-reader` | Tables of a DuckDB, SQLite or PostgreSQL database into rows, with declared keys. | `fp-records`, `fp-config` |
 | read | `tree-reader` | JSON, JSONL and XML into trees with JSON-pointer locations. | `fp-records` |
@@ -42,9 +42,8 @@ Components are a flat namespace; the layers below are for reading only.
 
 ## Rules
 
-- A component reaches a dependency by path, as dmt does (`D1` of dmt);
-  every library function that loads a dependency takes a keyword
-  `repo_root` defaulting to the current working directory.
+- A component reaches a dependency only through the glossary's
+  "Dependency loading".
 - Only `llm-client` calls a model. Only `dmt-runner` starts `dmt`.
 - Only `database-reader` and `record-loader` open database connections.
 - Only task components and `factpull-cli` read `sys.argv`, write to
