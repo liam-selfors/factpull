@@ -1,0 +1,396 @@
+{
+  "spec_bundle_hash": "sha256:db5ec359e2508caeee6a9083f73f8da279d131c97fb7a395d207ffdda9d5faed",
+  "spec_bundle_parts": {
+    "spec": "sha256:66d6ffbbece4c89dd2f2949ccb8bc47b3c9cfa1427d94e9eae0e100028403baf",
+    "dependency_code": "sha256:86f3298c2095c6a4f215063d4b3122a0c98d9f458653b7ef1d47b460f1865aa0"
+  },
+  "model_pin": "claude-cli:claude-opus-5-5",
+  "prompt_version": "v12",
+  "retry_feedback": null,
+  "generation": {
+    "mode": "single",
+    "generator_version": "generator@3.2.0+v12",
+    "transcript_sha256": null,
+    "turns": 1,
+    "tool_calls": 0,
+    "isolation": null
+  },
+  "attempts": 9,
+  "attempt_history": [
+    {
+      "number": 1,
+      "outcome": "passed",
+      "retry_feedback": [],
+      "error_category": null,
+      "failed_requirements": [],
+      "transcript_sha256": null
+    }
+  ],
+  "pipeline_version": "v1",
+  "gate_versions": {
+    "compiler": "criterion-compiler@1.0.0",
+    "generated_test": "generated_test@3.0.0",
+    "verifier": "verifier-orchestrator@4.0.0",
+    "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
+    "secret_scanner": "secret_scanner@3.1.0+detect-secrets.1.5.0",
+    "generator": "generator@3.2.0+v12"
+  },
+  "provenance_hit": false,
+  "generated_at": "2026-12-08T23:11:21Z",
+  "verification_run_id": "query-task-attempt-9",
+  "verification_report": {
+    "component_id": "comp-query-task",
+    "criteria": [
+      {
+        "id": "AC-QUERY-001",
+        "covers": "R-QUERY-001",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
+      },
+      {
+        "id": "AC-QUERY-002",
+        "covers": "R-QUERY-001",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
+      },
+      {
+        "id": "AC-QUERY-003",
+        "covers": "R-QUERY-002",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
+      },
+      {
+        "id": "AC-QUERY-004",
+        "covers": "R-QUERY-003",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
+      },
+      {
+        "id": "AC-QUERY-005",
+        "covers": "R-QUERY-003",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
+      }
+    ],
+    "requirement_results": {
+      "R-QUERY-001": "pass",
+      "R-QUERY-002": "pass",
+      "R-QUERY-003": "pass"
+    },
+    "interface_drift": false,
+    "mutation_score": 0.8285714285714286,
+    "mutation_error": null,
+    "assets": [
+      {
+        "kind": "python",
+        "path": ".",
+        "definition_sha256": null,
+        "adapter_sha256": "sha256:8362b78ab748ac18bc698e12021205d61ddea2a28505ad934a6ba26d8c3a3b73",
+        "versions": {
+          "python": "3.15.2",
+          "packages": "sha256:9beb9c635c396245a6f65cab1217d86e38ab741d2fc66d3dd365cebe827eebdf"
+        },
+        "lockfile_sha256": null
+      }
+    ],
+    "drivers": [],
+    "overall": "pass"
+  },
+  "license_scan": {
+    "component_id": "comp-query-task",
+    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
+    "evaluated": false,
+    "reason": "no-reference-corpus",
+    "similarity_score": null,
+    "block_threshold": null,
+    "blocked": false,
+    "matches": [],
+    "notified": false,
+    "notification_delivery_error": null,
+    "cache_hit": false
+  },
+  "secret_scan": {
+    "scope": "full",
+    "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
+    "flagged": true,
+    "matches": [
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/run/ws/.factpull/state.json",
+        "line": 2
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/run/ws/.factpull/state.json",
+        "line": 3
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/venv/lib/python3.15/site-packages/dmt_modeling-0.1.0.dist-info/direct_url.json",
+        "line": 1
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/venv/lib/python3.15/site-packages/duckdb/_build_info.py",
+        "line": 3
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/venv/lib/python3.15/site-packages/duckdb/experimental/spark/sql/functions.py",
+        "line": 3698
+      },
+      {
+        "rule_id": "Base64 High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/venv/lib/python3.15/site-packages/pip/_internal/utils/filesystem.py",
+        "line": 98
+      },
+      {
+        "rule_id": "Base64 High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/venv/lib/python3.15/site-packages/pip/_vendor/requests/utils.py",
+        "line": 676
+      },
+      {
+        "rule_id": "Base64 High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/venv/lib/python3.15/site-packages/pip/_vendor/rich/_wrap.py",
+        "line": 86
+      },
+      {
+        "rule_id": "Base64 High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/venv/lib/python3.15/site-packages/pip/_vendor/tomli/_parser.py",
+        "line": 59
+      },
+      {
+        "rule_id": "Base64 High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/venv/lib/python3.15/site-packages/pip/_vendor/tomli/_parser.py",
+        "line": 59
+      },
+      {
+        "rule_id": "Base64 High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/venv/lib/python3.15/site-packages/pip/_vendor/tomli_w/_writer.py",
+        "line": 16
+      },
+      {
+        "rule_id": "Base64 High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/venv/lib/python3.15/site-packages/pip/_vendor/tomli_w/_writer.py",
+        "line": 16
+      },
+      {
+        "rule_id": "Basic Auth Credentials",
+        "risk_tier": "high",
+        "file": "e2e/venv/lib/python3.15/site-packages/pip/_vendor/urllib3/contrib/socks.py",
+        "line": 37
+      },
+      {
+        "rule_id": "Basic Auth Credentials",
+        "risk_tier": "high",
+        "file": "e2e/venv/lib/python3.15/site-packages/pip/_vendor/urllib3/util/url.py",
+        "line": 186
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
+        "line": 51
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
+        "line": 85
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
+        "line": 112
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
+        "line": 139
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
+        "line": 170
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
+        "line": 201
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
+        "line": 232
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
+        "line": 267
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
+        "line": 298
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
+        "line": 329
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
+        "line": 368
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
+        "line": 399
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
+        "line": 434
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
+        "line": 465
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
+        "line": 496
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
+        "line": 527
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
+        "line": 554
+      },
+      {
+        "rule_id": "Base64 High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/venv/lib/python3.15/site-packages/sqlglot/generators/duckdb.py",
+        "line": 64
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/venv/lib/python3.15/site-packages/sqlglot/generators/sqlite.py",
+        "line": 454
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/venv/lib/python3.15/site-packages/sqlglot/parsers/teradata.py",
+        "line": 110
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/venv/lib/python3.15/site-packages/sqlglot/tokenizer_core.py",
+        "line": 11
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "e2e/venv/lib/python3.15/site-packages/yaml/scanner.py",
+        "line": 1212
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "verification/fp-records/generated-test/test_ac_rec_005.py",
+        "line": 45
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "verification/fp-records/generated-test/test_ac_rec_007.py",
+        "line": 41
+      }
+    ],
+    "allowed": [],
+    "unused_allowlist_entries": [],
+    "notified": false,
+    "notification_delivery_error": null,
+    "cache_hit": false
+  },
+  "assets": [
+    {
+      "kind": "python",
+      "path": ".",
+      "definition_sha256": null,
+      "adapter_sha256": "sha256:8362b78ab748ac18bc698e12021205d61ddea2a28505ad934a6ba26d8c3a3b73",
+      "versions": {
+        "python": "3.15.2",
+        "packages": "sha256:9beb9c635c396245a6f65cab1217d86e38ab741d2fc66d3dd365cebe827eebdf"
+      },
+      "lockfile_sha256": null
+    }
+  ],
+  "drivers": []
+}
