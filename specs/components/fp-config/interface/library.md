@@ -15,6 +15,17 @@ class ConfigError(ValueError)
 `environ` defaults to `os.environ` and is the only place `${VAR}` values
 are read from.
 
+`find_workspace(start)` returns `os.path.abspath` of the first of `start`
+and its parent directories, nearest first, that contains a file named
+`factpull.toml`; when none up to the filesystem root does, it raises
+`ConfigError` with a message starting `factpull.toml: ` and containing
+`no workspace`.
+
+`default_config_text()` returns TOML text such that `load_config` of a
+workspace whose `factpull.toml` is exactly that text returns the same
+`Config` as an empty `factpull.toml`: every key at its default below
+(`sources.paths` `["sources"]`, `exclude` `[]`, no connections).
+
 ## The file
 
 `factpull.toml` lives in the workspace root. Every table and key is

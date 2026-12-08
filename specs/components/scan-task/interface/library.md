@@ -34,6 +34,10 @@ with status `new`, `changed` or `unchanged`, then one line `removed -
 
 ## Errors
 
+Arguments are checked before anything else: an unknown option or extra
+argument is a usage error even when no workspace can be found, and then
+no file is read or written.
+
 A `ConfigError` or `DiscoveryError` prints `factpull: <message>` to stderr
 and returns 3. An unknown option or extra argument prints
 `factpull: usage: factpull scan [--workspace DIR]` (or `factpull init [DIR]`)
