@@ -1,0 +1,57 @@
+---
+id: comp-table-profiler
+title: Table Profiler
+status: draft
+owners: [factpull]
+depends_on: []
+realizes: [P-READ-SOURCES]
+sealed: false
+---
+
+# Table Profiler
+
+## Purpose
+
+Profiles tables of text cells: a clean column name, a logical type,
+nullability and uniqueness for every column, a primary key for every
+table, and the foreign keys implied between tables by contained values.
+This is how a folder of spreadsheets becomes entities and relationships
+without a model call (`D2`).
+
+## Scope
+
+**In scope:** name normalization, type inference from text, key choice,
+inclusion-dependency detection between tables. **Out of scope:** reading
+files (tabular-reader); merging with facts from text (schema-inferer).
+
+## Definitions
+
+No deltas from `specs/glossary.md`.
+
+## Behavior
+
+See `requirements/`.
+
+## Interfaces
+
+See `interface/`.
+
+## Data
+
+See `interface/data/`.
+
+## Acceptance criteria
+
+See `acceptance/`.
+
+## Non-functional constraints
+
+See `constraints.md`.
+
+## Open questions
+
+None.
+
+## Change log
+
+- Initial draft.

@@ -1,0 +1,79 @@
+# Library
+
+One module file, `table_profiler.py`.
+
+```
+normalize_name(text: str, position: int) -> str
+infer_type(values: list[str | None]) -> str
+profile_table(name: str, source_id: str, columns: list[str], rows: list[list[str | None]]) -> TableProfile
+find_relationships(profiles: list[TableProfile], rows_by_table: dict[str, list[list[str | None]]]) -> list[Inclusion]
+```
+
+`TableProfile`, `ColumnProfile` and `Inclusion` are dataclasses
+(`eq=True`) with the fields of their data documents, built by keyword.
+
+## Names
+
+`normalize_name(text, position)`: apply Unicode NFKD and drop non-ASCII
+characters; insert `_` between a lowercase letter or digit and a
+following uppercase letter (`OrderID` becomes `Order_ID`); lowercase;
+replace each run of characters other than `a`–`z` and `0`–`9` with one
+`_`; strip leading and trailing `_`; prefix `c_` if the result starts with
+a digit; if the result is empty, return `column_<position>` (position is
+1-based). Table names use the same function with position 1, then
+`table` instead of `column_1` when empty.
+
+## Types
+
+`infer_type(values)` looks only at non-`None` values (each already
+stripped) and returns the first rule that every one of them satisfies:
+
+1. No values at all: `string(16)`.
+2. Each, lowercased, is one of `true`, `false`, `yes`, `no`: `boolean`.
+3. Each matches `^[+-]?[0-9]+$`: `integer` if every value is within
+   −2,147,483,648 … 2,147,483,647, else `bigint` if within the signed
+   64-bit range, else `decimal(38,0)`.
+4. Each matches `^[+-]?([0-9]+\.[0-9]*|\.[0-9]+|[0-9]+)$`: `decimal(p,s)`,
+   where `s` is the most digits any value has after its `.` and `p` is the
+   most digits any value has before its `.` (at least 1) plus `s`; when
+   `p` would exceed 38, `float64` instead.
+5. Each is a valid calendar date `YYYY-MM-DD`: `date`.
+6. Each matches `YYYY-MM-DD` then `T` or a space then `HH:MM` with
+   optional `:SS` and optional fraction, and is a valid date-time:
+   `timestamp_tz` when every value ends in `Z` or a `±HH:MM` offset,
+   `timestamp` when none does; when some do and some do not, rule 7.
+7. Otherwise `string(n)`, `n` the smallest of 16, 64, 256, 1024, 4096 at
+   least the longest value's length in characters; `string` when longer.
+
+## Profiles and keys
+
+`profile_table` normalizes the table name and each column name (by
+position), then de-duplicates column names by appending `_2`, `_3`, … to
+later repeats. For each column it records the inferred type, whether any
+value is `None`, the null count, the distinct non-null count and the
+longest value's length (0 when none). A column is a *key candidate* when
+it has no `None`, at least one row, and no repeated value, and its type
+is `integer`, `bigint` or `string(n)`.
+
+The primary key is the first of these that exists: a key candidate named
+`id`; a key candidate named `<table>_id`, or `<table without a trailing s>_id`;
+the first key candidate in column order whose name ends in `_id` or is
+`code` or `key`. Otherwise it is `[]` (schema inference adds a surrogate
+key).
+
+## Relationships
+
+`find_relationships` uses `rows_by_table`, keyed by normalized table
+name, with each row's cells in the profile's column order. For each
+column C of each table T that is not T's primary key column, and each
+other table P whose primary key is one column K:
+
+- C's non-null distinct values are a non-empty subset of K's values,
+  compared as text, and
+- C's type and K's type are both in {`integer`, `bigint`} or both
+  `string(n)`.
+
+Of the P that pass for one C: keep the one whose name, or name without a
+trailing `s`, followed by `_id`, equals C's name; else, if exactly one P
+passes, keep it; else keep none. Results are sorted by
+(`from_table`, `from_column`).
