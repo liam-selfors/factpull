@@ -12,7 +12,11 @@ sealed: false
 
 ## Purpose
 
-Writes a logical model as a dmt project, the model file, `dmt_project.yml` and `profiles.yml`, so that dmt can compile, deploy and test it and the user can keep evolving it with dmt (`D1`).
+Writes a logical model as a dmt project, the model file, `dmt_project.yml` and `profiles.yml`, so that dmt can compile, deploy and test it and the user can keep evolving it with dmt.
+
+## Rationale
+
+Follows `D1`.
 
 ## Scope
 

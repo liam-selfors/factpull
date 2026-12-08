@@ -16,7 +16,11 @@ Profiles tables of text cells: a clean column name, a logical type,
 nullability and uniqueness for every column, a primary key for every
 table, and the foreign keys implied between tables by contained values.
 This is how a folder of spreadsheets becomes entities and relationships
-without a model call (`D2`).
+without a model call.
+
+## Rationale
+
+Follows `D2`.
 
 ## Scope
 

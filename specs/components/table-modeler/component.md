@@ -12,7 +12,11 @@ sealed: false
 
 ## Purpose
 
-Turns table profiles and the inclusions between them into a logical model, with one entity type per table, a primary key for every entity and one relationship per inclusion, with no model call, so a folder of spreadsheets becomes a model on its own (`D2`).
+Turns table profiles and the inclusions between them into a logical model, with one entity type per table, a primary key for every entity and one relationship per inclusion, with no model call, so a folder of spreadsheets becomes a model on its own.
+
+## Rationale
+
+Follows `D2`.
 
 ## Scope
 
