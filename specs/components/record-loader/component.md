@@ -1,0 +1,55 @@
+---
+id: comp-record-loader
+title: Record Loader
+status: draft
+owners: [factpull]
+depends_on: [comp-fp-records]
+realizes: [P-BUILD-MODEL]
+sealed: false
+---
+
+# Record Loader
+
+## Purpose
+
+Loads rows into the tables dmt deployed, converting each text cell to its field's logical type, and loads the provenance table that ties every loaded value to where it came from.
+
+## Rationale
+
+Follows `D3`.
+
+## Scope
+
+**In scope:** converting text to typed values, inserting rows into DuckDB or PostgreSQL, replacing earlier loads, the provenance table. **Out of scope:** creating the modelled tables (dmt apply); choosing the rows (build-task).
+
+## Definitions
+
+No deltas from `specs/glossary.md`.
+
+## Behavior
+
+See `requirements/`.
+
+## Interfaces
+
+See `interface/`.
+
+## Data
+
+See `interface/data/`.
+
+## Acceptance criteria
+
+See `acceptance/`.
+
+## Non-functional constraints
+
+See `constraints.md`.
+
+## Open questions
+
+None.
+
+## Change log
+
+- Initial draft.
