@@ -42,8 +42,9 @@ Components are a flat namespace; the layers below are for reading only.
 
 ## Rules
 
-- A component reaches a dependency only through the glossary's
-  "Dependency loading".
+- A component reaches a dependency only as
+  `specs/architecture/dependency-loading.md` states, and names that
+  document with `Implements:` on its interface.
 - Only `llm-client` calls a model. Only `dmt-runner` starts `dmt`.
 - Only `database-reader` and `record-loader` open database connections.
 - Only task components and `factpull-cli` read `sys.argv`, write to

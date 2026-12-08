@@ -1,5 +1,7 @@
 # Library
 
+Implements: `specs/architecture/dependency-loading.md`
+
 One module file, `source_discovery.py`.
 
 ```
