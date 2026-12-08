@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:86a8941165c335c5de6ec5675a3b0eb4934992028999c58e14f224affbaa7c59",
+  "spec_bundle_hash": "sha256:5a9ac2a51a427bc5880a4298a35e9c340092767699c8055de1a6930329c13ff6",
   "spec_bundle_parts": {
-    "spec": "sha256:86a8941165c335c5de6ec5675a3b0eb4934992028999c58e14f224affbaa7c59",
+    "spec": "sha256:5a9ac2a51a427bc5880a4298a35e9c340092767699c8055de1a6930329c13ff6",
     "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-08T21:58:02Z",
+  "generated_at": "2026-12-08T22:11:47Z",
   "verification_run_id": "tabular-reader-attempt-1",
   "verification_report": {
     "component_id": "comp-tabular-reader",
@@ -121,7 +121,7 @@
       "R-TAB-004": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8787878787878788,
+    "mutation_score": 0.9090909090909091,
     "mutation_error": null,
     "assets": [
       {
@@ -150,7 +150,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
@@ -160,8 +160,8 @@
       {
         "rule_id": "Basic Auth Credentials",
         "risk_tier": "high",
-        "file": "specs/components/dmt-writer/acceptance/AC-DMTW-002.md",
-        "line": 12
+        "file": "verification/dmt-writer/generated-test/test_ac_dmtw_002.py",
+        "line": 27
       },
       {
         "rule_id": "Hex High Entropy String",

@@ -1,7 +1,4 @@
-# hotdocs-criterion: sha256:7a75ffd0da4658efd1ccca82eb5553c9999aa82ec6e5b8105259dc25627cc3e2
-"""AC-TAB-006: empty header cells, repeated header names, short rows and long
-rows are normalised so every row has len(columns) cells (R-TAB-004)."""
-
+# hotdocs-criterion: sha256:99b8e6c824cce6511b1f0b29a429f1abd458e8007b796449c75a2fa267d05741
 import tabular_reader
 
 
@@ -11,15 +8,15 @@ def field(value, name):
 
 def test_ac_tab_006_messy_header_and_ragged_rows(tmp_path):
     path = tmp_path / "messy.csv"
-    path.write_bytes(b"id,,id,name\n1,x,2\n3,y,4,Zed,extra\n")
+    path.write_bytes("id,,id,name\n1,x,2\n3,y,4,Zed,extra\n".encode("utf-8"))
 
     table = tabular_reader.read_table(str(path))
 
-    columns = list(field(table, "columns"))
-    rows = [list(row) for row in field(table, "rows")]
+    columns = field(table, "columns")
+    rows = field(table, "rows")
 
-    assert columns == ["id", "column_2", "id_2", "name", "column_5"]
-    assert rows == [
+    assert list(columns) == ["id", "column_2", "id_2", "name", "column_5"]
+    assert [list(row) for row in rows] == [
         ["1", "x", "2", None, None],
         ["3", "y", "4", "Zed", "extra"],
     ]
