@@ -1,6 +1,4 @@
-# hotdocs-criterion: sha256:410534de5c24d4f776ae9b213137752d9ff29b8e9fcf92e950a0d72b53e6a058
-"""AC-CFG-007: find_workspace locates the nearest factpull.toml upward, or raises."""
-
+# hotdocs-criterion: sha256:6d8c6a880ae6c39c9cf32c58b12203cf923bacdb03fef839d8dc47a27928438b
 import os
 
 import pytest
@@ -15,27 +13,25 @@ def test_find_workspace_returns_nearest_ancestor_with_factpull_toml(tmp_path):
     start = w / "a" / "b"
     start.mkdir(parents=True)
     assert list(start.iterdir()) == []
+    assert not (w / "a" / "factpull.toml").exists()
 
     result = fp_config.find_workspace(str(start))
 
     assert isinstance(result, str)
     assert os.path.isabs(result)
-    expected = os.path.abspath(str(w))
-    assert (
-        result == expected
-        or os.path.realpath(result) == os.path.realpath(expected)
-    )
-    assert os.path.samefile(result, expected)
+    assert os.path.normpath(result) == os.path.normpath(os.path.abspath(str(w)))
 
 
 def test_find_workspace_raises_when_no_workspace_found(tmp_path):
-    d = tmp_path / "empty"
+    d = tmp_path / "nowhere"
     d.mkdir()
+    start = os.path.abspath(str(d))
 
-    current = os.path.abspath(str(d))
+    # Precondition: neither the directory nor any parent holds factpull.toml.
+    current = start
     while True:
         assert not os.path.exists(os.path.join(current, "factpull.toml")), (
-            "precondition failed: " + repr(current) + " holds factpull.toml"
+            "precondition failed: " + repr(os.path.join(current, "factpull.toml")) + " exists"
         )
         parent = os.path.dirname(current)
         if parent == current:
@@ -43,7 +39,7 @@ def test_find_workspace_raises_when_no_workspace_found(tmp_path):
         current = parent
 
     with pytest.raises(fp_config.ConfigError) as excinfo:
-        fp_config.find_workspace(str(d))
+        fp_config.find_workspace(start)
 
     message = str(excinfo.value)
     assert message.startswith("factpull.toml: ")
