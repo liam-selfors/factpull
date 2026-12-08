@@ -66,6 +66,7 @@ returns the three absolute paths in that order. Any other file already in
 ## Errors
 
 `WriteError`, its message containing the reason, for: a `target` other
-than `duckdb` or `postgres`; a `postgres_url` that does not parse as
+than `duckdb` or `postgres` (the message contains the given `target`
+value); a `postgres_url` that does not parse as
 above; a relationship whose `from_entity` or `to_entity` has no entity
 type (message contains the entity name).

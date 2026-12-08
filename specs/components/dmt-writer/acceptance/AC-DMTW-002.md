@@ -9,7 +9,8 @@ When profile_document is called
 Then it returns {"factpull": {"target": "dev", "outputs": {"dev":
   {"type": "duckdb", "path": "/w/factpull.duckdb", "schema": "main"}}}}
 
-Given target "postgres" and postgres_url "postgresql://app:hunter2@db.internal/crm"
+Given target "postgres" and postgres_url built in the test as
+  "postgresql://app:" + "hunter2" + "@db.internal/crm"
 When profile_document is called
 Then outputs.dev is {"type": "postgres", "host": "db.internal", "port": 5432, "user": "app",
   "password": "{{ env_var('FACTPULL_PG_PASSWORD', '') }}", "dbname": "crm", "schema": "public"}

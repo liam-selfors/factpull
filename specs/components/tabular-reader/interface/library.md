@@ -3,13 +3,15 @@
 One module file, `tabular_reader.py`.
 
 ```
+class Table
 read_table(path: str, sheet: str | None = None) -> Table
 list_sheets(path: str) -> list[str]
 class TableReadError(Exception)
 ```
 
-`Table` is a dataclass (`eq=True`) with the fields of
-`interface/data/Table.md`, built by keyword.
+`Table` is a dataclass (`eq=True`) defined in this module, with the
+fields of `interface/data/Table.md` (`name: str`, `columns: list[str]`,
+`rows: list[list[str | None]]`), built by keyword.
 
 ## Files by extension
 
@@ -51,3 +53,12 @@ raises `TableReadError` whose message contains `unsupported`.
 - A data row shorter than the header is padded with `None`. A row longer
   than the header extends the header with `column_<n>` names, and earlier
   rows are padded with `None` for the new columns.
+
+## Test fixtures
+
+Tests write their input files into pytest's `tmp_path`. Excel workbooks
+are built with `openpyxl` (also the component's reader): a workbook named
+in a criterion is created with `openpyxl.Workbook()`, its default sheet
+removed, then the listed sheets created in the listed order with the
+listed names; a sheet whose rows the criterion does not give holds the
+single header row `id`, `name`.
