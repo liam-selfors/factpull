@@ -1,0 +1,53 @@
+# Library
+
+One module file, `tabular_reader.py`.
+
+```
+read_table(path: str, sheet: str | None = None) -> Table
+list_sheets(path: str) -> list[str]
+class TableReadError(Exception)
+```
+
+`Table` is a dataclass (`eq=True`) with the fields of
+`interface/data/Table.md`, built by keyword.
+
+## Files by extension
+
+The extension, compared case-insensitively, decides the reader: `.csv`
+and `.tsv` are delimited text, `.xlsx` is Excel. Any other extension
+raises `TableReadError` whose message contains `unsupported`.
+
+## Delimited text
+
+- Bytes are decoded as UTF-8 (a leading byte-order mark is dropped); if
+  that fails, as `cp1252`.
+- The delimiter is `\t` for `.tsv`. For `.csv` it is whichever of `,`,
+  `;`, `\t`, `|` occurs most often in the first line, outside double
+  quotes, with ties broken in that order; `,` when none occurs.
+- Quoting follows Python's `csv` module defaults (`"` quotes, doubled to
+  escape).
+- Lines containing only delimiters and whitespace, and empty lines, are
+  skipped. The first remaining row is the header.
+
+## Excel
+
+- `sheet` names the worksheet; `None` means the first worksheet.
+- Rows whose cells are all empty are skipped; the first remaining row is
+  the header.
+- A cell is rendered as text: `None` stays `None`; `True`/`False` become
+  `"true"`/`"false"`; an `int`, or a `float` with no fractional part,
+  becomes its integer digits (`3.0` becomes `"3"`); another `float`
+  becomes `repr(value)`; a `datetime` with time 00:00:00 becomes
+  `YYYY-MM-DD`, any other `datetime` becomes `YYYY-MM-DDTHH:MM:SS`; a
+  `date` becomes `YYYY-MM-DD`; anything else becomes `str(value)`.
+
+## Cells and header (both formats)
+
+- Every cell is stripped of surrounding whitespace; an empty cell becomes
+  `None`.
+- A header cell that is `None` becomes `column_<n>`, with `n` its 1-based
+  position. A header name that repeats an earlier one gets `_2`, `_3`, …
+  appended (the first occurrence keeps its name).
+- A data row shorter than the header is padded with `None`. A row longer
+  than the header extends the header with `column_<n>` names, and earlier
+  rows are padded with `None` for the new columns.
