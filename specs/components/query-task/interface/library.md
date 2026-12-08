@@ -29,8 +29,11 @@ the SQL, and print the column names joined by a tab (unless
 `--no-header`), then each row's values through `format_value` joined by a
 tab, each line ending in `\n`. Return 0. A database error prints
 exactly `factpull: <message>\n` to stderr, where `<message>` is `str()` of
-the error, prints nothing to stdout, and returns 1; a configuration error
-prints `factpull: <message>\n` the same way and returns 3.
+the error with each run of whitespace that contains a newline (`\r` or
+`\n`) replaced by one space and leading and trailing whitespace
+stripped, so the output is always exactly one line; it prints nothing to
+stdout and returns 1. A configuration error is printed the same way and
+returns 3.
 
 ## Values
 
