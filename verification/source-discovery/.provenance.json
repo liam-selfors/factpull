@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:52e6c10bf51c2d74d4f253fa50ff8aeb486468c5e29f626b0ec3e040684eb599",
+  "spec_bundle_hash": "sha256:768c12f1fc883673aaed5e199214523c8fe3b06f08bb0afd9f41b41ea4b22536",
   "spec_bundle_parts": {
-    "spec": "sha256:a19bbe58e459148a372292885b1ac2496b17f5b7dfab7031dc1fd3a1a8bc90da",
+    "spec": "sha256:c882f66680bac670a528f281c380963cbe01242d64706f70431294c6913cb59b",
     "dependency_code": "sha256:5214cafbcfb46bbeb23ec61d87e2d4d88357165f8d6f24ea35b25f54bf78a2f0"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 1,
+  "attempts": 2,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-08T21:12:13Z",
-  "verification_run_id": "source-discovery-attempt-1",
+  "generated_at": "2026-12-08T21:27:57Z",
+  "verification_run_id": "source-discovery-attempt-2",
   "verification_report": {
     "component_id": "comp-source-discovery",
     "criteria": [
@@ -45,73 +45,37 @@
         "id": "AC-DISC-001",
         "covers": "R-DISC-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-DISC-002",
         "covers": "R-DISC-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-DISC-003",
         "covers": "R-DISC-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-DISC-004",
         "covers": "R-DISC-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-DISC-005",
         "covers": "R-DISC-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-DISC-006",
         "covers": "R-DISC-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -121,7 +85,7 @@
       "R-DISC-004": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8636363636363636,
+    "mutation_score": 0.8571428571428571,
     "mutation_error": null,
     "assets": [
       {
@@ -157,18 +121,6 @@
     "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
     "flagged": true,
     "matches": [
-      {
-        "rule_id": "Basic Auth Credentials",
-        "risk_tier": "high",
-        "file": "specs/components/fp-config/acceptance/AC-CFG-005.md",
-        "line": 10
-      },
-      {
-        "rule_id": "Basic Auth Credentials",
-        "risk_tier": "high",
-        "file": "verification/fp-config/generated-test/test_ac_cfg_005.py",
-        "line": 30
-      },
       {
         "rule_id": "Hex High Entropy String",
         "risk_tier": "low",

@@ -1,6 +1,8 @@
-# hotdocs-criterion: sha256:c2329397e8c33e9bfece953b100293922cf10a1b69b8e3bcd5298dca2345985c
+# hotdocs-criterion: sha256:44e5cf3070c8d6c15b6879d52950f9f5f591aa4a08d3dca8230301b0842264c5
 """AC-DISC-001: detect_kind maps a file name's last extension, case-insensitively,
-to (kind, media_type), and returns None for an unknown extension or none at all."""
+to (kind, media_type), and returns None for unknown or missing extensions."""
+
+import pytest
 
 import source_discovery
 
@@ -15,19 +17,17 @@ CASES = [
 ]
 
 
-def test_detect_kind_returns_expected_results_respectively():
-    results = [source_discovery.detect_kind(path) for path, _ in CASES]
-    expected = [want for _, want in CASES]
-    normalized = [tuple(r) if r is not None else None for r in results]
-    assert normalized == expected
+@pytest.mark.parametrize("path,expected", CASES)
+def test_detect_kind_each_path(path, expected):
+    result = source_discovery.detect_kind(path)
+    if expected is None:
+        assert result is None
+    else:
+        assert result is not None
+        assert tuple(result) == expected
 
 
-def test_detect_kind_each_path_individually():
-    for path, want in CASES:
-        got = source_discovery.detect_kind(path)
-        if want is None:
-            assert got is None, path
-        else:
-            assert got is not None, path
-            assert tuple(got) == want, path
-            assert len(tuple(got)) == 2, path
+def test_detect_kind_all_paths_respectively():
+    results = [source_discovery.detect_kind(p) for p, _ in CASES]
+    normalized = [None if r is None else tuple(r) for r in results]
+    assert normalized == [e for _, e in CASES]
