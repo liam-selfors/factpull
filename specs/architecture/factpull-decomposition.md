@@ -1,0 +1,58 @@
+---
+id: arch-factpull-decomposition
+title: Factpull Component Decomposition
+status: draft
+owners: [factpull]
+---
+
+# Factpull Component Decomposition
+
+## Purpose
+
+The one place Factpull's component decomposition is declared and changed.
+Components are a flat namespace; the layers below are for reading only.
+
+## Layers and components
+
+| Layer | Component | Purpose | `depends_on` |
+| --- | --- | --- | --- |
+| foundation | `fp-records` | Source, Location, Chunk, Fact, Evidence and LogicalModel data classes; JSON (de)serialization. | — |
+| foundation | `fp-config` | `factpull.toml`: source paths, connections, model provider and names, chunk size, target. | — |
+| read | `source-discovery` | Walks paths and connections into Sources: source id, kind, content hash; skips unchanged sources against the run directory. | `fp-records`, `fp-config` |
+| read | `tabular-reader` | CSV, TSV and Excel sheets into header plus typed-text rows. | `fp-records` |
+| read | `database-reader` | Tables of a DuckDB, SQLite or PostgreSQL database into rows, with declared keys. | `fp-records`, `fp-config` |
+| read | `tree-reader` | JSON, JSONL and XML into trees with JSON-pointer locations. | `fp-records` |
+| read | `log-reader` | Log lines into records by configured or detected patterns; unmatched lines become text. | `fp-records`, `fp-config` |
+| read | `document-reader` | Plain text, Markdown, HTML, PDF, Word and email into text with page and offset locations. | `fp-records` |
+| read | `chunker` | Text into overlapping chunks at paragraph boundaries. | `fp-records` |
+| extract | `table-profiler` | Rows into column profiles: inferred logical type, nulls, distinct counts, candidate keys, inclusion dependencies. | `fp-records` |
+| extract | `tree-flattener` | Trees into parent and child tables with generated keys, then profiled like tables. | `fp-records`, `table-profiler` |
+| extract | `llm-client` | One model call with a tool schema and structured reply; provider seam; on-disk response cache. | `fp-config` |
+| extract | `fact-extractor` | Chunks into facts through `llm-client`; span verification (`D3`). | `fp-records`, `llm-client` |
+| extract | `value-normalizer` | Dates, timestamps, amounts with currency, quantities with units, booleans into canonical values. | `fp-records` |
+| extract | `entity-resolver` | Merges facts that name the same entity into one entity key per entity. | `fp-records`, `value-normalizer` |
+| model | `schema-inferer` | Profiles and resolved facts into a LogicalModel; merges entity types across sources; repairs from dmt compile errors. | `fp-records`, `table-profiler`, `llm-client` |
+| model | `dmt-writer` | A LogicalModel into an output project: `models/*.yml`, `dmt_project.yml`, `profiles.yml`. | `fp-records`, `fp-config` |
+| model | `dmt-runner` | Runs `dmt compile`, `plan`, `apply` and `test` in the output project; parses results (`D1`). | `fp-config` |
+| model | `record-loader` | Inserts entity rows and the provenance table into the target after `dmt apply`. | `fp-records`, `fp-config` |
+| tasks | `scan-task` | `scan` verb. | `source-discovery`, `fp-config` |
+| tasks | `build-task` | `extract` and `build` verbs: the whole pipeline. | every read, extract and model component |
+| tasks | `query-task` | `query` and `review` verbs. | `fp-config`, `fp-records` |
+| entry | `factpull-cli` | The `factpull` command: routes verbs to task `main`s by path. | — |
+
+## Rules
+
+- A component reaches a dependency by path, as dmt does (`D1` of dmt);
+  every library function that loads a dependency takes a keyword
+  `repo_root` defaulting to the current working directory.
+- Only `llm-client` calls a model. Only `dmt-runner` starts `dmt`.
+- Only `database-reader` and `record-loader` open database connections.
+- Only task components and `factpull-cli` read `sys.argv`, write to
+  stdout, or set an exit code.
+- Third-party packages allowed at run time: `PyYAML`, `duckdb`,
+  `psycopg`, `openpyxl`, `pypdf`, `python-docx`, `beautifulsoup4`,
+  `anthropic`; and the `dmt` command on `PATH`.
+
+## Change log
+
+- Initial draft.

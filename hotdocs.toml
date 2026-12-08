@@ -1,0 +1,3 @@
+[llm]
+provider = "claude-cli"
+model = "claude-sonnet-5"
