@@ -1,4 +1,6 @@
-# hotdocs-criterion: sha256:d3d0e09f630cb287713548db763f5a4e0f3d19af9a9f778d9465edec2e2e6fe8
+# hotdocs-criterion: sha256:2c549c0f7b62f20df72a1f6c93b877c9a88fdf83bdaf316d5de0151ad6fc608b
+"""AC-REC-009: *_from_dict raises RecordFormatError naming the offending key."""
+
 import copy
 
 import pytest
@@ -6,7 +8,7 @@ import pytest
 import fp_records
 
 
-def valid_location():
+def valid_location_dict():
     return {
         "row": None,
         "column": None,
@@ -17,16 +19,16 @@ def valid_location():
     }
 
 
-def valid_evidence():
+def valid_evidence_dict():
     return {
         "source_id": "sources/memo.md",
-        "location": valid_location(),
+        "location": valid_location_dict(),
         "quote": "Jane Doe as CFO",
         "confidence": 0.9,
     }
 
 
-def valid_attribute_fact():
+def valid_attribute_fact_dict():
     return {
         "kind": "attribute",
         "entity_type": "person",
@@ -37,11 +39,38 @@ def valid_attribute_fact():
         "target_type": None,
         "target_name": None,
         "relation": None,
-        "evidence": valid_evidence(),
+        "evidence": valid_evidence_dict(),
     }
 
 
-def valid_source():
+def valid_entity_fact_dict():
+    return {
+        "kind": "entity",
+        "entity_type": "company",
+        "entity_name": "Acme Corp",
+        "attribute": None,
+        "value": None,
+        "value_type": None,
+        "target_type": None,
+        "target_name": None,
+        "relation": None,
+        "evidence": {
+            "source_id": "sources/memo.md",
+            "location": {
+                "row": None,
+                "column": None,
+                "pointer": None,
+                "start": 0,
+                "end": 9,
+                "page": None,
+            },
+            "quote": "Acme Corp",
+            "confidence": 0.92,
+        },
+    }
+
+
+def valid_source_dict():
     return {
         "source_id": "sources/customers.csv",
         "kind": "table",
@@ -52,7 +81,7 @@ def valid_source():
     }
 
 
-def valid_model():
+def valid_model_dict():
     return {
         "entity_types": [
             {
@@ -91,26 +120,34 @@ def valid_model():
     }
 
 
-def valid_chunk():
+def valid_chunk_dict():
+    text = "Acme Corp hired Jane Doe as CFO."
     return {
         "source_id": "sources/memo.md",
         "index": 0,
         "start": 0,
-        "end": 9,
-        "text": "Acme Corp",
+        "end": len(text),
+        "text": text,
         "page": None,
     }
 
 
-def test_baseline_dicts_are_valid():
-    fp_records.fact_from_dict(copy.deepcopy(valid_attribute_fact()))
-    fp_records.source_from_dict(copy.deepcopy(valid_source()))
-    fp_records.model_from_dict(copy.deepcopy(valid_model()))
-    fp_records.chunk_from_dict(copy.deepcopy(valid_chunk()))
+def test_baseline_dicts_are_accepted():
+    # Sanity check: the unmodified dicts are valid, so each failure below is
+    # caused by the single mutation under test.
+    fp_records.fact_from_dict(valid_attribute_fact_dict())
+    fp_records.fact_from_dict(valid_entity_fact_dict())
+    fp_records.source_from_dict(valid_source_dict())
+    fp_records.model_from_dict(valid_model_dict())
+    fp_records.chunk_from_dict(valid_chunk_dict())
+
+
+def test_record_format_error_is_value_error():
+    assert issubclass(fp_records.RecordFormatError, ValueError)
 
 
 def test_fact_value_type_outside_closed_set():
-    d = valid_attribute_fact()
+    d = valid_attribute_fact_dict()
     d["value_type"] = "money"
     with pytest.raises(fp_records.RecordFormatError) as excinfo:
         fp_records.fact_from_dict(d)
@@ -118,7 +155,15 @@ def test_fact_value_type_outside_closed_set():
 
 
 def test_fact_evidence_confidence_wrong_type():
-    d = valid_attribute_fact()
+    d = valid_entity_fact_dict()
+    d["evidence"]["confidence"] = "high"
+    with pytest.raises(fp_records.RecordFormatError) as excinfo:
+        fp_records.fact_from_dict(d)
+    assert "confidence" in str(excinfo.value)
+
+
+def test_attribute_fact_evidence_confidence_wrong_type():
+    d = valid_attribute_fact_dict()
     d["evidence"]["confidence"] = "high"
     with pytest.raises(fp_records.RecordFormatError) as excinfo:
         fp_records.fact_from_dict(d)
@@ -126,7 +171,7 @@ def test_fact_evidence_confidence_wrong_type():
 
 
 def test_source_kind_outside_closed_set():
-    d = valid_source()
+    d = valid_source_dict()
     d["kind"] = "blob"
     with pytest.raises(fp_records.RecordFormatError) as excinfo:
         fp_records.source_from_dict(d)
@@ -134,7 +179,7 @@ def test_source_kind_outside_closed_set():
 
 
 def test_model_first_field_missing_type():
-    d = valid_model()
+    d = valid_model_dict()
     del d["entity_types"][0]["fields"][0]["type"]
     with pytest.raises(fp_records.RecordFormatError) as excinfo:
         fp_records.model_from_dict(d)
@@ -142,12 +187,16 @@ def test_model_first_field_missing_type():
 
 
 def test_chunk_start_wrong_type():
-    d = valid_chunk()
+    d = valid_chunk_dict()
     d["start"] = "0"
     with pytest.raises(fp_records.RecordFormatError) as excinfo:
         fp_records.chunk_from_dict(d)
     assert "start" in str(excinfo.value)
 
 
-def test_record_format_error_is_value_error():
-    assert issubclass(fp_records.RecordFormatError, ValueError)
+def test_input_dicts_are_independent_copies():
+    # Guard against helper aliasing: each builder returns a fresh dict.
+    a = valid_attribute_fact_dict()
+    b = copy.deepcopy(a)
+    a["evidence"]["confidence"] = "high"
+    assert valid_attribute_fact_dict() == b

@@ -1,6 +1,4 @@
-# hotdocs-criterion: sha256:35c16156703fd9effd7e5ade2ccb6b166283ad643a1c65c0611ee46d8df04a59
-"""AC-REC-003: fact_id ignores confidence but depends on value; ids are 16 lowercase hex chars."""
-
+# hotdocs-criterion: sha256:b5ea763c4f51e4404e76644829259c022b2c790853cdcecf17b1f55382aad884
 import re
 
 import fp_records
@@ -8,17 +6,12 @@ import fp_records
 
 def make_fact(value, confidence):
     location = fp_records.Location(
-        row=None,
-        column=None,
-        pointer=None,
-        start=0,
-        end=15,
-        page=None,
+        row=None, column=None, pointer=None, start=0, end=15, page=None
     )
     evidence = fp_records.Evidence(
         source_id="sources/memo.md",
         location=location,
-        quote="Jane Doe as " + value,
+        quote="Jane Doe as CFO",
         confidence=confidence,
     )
     return fp_records.Fact(
@@ -35,22 +28,22 @@ def make_fact(value, confidence):
     )
 
 
+HEX16 = re.compile(r"\A[0-9a-f]{16}\Z")
+
+
 def test_ac_rec_003_fact_id_ignores_confidence_and_depends_on_value():
-    low = make_fact("CFO", 0.4)
-    high = make_fact("CFO", 0.9)
-    # The third fact differs only in value from the first.
-    other = make_fact("CFO", 0.4)
-    other.value = "CEO"
+    first = make_fact("CFO", 0.4)
+    second = make_fact("CFO", 0.9)
+    third = make_fact("CEO", 0.4)
 
-    id_low = fp_records.fact_id(low)
-    id_high = fp_records.fact_id(high)
-    id_other = fp_records.fact_id(other)
+    id_first = fp_records.fact_id(first)
+    id_second = fp_records.fact_id(second)
+    id_third = fp_records.fact_id(third)
 
-    assert id_low == id_high
-    assert id_other != id_low
-    assert id_other != id_high
+    assert id_first == id_second
+    assert id_third != id_first
+    assert id_third != id_second
 
-    hex16 = re.compile(r"[0-9a-f]{16}")
-    for fid in (id_low, id_high, id_other):
-        assert isinstance(fid, str)
-        assert hex16.fullmatch(fid) is not None, fid
+    for value in (id_first, id_second, id_third):
+        assert isinstance(value, str)
+        assert HEX16.match(value), value

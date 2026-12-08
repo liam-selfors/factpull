@@ -1,5 +1,6 @@
-# hotdocs-criterion: sha256:3b11ffd7a830bced47b4b6b5f7f1424906b4a4f137c01c9f563afe2285273777
-import copy
+# hotdocs-criterion: sha256:5f674eae1f3546ce71ebde862a62192743b8f1aa9af71f66eb2d1bff5e6f3593
+"""AC-REC-007: fact_id hashes to_dict(f) without evidence.confidence and does not mutate f."""
+
 import hashlib
 import json
 
@@ -10,9 +11,14 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def make_fact():
+def _make_fact():
     location = fp_records.Location(
-        row=None, column=None, pointer=None, start=0, end=9, page=None
+        row=None,
+        column=None,
+        pointer=None,
+        start=0,
+        end=9,
+        page=None,
     )
     evidence = fp_records.Evidence(
         source_id="sources/memo.md",
@@ -34,28 +40,33 @@ def make_fact():
     )
 
 
-def test_ac_rec_007_fact_id_hashes_to_dict_without_confidence():
-    f = make_fact()
+def test_ac_rec_007_fact_id_excludes_confidence_and_does_not_mutate():
+    f = _make_fact()
 
-    d = copy.deepcopy(fp_records.to_dict(f))
-    assert d["evidence"]["confidence"] == 0.7
+    result = fp_records.fact_id(f)
+
+    d = fp_records.to_dict(f)
     del d["evidence"]["confidence"]
     text = json.dumps(d, sort_keys=True, separators=(",", ":"))
     expected = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
-    result = fp_records.fact_id(f)
-
     assert isinstance(result, str)
+    assert result == expected
     assert len(result) == 16
     assert result == result.lower()
-    assert all(c in "0123456789abcdef" for c in result)
-    assert result == expected
 
-    # fact_id must not have modified f or anything reachable from it
     after = fp_records.to_dict(f)
-    assert after["evidence"]["confidence"] == 0.7
+    assert field(field(after, "evidence"), "confidence") == 0.7
     assert field(field(f, "evidence"), "confidence") == 0.7
 
-    # Calling again yields the same id and still leaves confidence intact
-    assert fp_records.fact_id(f) == expected
-    assert fp_records.to_dict(f)["evidence"]["confidence"] == 0.7
+
+def test_ac_rec_007_fact_id_repeated_call_unchanged():
+    f = _make_fact()
+    before = fp_records.to_dict(f)
+
+    first = fp_records.fact_id(f)
+    second = fp_records.fact_id(f)
+
+    assert first == second
+    assert fp_records.to_dict(f) == before
+    assert field(field(fp_records.to_dict(f), "evidence"), "confidence") == 0.7

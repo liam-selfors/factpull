@@ -1,4 +1,6 @@
-# hotdocs-criterion: sha256:20cc321577ad8bcfa583fd338919d4e54e8c76060584979e8637697d21b89878
+# hotdocs-criterion: sha256:8eb7a8d23b9b5dfe355a8bc156f96772c2e3a9241b7f66736b4013775e99fe19
+"""AC-REC-010: dataclasses built with only required fields get the documented defaults."""
+
 import fp_records
 
 
@@ -29,6 +31,14 @@ def test_entity_type_source_ids_not_shared():
     assert field(x, "source_ids") == ["f"]
 
 
+def test_entity_type_list_defaults():
+    x = fp_records.EntityType(name="a")
+    assert field(x, "description") is None
+    assert field(x, "primary_key") == []
+    assert field(x, "fields") == []
+    assert field(x, "source_ids") == []
+
+
 def test_field_defaults():
     f = fp_records.Field(name="id", type="bigint")
     assert field(f, "nullable") is True
@@ -44,12 +54,6 @@ def test_evidence_defaults():
         assert field(loc, name) is None, name
 
 
-def test_location_all_none():
-    loc = fp_records.Location()
-    for name in ("row", "column", "pointer", "start", "end", "page"):
-        assert field(loc, name) is None, name
-
-
 def test_logical_model_defaults():
     m = fp_records.LogicalModel()
     assert field(m, "entity_types") == []
@@ -59,15 +63,11 @@ def test_logical_model_defaults():
 def test_logical_model_lists_not_shared():
     a = fp_records.LogicalModel()
     b = fp_records.LogicalModel()
-    a.entity_types.append(fp_records.EntityType(name="a"))
+    a.entity_types.append(fp_records.EntityType(name="x"))
     a.relationships.append(
         fp_records.Relationship(
-            name="r",
-            from_entity="a",
-            from_fields=["x"],
-            to_entity="b",
-            to_fields=["y"],
+            name="r", from_entity="x", from_fields=["id"], to_entity="y", to_fields=["id"]
         )
     )
-    assert b.entity_types == []
-    assert b.relationships == []
+    assert field(b, "entity_types") == []
+    assert field(b, "relationships") == []
