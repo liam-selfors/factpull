@@ -4,9 +4,9 @@ Covers: R-DISC-004
 Kind: generated-test
 
 ```gherkin
-Given Sources a.csv (hash "11...1", 64 characters), b.csv (hash "22...2") and
-  c.csv (hash "33...3"), and a state file mapping "a.csv" to "11...1",
-  "b.csv" to "99...9" and "old.csv" to "44...4"
+Given Sources a.csv (hash "1" * 64), b.csv (hash "2" * 64) and
+  c.csv (hash "3" * 64), and a state file mapping "a.csv" to "1" * 64,
+  "b.csv" to "9" * 64 and "old.csv" to "4" * 64
 When compare(sources, state_path) is called
 Then the result is ScanResult(new=["c.csv"], changed=["b.csv"],
   unchanged=["a.csv"], removed=["old.csv"])
