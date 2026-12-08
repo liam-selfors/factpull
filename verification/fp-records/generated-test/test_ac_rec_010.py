@@ -1,6 +1,4 @@
-# hotdocs-criterion: sha256:ab0010fff6c3fcb1d5946b81cfee2ddb3b4b2135704cb24858aed7c4303e5597
-"""AC-REC-010: dataclass defaults when built with only required fields (R-REC-005)."""
-
+# hotdocs-criterion: sha256:20cc321577ad8bcfa583fd338919d4e54e8c76060584979e8637697d21b89878
 import fp_records
 
 
@@ -19,16 +17,16 @@ def test_source_defaults():
 def test_source_meta_not_shared():
     a = fp_records.Source(source_id="s", kind="text", content_hash="0" * 64)
     b = fp_records.Source(source_id="s", kind="text", content_hash="0" * 64)
-    field(a, "meta")["k"] = "v"
-    assert field(b, "meta") == {}
+    a.meta["k"] = "v"
+    assert b.meta == {}
 
 
 def test_entity_type_source_ids_not_shared():
     x = fp_records.EntityType(name="a")
     y = fp_records.EntityType(name="a")
-    field(x, "source_ids").append("f")
-    assert field(x, "source_ids") == ["f"]
+    x.source_ids.append("f")
     assert field(y, "source_ids") == []
+    assert field(x, "source_ids") == ["f"]
 
 
 def test_field_defaults():
@@ -46,9 +44,30 @@ def test_evidence_defaults():
         assert field(loc, name) is None, name
 
 
+def test_location_all_none():
+    loc = fp_records.Location()
+    for name in ("row", "column", "pointer", "start", "end", "page"):
+        assert field(loc, name) is None, name
+
+
 def test_logical_model_defaults():
     m = fp_records.LogicalModel()
     assert field(m, "entity_types") == []
     assert field(m, "relationships") == []
-    assert isinstance(field(m, "entity_types"), list)
-    assert isinstance(field(m, "relationships"), list)
+
+
+def test_logical_model_lists_not_shared():
+    a = fp_records.LogicalModel()
+    b = fp_records.LogicalModel()
+    a.entity_types.append(fp_records.EntityType(name="a"))
+    a.relationships.append(
+        fp_records.Relationship(
+            name="r",
+            from_entity="a",
+            from_fields=["x"],
+            to_entity="b",
+            to_fields=["y"],
+        )
+    )
+    assert b.entity_types == []
+    assert b.relationships == []

@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:662fa1b5f7b5570376648829b4ca7557b5ba275c33fc97b9835ba1387e2fec71
+# hotdocs-criterion: sha256:3b11ffd7a830bced47b4b6b5f7f1424906b4a4f137c01c9f563afe2285273777
 import copy
 import hashlib
 import json
@@ -34,16 +34,12 @@ def make_fact():
     )
 
 
-def test_fact_id_is_sha256_prefix_of_dict_without_confidence():
+def test_ac_rec_007_fact_id_hashes_to_dict_without_confidence():
     f = make_fact()
 
-    # Build d from a deep copy so computing the expectation cannot affect f.
     d = copy.deepcopy(fp_records.to_dict(f))
-    ev = field(d, "evidence")
-    assert isinstance(ev, dict)
-    assert ev["confidence"] == 0.7
-    del ev["confidence"]
-
+    assert d["evidence"]["confidence"] == 0.7
+    del d["evidence"]["confidence"]
     text = json.dumps(d, sort_keys=True, separators=(",", ":"))
     expected = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
@@ -55,15 +51,11 @@ def test_fact_id_is_sha256_prefix_of_dict_without_confidence():
     assert all(c in "0123456789abcdef" for c in result)
     assert result == expected
 
-    # fact_id must not have mutated the fact's confidence.
+    # fact_id must not have modified f or anything reachable from it
     after = fp_records.to_dict(f)
-    assert field(field(after, "evidence"), "confidence") == 0.7
+    assert after["evidence"]["confidence"] == 0.7
     assert field(field(f, "evidence"), "confidence") == 0.7
 
-
-def test_fact_id_called_twice_leaves_confidence_and_is_stable():
-    f = make_fact()
-    first = fp_records.fact_id(f)
-    second = fp_records.fact_id(f)
-    assert first == second
+    # Calling again yields the same id and still leaves confidence intact
+    assert fp_records.fact_id(f) == expected
     assert fp_records.to_dict(f)["evidence"]["confidence"] == 0.7

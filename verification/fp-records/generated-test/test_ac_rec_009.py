@@ -1,9 +1,4 @@
-# hotdocs-criterion: sha256:0104204c61f00f195e14f3729c3880c70c09dc7323ee11586833a0b4ab26d10d
-"""AC-REC-009: *_from_dict functions raise RecordFormatError naming the bad key.
-
-Covers: R-REC-004
-"""
-
+# hotdocs-criterion: sha256:d3d0e09f630cb287713548db763f5a4e0f3d19af9a9f778d9465edec2e2e6fe8
 import copy
 
 import pytest
@@ -97,71 +92,61 @@ def valid_model():
 
 
 def valid_chunk():
-    text = "Acme Corp hired Jane Doe as CFO."
     return {
         "source_id": "sources/memo.md",
         "index": 0,
         "start": 0,
-        "end": len(text),
-        "text": text,
+        "end": 9,
+        "text": "Acme Corp",
         "page": None,
     }
 
 
-def bad_fact_value_type():
+def test_baseline_dicts_are_valid():
+    fp_records.fact_from_dict(copy.deepcopy(valid_attribute_fact()))
+    fp_records.source_from_dict(copy.deepcopy(valid_source()))
+    fp_records.model_from_dict(copy.deepcopy(valid_model()))
+    fp_records.chunk_from_dict(copy.deepcopy(valid_chunk()))
+
+
+def test_fact_value_type_outside_closed_set():
     d = valid_attribute_fact()
     d["value_type"] = "money"
-    return d
+    with pytest.raises(fp_records.RecordFormatError) as excinfo:
+        fp_records.fact_from_dict(d)
+    assert "value_type" in str(excinfo.value)
 
 
-def bad_fact_confidence():
+def test_fact_evidence_confidence_wrong_type():
     d = valid_attribute_fact()
     d["evidence"]["confidence"] = "high"
-    return d
+    with pytest.raises(fp_records.RecordFormatError) as excinfo:
+        fp_records.fact_from_dict(d)
+    assert "confidence" in str(excinfo.value)
 
 
-def bad_source_kind():
+def test_source_kind_outside_closed_set():
     d = valid_source()
     d["kind"] = "blob"
-    return d
+    with pytest.raises(fp_records.RecordFormatError) as excinfo:
+        fp_records.source_from_dict(d)
+    assert "kind" in str(excinfo.value)
 
 
-def bad_model_field_type():
+def test_model_first_field_missing_type():
     d = valid_model()
     del d["entity_types"][0]["fields"][0]["type"]
-    return d
+    with pytest.raises(fp_records.RecordFormatError) as excinfo:
+        fp_records.model_from_dict(d)
+    assert "type" in str(excinfo.value)
 
 
-def bad_chunk_start():
+def test_chunk_start_wrong_type():
     d = valid_chunk()
     d["start"] = "0"
-    return d
-
-
-CASES = [
-    ("fact_value_type", "fact_from_dict", valid_attribute_fact, bad_fact_value_type, "value_type"),
-    ("fact_confidence", "fact_from_dict", valid_attribute_fact, bad_fact_confidence, "confidence"),
-    ("source_kind", "source_from_dict", valid_source, bad_source_kind, "kind"),
-    ("model_field_type", "model_from_dict", valid_model, bad_model_field_type, "type"),
-    ("chunk_start", "chunk_from_dict", valid_chunk, bad_chunk_start, "start"),
-]
-
-
-@pytest.mark.parametrize(
-    "func_name, make_valid, make_bad, key",
-    [(c[1], c[2], c[3], c[4]) for c in CASES],
-    ids=[c[0] for c in CASES],
-)
-def test_from_dict_raises_record_format_error_naming_key(func_name, make_valid, make_bad, key):
-    func = getattr(fp_records, func_name)
-
-    # Sanity: the untouched dict is valid and parses without error.
-    func(copy.deepcopy(make_valid()))
-
     with pytest.raises(fp_records.RecordFormatError) as excinfo:
-        func(make_bad())
-
-    assert key in str(excinfo.value)
+        fp_records.chunk_from_dict(d)
+    assert "start" in str(excinfo.value)
 
 
 def test_record_format_error_is_value_error():
