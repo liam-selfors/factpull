@@ -48,9 +48,11 @@ duckdb_path = "factpull.duckdb"     # str, relative to the workspace or absolute
 postgres_url = ""            # str; required (non-empty) when target is "postgres"
 ```
 
-Relative paths in `sources.paths`, `output.project_dir` and
-`output.duckdb_path` are resolved against the workspace and stored as
-absolute paths. In a connection `url`, each `${NAME}` is replaced by
+The fields resolved against the workspace are exactly `sources.paths`,
+`output.project_dir` and `output.duckdb_path`. `Config.workspace` is
+`os.path.abspath` of the `workspace` argument; each relative value `v` is
+stored as `os.path.join(Config.workspace, v)`, and an absolute value is
+stored unchanged. Symlinks are not resolved. In a connection `url`, each `${NAME}` is replaced by
 `environ[NAME]`; so is each `${NAME}` in `output.postgres_url`.
 
 ## Errors

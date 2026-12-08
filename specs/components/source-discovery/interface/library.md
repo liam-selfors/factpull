@@ -11,7 +11,10 @@ class DiscoveryError(Exception)
 ```
 
 `Source` is `fp-records`' `Source`, reached through dependency loading
-with `repo_root`. `ScanResult` is a dataclass (`eq=True`) with the fields
+with `repo_root`. The module exposes that class as its attribute `Source`
+(loaded from the current working directory's `gen/` at import time), so
+callers build sources with `source_discovery.Source(...)`; `compare` and
+`save_state` read only a source's `source_id` and `content_hash`. `ScanResult` is a dataclass (`eq=True`) with the fields
 of `interface/data/ScanResult.md`.
 
 ## Kinds by extension
@@ -46,6 +49,7 @@ absolute path with `/` separators. `exclude` patterns are matched with
 
 ## State file
 
-The state file is UTF-8 JSON: an object mapping each source id to its
-content hash, keys sorted, 2-space indent, with a trailing newline.
+The state file's text is exactly
+`json.dumps({source_id: content_hash, ...}, indent=2, sort_keys=True) + "\n"`
+(default separators and `ensure_ascii`), encoded as UTF-8.
 `save_state` creates parent directories.

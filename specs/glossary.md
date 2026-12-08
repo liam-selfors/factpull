@@ -50,6 +50,9 @@ Canonical vocabulary for this project's specs: every spec uses these terms as de
   cache and intermediate artifacts; never committed.
 - **Output project** — the dmt project Factpull writes, by default at
   `<workspace>/model/`.
+- **Slug** — a component's id without the `comp-` prefix (`fp-records` for
+  `comp-fp-records`). Its module file sits directly in `gen/<slug>/`, named
+  after the slug with `-` replaced by `_` (`gen/fp-records/fp_records.py`).
 - **Dependency loading** — how one component reaches another at run time:
   by file path, from `<repo_root>/gen/<slug>/` when that directory exists,
   otherwise from the same path under the tool root (the parent of the
