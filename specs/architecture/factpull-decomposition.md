@@ -36,9 +36,9 @@ Components are a flat namespace; the layers below are for reading only.
 | model | `dmt-writer` | A LogicalModel into an output project: `models/factpull.yml`, `dmt_project.yml`, `profiles.yml`. | `fp-records` |
 | model | `dmt-runner` | Runs `dmt compile`, `plan`, `apply` and `test` in the output project; parses results (`D1`). | `fp-config` |
 | model | `record-loader` | Inserts entity rows and the provenance table into the target after `dmt apply`. | `fp-records`, `fp-config` |
-| tasks | `scan-task` | `scan` verb. | `source-discovery`, `fp-config` |
-| tasks | `build-task` | `extract` and `build` verbs: the whole pipeline. | every read, extract and model component |
-| tasks | `query-task` | `query` and `review` verbs. | `fp-config`, `fp-records` |
+| tasks | `scan-task` | `init` and `scan` verbs. | `fp-config`, `source-discovery` |
+| tasks | `build-task` | `build` verb: the whole pipeline (tables only in its first version). | `fp-config`, `source-discovery`, `tabular-reader`, `table-profiler`, `table-modeler`, `dmt-writer`, `dmt-runner`, `record-loader` |
+| tasks | `query-task` | `query` verb. | `fp-config` |
 | entry | `factpull-cli` | The `factpull` command: routes verbs to task `main`s by path. | — |
 
 ## Rules
@@ -47,7 +47,8 @@ Components are a flat namespace; the layers below are for reading only.
   `specs/architecture/dependency-loading.md` states, and names that
   document with `Implements:` on its interface.
 - Only `llm-client` calls a model. Only `dmt-runner` starts `dmt`.
-- Only `database-reader` and `record-loader` open database connections.
+- Only `database-reader`, `record-loader` and `query-task` open database
+  connections.
 - Only task components and `factpull-cli` read `sys.argv`, write to
   stdout, or set an exit code.
 - Third-party packages allowed at run time: `PyYAML`, `duckdb`,

@@ -5,14 +5,20 @@ Implements: `specs/architecture/dependency-loading.md`
 One module file, `record_loader.py`.
 
 ```
+class RowBatch
+class ProvenanceRow
 convert(text: str | None, logical_type: str) -> object
 load(target: str, duckdb_path: str, postgres_url: str, schema: str, batches: list[RowBatch], *, repo_root: str = ".") -> dict[str, int]
 PROVENANCE_TABLE = "factpull_provenance"
 class LoadError(Exception)
 ```
 
-`RowBatch` and `ProvenanceRow` are dataclasses (`eq=True`) with the
-fields of `interface/data/RowBatch.md`. `load` returns the number of rows
+`record_loader.py` defines and exports two dataclasses (`eq=True`),
+built by keyword with fields in the order of `interface/data/RowBatch.md`:
+`RowBatch(entity: str, columns: list[str], types: list[str], rows:
+list[list[str | None]], provenance: list[ProvenanceRow])` and
+`ProvenanceRow(entity: str, entity_key: str, field: str, source_id: str,
+location: str, quote: str, confidence: float)`. `load` returns the number of rows
 inserted per entity, plus the key `factpull_provenance`.
 
 ## Conversion

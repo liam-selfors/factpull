@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "factpull"
+version = "0.1.0"
+description = "Pull facts from structured, semi-structured and unstructured sources into a working dmt data model."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "PyYAML>=6",
+  "duckdb>=1.1",
+  "openpyxl>=3.1",
+  "dmt-modeling @ git+https://github.com/liam-selfors/dmt",
+]
+
+[project.optional-dependencies]
+postgres = ["psycopg[binary]>=3.2"]
+
+[project.scripts]
+factpull = "factpull_entry:main"
+
+# The components under gen/ are data found by path
+# (specs/architecture/dependency-loading.md), not importable packages.
+# Only the entry module is a Python module; use an editable install.
+[tool.setuptools]
+py-modules = ["factpull_entry"]
+
+[tool.setuptools.package-dir]
+"" = "tools"

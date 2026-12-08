@@ -39,7 +39,9 @@ stripped) and returns the first rule that every one of them satisfies:
    `p` would exceed 38, `float64` instead.
 5. Each is a valid calendar date `YYYY-MM-DD`: `date`.
 6. Each matches `YYYY-MM-DD` then `T` or a space then `HH:MM` with
-   optional `:SS` and optional fraction, and is a valid date-time:
+   optional `:SS` and optional fraction, and is a valid date-time (a valid calendar date, hour 00–23, minute
+   00–59, second 00–59; the fraction is `.` and one or more digits; an
+   offset's hour 00–23 and minute 00–59; `24:00` is not valid):
    `timestamp_tz` when every value ends in `Z` or a `±HH:MM` offset,
    `timestamp` when none does; when some do and some do not, rule 7.
 7. Otherwise `string(n)`, `n` the smallest of 16, 64, 256, 1024, 4096 at
@@ -49,7 +51,9 @@ stripped) and returns the first rule that every one of them satisfies:
 
 `profile_table` normalizes the table name and each column name (by
 position), then de-duplicates column names by appending `_2`, `_3`, … to
-later repeats. For each column it records the inferred type, whether any
+later repeats. Each column's `source_name` is its header text exactly as given in
+`columns`, before normalization and de-duplication. For each column it
+records the inferred type, whether any
 value is `None`, the null count, the distinct non-null count and the
 longest value's length (0 when none). A column is a *key candidate* when
 it has no `None`, at least one row, and no repeated value, and its type

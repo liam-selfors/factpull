@@ -24,7 +24,10 @@ executable), it raises `DmtNotFound` whose message contains
 result has `exit_code` `-1`, `timed_out` `True`, and whatever output was
 captured (empty strings when none).
 
-`ok` is `exit_code == 0`. `diagnostics` is `parse_diagnostics(stdout + "\n" + stderr)`.
+When the process exits before the timeout, the result has `args` equal
+to the `args` argument (without `dmt_command`), `exit_code` the process's
+return code, `timed_out` `False`, and the full captured output. `ok` is
+`exit_code == 0`. `diagnostics` is `parse_diagnostics(stdout + "\n" + stderr)`.
 `tests` is `parse_test_summary(stdout)`.
 
 ## dmt's output
@@ -48,5 +51,7 @@ policy; `3` usage or configuration error; `4` connection error.
 
 ## Build sequence
 
-`build` runs, in order, `compile`, `plan`, `apply`, `test`, stopping
+`build` calls `run_dmt(project_dir, [cmd], dmt_command=dmt_command,
+env=env)` for each `cmd` of `compile`, `plan`, `apply`, `test`, in that
+order, with no other arguments, stopping
 after the first result whose `ok` is false, and returns the results run.
