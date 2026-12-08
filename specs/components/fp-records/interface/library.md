@@ -34,7 +34,10 @@ A facts file is UTF-8 JSON Lines with no header: one line per fact, in list
 order, each line being `json.dumps(to_dict(fact), ensure_ascii=False)` (the
 default separators `", "` and `": "`) followed by `\n`. The file ends with
 `\n` after the last fact; an empty list writes an empty file. Blank or
-whitespace-only lines are ignored when reading.
+whitespace-only lines are ignored when reading. `read_facts` parses each
+other line with `json.loads` and builds it with `fact_from_dict`, so for any
+list of valid facts, `read_facts(p) == facts` after `write_facts(facts, p)`,
+with nested `Evidence` and `Location` rebuilt as dataclasses.
 
 ## Validation order
 
