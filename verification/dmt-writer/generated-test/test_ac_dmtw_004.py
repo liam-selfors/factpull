@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:765311d3e07dec0584532fd340c18d717cc11dad2ee7d4cf7e7afebf25130562
+# hotdocs-criterion: sha256:b31ce4758b20c256f6c0ae30775fd7516364a2465b5e9f875dd810a936df441e
 import importlib.util
 import os
 import sys
@@ -18,12 +18,10 @@ def load_module(path, module_name):
 
 
 def _gen_dir():
-    return next(
-        p for p in Path(dmt_writer.__file__).resolve().parents if p.name == "gen"
-    )
+    return next(p for p in Path(dmt_writer.__file__).resolve().parents if p.name == "gen")
 
 
-def _tool_root():
+def _repo_root():
     return str(_gen_dir().parent)
 
 
@@ -32,10 +30,12 @@ def _fp_records():
     flat = base / "fp_records.py"
     path = flat if flat.is_file() else base / "fp_records" / "__init__.py"
     existing = sys.modules.get("fp_records")
-    if existing is not None:
-        existing_file = getattr(existing, "__file__", None)
-        if existing_file and os.path.realpath(existing_file) == os.path.realpath(str(path)):
-            return existing
+    if existing is not None and getattr(existing, "__file__", None):
+        try:
+            if Path(existing.__file__).resolve() == path.resolve():
+                return existing
+        except OSError:
+            pass
     return load_module(str(path), "fp_records")
 
 
@@ -55,9 +55,16 @@ def _one_entity_model():
                             "nullable": False,
                             "description": "",
                             "accepted_values": None,
-                        }
+                        },
+                        {
+                            "name": "email",
+                            "type": "string(320)",
+                            "nullable": True,
+                            "description": "",
+                            "accepted_values": None,
+                        },
                     ],
-                    "source_ids": [],
+                    "source_ids": ["sources/customers.csv"],
                 }
             ],
             "relationships": [],
@@ -65,7 +72,7 @@ def _one_entity_model():
     )
 
 
-def _dangling_model():
+def _ghost_model():
     fp = _fp_records()
     return fp.model_from_dict(
         {
@@ -107,36 +114,39 @@ def _dangling_model():
     )
 
 
-def test_write_project_unknown_target_raises_and_writes_nothing(tmp_path):
+def _files_under(root):
+    found = []
+    for dirpath, _dirnames, filenames in os.walk(root):
+        for name in filenames:
+            found.append(os.path.join(dirpath, name))
+    return found
+
+
+def test_unknown_target_raises_and_writes_nothing(tmp_path):
     model = _one_entity_model()
-    project_dir = tmp_path / "proj"
+    project_dir = tmp_path / "project"
     project_dir.mkdir()
+    assert _files_under(str(project_dir)) == []
 
     with pytest.raises(dmt_writer.WriteError) as excinfo:
         dmt_writer.write_project(
-            model,
-            str(project_dir),
-            "mysql",
-            "/w/f.duckdb",
-            "",
-            repo_root=_tool_root(),
+            model, str(project_dir), "mysql", "/w/f.duckdb", "", repo_root=_repo_root()
         )
 
     assert isinstance(excinfo.value, ValueError)
     assert "mysql" in str(excinfo.value)
-    files = [p for p in project_dir.rglob("*") if p.is_file()]
-    assert files == []
+    assert _files_under(str(project_dir)) == []
 
 
-def test_model_document_relationship_to_missing_entity_raises(tmp_path):
-    model = _dangling_model()
+def test_relationship_to_missing_entity_type_raises():
+    model = _ghost_model()
 
     with pytest.raises(dmt_writer.WriteError) as excinfo:
-        dmt_writer.model_document(model, "main", repo_root=_tool_root())
+        dmt_writer.model_document(model, "main", repo_root=_repo_root())
 
     assert "ghosts" in str(excinfo.value)
 
 
-def test_profile_document_bad_postgres_url_raises():
+def test_unparseable_postgres_url_raises():
     with pytest.raises(dmt_writer.WriteError):
         dmt_writer.profile_document("postgres", "/w/f.duckdb", "not a url")

@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:6da1a36b9117129018eb59a6a90a5cdc7d774acb3d63a2c485cf6d5612ed7c3f",
+  "spec_bundle_hash": "sha256:fe9d2056dc8c623b374802e6edbd1e77d2e8c872c52264216a838e1dfad88287",
   "spec_bundle_parts": {
-    "spec": "sha256:ba5d5bbbada7c681c24d17815f4e0d7eccd9b6daf627fe1c5bc33f0390535a49",
+    "spec": "sha256:46541be9958097890a552651a6422d995160f9509ba033b8640a6c8cf7cbba60",
     "dependency_code": "sha256:5214cafbcfb46bbeb23ec61d87e2d4d88357165f8d6f24ea35b25f54bf78a2f0"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-08T22:06:16Z",
+  "generated_at": "2026-12-08T22:12:55Z",
   "verification_run_id": "dmt-writer-attempt-1",
   "verification_report": {
     "component_id": "comp-dmt-writer",
@@ -126,25 +126,13 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
     "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
     "flagged": true,
     "matches": [
-      {
-        "rule_id": "Basic Auth Credentials",
-        "risk_tier": "high",
-        "file": "specs/components/dmt-writer/acceptance/AC-DMTW-002.md",
-        "line": 12
-      },
-      {
-        "rule_id": "Basic Auth Credentials",
-        "risk_tier": "high",
-        "file": "verification/dmt-writer/generated-test/test_ac_dmtw_002.py",
-        "line": 27
-      },
       {
         "rule_id": "Hex High Entropy String",
         "risk_tier": "low",

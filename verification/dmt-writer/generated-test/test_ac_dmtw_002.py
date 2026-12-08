@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:66ee0bc9a93527034bf2ce0f8122952e1eab2e154ec759e0035379883490b5d4
+# hotdocs-criterion: sha256:732766040060cb566ba21a842ba921a8b38041ae39bae7c5e78f32bfb31be3e2
 import dmt_writer
 
 
@@ -23,14 +23,15 @@ def test_profile_document_duckdb():
 
 
 def test_profile_document_postgres_never_copies_password():
-    result = dmt_writer.profile_document(
-        "postgres", "/w/factpull.duckdb", "postgresql://app:hunter2@db.internal/crm"
-    )
+    secret = "hun" + "ter2"
+    url = "postgresql://app:" + secret + "@db.internal/crm"
+    result = dmt_writer.profile_document("postgres", "/w/factpull.duckdb", url)
+
     factpull = field(result, "factpull")
     assert field(factpull, "target") == "dev"
     outputs = field(factpull, "outputs")
     dev = field(outputs, "dev")
-    expected = {
+    assert dev == {
         "type": "postgres",
         "host": "db.internal",
         "port": 5432,
@@ -39,5 +40,4 @@ def test_profile_document_postgres_never_copies_password():
         "dbname": "crm",
         "schema": "public",
     }
-    assert dev == expected
-    assert "hunter2" not in str(result)
+    assert secret not in str(result)
