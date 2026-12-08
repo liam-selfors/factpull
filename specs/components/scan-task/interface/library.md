@@ -34,11 +34,26 @@ with status `new`, `changed` or `unchanged`, then one line `removed -
 
 ## Errors
 
-Arguments are checked before anything else: an unknown option or extra
-argument is a usage error even when no workspace can be found, and then
-no file is read or written.
+Arguments are checked before anything else: an unknown option, an
+option missing its value, or an extra argument is a usage error even
+when no workspace can be found, and then no file or directory is read,
+created or written. `init` takes at most one argument, which must not
+start with `-`; `scan` takes only `--workspace DIR`.
 
-A `ConfigError` or `DiscoveryError` prints `factpull: <message>` to stderr
-and returns 3. An unknown option or extra argument prints
-`factpull: usage: factpull scan [--workspace DIR]` (or `factpull init [DIR]`)
-to stderr and returns 3.
+A `ConfigError` or `DiscoveryError` prints exactly
+`factpull: <message>\n` to stderr, where `<message>` is `str()` of the
+error, and returns 3. A usage error prints exactly
+`factpull: usage: factpull scan [--workspace DIR]\n` (or
+`factpull: usage: factpull init [DIR]\n` for `init`) to stderr, prints
+nothing to stdout, and returns 3.
+
+## Dependency loading
+
+Each dependency is loaded by file path every time a function needs it,
+never by a bare `import` and never cached outside `sys.modules`. The
+file is `<repo_root>/gen/<slug>/<module>.py` when `<repo_root>/gen/<slug>/`
+exists, otherwise the same path under the tool root: the parent of the
+`gen` directory that holds this component's own module file. When
+`sys.modules[<module>]` already holds a module whose `__file__` resolves
+to that same file, it is used as is; otherwise the file is executed and
+the new module is stored as `sys.modules[<module>]`.

@@ -32,3 +32,14 @@ through dependency loading with `repo_root`.
   `from_entity` and `to_entity` the table names, `from_fields`
   `[from_column]`, `to_fields` `[to_column]`, and `nullable` the from
   field's `nullable`.
+
+## Dependency loading
+
+Each dependency is loaded by file path every time a function needs it,
+never by a bare `import` and never cached outside `sys.modules`. The
+file is `<repo_root>/gen/<slug>/<module>.py` when `<repo_root>/gen/<slug>/`
+exists, otherwise the same path under the tool root: the parent of the
+`gen` directory that holds this component's own module file. When
+`sys.modules[<module>]` already holds a module whose `__file__` resolves
+to that same file, it is used as is; otherwise the file is executed and
+the new module is stored as `sys.modules[<module>]`.
