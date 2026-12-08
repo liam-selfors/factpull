@@ -19,6 +19,14 @@ the fields of its document, in that order, built by keyword. List fields
 default to new empty lists, dict fields to new empty dicts, `Evidence.confidence`
 to `1.0`, `Field.nullable` to true, and every other optional field to `None`.
 
+Required fields (a `*_from_dict` input without one raises
+`RecordFormatError` naming the key; every other key may be absent and takes
+its default): `Source.source_id`, `kind`, `content_hash`; `Location` none;
+`Chunk.source_id`, `index`, `start`, `end`, `text`; `Evidence.source_id`,
+`location`, `quote`; `Fact.kind`, `entity_type`, `entity_name`, `evidence`;
+`Field.name`, `type`; `EntityType.name`; `Relationship.name`, `from_entity`,
+`from_fields`, `to_entity`, `to_fields`; `LogicalModel` none.
+
 `RecordFormatError` is raised by every `*_from_dict` function and by
 `read_facts`; its message names the missing or wrongly typed key, and for
 `read_facts` the 1-based line number.
