@@ -23,6 +23,11 @@ to `1.0`, `Field.nullable` to true, and every other optional field to `None`.
 `read_facts`; its message names the missing or wrongly typed key, and for
 `read_facts` the 1-based line number.
 
+## Key order
+
+`to_dict(x)` returns a dict whose keys, at every level of nesting, are in
+the order of the data document, which is also the dataclass field order.
+
 ## Facts file format
 
 A facts file is UTF-8 JSON Lines with no header: one line per fact, in list
