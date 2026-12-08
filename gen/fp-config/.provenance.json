@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:e6d70c1818c8abbffbcc35ee8553dc87b4a46c5e2a0850629358b6fa8ff1a442",
+  "spec_bundle_hash": "sha256:df63e430bfc142bfead9d31e5007d460574fb494d492b6b842000e9d997dd01a",
   "spec_bundle_parts": {
-    "spec": "sha256:e6d70c1818c8abbffbcc35ee8553dc87b4a46c5e2a0850629358b6fa8ff1a442",
+    "spec": "sha256:df63e430bfc142bfead9d31e5007d460574fb494d492b6b842000e9d997dd01a",
     "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-08T21:10:26Z",
+  "generated_at": "2026-12-08T21:23:35Z",
   "verification_run_id": "fp-config-attempt-1",
   "verification_report": {
     "component_id": "comp-fp-config",
@@ -175,25 +175,13 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
     "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
     "flagged": true,
     "matches": [
-      {
-        "rule_id": "Basic Auth Credentials",
-        "risk_tier": "high",
-        "file": "specs/components/fp-config/acceptance/AC-CFG-005.md",
-        "line": 10
-      },
-      {
-        "rule_id": "Basic Auth Credentials",
-        "risk_tier": "high",
-        "file": "verification/fp-config/generated-test/test_ac_cfg_005.py",
-        "line": 30
-      },
       {
         "rule_id": "Hex High Entropy String",
         "risk_tier": "low",

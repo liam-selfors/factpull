@@ -1,64 +1,55 @@
-# hotdocs-criterion: sha256:57dc8cbbcef215566f53f7de7a079e53df4831efbc0da18b5bf642b5a39a4a7e
+# hotdocs-criterion: sha256:66ae3e4e661eec24202d2d79c46617f8dfdf25663e770128856066d65d61d7f8
 import pytest
 
 import fp_config
 
 
-def connection_block(name, url):
-    return (
-        "[[connections]]\n"
-        + "name = " + repr(name) + "\n"
-        + "url = " + repr(url) + "\n"
-        + "\n"
-    )
-
-
-def write_config(workspace, text):
+def write_toml(workspace, text):
     path = workspace / "factpull.toml"
     path.write_text(text, encoding="utf-8")
     return path
 
 
-CASES = [
-    (
-        "duplicate_name",
-        [("crm", "duckdb:///a.duckdb"), ("crm", "sqlite:///b.db")],
-        "connections[1].name: ",
-    ),
-    (
-        "uppercase_name",
-        [("CRM", "duckdb:///a.duckdb")],
-        "connections[0].name: ",
-    ),
-    (
-        "unsupported_scheme",
-        [("crm", "mysql://h/db")],
-        "connections[0].url: ",
-    ),
-]
-
-
-@pytest.mark.parametrize(
-    "connections,expected_prefix",
-    [(c[1], c[2]) for c in CASES],
-    ids=[c[0] for c in CASES],
-)
-def test_connection_validation_errors(tmp_path, connections, expected_prefix):
-    workspace = tmp_path / "ws"
-    workspace.mkdir()
-    text = ""
-    for name, url in connections:
-        text = text + connection_block(name, url)
-    write_config(workspace, text)
-
-    with pytest.raises(fp_config.ConfigError) as excinfo:
-        fp_config.load_config(str(workspace), environ={})
-
-    message = str(excinfo.value)
-    assert message.startswith(expected_prefix), (
-        "expected message starting " + repr(expected_prefix) + ", got " + repr(message)
+def connection_block(name, url):
+    return (
+        "[[connections]]\n"
+        + "name = " + toml_str(name) + "\n"
+        + "url = " + toml_str(url) + "\n"
+        + "\n"
     )
 
 
-def test_config_error_is_value_error():
-    assert issubclass(fp_config.ConfigError, ValueError)
+def toml_str(value):
+    escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+    return '"' + escaped + '"'
+
+
+def test_duplicate_connection_name_raises_on_second_index(tmp_path):
+    text = (
+        connection_block("crm", "duckdb:///a.duckdb")
+        + connection_block("crm", "sqlite:///b.db")
+    )
+    write_toml(tmp_path, text)
+    with pytest.raises(fp_config.ConfigError) as excinfo:
+        fp_config.load_config(str(tmp_path), environ={})
+    assert isinstance(excinfo.value, ValueError)
+    message = str(excinfo.value)
+    assert message.startswith("connections[1].name: "), message
+
+
+def test_uppercase_connection_name_raises(tmp_path):
+    text = connection_block("CRM", "duckdb:///a.duckdb")
+    write_toml(tmp_path, text)
+    with pytest.raises(fp_config.ConfigError) as excinfo:
+        fp_config.load_config(str(tmp_path), environ={})
+    message = str(excinfo.value)
+    assert message.startswith("connections[0].name: "), message
+
+
+def test_unsupported_url_scheme_raises(tmp_path):
+    text = connection_block("crm", "mysql://h/db")
+    write_toml(tmp_path, text)
+    with pytest.raises(fp_config.ConfigError) as excinfo:
+        fp_config.load_config(str(tmp_path), environ={})
+    message = str(excinfo.value)
+    assert message.startswith("connections[0].url: "), message
