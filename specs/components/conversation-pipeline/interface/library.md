@@ -9,12 +9,15 @@ MEDIA_TYPES = {"message/rfc822": "email", "application/mbox": "email", "text/vtt
                "application/x-subrip": "transcript", "application/zip": "chat"}
 is_conversation_source(source) -> bool
 build_conversations(sources: list, *, model: str | None, cache_dir: str | None = None, max_chars: int = 6000,
-                    min_confidence: float = 0.5, reserved: list[str] = (), call=None, repo_root: str = ".") -> ConvBuild
+                    min_confidence: float = 0.5, reserved: list[str] = (), call=None, passes: int = 1,
+                    ledger_dir: str | None = None, now: str | None = None, repo_root: str = ".") -> ConvBuild
+prompt_version(repo_root: str = ".") -> str
 ```
 
 `ConvBuild` is a dataclass (`eq=True`) with the fields of
 `interface/data/ConvBuild.md`, in that order. A source is read through
-its attributes `source_id`, `path` and `media_type`.
+its attributes `source_id`, `path` and `media_type`, and, when
+`ledger_dir` is given, `content_hash`.
 `is_conversation_source` is true when its `media_type` is a key of
 `MEDIA_TYPES`. Every dependency is reached through dependency loading
 with `repo_root` (from `<repo_root>/gen/<slug>/` when it exists, else
@@ -42,10 +45,34 @@ For each conversation source, in `source_id` order (others are ignored):
    `message_at(spans, fact.evidence.location.start)`: the evidence range
    is already an offset into the rendered text, so this is the message
    whose rendered line holds the start of its quote.
+4. Passes, only when `model` is not `None`: step 3 is pass 1; for each
+   `p` from 2 to `passes`, step 3 is repeated with `cache_dir`
+   `os.path.join(cache_dir, f"pass-{p}")` (`None` when `cache_dir` is
+   `None`). Only pass 1's kept facts and rejections go into the model and
+   the counts. Every pass adds, in source then pass order, an extraction
+   `{"source_id": <source_id>, "pass_no": p, "prompt_version":
+   prompt_version(repo_root), "facts": [[dataclasses.asdict(fact),
+   message_id], ...]}` over that pass's kept facts and their pairs, in
+   order.
 
 Then `conv-modeler` `model_conversations(all conversations, all
 (fact, message_id) pairs, reserved=reserved)` over every source read, in
-order, gives `model` and `batches`. `sources` counts the sources read,
+order, gives `model` and `batches`; when `ledger_dir` is given,
+`reserved` here is followed by `ledger-pipeline`'s `LEDGER_TABLES`.
+
+When `ledger_dir` is given, `ledger-pipeline`
+`record_and_detect(extractions, {source_id: content_hash of each
+conversation source, read or skipped}, ledger_dir=ledger_dir,
+model_name=model, now=now, reserved=<reserved followed by the
+conversation model's entity type names>)` follows; `ledger` is its
+`LedgerBuild`, its model's entity types and relationships are appended
+to the conversation model's, and its batches to the conversation
+batches. Otherwise `ledger` is `None`.
+
+`prompt_version(repo_root)` is the first 12 lowercase hex characters of
+the SHA-256 of `fact-extractor`'s `SYSTEM_PROMPT + "\n" + LINK_PROMPT +
+"\n" + json.dumps([SCHEMA, LINK_SCHEMA], sort_keys=True)`, so it
+changes whenever the extraction prompts or schemas change. `sources` counts the sources read,
 `conversations` and `messages` what they hold, `facts` the facts kept,
 `rejected` the extractor's rejections, and `rejected_by_reason` their
 count per `reason`, with keys in sorted order and only reasons that

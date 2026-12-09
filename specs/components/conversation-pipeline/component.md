@@ -3,7 +3,7 @@ id: comp-conversation-pipeline
 title: Conversation Pipeline
 status: draft
 owners: [factpull]
-depends_on: [comp-email-reader, comp-chat-reader, comp-transcript-reader, comp-conv-chunker, comp-fact-extractor, comp-conv-modeler]
+depends_on: [comp-email-reader, comp-chat-reader, comp-transcript-reader, comp-conv-chunker, comp-fact-extractor, comp-conv-modeler, comp-ledger-pipeline]
 realizes: [P-PULL-FACTS, P-BUILD-MODEL]
 sealed: false
 ---
@@ -49,3 +49,4 @@ None.
 ## Change log
 
 - Initial draft.
+- Extraction passes and the fact ledger (milestone 4).

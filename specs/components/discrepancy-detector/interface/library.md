@@ -1,0 +1,100 @@
+# Library
+
+Implements: `specs/architecture/dependency-loading.md`
+
+One module file, `discrepancy_detector.py`.
+
+```
+detect(ledger, current: dict[str, str], *, now: str, repo_root: str = ".") -> Detection
+discrepancy_id(kind: str, claim_key: str) -> str
+KINDS = ("unstable", "value_conflict", "superseded", "low_support")
+```
+
+`ledger` is a `fact-ledger` `Ledger`; `normalize` and `claim_key` are
+`fact-ledger`'s, reached through dependency loading with `repo_root`
+(from `<repo_root>/gen/fact-ledger/` when it exists, else from the tool
+root, the parent of the `gen` directory holding
+`discrepancy_detector.py`). `current` maps each source id now in the
+workspace to its content hash. `now` is a UTC time `YYYY-MM-DDTHH:MM:SSZ`.
+`Detection`, `Claim`, `ClaimValue`, `Discrepancy` are dataclasses
+(`eq=True`) with these fields, in order:
+
+- `Detection`: `claims`, `values`, `discrepancies`, `new_events` (lists).
+- `Claim`: `claim_key`, `kind`, `entity_type`, `entity_name`, `subject`
+  (the attribute or relation, else `None`), `target_name`,
+  `current_value`, `support`, `runs`, `first_seen`, `last_seen`.
+- `ClaimValue`: `claim_key`, `value`, `observations`, `first_seen`,
+  `last_seen`.
+- `Discrepancy`: `discrepancy_id`, `kind`, `claim_key`, `status`,
+  `values`, `observation_ids`, `source_ids`, `suggested_check`,
+  `opened_at`.
+
+## Active observations
+
+A run is active when `current[run.source_id] == run.content_hash` and
+its `(model, prompt_version)` equals that of the active-hash run of the
+same source with the latest `started_at` (ties: later in the ledger).
+An observation is active when its run is active. A claim's group runs
+are the active runs of the source(s) of its active observations.
+
+## Claims and values
+
+One `Claim` per `claim_key` of an active observation, in order of first
+active observation: `kind`, `entity_type`, `entity_name` (first
+spelling), `subject`, `target_name` from that observation's fact;
+`support` the number of distinct active runs that observed it; `runs` the
+number of its group runs; `first_seen`/`last_seen` the earliest and
+latest `started_at` of the runs of all its observations, active or not.
+A value is `normalize(str(value))` for an attribute (booleans as
+`true`/`false`) and `"true"` otherwise. `values` has one `ClaimValue`
+per (claim, value) over all observations of the claimed keys, active or
+not, in order of first observation, counting observations. The
+`current_value` is the `value` of the latest `resolved` event for a
+`value_conflict` of that claim, when there is one; else the value with
+most active observations, ties going to the one first observed.
+
+## Discrepancies
+
+In claim order, each claim gives, in this order:
+
+- `unstable` when its group runs are at least 2 and `0 < support <
+  runs`.
+- `value_conflict` when it is an attribute claim with at least two
+  distinct values among its active observations.
+- `superseded` when it is a relationship claim with subject `supersedes`.
+- `low_support` when it is not `unstable`, has exactly one active
+  observation, and that observation's confidence is below `0.7`.
+
+`discrepancy_id(kind, claim_key)` is the first 16 hex characters of
+the SHA-256 of `kind + "|" + claim_key`. `values` are the distinct
+active values, sorted; `observation_ids` the active observations' ids in
+ledger order; `source_ids` their sorted distinct source ids. The
+fingerprint is `"|".join(values)`. `suggested_check`, with `<q>` the
+first active observation's quote and `<s>` its source id:
+
+- `unstable`: `Seen in <support> of <runs> passes. Re-read "<q>" in <s> and confirm or reject: <entity_type> "<entity_name>".`
+- `value_conflict`: `Values differ: <values joined by " / ">. Check the quoted evidence and resolve to one value.`
+- `superseded`: `"<entity_name>" replaces "<target_name>". Confirm the earlier decision no longer holds.`
+- `low_support`: `One weak sighting (confidence <c>). Confirm "<q>" in <s>.`
+
+## Status and audit events
+
+The last ledger event of a discrepancy id decides its state. Each
+detected discrepancy:
+
+- with no event: a new event `opened` (for `superseded`, `accepted`)
+  with actor `rule:detector`; status `open` (`accepted`).
+- whose last event is `closed`: a new `reopened` event; status `open`.
+- whose last event is `resolved` or `accepted` with a fingerprint that
+  is not `null` and differs from the current one: a new `reopened`
+  event; status `open`. Otherwise the status is that action.
+- otherwise: status `open`, no new event.
+
+`opened_at` is the `at` of its latest `opened` or `reopened` event (a
+new one included). A discrepancy id whose last event is `opened` or
+`reopened` and that is not detected now gets a `closed` event, note
+`no longer observed`. New events have `at` `now`, the current
+fingerprint (for `closed`, `null`), `note` and `value` `null` unless
+stated, and `event_id` the first 16 hex characters of the SHA-256 of
+`discrepancy_id + "|" + action + "|" + now`; they are returned in the
+order made, closings last.

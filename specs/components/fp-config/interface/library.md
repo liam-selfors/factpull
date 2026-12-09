@@ -51,6 +51,7 @@ api_key_env = "ANTHROPIC_API_KEY"
 chunk_chars = 6000           # int, >= 500
 overlap_chars = 400          # int, >= 0 and < chunk_chars
 min_confidence = 0.5         # float, 0 <= x <= 1
+passes = 2                   # int, 1 <= x <= 5; extraction passes per source
 
 [output]
 project_dir = "model"        # str, relative to the workspace or absolute

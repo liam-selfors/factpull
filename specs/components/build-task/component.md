@@ -49,3 +49,4 @@ None.
 ## Change log
 
 - Initial draft.
+- Extraction passes, the fact ledger and the Discrepancies line (milestone 4).

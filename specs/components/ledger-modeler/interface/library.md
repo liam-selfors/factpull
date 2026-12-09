@@ -1,0 +1,122 @@
+# Library
+
+Implements: `specs/architecture/dependency-loading.md`
+
+One module file, `ledger_modeler.py`.
+
+```
+model_ledger(ledger, detection, *, reserved: list[str] = (), repo_root: str = ".") -> tuple[LogicalModel, list[RowBatch]]
+FIXED = ("extraction_run", "observation", "claim", "claim_value", "discrepancy",
+         "discrepancy_observation", "audit_event", "open_discrepancy")
+```
+
+`ledger` is read through its attributes `runs`, `observations` and
+`events`, lists of dicts in the record forms of `fact-ledger` (a run's
+`run_id`, `kind`, `source_id`, `content_hash`, `model`,
+`prompt_version`, `pass_no`, `output_digest`, `started_at`; an
+observation's `observation_id`, `run_id`, `claim_key`, `fact`,
+`message_id`, where `fact` is an `fp-records` `to_dict` fact dict; an
+event's `event_id`, `at`, `discrepancy_id`, `action`, `actor`, `note`,
+`value`, `fingerprint`). `detection` is read through its attributes
+`claims`, `values` and `discrepancies`, objects read through their
+attributes as `discrepancy-detector` names them (a claim's `claim_key`,
+`kind`, `entity_type`, `entity_name`, `subject`, `target_name`,
+`current_value`, `support`, `runs`, `first_seen`, `last_seen`; a value's
+`claim_key`, `value`, `observations`, `first_seen`, `last_seen`; a
+discrepancy's `discrepancy_id`, `kind`, `claim_key`, `status`, `values`,
+`observation_ids`, `source_ids`, `suggested_check`, `opened_at`).
+`LogicalModel`, `EntityType`, `Field` and `Relationship` are
+`fp-records`'; `RowBatch` is `record-loader`'s. Both are reached
+through dependency loading with `repo_root` (from
+`<repo_root>/gen/<slug>/` when it exists, else from the tool root, the
+parent of the `gen` directory holding `ledger_modeler.py`).
+
+## Names
+
+Each name of `FIXED`, in order, is used as is unless it is in `reserved`
+or already used, in which case `_2`, `_3`, … is appended (the first
+free one). Every later mention of a table (relationships, `RowBatch`
+entity) uses its final name.
+
+## Tables
+
+Entity types, in `FIXED` order, each with `description` `None`,
+`source_ids` the sorted distinct `source_id`s of the ledger's runs, and
+fields `nullable` false unless marked `null`:
+
+1. `extraction_run`: `run_id string` (key), `kind string`, `source_id
+   string`, `content_hash string`, `model_name string`, `prompt_version
+   string`, `pass_no bigint`, `output_digest string`, `started_at
+   timestamp_tz`.
+2. `observation`: `observation_id string` (key), `run_id string`,
+   `claim_key string`, `source_id string`, `message_id string` null,
+   `kind string`, `entity_type string`, `entity_name string`, `attribute
+   string` null, `value string` null, `relation string` null,
+   `target_type string` null, `target_name string` null, `quote string`,
+   `location string`, `confidence decimal(4,3)`.
+3. `claim`: `claim_key string` (key), `kind string`, `entity_type
+   string`, `entity_name string`, `subject string` null, `target_name
+   string` null, `current_value string` null, `support bigint`, `runs
+   bigint`, `first_seen timestamp_tz`, `last_seen timestamp_tz`.
+4. `claim_value`: `claim_key string`, `value string` (key: both),
+   `observations bigint`, `first_seen timestamp_tz`, `last_seen
+   timestamp_tz`.
+5. `discrepancy`: `discrepancy_id string` (key), `kind string`
+   (`accepted_values` `["unstable", "value_conflict", "superseded",
+   "low_support"]`), `claim_key string`, `status string`
+   (`accepted_values` `["open", "accepted", "resolved"]`),
+   `observed_values string`, `source_ids string`, `suggested_check
+   string`, `opened_at timestamp_tz` null.
+6. `discrepancy_observation`: `discrepancy_id string`, `observation_id
+   string` (key: both).
+7. `audit_event`: `event_id string` (key), `occurred_at timestamp_tz`,
+   `discrepancy_id string`, `action string`, `actor string`, `note
+   string` null, `value string` null, `fingerprint string` null.
+8. `open_discrepancy`: `discrepancy_id string` (key), `kind string`,
+   `entity_type string`, `entity_name string`, `subject string` null,
+   `target_name string` null, `current_value string` null,
+   `observed_values string`, `support bigint`, `runs bigint`,
+   `suggested_check string`, `evidence string`, `opened_at timestamp_tz`
+   null.
+
+Every field without `accepted_values` has none. Relationships, in this
+order, none nullable, each named `<from table>_<from field>` and
+pointing at the key field of the table named: `observation_run_id`
+(to `extraction_run`), `claim_value_claim_key` and
+`discrepancy_claim_key` (to `claim`),
+`discrepancy_observation_discrepancy_id` (to `discrepancy`),
+`discrepancy_observation_observation_id` (to `observation`) and
+`open_discrepancy_discrepancy_id` (to `discrepancy`). `audit_event` has
+no relationship: it keeps events of discrepancies that are no longer
+detected.
+
+## Rows
+
+All cells are text or `None`; numbers are written with `str`.
+
+- `extraction_run`: one row per ledger run, in order; `model_name` is
+  the run's `model`.
+- `observation`: one row per ledger observation, in order. `source_id`,
+  `quote` and `confidence` come from the fact's `evidence`; `location`
+  is `chars <start>-<end>` from `evidence.location`; `value` is `None`
+  when the fact's value is `None`, `true`/`false` for a boolean, else
+  `str(value)`; the other fact fields are copied.
+- `claim`, `claim_value`: one row per detection claim and value, in
+  order.
+- `discrepancy`: one row per detection discrepancy, in order;
+  `observed_values` is its `values` joined by ` / `, `source_ids`
+  joined by `, `.
+- `discrepancy_observation`: for each discrepancy in order, one row per
+  observation id, in order.
+- `audit_event`: one row per ledger event, in order; `occurred_at` is
+  the event's `at`.
+- `open_discrepancy`: one row per discrepancy whose status is `open`, in
+  order, with the claim fields of its claim, its `observed_values` as
+  above, and `evidence` one line per observation id, in order, joined by
+  `\n`: `<source_id> [<where>]: "<quote>"`, where `<where>` is
+  `message <message_id>` when the observation has a `message_id`, else
+  its `location`.
+
+Every batch has the table's field names as `columns`, their types as
+`types`, and no provenance rows. The batches are returned in table
+order.

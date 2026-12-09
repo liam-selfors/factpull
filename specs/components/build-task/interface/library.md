@@ -37,7 +37,10 @@ dependency is reached through dependency loading with `repo_root`. The
    config.model.extract_model, cache_dir=<workspace>/.factpull/llm,
    max_chars=config.extract.chunk_chars,
    min_confidence=config.extract.min_confidence, reserved=<the table
-   model's entity names>)`. The model used from here on has the table
+   model's entity names>, passes=config.extract.passes,
+   ledger_dir=<workspace>/.factpull/ledger, now=<the current UTC time
+   as YYYY-MM-DDTHH:MM:SSZ>)`. The ledger keeps every pass's
+   observations across builds, so discrepancies are tracked over time. The model used from here on has the table
    model's entity types and relationships followed by the conversation
    model's; with no table source, only the conversation model's.
 6. Project: `dmt-writer` `write_project(model, config.output.project_dir,
@@ -77,6 +80,10 @@ stdout, one line each, in this order:
   only when there is a conversation source, with the pipeline's counts;
   when `<r>` is not 0, followed by ` (<reason> <n>, ...)` from
   `rejected_by_reason`, in its key order, joined by `, `
+- `Discrepancies: <o> open, <a> accepted, <r> resolved`, only when
+  there is a conversation source, from the pipeline's `ledger`; when
+  `<o>` is not 0, ` (<kind> <n>, ...)` from `open_by_kind`, in its key
+  order, joined by `, `, follows `<o> open`
 - `Model: <e> entities, <r> relationships -> <project_dir>`
 - `Loaded <n> rows into <entity>` per entity, in model order
 - dmt's test output, as dmt printed it

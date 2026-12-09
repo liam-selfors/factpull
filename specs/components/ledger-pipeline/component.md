@@ -1,0 +1,51 @@
+---
+id: comp-ledger-pipeline
+title: Ledger Pipeline
+status: draft
+owners: [factpull]
+depends_on: [comp-fact-ledger, comp-discrepancy-detector, comp-ledger-modeler]
+realizes: [P-PULL-FACTS, P-BUILD-MODEL]
+sealed: false
+---
+
+# Ledger Pipeline
+
+## Purpose
+
+Records what each extraction pass of a build observed into the fact ledger, finds the discrepancies across all passes, sources and earlier builds, writes the audit events that follow from them, and returns the ledger tables and a count of open, accepted and resolved discrepancies for the build to load and report.
+
+## Scope
+
+**In scope:** turning extraction results into runs and observations, the order of ledger reads and writes, the summary counts. **Out of scope:** extraction (conversation-pipeline); the detection rules (discrepancy-detector); the tables (ledger-modeler).
+
+## Definitions
+
+No deltas from `specs/glossary.md`.
+
+## Behavior
+
+See `requirements/`.
+
+## Interfaces
+
+See `interface/`.
+
+## Data
+
+None.
+
+## Acceptance criteria
+
+See `acceptance/`.
+
+## Non-functional constraints
+
+See `constraints.md`.
+
+## Open questions
+
+None.
+
+## Change log
+
+- Initial draft (disagreement as data, plan doc 2026-12-09).

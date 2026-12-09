@@ -11,9 +11,12 @@ Given a workspace whose [model] provider is "anthropic", whose only source is st
   "entity_name": "x", "quote": "absent", "confidence": 0.9}, {"kind": "entity", "entity_type": "risk", "entity_name": "y",
   "quote": "Friday", "confidence": 0.1}]}}' and exits 0, and a fake dmt whose "test" prints "Tests: 1 passed, 0 failed, 0 errored"
   and whose DuckDB file already has every table the conversation model names, created by the test from the model that
-  conversation-pipeline build_conversations returns for standup.vtt with model "m" and the same facts, using DuckDB types
+  conversation-pipeline build_conversations returns for standup.vtt with model "m", passes 2,
+  ledger_dir a fresh temporary directory and the same facts, using DuckDB types
   VARCHAR for string, BIGINT for bigint, DECIMAL(p,s) for decimal(p,s) and TIMESTAMPTZ for timestamp_tz
 When main(["build", "--workspace", w]) is called
-Then stdout has the line
+Then stdout has the lines
   "Read 1 conversation(s) with 1 message(s) from 1 source(s); 1 fact(s) kept, 2 rejected (low_confidence 1, span_not_found 1)"
+  and "Discrepancies: 0 open, 0 accepted, 0 resolved"
+And w/.factpull/ledger/runs.jsonl holds two runs, with pass_no 1 and 2
 ```
