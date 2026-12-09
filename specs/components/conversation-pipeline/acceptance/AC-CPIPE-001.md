@@ -13,7 +13,7 @@ Given sources (types.SimpleNamespace with source_id, path, media_type):
 When build_conversations(sources, model="m", call=stub) is called
 Then is_conversation_source is true for b.vtt and c.zip and false for a.csv
 And skipped is [["sources/c.zip", <a message containing "not a Slack export">]]
-And the stub was called once
+And the stub was called once (link_supersedes needs two decisions, so it makes no call)
 And the "fact" batch has one row whose message_id is "sources/b.vtt#1"
 And the model's entity type names include "conversation", "message" and "action_item"
 ```

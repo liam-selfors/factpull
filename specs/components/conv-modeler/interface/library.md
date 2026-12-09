@@ -72,8 +72,11 @@ All cells are text or `None`. Numbers are written with `str` (`1.5`,
 `0.9`); booleans as `true`/`false`.
 
 - `conversation`: one row per conversation, in order.
-- `participant`: one row per distinct `participant_id`, the first one
-  met in conversation order, then participant order, winning.
+- `participant`: one row per distinct `participant_id`, in order of
+  first appearance (conversation order, then participant order). Its
+  `display_name` is the first one met that differs from the
+  `participant_id` and from the `email`, else the first one met; `email`
+  and `handle` are the first non-`None` ones met.
 - `conversation_participant`: one row per (conversation, participant)
   pair, in that order, without repeats.
 - `message`: one row per message, in conversation then message order.
@@ -96,9 +99,10 @@ All cells are text or `None`. Numbers are written with `str` (`1.5`,
   (including target types), in order of first entity key, named
   `table_name(entity_type)`, with `_2`, `_3`, … appended when that name
   is in `FIXED`, in `reserved`, or already taken. Fields: `entity_key
-  bigint` (key, also a relationship `<table>_entity_key` to
-  `entity.entity_key`, added after the fixed ones), `name string`, then
-  one `string` null field per distinct attribute of that type's facts,
+  bigint` not null (the primary key, and a relationship
+  `<table>_entity_key` to `entity.entity_key`, not nullable, added after
+  the fixed ones), `name string` not null, then one `string` nullable
+  field per distinct attribute of that type's facts,
   in order of first appearance, named `table_name(attribute)` (with `_2`,
   … when it would repeat a field name). One row per entity of that type,
   in key order; an attribute cell holds the first such fact's value.

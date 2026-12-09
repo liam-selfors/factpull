@@ -10,6 +10,10 @@ extract(chunks: list[Chunk], *, model: str, call=None, cache_dir: str | None = N
 SYSTEM_PROMPT: str
 SCHEMA: dict
 user_prompt(chunk: Chunk) -> str
+link_supersedes(facts: list[Fact], *, model: str, call=None, cache_dir: str | None = None,
+                min_confidence: float = 0.5, repo_root: str = ".") -> list[Fact]
+LINK_PROMPT: str
+LINK_SCHEMA: dict
 ```
 
 `Chunk`, `Fact`, `Evidence`, `Location`, `fact_from_dict` and `fact_id`
@@ -55,12 +59,12 @@ Each fact is one of:
 Use lower snake_case, singular names for entity types, attributes and relations.
 
 In conversations (email, chat, meetings), look first for these entity types, each named by a short phrase:
-- decision: something the participants agreed or settled. A proposal, a question, an opinion or a rating is not a decision.
+- decision: something the participants agreed or settled, named by what was chosen. A proposal, a question, an opinion, a score or rating, or a status check ("costs are within budget") is not a decision, and neither is a topic with no choice stated.
 - action_item: a task someone is to do. Give attributes owner, due_date and status when the text states them.
 - commitment: a promise one party makes to another.
 - risk: a concern about the work or the business.
 - open_question: a question about the work left unanswered.
-Skip talk about the conversation itself (recording, microphones, scheduling the call, how the meeting or the team's process went, feedback on tools or rooms) unless it is the business at hand. A risk is a threat to the product, the deal or the business, not a complaint about how the work is organized.
+Do not make an entity for the conversation or meeting itself. Skip talk about the conversation itself (recording, microphones, scheduling the call, how the meeting or the team's process went, feedback on tools or rooms) unless it is the business at hand. A risk is a threat to the product, the deal or the business, not a complaint about how the work is organized.
 
 Put numbers, dates, money and measurements in attributes, not in names: a decision "case thickness" with attribute value "2.5 cm" (value_type "quantity"), not a decision named "thickness of 2.5 cm". Name the measured dimension exactly (length, width, thickness, depth) and give each dimension its own entity.
 When a later message changes, removes or reverses an earlier decision, give the later decision and link it to each earlier decision it replaces with the relation supersedes, from the newer to the older.
@@ -97,3 +101,37 @@ Each item of the returned `facts` list is handled in order:
 5. Otherwise the fact is kept.
 
 `LlmError` from `call` is not caught.
+
+## `link_supersedes`
+
+Finds decisions that a later decision replaces, across all chunks of a
+source, which one chunk at a time cannot see. The decisions are the
+facts of kind `entity` and entity type `decision`, in order of
+`evidence.location.start` (ties in list order), without repeats of the
+same name compared with `str.casefold`. With fewer than two, it returns
+`[]` without calling the model. Otherwise it makes one call:
+`call(LINK_PROMPT, <list>, LINK_SCHEMA, model=model, cache_dir=cache_dir)`
+where `<list>` has one line per decision, `<n>. <entity_name> | "<quote>"`
+with `n` from 1, joined by `\n`. `LINK_SCHEMA` is exactly
+
+```json
+{"type": "object", "required": ["links"], "additionalProperties": false,
+ "properties": {"links": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+   "required": ["newer", "older", "confidence"],
+   "properties": {"newer": {"type": "integer"}, "older": {"type": "integer"},
+                  "confidence": {"type": "number", "minimum": 0, "maximum": 1}}}}}}
+```
+
+and `LINK_PROMPT` is exactly the text of this block:
+
+```text
+The numbered lines are decisions from one source, in the order they were made, each with the words that state it. Find every decision that changes, removes, reverses or replaces an earlier decision on the same subject. Return each as a link from the newer decision's number to the older decision's number, with your confidence from 0 to 1. Return no link when the later decision only adds detail or concerns another subject.
+```
+
+Each returned link with `newer > older`, both between 1 and the number
+of decisions, and `confidence >= min_confidence` gives one fact, in the
+order returned and without repeats: kind `relationship`, entity type
+`decision`, entity name the newer decision's, relation `supersedes`,
+target type `decision`, target name the older decision's, and evidence
+the newer decision's evidence with `confidence` the link's. Other links
+are dropped. `LlmError` is not caught.

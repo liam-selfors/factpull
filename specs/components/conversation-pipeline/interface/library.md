@@ -35,7 +35,10 @@ For each conversation source, in `source_id` order (others are ignored):
 3. Extract, only when `model` is not `None`: `fact-extractor`
    `extract(chunks, model=model, cache_dir=cache_dir,
    min_confidence=min_confidence)`, passing `call=call` only when `call`
-   is not `None`. Each kept fact is paired with `conv-chunker`
+   is not `None`; then `fact-extractor` `link_supersedes(kept facts,
+   model=model, cache_dir=cache_dir, min_confidence=min_confidence)`
+   (again passing `call` only when given), whose facts are appended to
+   the kept facts and counted with them. Each kept fact is paired with `conv-chunker`
    `message_at(spans, fact.evidence.location.start)`: the evidence range
    is already an offset into the rendered text, so this is the message
    whose rendered line holds the start of its quote.
