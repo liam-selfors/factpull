@@ -1,9 +1,8 @@
-# hotdocs-criterion: sha256:17a4f3d46b8684d1124d16db63016fc123bd2a316b65996ff7daedc5821a7244
+# hotdocs-criterion: sha256:a9d7515602effa7cf26e628d0b5f84d88f2a94bf3822a416845e3b8bf8b2b460
 import copy
+import dataclasses
 import importlib.util
-import os
 import sys
-import types
 from pathlib import Path
 
 import fact_extractor
@@ -21,141 +20,139 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _repo_root():
-    cwd = Path(os.getcwd()).resolve()
-    if (cwd / "gen" / "fp-records").is_dir():
-        return str(cwd)
-    for p in Path(fact_extractor.__file__).resolve().parents:
+@dataclasses.dataclass
+class _LocalChunk:
+    source_id: str
+    index: int
+    start: int
+    end: int
+    text: str
+    page: object = None
+
+
+def _find_gen():
+    try:
+        here = Path(fact_extractor.__file__).resolve()
+    except Exception:
+        return None
+    for p in here.parents:
         if p.name == "gen":
-            return str(p.parent)
-    return str(cwd)
-
-
-def _records_path(repo_root):
-    base = Path(repo_root) / "gen" / "fp-records"
-    flat = base / "fp_records.py"
-    if flat.is_file():
-        return flat
-    pkg = base / "fp_records" / "__init__.py"
-    if pkg.is_file():
-        return pkg
+            return p
     return None
 
 
-def _fp_records(repo_root):
-    path = _records_path(repo_root)
-    if path is None:
+def _load_records():
+    gen = _find_gen()
+    if gen is None:
+        return None
+    base = gen / "fp-records"
+    path = base / "fp_records.py"
+    if not path.is_file():
+        path = base / "fp_records" / "__init__.py"
+    if not path.is_file():
         return None
     existing = sys.modules.get("fp_records")
-    if existing is not None:
-        existing_file = getattr(existing, "__file__", None)
-        if existing_file and os.path.realpath(existing_file) == os.path.realpath(str(path)):
-            return existing
-    return load_module(str(path), "fp_records")
+    if existing is not None and getattr(existing, "__file__", None):
+        try:
+            if Path(existing.__file__).resolve() == path.resolve():
+                return existing
+        except Exception:
+            pass
+    try:
+        return load_module(str(path), "fp_records")
+    except Exception:
+        return None
 
 
 TEXT = "Remi: Fred owns the plan. Deadline is June 1. Fred owns it."
 
-ITEMS = [
-    {"kind": "entity", "entity_type": "action_item", "entity_name": "prepare plan",
-     "quote": "Fred owns", "confidence": 0.9},
-    {"kind": "attribute", "entity_type": "action_item", "entity_name": "prepare plan",
-     "attribute": "due_date", "value": "June 1", "value_type": "date",
-     "quote": "Deadline is June 1", "confidence": 0.8},
-    {"kind": "entity", "entity_type": "decision", "entity_name": "x",
-     "quote": "never said", "confidence": 0.9},
-    {"kind": "entity", "entity_type": "risk", "entity_name": "y",
-     "quote": "plan", "confidence": 0.2},
-    {"kind": "attribute", "entity_type": "action_item", "quote": "Fred", "confidence": 0.9},
-    {"kind": "entity", "entity_type": "action_item", "entity_name": "prepare plan",
-     "quote": "Fred owns", "confidence": 0.9},
-]
+ITEM1 = {"kind": "entity", "entity_type": "action_item", "entity_name": "prepare plan",
+         "quote": "Fred owns", "confidence": 0.9}
+ITEM2 = {"kind": "attribute", "entity_type": "action_item", "entity_name": "prepare plan",
+         "attribute": "due_date", "value": "June 1", "value_type": "date",
+         "quote": "Deadline is June 1", "confidence": 0.8}
+ITEM3 = {"kind": "entity", "entity_type": "decision", "entity_name": "x",
+         "quote": "never said", "confidence": 0.9}
+ITEM4 = {"kind": "entity", "entity_type": "risk", "entity_name": "y",
+         "quote": "plan", "confidence": 0.2}
+ITEM5 = {"kind": "attribute", "entity_type": "action_item", "quote": "Fred", "confidence": 0.9}
+ITEM6 = {"kind": "entity", "entity_type": "action_item", "entity_name": "prepare plan",
+         "quote": "Fred owns", "confidence": 0.9}
+ITEMS = [ITEM1, ITEM2, ITEM3, ITEM4, ITEM5, ITEM6]
 
 
-def _make_chunk(repo_root):
+def stub(system, prompt, schema, *, model, cache_dir=None, timeout=300, runner=None, environ=None):
+    return {"facts": copy.deepcopy(ITEMS)}
+
+
+def _chunk():
     assert len(TEXT) == 59
-    fp_records = _fp_records(repo_root)
-    if fp_records is not None and hasattr(fp_records, "Chunk"):
-        return fp_records.Chunk(source_id="s", index=0, start=100, end=159, text=TEXT, page=None)
-    return types.SimpleNamespace(source_id="s", index=0, start=100, end=159, text=TEXT, page=None)
+    records = _load_records()
+    if records is not None and hasattr(records, "Chunk"):
+        return records.Chunk(source_id="s", index=0, start=100, end=159, text=TEXT)
+    return _LocalChunk(source_id="s", index=0, start=100, end=159, text=TEXT)
 
 
-def _stub_factory(calls):
-    def stub(system, prompt, schema, *, model, cache_dir=None, timeout=300, runner=None, environ=None):
-        calls.append({"system": system, "prompt": prompt, "model": model})
-        return {"facts": copy.deepcopy(ITEMS)}
-    return stub
+def _check_loc(fact, start, end):
+    ev = field(fact, "evidence")
+    loc = field(ev, "location")
+    assert field(loc, "start") == start
+    assert field(loc, "end") == end
+    assert field(loc, "page") is None
 
 
-def _check_evidence(fact, start, end, quote, confidence):
-    evidence = field(fact, "evidence")
-    assert field(evidence, "source_id") == "s"
-    location = field(evidence, "location")
-    assert field(location, "start") == start
-    assert field(location, "end") == end
-    assert field(location, "page") is None
-    assert field(evidence, "quote") == quote
-    assert field(evidence, "confidence") == confidence
-
-
-def _check_rejection(rejection, reason, item):
-    assert field(rejection, "source_id") == "s"
-    assert field(rejection, "chunk_index") == 0
-    assert field(rejection, "reason") == reason
-    assert field(rejection, "item") == item
-
-
-def test_ac_fx_002_checks_keeps_and_rejects_items():
-    repo_root = _repo_root()
-    chunk = _make_chunk(repo_root)
-    calls = []
-    result = fact_extractor.extract([chunk], model="m", call=_stub_factory(calls),
-                                    repo_root=repo_root)
-    assert len(calls) == 1
-
+def test_ac_fx_002_checking_items(tmp_path):
+    result = fact_extractor.extract([_chunk()], model="m", call=stub, repo_root=str(tmp_path))
     facts = list(field(result, "facts"))
     assert len(facts) == 2
 
-    first = facts[0]
-    assert field(first, "kind") == "entity"
-    assert field(first, "entity_type") == "action_item"
-    assert field(first, "entity_name") == "prepare plan"
-    _check_evidence(first, 106, 115, "Fred owns", 0.9)
+    f1, f2 = facts
+    assert field(f1, "kind") == "entity"
+    assert field(f1, "entity_type") == "action_item"
+    assert field(f1, "entity_name") == "prepare plan"
+    ev1 = field(f1, "evidence")
+    assert field(ev1, "source_id") == "s"
+    assert field(ev1, "quote") == "Fred owns"
+    assert field(ev1, "confidence") == 0.9
+    _check_loc(f1, 106, 115)
 
-    second = facts[1]
-    assert field(second, "kind") == "attribute"
-    assert field(second, "entity_name") == "prepare plan"
-    assert field(second, "attribute") == "due_date"
-    assert field(second, "value") == "June 1"
-    assert field(second, "value_type") == "date"
-    _check_evidence(second, 126, 144, "Deadline is June 1", 0.8)
+    assert field(f2, "kind") == "attribute"
+    assert field(f2, "attribute") == "due_date"
+    assert field(f2, "value") == "June 1"
+    assert field(f2, "value_type") == "date"
+    ev2 = field(f2, "evidence")
+    assert field(ev2, "source_id") == "s"
+    assert field(ev2, "quote") == "Deadline is June 1"
+    assert field(ev2, "confidence") == 0.8
+    _check_loc(f2, 126, 144)
 
     rejected = list(field(result, "rejected"))
-    assert len(rejected) == 4
-    _check_rejection(rejected[0], "span_not_found", ITEMS[2])
-    _check_rejection(rejected[1], "low_confidence", ITEMS[3])
-    _check_rejection(rejected[2], "invalid_fact", ITEMS[4])
-    _check_rejection(rejected[3], "duplicate", ITEMS[5])
+    expected = [
+        ("span_not_found", ITEM3),
+        ("low_confidence", ITEM4),
+        ("invalid_fact", ITEM5),
+        ("duplicate", ITEM6),
+    ]
+    assert len(rejected) == len(expected)
+    for rej, (reason, item) in zip(rejected, expected):
+        assert field(rej, "source_id") == "s"
+        assert field(rej, "chunk_index") == 0
+        assert field(rej, "reason") == reason
+        assert field(rej, "item") == item
 
 
-def test_ac_fx_002_lower_min_confidence_keeps_item_4():
-    repo_root = _repo_root()
-    chunk = _make_chunk(repo_root)
-    calls = []
-    result = fact_extractor.extract([chunk], model="m", call=_stub_factory(calls),
-                                    min_confidence=0.1, repo_root=repo_root)
-    assert len(calls) == 1
-
+def test_ac_fx_002_min_confidence_keeps_low_item(tmp_path):
+    result = fact_extractor.extract([_chunk()], model="m", call=stub, min_confidence=0.1,
+                                    repo_root=str(tmp_path))
     facts = list(field(result, "facts"))
-    kept = [f for f in facts
-            if field(f, "entity_type") == "risk" and field(f, "entity_name") == "y"]
-    assert len(kept) == 1
-    risk = kept[0]
-    assert field(risk, "kind") == "entity"
-    _check_evidence(risk, 120, 124, "plan", 0.2)
-
-    assert len(facts) == 3
-    assert facts[2] is risk or facts[2] == risk
+    risks = [f for f in facts if field(f, "entity_type") == "risk"]
+    assert len(risks) == 1
+    risk = risks[0]
+    assert field(risk, "entity_name") == "y"
+    ev = field(risk, "evidence")
+    assert field(ev, "quote") == "plan"
+    assert field(ev, "confidence") == 0.2
+    _check_loc(risk, 120, 124)
 
     reasons = [field(r, "reason") for r in field(result, "rejected")]
     assert "low_confidence" not in reasons

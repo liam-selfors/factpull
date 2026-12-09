@@ -1,9 +1,9 @@
-"""Fact extractor: turns text chunks into evidence-backed facts via the model."""
+"""Fact extractor: turns text chunks into span-verified facts via the model."""
 
-import dataclasses
 import importlib.util
 import os
 import sys
+from dataclasses import dataclass, field
 
 SYSTEM_PROMPT = """You extract facts from text for a business database. Return every fact the text states, and nothing it does not.
 
@@ -19,10 +19,10 @@ In conversations (email, chat, meetings), look first for these entity types, eac
 - commitment: a promise one party makes to another.
 - risk: a concern about the work or the business.
 - open_question: a question about the work left unanswered.
-Skip talk about the conversation itself (recording, microphones, scheduling the call) unless it is the business at hand.
+Skip talk about the conversation itself (recording, microphones, scheduling the call, how the meeting or the team's process went, feedback on tools or rooms) unless it is the business at hand. A risk is a threat to the product, the deal or the business, not a complaint about how the work is organized.
 
-Put numbers, dates, money and measurements in attributes, not in names: a decision "case height" with attribute value "2.5 cm" (value_type "quantity"), not a decision named "height of 2.5 cm".
-When a later message changes or reverses an earlier decision, give the later one and link it to the earlier one with the relation supersedes.
+Put numbers, dates, money and measurements in attributes, not in names: a decision "case thickness" with attribute value "2.5 cm" (value_type "quantity"), not a decision named "thickness of 2.5 cm". Name the measured dimension exactly (length, width, thickness, depth) and give each dimension its own entity.
+When a later message changes, removes or reverses an earlier decision, give the later decision and link it to each earlier decision it replaces with the relation supersedes, from the newer to the older.
 
 Link these to the person, organization, product and project entities they involve, using only these relations:
 - owned_by: the person responsible for an action_item or commitment.
@@ -52,8 +52,7 @@ SCHEMA = {
                     "entity_name": {"type": "string"},
                     "attribute": {"type": "string"},
                     "value": {"type": ["string", "number", "boolean"]},
-                    "value_type": {"enum": ["string", "integer", "decimal", "boolean", "date",
-                                            "timestamp", "amount", "quantity"]},
+                    "value_type": {"enum": ["string", "integer", "decimal", "boolean", "date", "timestamp", "amount", "quantity"]},
                     "relation": {"type": "string"},
                     "target_type": {"type": "string"},
                     "target_name": {"type": "string"},
@@ -66,7 +65,7 @@ SCHEMA = {
 }
 
 
-@dataclasses.dataclass(eq=True)
+@dataclass(eq=True)
 class Rejection:
     source_id: str
     chunk_index: int
@@ -74,16 +73,16 @@ class Rejection:
     item: dict
 
 
-@dataclasses.dataclass(eq=True)
+@dataclass(eq=True)
 class ExtractResult:
-    facts: list
-    rejected: list
+    facts: list = field(default_factory=list)
+    rejected: list = field(default_factory=list)
 
 
 def _get(obj, key):
     if isinstance(obj, dict):
-        return obj[key]
-    return getattr(obj, key)
+        return obj.get(key)
+    return getattr(obj, key, None)
 
 
 def _tool_root():
@@ -91,19 +90,20 @@ def _tool_root():
     while os.path.basename(d) != "gen":
         parent = os.path.dirname(d)
         if parent == d:
-            break
+            return d
         d = parent
     return os.path.dirname(d)
 
 
 def _load(slug, repo_root):
     name = slug.replace("-", "_")
-    d = os.path.join(repo_root, "gen", slug)
-    if not os.path.isdir(d):
-        d = os.path.join(_tool_root(), "gen", slug)
-    path = os.path.realpath(os.path.join(d, name + ".py"))
+    base = os.path.join(repo_root, "gen", slug)
+    if not os.path.isdir(base):
+        base = os.path.join(_tool_root(), "gen", slug)
+    path = os.path.realpath(os.path.join(base, name + ".py"))
     existing = sys.modules.get(name)
-    if existing is not None and os.path.realpath(getattr(existing, "__file__", None) or "") == path:
+    existing_file = getattr(existing, "__file__", None)
+    if existing_file and os.path.realpath(existing_file) == path:
         return existing
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
@@ -113,16 +113,14 @@ def _load(slug, repo_root):
 
 
 def user_prompt(chunk):
-    return "Source: " + str(_get(chunk, "source_id")) + "\n\n" + _get(chunk, "text")
+    return "Source: %s\n\n%s" % (_get(chunk, "source_id"), _get(chunk, "text"))
 
 
-def _casefold(name):
-    if name is None:
-        return None
-    return name.casefold()
+def _fold(s):
+    return s.casefold() if isinstance(s, str) else s
 
 
-def _dedup_key(fact):
+def _dup_key(fact):
     return (
         _get(fact, "kind"),
         _get(fact, "entity_type"),
@@ -131,59 +129,55 @@ def _dedup_key(fact):
         _get(fact, "value_type"),
         _get(fact, "relation"),
         _get(fact, "target_type"),
-        _casefold(_get(fact, "entity_name")),
-        _casefold(_get(fact, "target_name")),
+        _fold(_get(fact, "entity_name")),
+        _fold(_get(fact, "target_name")),
     )
 
 
 def extract(chunks, *, model, call=None, cache_dir=None, min_confidence=0.5, repo_root="."):
-    records = _load("fp-records", repo_root)
+    fp_records = _load("fp-records", repo_root)
     if call is None:
         call = _get(_load("llm-client", repo_root), "call")
+    fact_from_dict = _get(fp_records, "fact_from_dict")
 
     facts = []
     rejected = []
     seen = []
-
     for chunk in chunks:
         text = _get(chunk, "text")
         if not text.strip():
             continue
         source_id = _get(chunk, "source_id")
         chunk_index = _get(chunk, "index")
-        response = call(SYSTEM_PROMPT, user_prompt(chunk), SCHEMA, model=model, cache_dir=cache_dir)
-        for item in _get(response, "facts"):
+        start = _get(chunk, "start")
+        page = _get(chunk, "page")
+        result = call(SYSTEM_PROMPT, user_prompt(chunk), SCHEMA, model=model, cache_dir=cache_dir)
+        for item in _get(result, "facts") or []:
             quote = _get(item, "quote")
-            confidence = _get(item, "confidence")
             i = text.find(quote) if quote else -1
-            if i == -1:
-                rejected.append(Rejection(source_id=source_id, chunk_index=chunk_index,
-                                          reason="span_not_found", item=item))
+            if i < 0:
+                rejected.append(Rejection(source_id, chunk_index, "span_not_found", item))
                 continue
+            confidence = _get(item, "confidence")
             d = {k: v for k, v in item.items() if k not in ("quote", "confidence")}
-            start = _get(chunk, "start") + i
             d["evidence"] = {
                 "source_id": source_id,
-                "location": {"start": start, "end": start + len(quote), "page": _get(chunk, "page")},
+                "location": {"start": start + i, "end": start + i + len(quote), "page": page},
                 "quote": quote,
                 "confidence": confidence,
             }
             try:
-                fact = records.fact_from_dict(d)
+                fact = fact_from_dict(d)
             except Exception:
-                rejected.append(Rejection(source_id=source_id, chunk_index=chunk_index,
-                                          reason="invalid_fact", item=item))
+                rejected.append(Rejection(source_id, chunk_index, "invalid_fact", item))
                 continue
             if confidence < min_confidence:
-                rejected.append(Rejection(source_id=source_id, chunk_index=chunk_index,
-                                          reason="low_confidence", item=item))
+                rejected.append(Rejection(source_id, chunk_index, "low_confidence", item))
                 continue
-            key = _dedup_key(fact)
+            key = _dup_key(fact)
             if key in seen:
-                rejected.append(Rejection(source_id=source_id, chunk_index=chunk_index,
-                                          reason="duplicate", item=item))
+                rejected.append(Rejection(source_id, chunk_index, "duplicate", item))
                 continue
             seen.append(key)
             facts.append(fact)
-
     return ExtractResult(facts=facts, rejected=rejected)
