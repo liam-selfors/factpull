@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:888343aff62070e75529a02101d86b537e666cd761cfbc24a99c5c745e993efb",
+  "spec_bundle_hash": "sha256:14c98418d238f52e492cb5d2780f0d50f8608374fc0525abd56cf80da81c889e",
   "spec_bundle_parts": {
     "spec": "sha256:a9ee019f10ec39833e3871c33a84870828a2169ce90092a524bb84d06c7230b0",
-    "dependency_code": "sha256:a9580f022153c0a66ebb4c1fa40b88a4921207445850aaa6b4a105613685058c"
+    "dependency_code": "sha256:a3abb5c454120140459f28b6d2db4a47e65dd35a1d7ccfb4d20a76f512cb7957"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -44,7 +44,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-09T20:37:11Z",
+  "generated_at": "2026-12-09T20:50:11Z",
   "verification_run_id": "build-task-attempt-11",
   "verification_report": {
     "component_id": "comp-build-task",
@@ -127,7 +127,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
@@ -135,23 +135,23 @@
     "flagged": true,
     "matches": [
       {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
         "file": "verification/fp-records/generated-test/test_ac_rec_005.py",
-        "line": 45
+        "line": 45,
+        "risk_tier": "low",
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
         "file": "verification/fp-records/generated-test/test_ac_rec_007.py",
-        "line": 41
+        "line": 41,
+        "risk_tier": "low",
+        "rule_id": "Hex High Entropy String"
       }
     ],
     "allowed": [],
     "unused_allowlist_entries": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "assets": [
     {
