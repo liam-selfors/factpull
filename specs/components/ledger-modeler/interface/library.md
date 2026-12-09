@@ -111,8 +111,12 @@ All cells are text or `None`; numbers are written with `str`.
 - `audit_event`: one row per ledger event, in order; `occurred_at` is
   the event's `at`.
 - `open_discrepancy`: one row per discrepancy whose status is `open`, in
-  order, with the claim fields of its claim, its `observed_values` as
-  above, and `evidence` one line per observation id, in order, joined by
+  order: `discrepancy_id`, `kind`, `suggested_check` and `opened_at` are
+  the discrepancy's (so `kind` is the discrepancy kind, never the
+  claim's own `kind`); `entity_type`, `entity_name`, `subject`,
+  `target_name`, `current_value`, `support` and `runs` are those of the
+  claim whose `claim_key` equals the discrepancy's; `observed_values` is
+  as above; and `evidence` one line per observation id, in order, joined by
   `\n`: `<source_id> [<where>]: "<quote>"`, where `<where>` is
   `message <message_id>` when the observation has a `message_id`, else
   its `location`.
