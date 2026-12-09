@@ -1,36 +1,495 @@
 {
   "about": "Hand-written answer key for scoring fact extraction on the samples in this folder. An expected item is found when some entity of one of its types has, in its name plus its attribute values (and, with 'link', a link to a matching entity), every keyword group: a group matches when any of its alternatives occurs, case-insensitively. A noise item counts every entity that matches it. Written from the source text, not from Factpull's output.",
   "expected": [
-    {"id": "ami-battery", "source": "sources/ami-ES2002d.vtt", "types": ["decision"], "all": [["battery"]]},
-    {"id": "ami-double-curved", "source": "sources/ami-ES2002d.vtt", "types": ["decision"], "all": [["double-curved", "double curved"]]},
-    {"id": "ami-no-rubber", "source": "sources/ami-ES2002d.vtt", "types": ["decision"], "all": [["rubber"]]},
-    {"id": "ami-jog-volume", "source": "sources/ami-ES2002d.vtt", "types": ["decision"], "all": [["jog"], ["volume"]]},
-    {"id": "ami-red-power", "source": "sources/ami-ES2002d.vtt", "types": ["decision"], "all": [["red", "button"], ["power", "stand-by", "standby"]]},
-    {"id": "ami-remove-lcd", "source": "sources/ami-ES2002d.vtt", "types": ["decision"], "all": [["lcd", "l_c_d"], ["remove", "no ", "drop", "away", "without", "take"]]},
-    {"id": "ami-regular-chip", "source": "sources/ami-ES2002d.vtt", "types": ["decision"], "all": [["regular"]]},
-    {"id": "ami-plastic", "source": "sources/ami-ES2002d.vtt", "types": ["decision"], "all": [["plastic"]]},
-    {"id": "ami-height-10", "source": "sources/ami-ES2002d.vtt", "types": ["decision"], "all": [["height", "length", "tall"], ["10", "ten"]]},
-    {"id": "ami-width-3", "source": "sources/ami-ES2002d.vtt", "types": ["decision"], "all": [["width", "wide"], ["3", "three"]]},
-    {"id": "ami-thickness-2.5", "source": "sources/ami-ES2002d.vtt", "types": ["decision"], "all": [["thick", "depth", "deep", "height"], ["2.5", "two point five"]]},
-    {"id": "ami-over-budget", "source": "sources/ami-ES2002d.vtt", "types": ["risk", "open_question", "decision"], "all": [["budget", "cost", "euro", "over"], ["0.3", "point three", ".3"]]},
-    {"id": "ami-yellow-risk", "source": "sources/ami-ES2002d.vtt", "types": ["risk"], "all": [["yellow"]]},
-    {"id": "ami-final-report", "source": "sources/ami-ES2002d.vtt", "types": ["action_item"], "all": [["final report"]]},
-    {"id": "ami-lcd-superseded", "source": "sources/ami-ES2002d.vtt", "types": ["decision"], "all": [["lcd", "l_c_d"]], "link": {"relation": "supersedes", "all": [["lcd", "l_c_d", "interface", "screen"]]}},
-    {"id": "ami-chip-superseded", "source": "sources/ami-ES2002d.vtt", "types": ["decision"], "all": [["regular"]], "link": {"relation": "supersedes", "all": [["advanced", "chip", "electronics"]]}},
-    {"id": "enron-action-plan", "source": "sources/enron-brazil.mbox", "types": ["action_item"], "all": [["action plan"]], "link": {"relation": "owned_by", "all": [["remi"]]}},
-    {"id": "enron-mae-flood", "source": "sources/enron-brazil.mbox", "types": ["risk"], "all": [["mae"], ["flood", "position", "settle", "manage", "system", "counterpart"]]},
-    {"id": "enron-mae-settling", "source": "sources/enron-brazil.mbox", "types": ["open_question"], "all": [["settl"]]},
-    {"id": "enron-dpr-update", "source": "sources/enron-brazil.mbox", "types": ["action_item", "commitment"], "all": [["dpr"]], "link": {"relation": "owned_by", "all": [["faith"]]}},
-    {"id": "enron-cmp-allocation", "source": "sources/enron-brazil.mbox", "types": ["action_item", "open_question", "decision"], "all": [["central maine"]]},
-    {"id": "enron-orig-overstate", "source": "sources/enron-brazil.mbox", "types": ["risk"], "all": [["origination"], ["overstat", "importance"]]},
-    {"id": "enron-presentations", "source": "sources/enron-brazil.mbox", "types": ["action_item"], "all": [["presentation"]]},
-    {"id": "enron-tour", "source": "sources/enron-brazil.mbox", "types": ["action_item"], "all": [["tour"]]},
-    {"id": "enron-kathy-session", "source": "sources/enron-brazil.mbox", "types": ["commitment", "action_item"], "all": [["11:15", "kathy", "session"]]}
+    {
+      "id": "ami-battery",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "battery"
+        ]
+      ]
+    },
+    {
+      "id": "ami-double-curved",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "double-curved",
+          "double curved"
+        ]
+      ]
+    },
+    {
+      "id": "ami-no-rubber",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "rubber"
+        ]
+      ]
+    },
+    {
+      "id": "ami-jog-volume",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "jog"
+        ],
+        [
+          "volume"
+        ]
+      ]
+    },
+    {
+      "id": "ami-red-power",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "red",
+          "button"
+        ],
+        [
+          "power",
+          "stand-by",
+          "standby"
+        ]
+      ]
+    },
+    {
+      "id": "ami-remove-lcd",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "lcd",
+          "l_c_d"
+        ],
+        [
+          "remove",
+          "no ",
+          "drop",
+          "away",
+          "without",
+          "take"
+        ]
+      ]
+    },
+    {
+      "id": "ami-regular-chip",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "regular"
+        ]
+      ]
+    },
+    {
+      "id": "ami-plastic",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "plastic"
+        ]
+      ]
+    },
+    {
+      "id": "ami-height-10",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "height",
+          "length",
+          "tall"
+        ],
+        [
+          "10",
+          "ten"
+        ]
+      ]
+    },
+    {
+      "id": "ami-width-3",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "width",
+          "wide"
+        ],
+        [
+          "3",
+          "three"
+        ]
+      ]
+    },
+    {
+      "id": "ami-thickness-2.5",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "thick",
+          "depth",
+          "deep"
+        ],
+        [
+          "2.5",
+          "two point five"
+        ]
+      ]
+    },
+    {
+      "id": "ami-over-budget",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "risk",
+        "open_question",
+        "decision"
+      ],
+      "all": [
+        [
+          "budget",
+          "cost",
+          "euro",
+          "over"
+        ],
+        [
+          "0.3",
+          "point three",
+          ".3"
+        ]
+      ]
+    },
+    {
+      "id": "ami-yellow-risk",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "risk"
+      ],
+      "all": [
+        [
+          "yellow"
+        ]
+      ]
+    },
+    {
+      "id": "ami-final-report",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "action_item"
+      ],
+      "all": [
+        [
+          "final report"
+        ]
+      ]
+    },
+    {
+      "id": "ami-lcd-superseded",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "lcd",
+          "l_c_d"
+        ]
+      ],
+      "link": {
+        "relation": "supersedes",
+        "all": [
+          [
+            "lcd",
+            "l_c_d",
+            "interface",
+            "screen"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "ami-chip-superseded",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "regular"
+        ]
+      ],
+      "link": {
+        "relation": "supersedes",
+        "all": [
+          [
+            "advanced",
+            "chip",
+            "electronics"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "enron-action-plan",
+      "source": "sources/enron-brazil.mbox",
+      "types": [
+        "action_item"
+      ],
+      "all": [
+        [
+          "action plan"
+        ]
+      ],
+      "link": {
+        "relation": "owned_by",
+        "all": [
+          [
+            "remi"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "enron-mae-flood",
+      "source": "sources/enron-brazil.mbox",
+      "types": [
+        "risk"
+      ],
+      "all": [
+        [
+          "mae"
+        ],
+        [
+          "flood",
+          "position",
+          "settle",
+          "manage",
+          "system",
+          "counterpart"
+        ]
+      ]
+    },
+    {
+      "id": "enron-mae-settling",
+      "source": "sources/enron-brazil.mbox",
+      "types": [
+        "open_question"
+      ],
+      "all": [
+        [
+          "settl"
+        ]
+      ]
+    },
+    {
+      "id": "enron-dpr-update",
+      "source": "sources/enron-brazil.mbox",
+      "types": [
+        "action_item",
+        "commitment"
+      ],
+      "all": [
+        [
+          "dpr"
+        ]
+      ],
+      "link": {
+        "relation": "owned_by",
+        "all": [
+          [
+            "faith"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "enron-cmp-allocation",
+      "source": "sources/enron-brazil.mbox",
+      "types": [
+        "action_item",
+        "open_question",
+        "decision"
+      ],
+      "all": [
+        [
+          "central maine"
+        ]
+      ]
+    },
+    {
+      "id": "enron-orig-overstate",
+      "source": "sources/enron-brazil.mbox",
+      "types": [
+        "risk"
+      ],
+      "all": [
+        [
+          "origination"
+        ],
+        [
+          "overstat",
+          "importance"
+        ]
+      ]
+    },
+    {
+      "id": "enron-presentations",
+      "source": "sources/enron-brazil.mbox",
+      "types": [
+        "action_item"
+      ],
+      "all": [
+        [
+          "presentation"
+        ]
+      ]
+    },
+    {
+      "id": "enron-tour",
+      "source": "sources/enron-brazil.mbox",
+      "types": [
+        "action_item"
+      ],
+      "all": [
+        [
+          "tour"
+        ]
+      ]
+    },
+    {
+      "id": "enron-kathy-session",
+      "source": "sources/enron-brazil.mbox",
+      "types": [
+        "commitment",
+        "action_item"
+      ],
+      "all": [
+        [
+          "11:15",
+          "kathy",
+          "session"
+        ]
+      ]
+    },
+    {
+      "id": "slack-answer-linked",
+      "source": "sources/pythondev-help.zip",
+      "types": [
+        "answer"
+      ],
+      "all": [
+        [
+          "emailer_username",
+          "environment",
+          "env"
+        ]
+      ],
+      "link": {
+        "relation": "answers",
+        "all": [
+          [
+            ""
+          ]
+        ]
+      }
+    }
   ],
   "noise": [
-    {"id": "rating-as-decision", "types": ["decision"], "any": ["rating", "look and feel", "score", "within budget", "within cost"]},
-    {"id": "process-risk", "types": ["risk"], "any": ["pen", "microphone", "equipment", "room", "powerpoint", "play-doh", "creativity", "teamwork", "communication"]},
-    {"id": "meeting-entity", "types": ["meeting"], "any": [""]},
-    {"id": "passing-name", "types": ["person"], "any": [""], "no_participant": true, "single_word": true}
+    {
+      "id": "rating-as-decision",
+      "types": [
+        "decision"
+      ],
+      "any": [
+        "rating",
+        "look and feel",
+        "score",
+        "within budget",
+        "within cost"
+      ]
+    },
+    {
+      "id": "process-risk",
+      "types": [
+        "risk"
+      ],
+      "any": [
+        "pen",
+        "microphone",
+        "equipment",
+        "room",
+        "powerpoint",
+        "play-doh",
+        "creativity",
+        "teamwork",
+        "communication"
+      ]
+    },
+    {
+      "id": "meeting-entity",
+      "types": [
+        "meeting"
+      ],
+      "any": [
+        ""
+      ]
+    },
+    {
+      "id": "passing-name",
+      "types": [
+        "person"
+      ],
+      "any": [
+        ""
+      ],
+      "no_participant": true,
+      "single_word": true
+    },
+    {
+      "id": "chat-personal-intent",
+      "types": [
+        "decision",
+        "action_item"
+      ],
+      "any": [
+        "store it as an int",
+        "check pycharm",
+        "remove br",
+        "let me try",
+        "i will try"
+      ]
+    }
   ]
 }

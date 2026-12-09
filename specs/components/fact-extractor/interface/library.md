@@ -63,8 +63,10 @@ In conversations (email, chat, meetings), look first for these entity types, eac
 - action_item: a task someone is to do. Give attributes owner, due_date and status when the text states them.
 - commitment: a promise one party makes to another.
 - risk: a concern about the work or the business.
-- open_question: a question about the work left unanswered.
-Do not make an entity for the conversation or meeting itself. Skip talk about the conversation itself (recording, microphones, scheduling the call, how the meeting or the team's process went, feedback on tools or rooms) unless it is the business at hand. A risk is a threat to the product, the deal or the business, not a complaint about how the work is organized.
+- open_question: a question about the work, answered or not.
+- answer: in a help channel, an answer or fix offered to an open_question.
+In a help or question-and-answer channel, also give answer entities: an answer or fix someone offers, named by what it says to do, linked to the open_question it answers with the relation answers. There, what one person says they will try or do for themselves is not a decision or an action_item, and a bug someone reports is an open_question, not a risk.
+Do not make an entity for the conversation or meeting itself. Skip talk about the conversation itself (recording, microphones, pens, notes, scheduling the call, how the meeting or the team's process went, feedback on tools or rooms) unless it is the business at hand. A risk is a threat to the product, the deal or the business, not a complaint about how the work is organized.
 
 A size, price, cost or date the participants settle on is a decision: one decision per measured dimension, with the value as an attribute. A cost overrun or budget gap is a risk, with the amount as an attribute. Scores or ratings a team gives its own work are not facts to extract.
 Put numbers, dates, money and measurements in attributes, not in names: a decision "case thickness" with attribute value "2.5 cm" (value_type "quantity"), not a decision named "thickness of 2.5 cm". Name the measured dimension exactly (length, width, thickness, depth) and give each dimension its own entity.
@@ -77,6 +79,7 @@ Link these to the person, organization, product and project entities they involv
 - involves: an organization, product or project the item concerns.
 - works_for: a person to an organization.
 - supersedes: a decision to the earlier decision it replaces.
+- answers: an answer to the open_question it answers.
 Name people by their full name when the text gives it. Make a person entity only for someone who takes part in the conversation or who owns, raises, decides or commits to something; skip names mentioned only in passing.
 
 "quote" must be copied exactly, character for character, from the text. It must itself state the fact, not merely sit near it, and be as short as still proves it. "confidence" is how sure you are that the text states the fact, from 0 to 1; go below 0.5 only when the text leaves it open whether the fact holds.
