@@ -14,7 +14,8 @@ class ConversationFormatError(ValueError)
 
 `conv_records.py` defines the dataclasses `Participant`, `Message` and
 `Conversation`, importable from it. Every type in `interface/data/` is a mutable dataclass (`eq=True`) with
-the fields of its document, in that order, built by keyword. List fields
+the fields of its document, in that order, built by keyword only
+(`@dataclass(kw_only=True)`: a positional argument raises `TypeError`). List fields
 default to new empty lists and every other optional field to `None`.
 
 ## Dicts
@@ -29,7 +30,7 @@ Required keys: `Conversation.conversation_id`, `source_id`, `medium`;
 takes its default. `conversation_from_dict` raises
 `ConversationFormatError` whose message names the key when a required key
 is missing, when `medium` is not in `MEDIA`, or when a value has the wrong
-JSON type (strings for ids, names and text; numbers for the seconds;
+JSON type (strings for ids, names and text; numbers, not booleans, for the seconds;
 lists for `participants` and `messages`). Keys are checked in data
 document order, each nested object as a whole before the next key.
 

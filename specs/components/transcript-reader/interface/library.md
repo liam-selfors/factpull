@@ -64,5 +64,6 @@ first message: `participant_id` the sender, `display_name` `NAME` (or
 `Unknown speaker`), `email` and `handle` `None`.
 
 `format_offset(s)` is `HH:MM:SS.mmm` with zero-padded fields, for
-example `format_offset(3723.5)` is `01:02:03.500`; milliseconds are
-rounded to the nearest whole.
+example `format_offset(3723.5)` is `01:02:03.500`. The offset is first
+rounded to the nearest whole millisecond and then split into fields, so
+rounding carries: `format_offset(59.9996)` is `00:01:00.000`.

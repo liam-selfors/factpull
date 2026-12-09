@@ -36,8 +36,9 @@ numbered from 1 in file order; `location` is `message <n>`.
   runs of whitespace made one space; all such messages with the same
   non-empty key share one root, the `message_id` of the one among them
   with the earliest `sent_at` (messages without one last, file order
-  among equals). A message with neither header and an empty key is its
-  own root. Messages with the same root form one conversation whose
+  among equals). A message with no `Subject` header, or one that is
+  empty or only whitespace, has the empty key; a message with neither
+  header and the empty key is its own root. Messages with the same root form one conversation whose
   `conversation_id` is the root.
 - `sender`: the `From` address, lowercased, as the participant id.
 - `sent_at`: the `Date` header parsed with
@@ -63,9 +64,12 @@ removed and the result stripped, or `None` when there is no subject.
 appearance: `participant_id` and `email` are the lowercased address,
 `display_name` is the first non-empty display name given for that
 address in those headers, in the same order; else, for a sender, the
-first message's `X-From` header from that address, with any `<...>` part
-removed and stripped, when non-empty; else the address. `handle` is
-`None`.
+first message's `X-From` header from that address, cleaned, when
+non-empty; else the address. `handle` is `None`. Cleaning an `X-From`
+value: remove any `<...>` part and any `@` with what follows it, remove
+double quotes, strip; then when the result has exactly one comma, swap the
+parts around it (`Kitchen, Louise` becomes `Louise Kitchen`, stripped and
+joined by one space).
 
 ## `clean_body`
 

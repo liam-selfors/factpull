@@ -10,5 +10,5 @@ Given chunks Chunk("s", 0, 0, 14, "Fred owns it. "), Chunk("s", 1, 14, 28, "fred
 When extract(chunks, model="m", call=stub) is called
 Then it keeps one fact, entity_name "Prepare Plan" with evidence start 0 and end 13,
   and rejects the other as Rejection("s", 1, "duplicate", its item)
-And SYSTEM_PROMPT contains "owned_by", "raised_by", "decided_by", "involves" and "works_for"
+And SYSTEM_PROMPT contains "owned_by", "raised_by", "decided_by", "involves", "works_for" and "supersedes", and starts with "You extract facts from text for a business database."
 ```

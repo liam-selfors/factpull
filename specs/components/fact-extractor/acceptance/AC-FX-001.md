@@ -11,5 +11,5 @@ Then the stub was called once, with (SYSTEM_PROMPT, "Source: sources/q1.mbox\n\n
   and keywords model="claude-sonnet-5-5" and cache_dir="/tmp/c"
 And it returns ExtractResult(facts=[], rejected=[])
 And SCHEMA["properties"]["facts"]["items"]["required"] is ["kind", "entity_type", "entity_name", "quote", "confidence"]
-And SYSTEM_PROMPT contains "action_item", "decision" and "exactly"
+And SYSTEM_PROMPT contains "action_item", "decision" and "copied exactly, character for character"
 ```
