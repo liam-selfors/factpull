@@ -1,6 +1,5 @@
-# hotdocs-criterion: sha256:fc397fa407d547d1f9808b00a87435f388ce3d49aa2fee4507d113ae59fd9027
+# hotdocs-criterion: sha256:05546fc85df1997508e86d6c4ea5f588bd663a19df5cf3b63f8a8c6def845e24
 import types
-from pathlib import Path
 
 import conversation_pipeline
 
@@ -9,48 +8,55 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-VTT = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Ada>Fred owns the plan.\n"
-
-REPLY = {
-    "facts": [
-        {"kind": "entity", "entity_type": "action_item", "entity_name": "Prepare plan",
-         "quote": "Fred owns the plan", "confidence": 0.9},
-        {"kind": "entity", "entity_type": "risk", "entity_name": "x",
-         "quote": "not there", "confidence": 0.9},
-    ]
-}
+REPLY = {"facts": [
+    {"kind": "entity", "entity_type": "action_item", "entity_name": "Prepare plan",
+     "quote": "Fred owns the plan", "confidence": 0.9},
+    {"kind": "entity", "entity_type": "risk", "entity_name": "x",
+     "quote": "not there", "confidence": 0.9},
+]}
 
 
-def make_sources(root):
-    src = Path(root) / "sources"
-    src.mkdir(parents=True, exist_ok=True)
-    (src / "b.vtt").write_text(VTT, encoding="utf-8")
-    (src / "a.csv").write_text("id,name\n1,Ada\n", encoding="utf-8")
-    (src / "c.zip").write_bytes(b"this is not a zip file")
+def make_sources(tmp_path):
+    src = tmp_path / "sources"
+    src.mkdir()
+    vtt = src / "b.vtt"
+    vtt.write_text("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Ada>Fred owns the plan.\n", encoding="utf-8")
+    csv = src / "a.csv"
+    csv.write_text("id,name\n1,Ada\n", encoding="utf-8")
+    zf = src / "c.zip"
+    zf.write_bytes(b"this is not a zip file")
     return [
-        types.SimpleNamespace(source_id="sources/b.vtt", path=str(src / "b.vtt"), media_type="text/vtt"),
-        types.SimpleNamespace(source_id="sources/a.csv", path=str(src / "a.csv"), media_type="text/csv"),
-        types.SimpleNamespace(source_id="sources/c.zip", path=str(src / "c.zip"), media_type="application/zip"),
+        types.SimpleNamespace(source_id="sources/b.vtt", path=str(vtt), media_type="text/vtt"),
+        types.SimpleNamespace(source_id="sources/a.csv", path=str(csv), media_type="text/csv"),
+        types.SimpleNamespace(source_id="sources/c.zip", path=str(zf), media_type="application/zip"),
     ]
 
 
-def make_stub():
-    calls = []
-
-    def stub(system, user, schema, *, model, cache_dir=None):
-        calls.append((system, user, schema, model, cache_dir))
+def make_stub(log_path):
+    def stub(system, user, schema, *args, **kwargs):
+        with open(log_path, "a", encoding="utf-8") as fh:
+            fh.write("call\n")
         return {"facts": [dict(item) for item in REPLY["facts"]]}
+    return stub
 
-    return stub, calls
+
+def read_calls(log_path):
+    if not log_path.exists():
+        return 0
+    return len([line for line in log_path.read_text(encoding="utf-8").splitlines() if line])
 
 
-def test_no_model_does_not_call_and_counts(tmp_path):
+def test_no_model_means_no_call_and_counts(tmp_path):
     sources = make_sources(tmp_path)
-    stub, calls = make_stub()
+    log_path = tmp_path / "calls.log"
+    stub = make_stub(log_path)
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+
     result = conversation_pipeline.build_conversations(
-        sources, model=None, call=stub, repo_root=str(tmp_path)
-    )
-    assert calls == []
+        sources, model=None, call=stub, repo_root=str(repo_root))
+
+    assert read_calls(log_path) == 0
     assert field(result, "sources") == 1
     assert field(result, "conversations") == 1
     assert field(result, "messages") == 1
@@ -60,11 +66,15 @@ def test_no_model_does_not_call_and_counts(tmp_path):
 
 def test_with_model_counts_facts_and_rejections(tmp_path):
     sources = make_sources(tmp_path)
-    stub, calls = make_stub()
+    log_path = tmp_path / "calls.log"
+    stub = make_stub(log_path)
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+
     result = conversation_pipeline.build_conversations(
-        sources, model="m", call=stub, repo_root=str(tmp_path)
-    )
-    assert len(calls) >= 1
+        sources, model="m", call=stub, repo_root=str(repo_root))
+
+    assert read_calls(log_path) >= 1
     assert field(result, "sources") == 1
     assert field(result, "conversations") == 1
     assert field(result, "messages") == 1

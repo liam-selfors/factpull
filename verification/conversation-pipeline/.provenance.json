@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:fbd43361524416ea9b0cb76fa50818ff62a6abb5e316da5c835e98aa8f5818e7",
+  "spec_bundle_hash": "sha256:346bd96682983ff8a2f31fc39f1015bb12e2f1ed76d8b1e304b046e71b997e66",
   "spec_bundle_parts": {
-    "spec": "sha256:3811336d8602c8aaa7c330cea09a57b4b1e89f5806fe6ece26c271f729994f0c",
-    "dependency_code": "sha256:b1d9eaa4e569731a865367a4919b0e8368091cf198aad97c740819c371f1180c"
+    "spec": "sha256:17dd7f3466fcc141f28e97f52d283effb8bf164deae5c132d02be9986a461ecd",
+    "dependency_code": "sha256:72e83f02fb6ce65be04e3d8f429c71d7af8b22a54059d38ecbd03751adeb139e"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 1,
+  "attempts": 2,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-09T12:56:11Z",
-  "verification_run_id": "conversation-pipeline-attempt-1",
+  "generated_at": "2026-12-09T13:23:02Z",
+  "verification_run_id": "conversation-pipeline-attempt-2",
   "verification_report": {
     "component_id": "comp-conversation-pipeline",
     "criteria": [
@@ -84,7 +84,7 @@
       "R-CPIPE-003": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8125,
+    "mutation_score": 0.8461538461538461,
     "mutation_error": null,
     "assets": [
       {
