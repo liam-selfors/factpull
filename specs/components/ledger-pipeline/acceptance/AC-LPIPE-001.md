@@ -24,5 +24,5 @@ When record_and_detect([], {}, ledger_dir=d/"led", model_name=None, now="2026-12
 Then it returns open 0 and open_by_kind {}, and audit.jsonl's last event has action "closed" and at "2026-12-09T13:00:00Z"
 
 When output_digest([]) is called
-Then it returns the first 16 hex characters of sha256(b"[]")
+Then it returns the first 16 hex characters of sha256(b"[]"), and output_digest([["Zoë", None]]) returns "4c0f3eb357951a17"
 ```
