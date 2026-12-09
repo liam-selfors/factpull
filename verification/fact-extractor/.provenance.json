@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:cd86e7db0f7334fdacf9c95613db94c855063b075f6001f14098beb94a577203",
+  "spec_bundle_hash": "sha256:f5f8e2eab43bdd59b1225799088b79d0ed94a0c349f9d7cf4de7bcbfe583a4fb",
   "spec_bundle_parts": {
-    "spec": "sha256:fa2970799c2e1ee7356816ab98869aa9d559211d95cae418a01623207421597a",
+    "spec": "sha256:fe9e5b60eb7f534322a19787925a7d1ed94d34ba7545c4f416c61a1b3e3ff653",
     "dependency_code": "sha256:bfb01d523371ab33996ea221499573e35ca7c4e0117b0efc8ede398fb095751d"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
@@ -15,10 +15,18 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 2,
+  "attempts": 7,
   "attempt_history": [
     {
       "number": 1,
+      "outcome": "verification_failed",
+      "retry_feedback": [],
+      "error_category": null,
+      "failed_requirements": [],
+      "transcript_sha256": null
+    },
+    {
+      "number": 2,
       "outcome": "passed",
       "retry_feedback": [],
       "error_category": null,
@@ -36,8 +44,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-09T11:17:45Z",
-  "verification_run_id": "fact-extractor-attempt-2",
+  "generated_at": "2026-12-09T11:56:53Z",
+  "verification_run_id": "fact-extractor-attempt-7",
   "verification_report": {
     "component_id": "comp-fact-extractor",
     "criteria": [
@@ -45,49 +53,25 @@
         "id": "AC-FX-001",
         "covers": "R-FX-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-FX-002",
         "covers": "R-FX-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-FX-003",
         "covers": "R-FX-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-FX-004",
         "covers": "R-FX-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -96,7 +80,7 @@
       "R-FX-003": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8,
+    "mutation_score": 0.8181818181818182,
     "mutation_error": null,
     "assets": [
       {

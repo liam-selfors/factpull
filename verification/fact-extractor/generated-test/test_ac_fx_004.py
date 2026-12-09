@@ -1,6 +1,7 @@
-# hotdocs-criterion: sha256:d7f728482401ccb84aae1db5be233a92a453cdba22bbd85330dc7a3c35ccfd9e
+# hotdocs-criterion: sha256:7cb9cbe623a9d74d08c7cfd1148fa7578e4d2738b6c45df2c91cab0186ea4713
 import copy
 import importlib.util
+import os
 import sys
 from pathlib import Path
 
@@ -24,55 +25,56 @@ def _tool_root():
     return gen.parent
 
 
-def _load_fp_records(repo_root):
-    base = Path(repo_root) / "gen" / "fp-records"
-    flat = base / "fp_records.py"
-    path = flat if flat.is_file() else base / "fp_records" / "__init__.py"
+def _fp_records(root):
+    base = root / "gen" / "fp-records"
+    path = base / "fp_records.py"
+    if not path.is_file():
+        path = base / "fp_records" / "__init__.py"
     existing = sys.modules.get("fp_records")
     if existing is not None and getattr(existing, "__file__", None):
-        if Path(existing.__file__).resolve() == path.resolve():
+        if os.path.realpath(existing.__file__) == os.path.realpath(str(path)):
             return existing
     return load_module(str(path), "fp_records")
 
 
-def _item_for(text):
-    stripped = text.strip()
-    name = "Prepare Plan" if stripped == "Fred owns it." else "prepare plan"
-    return {
-        "kind": "entity",
-        "entity_type": "action_item",
-        "entity_name": name,
-        "quote": stripped,
-        "confidence": 0.9,
-    }
-
-
-def test_ac_fx_004_case_insensitive_duplicate_rejected_and_prompt_relations():
-    repo_root = str(_tool_root())
-    fp_records = _load_fp_records(repo_root)
+def test_ac_fx_004_case_insensitive_duplicate_and_system_prompt():
+    root = _tool_root()
+    fp_records = _fp_records(root)
+    Chunk = fp_records.Chunk
 
     chunks = [
-        fp_records.Chunk(source_id="s", index=0, start=0, end=14, text="Fred owns it. "),
-        fp_records.Chunk(source_id="s", index=1, start=14, end=28, text="fred owns it. "),
+        Chunk(source_id="s", index=0, start=0, end=14, text="Fred owns it. "),
+        Chunk(source_id="s", index=1, start=14, end=28, text="fred owns it. "),
     ]
 
-    texts = ["Fred owns it. ", "fred owns it. "]
-    expected_items = [_item_for(t) for t in texts]
+    names = {"Fred owns it. ": "Prepare Plan", "fred owns it. ": "prepare plan"}
+    returned_items = {}
     calls = []
 
     def stub(system, prompt, schema, *, model, cache_dir=None):
-        calls.append(prompt)
-        for t in texts:
-            if prompt.endswith(t) or prompt.endswith(t.strip()):
-                return {"facts": [_item_for(t)]}
-        raise AssertionError("unexpected prompt: " + repr(prompt))
+        calls.append((system, prompt, schema, model, cache_dir))
+        text = None
+        for t in names:
+            if prompt.endswith("\n\n" + t) or prompt.endswith(t):
+                text = t
+                break
+        assert text is not None, prompt
+        item = {
+            "kind": "entity",
+            "entity_type": "action_item",
+            "entity_name": names[text],
+            "quote": text.strip(),
+            "confidence": 0.9,
+        }
+        returned_items[text] = copy.deepcopy(item)
+        return {"facts": [item]}
 
-    result = fact_extractor.extract(chunks, model="m", call=stub, repo_root=repo_root)
+    result = fact_extractor.extract(chunks, model="m", call=stub, repo_root=str(root))
 
     assert len(calls) == 2
 
-    facts = field(result, "facts")
-    rejected = field(result, "rejected")
+    facts = list(field(result, "facts"))
+    rejected = list(field(result, "rejected"))
 
     assert len(facts) == 1
     fact = facts[0]
@@ -87,7 +89,9 @@ def test_ac_fx_004_case_insensitive_duplicate_rejected_and_prompt_relations():
     assert field(rej, "source_id") == "s"
     assert field(rej, "chunk_index") == 1
     assert field(rej, "reason") == "duplicate"
-    assert field(rej, "item") == copy.deepcopy(expected_items[1])
+    assert field(rej, "item") == returned_items["fred owns it. "]
 
-    for name in ("owned_by", "raised_by", "decided_by", "involves", "works_for"):
-        assert name in fact_extractor.SYSTEM_PROMPT
+    prompt = fact_extractor.SYSTEM_PROMPT
+    for word in ("owned_by", "raised_by", "decided_by", "involves", "works_for", "supersedes"):
+        assert word in prompt
+    assert prompt.startswith("You extract facts from text for a business database.")
