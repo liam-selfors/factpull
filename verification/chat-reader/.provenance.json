@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:27b985f600370bc5c9a559cf2d9859010cfbe796f082fd0ce351ef9ea59b6d16",
+  "spec_bundle_hash": "sha256:90cbbd583ff3499416e689adf79e0b1d8ac6be3d87bbc92d276807148fd6744c",
   "spec_bundle_parts": {
-    "spec": "sha256:5287d6a5a96f100484dec1d9f7d1857e29ed58302bfdf2130926c24fa93f259e",
-    "dependency_code": "sha256:706ce8b07616bb9ee40f02767de44bc9291c8b7514dbcb361da482e31ff24e09"
+    "spec": "sha256:03d2e26194d63456d36c5a738492b56a1129b3d980a5b8a996f1ce7451acd045",
+    "dependency_code": "sha256:48c765c8a7ffe3f6321202e919de1a1c57c7bfd35fdddb67745bf4a20ffb4067"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 1,
+  "attempts": 2,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-09T10:50:37Z",
-  "verification_run_id": "chat-reader-attempt-1",
+  "generated_at": "2026-12-09T11:28:57Z",
+  "verification_run_id": "chat-reader-attempt-2",
   "verification_report": {
     "component_id": "comp-chat-reader",
     "criteria": [
@@ -97,7 +97,7 @@
       "R-CHAT-004": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.9166666666666666,
+    "mutation_score": 0.9032258064516129,
     "mutation_error": null,
     "assets": [
       {

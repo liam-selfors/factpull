@@ -1,12 +1,12 @@
-"""Chat Reader: reads a Slack workspace export into conversations."""
+"""Read a Slack workspace export (.zip) into conversations."""
 
 import importlib.util
 import json
-import os
 import re
 import sys
 import zipfile
 from datetime import datetime, timezone
+from pathlib import Path
 
 SKIPPED_SUBTYPES = (
     "channel_join",
@@ -21,48 +21,38 @@ class ChatReadError(Exception):
     pass
 
 
-_DEP_SLUG = "conv-records"
 _DEP_NAME = "conv_records"
 
 
-def _tool_root():
-    d = os.path.dirname(os.path.abspath(__file__))
-    while True:
-        if os.path.basename(d) == "gen":
-            return os.path.dirname(d)
-        parent = os.path.dirname(d)
-        if parent == d:
-            return d
-        d = parent
-
-
 def _load_conv_records(repo_root):
-    d = os.path.join(repo_root, "gen", _DEP_SLUG)
-    if not os.path.isdir(d):
-        d = os.path.join(_tool_root(), "gen", _DEP_SLUG)
-    f = os.path.join(d, _DEP_NAME + ".py")
-    real = os.path.realpath(f)
+    dep_dir = Path(repo_root) / "gen" / "conv-records"
+    if not dep_dir.is_dir():
+        for parent in Path(__file__).resolve().parents:
+            if parent.name == "gen":
+                dep_dir = parent.parent / "gen" / "conv-records"
+                break
+    dep_file = (dep_dir / "conv_records.py").resolve()
     existing = sys.modules.get(_DEP_NAME)
     if existing is not None:
-        ef = getattr(existing, "__file__", None)
-        if ef and os.path.realpath(ef) == real:
+        existing_file = getattr(existing, "__file__", None)
+        if existing_file and Path(existing_file).resolve() == dep_file:
             return existing
-    spec = importlib.util.spec_from_file_location(_DEP_NAME, f)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[_DEP_NAME] = mod
-    spec.loader.exec_module(mod)
-    return mod
+    spec = importlib.util.spec_from_file_location(_DEP_NAME, str(dep_file))
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[_DEP_NAME] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 def format_ts(ts):
-    secs = int(str(ts).split(".")[0])
-    return datetime.fromtimestamp(secs, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    seconds = int(float(ts))
+    return datetime.fromtimestamp(seconds, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-_USER_RE = re.compile(r"<@([^|<>]+)(?:\|[^<>]*)?>")
-_CHANNEL_RE = re.compile(r"<#([^|<>]+)\|([^<>]*)>")
-_LABEL_RE = re.compile(r"<([^|<>]+)\|([^<>]*)>")
-_URL_RE = re.compile(r"<([^<>]+)>")
+_USER_RE = re.compile(r"<@([^>|]+)(?:\|[^>]*)?>")
+_CHANNEL_RE = re.compile(r"<#([^>|]+)\|([^>]*)>")
+_LABELLED_RE = re.compile(r"<([^>|]+)\|([^>]*)>")
+_BARE_RE = re.compile(r"<([^>]+)>")
 
 
 def slack_text(text, users):
@@ -71,62 +61,78 @@ def slack_text(text, users):
     text = text.replace("<!here>", "@here")
     text = text.replace("<!channel>", "@channel")
     text = text.replace("<!everyone>", "@everyone")
-    text = _LABEL_RE.sub(lambda m: m.group(2), text)
-    text = _URL_RE.sub(lambda m: m.group(1), text)
+    text = _LABELLED_RE.sub(lambda m: m.group(2), text)
+    text = _BARE_RE.sub(lambda m: m.group(1), text)
     text = text.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
     return text
 
 
-def _user_participant(cr, u):
-    uid = u.get("id")
-    profile = u.get("profile") or {}
-    display = (
-        profile.get("display_name")
-        or u.get("real_name")
-        or u.get("name")
-        or uid
-    )
-    return cr.Participant(
-        participant_id="slack:%s" % uid,
-        display_name=display,
-        email=profile.get("email") or None,
-        handle=u.get("name") or None,
-    )
+def _read_json(zf, name):
+    return json.loads(zf.read(name).decode("utf-8"))
 
 
 def read_slack_export(path, source_id, *, repo_root="."):
     cr = _load_conv_records(repo_root)
-    if not zipfile.is_zipfile(path):
-        raise ChatReadError("%s is not a Slack export" % path)
-    with zipfile.ZipFile(path) as zf:
-        names_in_zip = zf.namelist()
-        if "channels.json" not in names_in_zip:
-            raise ChatReadError("%s is not a Slack export" % path)
+    Participant = cr.Participant
+    Message = cr.Message
+    Conversation = cr.Conversation
 
-        participants = {}
-        names = {}
-        if "users.json" in names_in_zip:
-            for u in json.loads(zf.read("users.json")):
-                p = _user_participant(cr, u)
-                participants[p.participant_id] = p
-                names[u.get("id")] = p.display_name
+    try:
+        zf = zipfile.ZipFile(path)
+    except zipfile.BadZipFile:
+        raise ChatReadError(f"{path}: not a Slack export")
 
-        day_files = {}
-        for n in names_in_zip:
-            parts = n.split("/")
-            if len(parts) == 2 and parts[1].endswith(".json"):
-                day_files.setdefault(parts[0], []).append(parts[1])
+    with zf:
+        names = zf.namelist()
+        if "channels.json" not in names:
+            raise ChatReadError(f"{path}: not a Slack export")
 
-        channels = json.loads(zf.read("channels.json"))
-        convs = {}  # conv id -> list of (ts float, Message)
-        msg_conv = {}
+        # Users -> participant fields, keyed by participant id.
+        people = {}
+        display = {}
+        if "users.json" in names:
+            for u in _read_json(zf, "users.json"):
+                uid = u["id"]
+                profile = u.get("profile") or {}
+                display_name = (
+                    profile.get("display_name")
+                    or u.get("real_name")
+                    or u.get("name")
+                    or uid
+                )
+                pid = "slack:" + uid
+                people[pid] = {
+                    "participant_id": pid,
+                    "display_name": display_name,
+                    "email": profile.get("email") or None,
+                    "handle": u.get("name") or None,
+                }
+                display[uid] = display_name
+
+        channels = _read_json(zf, "channels.json")
+
+        # First pass: read every kept message.
+        records = []  # (record dict)
+        conv_order = []  # conversation ids in channel/day order
+        conv_titles = {}
+        home_of = {}  # message_id -> conversation id, for non-replies
         for ch in channels:
-            cid = ch.get("id")
-            cname = ch.get("name")
-            for fname in sorted(day_files.get(cname, [])):
+            cid = ch["id"]
+            cname = ch["name"]
+            prefix = cname + "/"
+            day_files = sorted(
+                n[len(prefix):]
+                for n in names
+                if n.startswith(prefix)
+                and n.endswith(".json")
+                and "/" not in n[len(prefix):]
+            )
+            for fname in day_files:
                 day = fname[: -len(".json")]
-                own_conv = "%s/%s" % (cid, day)
-                objs = json.loads(zf.read("%s/%s" % (cname, fname)))
+                day_conv = f"{cid}/{day}"
+                conv_order.append(day_conv)
+                conv_titles[day_conv] = f"#{cname} {day}"
+                objs = _read_json(zf, prefix + fname)
                 for n, obj in enumerate(objs, start=1):
                     if obj.get("type") != "message":
                         continue
@@ -135,63 +141,86 @@ def read_slack_export(path, source_id, *, repo_root="."):
                     ts = obj.get("ts")
                     if not ts:
                         continue
-                    message_id = "%s/%s" % (cid, ts)
-                    if obj.get("user"):
-                        sender = "slack:%s" % obj["user"]
-                    elif obj.get("bot_id"):
-                        sender = "slack:%s" % obj["bot_id"]
-                    else:
-                        sender = "slack:unknown"
+                    message_id = f"{cid}/{ts}"
                     thread_ts = obj.get("thread_ts")
                     reply_to = None
-                    conv_id = own_conv
-                    if thread_ts is not None and thread_ts != ts:
-                        reply_to = "%s/%s" % (cid, thread_ts)
-                        conv_id = msg_conv.get(reply_to, own_conv)
-                    msg_conv[message_id] = conv_id
-                    msg = cr.Message(
-                        message_id=message_id,
-                        conversation_id=conv_id,
-                        sender=sender,
-                        sent_at=format_ts(ts),
-                        reply_to=reply_to,
-                        text=slack_text(obj.get("text", ""), names),
-                        location="%s/%s message %d" % (cname, fname, n),
+                    if thread_ts and thread_ts != ts:
+                        reply_to = f"{cid}/{thread_ts}"
+                    else:
+                        home_of[message_id] = day_conv
+                    if obj.get("user"):
+                        sender = "slack:" + obj["user"]
+                    elif obj.get("bot_id"):
+                        sender = "slack:" + obj["bot_id"]
+                    else:
+                        sender = "slack:unknown"
+                    records.append(
+                        {
+                            "message_id": message_id,
+                            "sender": sender,
+                            "sent_at": format_ts(ts),
+                            "reply_to": reply_to,
+                            "raw_text": obj.get("text", ""),
+                            "location": f"{cname}/{fname} message {n}",
+                            "ts": float(ts),
+                            "day_conv": day_conv,
+                        }
                     )
-                    if conv_id not in convs:
-                        convs[conv_id] = (cname, [])
-                    convs[conv_id][1].append((float(ts), msg))
 
-    result = []
-    for conv_id, (cname, items) in convs.items():
-        items.sort(key=lambda t: t[0])
-        messages = [m for _, m in items]
-        conv_participants = []
+    # Second pass: assign conversations.
+    grouped = {conv_id: [] for conv_id in conv_order}
+    for rec in records:
+        if rec["reply_to"] is None:
+            conv_id = rec["day_conv"]
+        else:
+            conv_id = home_of.get(rec["reply_to"], rec["day_conv"])
+        grouped[conv_id].append(rec)
+
+    conversations = []
+    for conv_id in conv_order:
+        recs = grouped[conv_id]
+        if not recs:
+            continue
+        recs.sort(key=lambda r: r["ts"])
+        messages = [
+            Message(
+                message_id=r["message_id"],
+                conversation_id=conv_id,
+                sender=r["sender"],
+                sent_at=r["sent_at"],
+                reply_to=r["reply_to"],
+                text=slack_text(r["raw_text"], display),
+                location=r["location"],
+            )
+            for r in recs
+        ]
+        participants = []
         seen = set()
-        for m in messages:
-            s = m.sender
-            if s in seen:
+        for r in recs:
+            sender = r["sender"]
+            if sender in seen:
                 continue
-            seen.add(s)
-            p = participants.get(s)
-            if p is None:
-                p = cr.Participant(
-                    participant_id=s,
-                    display_name=s[len("slack:"):],
-                    email=None,
-                    handle=None,
+            seen.add(sender)
+            if sender in people:
+                participants.append(Participant(**people[sender]))
+            else:
+                participants.append(
+                    Participant(
+                        participant_id=sender,
+                        display_name=sender[len("slack:"):],
+                        email=None,
+                        handle=None,
+                    )
                 )
-            conv_participants.append(p)
-        day = conv_id.split("/", 1)[1]
-        result.append(
-            cr.Conversation(
+        conversations.append(
+            Conversation(
                 conversation_id=conv_id,
                 source_id=source_id,
                 medium="chat",
-                title="#%s %s" % (cname, day),
+                title=conv_titles[conv_id],
                 started_at=cr.started_at(messages),
-                participants=conv_participants,
+                participants=participants,
                 messages=messages,
             )
         )
-    return result
+    return conversations
