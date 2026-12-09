@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:50f3f25a721a126ccfaddfe883ebb665d74fb15338c0f4e720bad62250330527",
+  "spec_bundle_hash": "sha256:9a95fae2c42b73209c713448d12ad3b9bfa2a967428285ef43a5c599cf196c2c",
   "spec_bundle_parts": {
-    "spec": "sha256:080177a594c047aa359dc85e6ba33f01994715973b84da2c2bc1e27d2fb0da0c",
+    "spec": "sha256:bc3a3683b424f63c7d4d6f104aa994936e60a2c8de829eaa97a79ae759fc6053",
     "dependency_code": "sha256:5214cafbcfb46bbeb23ec61d87e2d4d88357165f8d6f24ea35b25f54bf78a2f0"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 1,
+  "attempts": 2,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-09T11:02:15Z",
-  "verification_run_id": "conv-chunker-attempt-1",
+  "generated_at": "2026-12-09T11:15:02Z",
+  "verification_run_id": "conv-chunker-attempt-2",
   "verification_report": {
     "component_id": "comp-conv-chunker",
     "criteria": [
