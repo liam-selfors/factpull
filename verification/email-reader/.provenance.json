@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:6ded971f5a6f40f98722b4e43621166fec4759da8820e3b7b85c8a5d5ff68cb9",
+  "spec_bundle_hash": "sha256:58359c107b87b0206a4cf09baa2c91aa781c6d4807bdd5bc56a7321212dc0f3e",
   "spec_bundle_parts": {
-    "spec": "sha256:1fc26f3ffdc667bc2624640a4e373b5798fb5e929a4c454dcdd7c37d8a7da5ba",
-    "dependency_code": "sha256:706ce8b07616bb9ee40f02767de44bc9291c8b7514dbcb361da482e31ff24e09"
+    "spec": "sha256:c04e19e831b2f0276bb0f43afe677632cd55a32003436b174d5870b4bf6118d5",
+    "dependency_code": "sha256:48c765c8a7ffe3f6321202e919de1a1c57c7bfd35fdddb67745bf4a20ffb4067"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 4,
+  "attempts": 5,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-09T10:57:33Z",
-  "verification_run_id": "email-reader-attempt-4",
+  "generated_at": "2026-12-09T11:26:12Z",
+  "verification_run_id": "email-reader-attempt-5",
   "verification_report": {
     "component_id": "comp-email-reader",
     "criteria": [
@@ -100,6 +100,30 @@
           "prompt_version": "v1",
           "cache_hit": false
         }
+      },
+      {
+        "id": "AC-EMAIL-006",
+        "covers": "R-EMAIL-003",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
+      },
+      {
+        "id": "AC-EMAIL-007",
+        "covers": "R-EMAIL-002",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       }
     ],
     "requirement_results": {
@@ -109,7 +133,7 @@
       "R-EMAIL-004": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8222222222222222,
+    "mutation_score": 0.8695652173913043,
     "mutation_error": null,
     "assets": [
       {

@@ -1,5 +1,6 @@
-# hotdocs-criterion: sha256:b837a568d3c887de6392bde13d361b1a88eb78e2e19b36a330248dcc71bb7c25
-import os
+# hotdocs-criterion: sha256:482c2266ca2c66a4dd1816470bd2382075f9c37c7897f8a3048991fe5107d3ba
+import inspect
+from pathlib import Path
 
 import email_reader
 
@@ -8,30 +9,29 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def test_conv_records_loaded_from_tool_root_when_repo_root_has_no_gen(tmp_path):
-    # r: an empty temporary directory with no gen subdirectory
+EML = (
+    b"Message-ID: <a@x>\r\n"
+    b"From: ada@example.com\r\n"
+    b"Subject: Fwd: FW: Hello\r\n"
+    b"MIME-Version: 1.0\r\n"
+    b"Content-Type: text/html; charset=utf-8\r\n"
+    b"\r\n"
+    b"<p>Hi <i>there</i></p>\r\n"
+)
+
+
+def test_ac_email_004_conv_records_loaded_from_tool_root(tmp_path):
     r = tmp_path / "r"
     r.mkdir()
-    assert list(r.iterdir()) == []
     assert not (r / "gen").exists()
+    assert list(r.iterdir()) == []
 
-    # The .eml file lives outside r so r stays empty.
     src_dir = tmp_path / "src"
     src_dir.mkdir()
-    eml_path = src_dir / "one.eml"
-    content = (
-        "Message-ID: <a@x>\r\n"
-        "From: ada@example.com\r\n"
-        "Subject: Fwd: FW: Hello\r\n"
-        "MIME-Version: 1.0\r\n"
-        "Content-Type: text/html; charset=utf-8\r\n"
-        "Content-Transfer-Encoding: 7bit\r\n"
-        "\r\n"
-        "<p>Hi <i>there</i></p>\r\n"
-    )
-    eml_path.write_bytes(content.encode("utf-8"))
+    eml = src_dir / "one.eml"
+    eml.write_bytes(EML)
 
-    result = email_reader.read_email(str(eml_path), "sources/one.eml", repo_root=str(r))
+    result = email_reader.read_email(str(eml), "sources/one.eml", repo_root=str(r))
 
     assert isinstance(result, list)
     assert len(result) == 1
@@ -43,6 +43,16 @@ def test_conv_records_loaded_from_tool_root_when_repo_root_has_no_gen(tmp_path):
     assert len(messages) == 1
     assert field(messages[0], "text") == "Hi there"
 
-    # Loading from the tool root must not have created anything under r.
-    assert not (r / "gen").exists()
-    assert os.listdir(str(r)) == []
+    # The conversation type comes from the tool root's own conv-records copy.
+    if not isinstance(conv, dict):
+        gen = next(
+            p for p in Path(email_reader.__file__).resolve().parents if p.name == "gen"
+        )
+        base = gen / "conv-records"
+        expected = {
+            (base / "conv_records.py").resolve(),
+            (base / "conv_records" / "__init__.py").resolve(),
+        }
+        conv_file = Path(inspect.getfile(type(conv))).resolve()
+        assert conv_file in expected
+        assert r not in conv_file.parents

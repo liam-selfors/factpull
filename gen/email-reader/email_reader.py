@@ -1,4 +1,4 @@
-"""Email Reader: reads .eml and .mbox files into conversations, one per thread."""
+"""Email Reader: reads .eml files and .mbox mailboxes into conversations."""
 
 import email
 import email.policy
@@ -11,11 +11,9 @@ import sys
 from datetime import timezone
 from html.parser import HTMLParser
 
-__all__ = ["read_email", "clean_body", "html_to_text", "EmailReadError"]
-
 
 class EmailReadError(Exception):
-    """Raised when a file is not an email file or cannot be read."""
+    pass
 
 
 # ---------------------------------------------------------------------------
@@ -33,7 +31,7 @@ def _tool_root():
             return os.path.dirname(p)
         parent = os.path.dirname(p)
         if parent == p:
-            return p
+            return None
         p = parent
 
 
@@ -41,17 +39,22 @@ def _load_conv_records(repo_root):
     d = os.path.join(repo_root, "gen", _DEP_SLUG)
     if not os.path.isdir(d):
         d = os.path.join(_tool_root(), "gen", _DEP_SLUG)
-    target = os.path.realpath(os.path.join(d, _DEP_MODULE + ".py"))
+    path = os.path.realpath(os.path.join(d, _DEP_MODULE + ".py"))
     existing = sys.modules.get(_DEP_MODULE)
-    if existing is not None:
-        existing_file = getattr(existing, "__file__", None)
-        if existing_file and os.path.realpath(existing_file) == target:
-            return existing
-    spec = importlib.util.spec_from_file_location(_DEP_MODULE, target)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[_DEP_MODULE] = module
-    spec.loader.exec_module(module)
-    return module
+    existing_file = getattr(existing, "__file__", None) if existing is not None else None
+    if existing_file and os.path.realpath(existing_file) == path:
+        return existing
+    spec = importlib.util.spec_from_file_location(_DEP_MODULE, path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[_DEP_MODULE] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _get(obj, name):
+    if isinstance(obj, dict):
+        return obj.get(name)
+    return getattr(obj, name, None)
 
 
 # ---------------------------------------------------------------------------
@@ -59,33 +62,35 @@ def _load_conv_records(repo_root):
 # ---------------------------------------------------------------------------
 
 _WROTE_RE = re.compile(r"On .+ wrote:")
+_RULE_RE = re.compile(r"[-_]{10,}")
+_BLANKS_RE = re.compile(r"\n{3,}")
 
 
-def clean_body(text: str) -> str:
+def clean_body(text):
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     lines = text.split("\n")
     for i, line in enumerate(lines):
+        s = line.strip()
         if (
-            line == "-- "
-            or line == "--"
-            or _WROTE_RE.fullmatch(line.rstrip())
-            or line.startswith("-----Original Message-----")
-            or line.startswith("----- Forwarded by")
+            line in ("-- ", "--")
+            or _WROTE_RE.fullmatch(s)
+            or s.startswith("-----Original Message-----")
+            or s.startswith("----- Forwarded by")
+            or _RULE_RE.fullmatch(s)
         ):
             lines = lines[:i]
             break
-        if line.startswith("To:\t"):
+        if line.lstrip(" ").startswith("To:\t"):
             kept = lines[:i]
             dropped = 0
-            while kept and dropped < 2 and kept[-1].strip():
+            while dropped < 2 and kept and kept[-1].strip():
                 kept.pop()
                 dropped += 1
             lines = kept
             break
     lines = [ln for ln in lines if not ln.lstrip().startswith(">")]
-    lines = [ln.rstrip() for ln in lines]
-    out = "\n".join(lines)
-    out = re.sub(r"\n{3,}", "\n\n", out)
+    out = "\n".join(ln.rstrip() for ln in lines)
+    out = _BLANKS_RE.sub("\n\n", out)
     return out.strip()
 
 
@@ -95,9 +100,10 @@ def clean_body(text: str) -> str:
 
 _BLOCK_TAGS = {"p", "div", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6"}
 _SKIP_TAGS = {"script", "style"}
+_SPACES_RE = re.compile(r"[ \t]+")
 
 
-class _TextExtractor(HTMLParser):
+class _TextParser(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.parts = []
@@ -111,8 +117,7 @@ class _TextExtractor(HTMLParser):
 
     def handle_endtag(self, tag):
         if tag in _SKIP_TAGS:
-            if self.skip:
-                self.skip -= 1
+            self.skip = max(0, self.skip - 1)
         elif tag in _BLOCK_TAGS:
             self.parts.append("\n")
 
@@ -121,166 +126,139 @@ class _TextExtractor(HTMLParser):
             self.parts.append(data)
 
 
-def html_to_text(html: str) -> str:
-    parser = _TextExtractor()
+def html_to_text(html):
+    parser = _TextParser()
     parser.feed(html)
     parser.close()
-    text = "".join(parser.parts).replace("\u00a0", " ")
-    lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in text.split("\n")]
-    return "\n".join(lines)
+    text = "".join(parser.parts).replace("\xa0", " ")
+    return "\n".join(_SPACES_RE.sub(" ", ln).strip() for ln in text.split("\n"))
 
 
 # ---------------------------------------------------------------------------
 # read_email
 # ---------------------------------------------------------------------------
 
-_PREFIX_RE = re.compile(r"^(?:(?:re|fwd|fw):\s*)+", re.IGNORECASE)
+_PREFIX_RE = re.compile(r"^(?:(?:re|fwd|fw): *)+", re.IGNORECASE)
+_WS_RE = re.compile(r"\s+")
+_ANGLE_RE = re.compile(r"<[^>]*>")
 
 
 def _strip_prefixes(subject):
-    return _PREFIX_RE.sub("", subject.strip()).strip()
+    return _PREFIX_RE.sub("", subject).strip()
 
 
 def _header(msg, name):
-    value = msg.get(name)
-    if value is None:
-        return None
-    return str(value)
-
-
-def _sent_at(msg):
-    raw = _header(msg, "Date")
-    if raw is None:
-        return None
-    try:
-        dt = email.utils.parsedate_to_datetime(raw)
-    except (TypeError, ValueError, IndexError, OverflowError):
-        return None
-    if dt is None:
-        return None
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def _body_text(msg):
-    html_part = None
-    for part in msg.walk():
-        if part.is_multipart():
-            continue
-        ctype = part.get_content_type()
-        if ctype == "text/plain":
-            return clean_body(part.get_content())
-        if ctype == "text/html" and html_part is None:
-            html_part = part
-    if html_part is not None:
-        return clean_body(html_to_text(html_part.get_content()))
-    return ""
-
-
-def _addresses(msg, name):
-    values = [str(v) for v in (msg.get_all(name) or [])]
-    return email.utils.getaddresses(values)
+    v = msg.get(name)
+    return "" if v is None else str(v)
 
 
 def _read_messages(path):
     ext = os.path.splitext(path)[1].lower()
     if ext == ".eml":
         try:
-            with open(path, "rb") as fh:
-                data = fh.read()
-        except OSError as exc:
-            raise EmailReadError(f"cannot read email file: {path}") from exc
+            with open(path, "rb") as f:
+                data = f.read()
+        except OSError:
+            raise EmailReadError(path)
         return [email.message_from_bytes(data, policy=email.policy.default)]
     if ext == ".mbox":
         try:
-            box = mailbox.mbox(
-                path,
-                factory=lambda f: email.message_from_binary_file(
-                    f, policy=email.policy.default
-                ),
-                create=False,
-            )
+            mb = mailbox.mbox(path, create=False)
             try:
-                return list(box.itervalues())
+                raw = [mb.get_bytes(k) for k in mb.iterkeys()]
             finally:
-                box.close()
-        except (OSError, mailbox.Error) as exc:
-            raise EmailReadError(f"cannot read email file: {path}") from exc
-    raise EmailReadError(f"not an email file: {path}")
+                mb.close()
+        except (OSError, mailbox.Error):
+            raise EmailReadError(path)
+        return [email.message_from_bytes(b, policy=email.policy.default) for b in raw]
+    raise EmailReadError(path)
 
 
-def read_email(path: str, source_id: str, *, repo_root: str = ".") -> list:
+def _sent_at(msg):
+    raw = msg.get("Date")
+    if raw is None:
+        return None
+    try:
+        dt = email.utils.parsedate_to_datetime(str(raw))
+    except (TypeError, ValueError, IndexError, OverflowError):
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _addresses(msg, name):
+    out = []
+    for h in msg.get_all(name) or []:
+        for a in getattr(h, "addresses", ()):
+            addr = (a.addr_spec or "").lower()
+            if addr:
+                out.append((addr, a.display_name or ""))
+    return out
+
+
+def _text(msg):
+    part = msg.get_body(preferencelist=("plain",))
+    if part is not None:
+        return clean_body(part.get_content())
+    part = msg.get_body(preferencelist=("html",))
+    if part is not None:
+        return clean_body(html_to_text(part.get_content()))
+    return ""
+
+
+def _sort_key(info):
+    return (info["sent_at"] is None, info["sent_at"] or "", info["n"])
+
+
+def read_email(path, source_id, *, repo_root="."):
     cr = _load_conv_records(repo_root)
-    raw_messages = _read_messages(path)
+    msgs = _read_messages(path)
 
     infos = []
-    for n, msg in enumerate(raw_messages, start=1):
-        mid = (_header(msg, "Message-ID") or "").strip()
-        if not mid:
-            mid = f"{source_id}#{n}"
-        in_reply_to = (_header(msg, "In-Reply-To") or "").strip()
-        refs = (_header(msg, "References") or "").split()
-        if in_reply_to:
-            reply_to = in_reply_to
-        elif refs:
-            reply_to = refs[-1]
-        else:
-            reply_to = None
-        if refs:
-            root = refs[0]
-        elif in_reply_to:
-            root = in_reply_to
-        else:
-            root = None
-        subject = _header(msg, "Subject")
-        from_addrs = [a for _, a in _addresses(msg, "From") if a]
-        sender = from_addrs[0].lower() if from_addrs else ""
-        infos.append(
-            {
-                "n": n,
-                "msg": msg,
-                "message_id": mid,
-                "reply_to": reply_to,
-                "root": root,
-                "subject": subject,
-                "sender": sender,
-                "sent_at": _sent_at(msg),
-            }
-        )
+    for n, msg in enumerate(msgs, start=1):
+        mid = _header(msg, "Message-ID").strip() or "%s#%d" % (source_id, n)
+        irt = _header(msg, "In-Reply-To").strip()
+        refs = _header(msg, "References").split()
+        reply_to = irt or (refs[-1] if refs else None)
+        root = refs[0] if refs else irt
+        subj = msg.get("Subject")
+        subj = None if subj is None else str(subj)
+        froms = _addresses(msg, "From")
+        infos.append({
+            "n": n,
+            "msg": msg,
+            "message_id": mid,
+            "reply_to": reply_to,
+            "root": root,
+            "subject": subj,
+            "key": _WS_RE.sub(" ", _strip_prefixes(subj or "")).lower(),
+            "sender": froms[0][0] if froms else "",
+            "froms": froms,
+            "sent_at": _sent_at(msg),
+        })
 
-    # Subject threading for messages with neither header.
-    by_key = {}
-    for info in infos:
-        if info["root"] is not None:
-            continue
-        key = re.sub(
-            r"\s+", " ", _strip_prefixes(info["subject"] or "").lower()
-        )
-        if not key:
-            info["root"] = info["message_id"]
-            continue
-        by_key.setdefault(key, []).append(info)
-    for group in by_key.values():
-        first = min(
-            group,
-            key=lambda i: (i["sent_at"] is None, i["sent_at"] or "", i["n"]),
-        )
-        for info in group:
-            info["root"] = first["message_id"]
-
+    # Subject threading for messages without reply headers.
     groups = {}
     for info in infos:
-        groups.setdefault(info["root"], []).append(info)
+        if not info["root"]:
+            if info["key"]:
+                groups.setdefault(info["key"], []).append(info)
+            else:
+                info["root"] = info["message_id"]
+    for members in groups.values():
+        root = min(members, key=_sort_key)["message_id"]
+        for info in members:
+            info["root"] = root
 
-    conversations = []
-    for root, group in groups.items():
-        first_subject = group[0]["subject"]
-        title = None if first_subject is None else _strip_prefixes(first_subject)
-        ordered = sorted(
-            group,
-            key=lambda i: (i["sent_at"] is None, i["sent_at"] or "", i["n"]),
-        )
+    convs = {}
+    for info in infos:
+        convs.setdefault(info["root"], []).append(info)
+
+    result = []
+    for root, members in convs.items():
+        first = members[0]
+        ordered = sorted(members, key=_sort_key)
         messages = [
             cr.Message(
                 message_id=i["message_id"],
@@ -288,42 +266,44 @@ def read_email(path: str, source_id: str, *, repo_root: str = ".") -> list:
                 sender=i["sender"],
                 sent_at=i["sent_at"],
                 reply_to=i["reply_to"],
-                text=_body_text(i["msg"]),
-                location=f"message {i['n']}",
+                text=_text(i["msg"]),
+                location="message %d" % i["n"],
             )
             for i in ordered
         ]
+
         order = []
         names = {}
+        xfrom = {}
         for i in ordered:
-            for header in ("From", "To", "Cc"):
-                for name, addr in _addresses(i["msg"], header):
-                    if not addr:
-                        continue
-                    addr = addr.lower()
+            for hname in ("From", "To", "Cc"):
+                addrs = i["froms"] if hname == "From" else _addresses(i["msg"], hname)
+                for addr, display in addrs:
                     if addr not in names:
                         order.append(addr)
                         names[addr] = ""
-                    if not names[addr] and name.strip():
-                        names[addr] = name.strip()
+                    if not names[addr] and display:
+                        names[addr] = display
+                    if hname == "From" and addr not in xfrom:
+                        xfrom[addr] = _ANGLE_RE.sub("", _header(i["msg"], "X-From")).strip()
         participants = [
             cr.Participant(
                 participant_id=a,
-                display_name=names[a] or a,
+                display_name=names[a] or xfrom.get(a) or a,
                 email=a,
                 handle=None,
             )
             for a in order
         ]
-        conversations.append(
-            cr.Conversation(
-                conversation_id=root,
-                source_id=source_id,
-                medium="email",
-                title=title,
-                started_at=cr.started_at(messages),
-                participants=participants,
-                messages=messages,
-            )
-        )
-    return conversations
+
+        title = None if first["subject"] is None else _strip_prefixes(first["subject"])
+        result.append(cr.Conversation(
+            conversation_id=root,
+            source_id=source_id,
+            medium="email",
+            title=title,
+            started_at=cr.started_at(messages),
+            participants=participants,
+            messages=messages,
+        ))
+    return result
