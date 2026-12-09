@@ -49,3 +49,4 @@ None.
 ## Change log
 
 - Initial draft (disagreement as data, plan doc 2026-12-09).
+- Evidence keys stated; criteria for run history, prior events and kind boundaries.

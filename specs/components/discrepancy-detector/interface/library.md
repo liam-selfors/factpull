@@ -14,7 +14,10 @@ KINDS = ("unstable", "value_conflict", "superseded", "low_support")
 `fact-ledger`'s, reached through dependency loading with `repo_root`
 (from `<repo_root>/gen/fact-ledger/` when it exists, else from the tool
 root, the parent of the `gen` directory holding
-`discrepancy_detector.py`). `current` maps each source id now in the
+`discrepancy_detector.py`). An observation's `fact` is a dict in the `fp-records` `to_dict` form;
+its `evidence` is `{"source_id", "location", "quote", "confidence"}`,
+of which the detector reads only `quote` and `confidence`. An
+observation's source id is its run's `source_id`. `current` maps each source id now in the
 workspace to its content hash. `now` is a UTC time `YYYY-MM-DDTHH:MM:SSZ`.
 `Detection`, `Claim`, `ClaimValue`, `Discrepancy` are dataclasses
 (`eq=True`) with these fields, in order:
