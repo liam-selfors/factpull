@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:e9b587883766534e3820657a5948df8844ad86375821ff3b41c9e8695da13cb1
+# hotdocs-criterion: sha256:56b7a43cb117d88d0cef731cddd3d26b8674b8cfe1d61e0fa582d4af16723013
 import importlib.util
 import sys
 import types
@@ -7,16 +7,16 @@ from pathlib import Path
 import conv_modeler
 
 
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
 def load_module(path, module_name):
     spec = importlib.util.spec_from_file_location(module_name, path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[module_name] = module
     spec.loader.exec_module(module)
     return module
-
-
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def _tool_root():
@@ -39,7 +39,7 @@ def _fp_records():
     return load_module(str(path), "fp_records")
 
 
-def _build_inputs(fp):
+def _conversation():
     ada = types.SimpleNamespace(
         participant_id="ada@x", display_name="Ada Lovelace", email="ada@x", handle=None
     )
@@ -53,11 +53,13 @@ def _build_inputs(fp):
         start_seconds=1.5, end_seconds=3.0, reply_to="m1",
         location="message 2", text="OK",
     )
-    c1 = types.SimpleNamespace(
+    return types.SimpleNamespace(
         conversation_id="c1", source_id="sources/q.mbox", medium="email", title="Plan",
         started_at="2025-03-01T09:00:00Z", participants=[ada], messages=[m1, m2],
     )
 
+
+def _facts(fp):
     def ev(quote):
         return fp.Evidence(
             source_id="sources/q.mbox",
@@ -76,16 +78,15 @@ def _build_inputs(fp):
                  evidence=ev("Fred owns"))
     f4 = fp.Fact(kind="entity", entity_type="person", entity_name="Fred",
                  evidence=ev("Fred"))
-    facts = [(f1, "m1"), (f2, "m1"), (f3, "m1"), (f4, "m1")]
-    return [c1], facts
+    return [(f1, "m1"), (f2, "m1"), (f3, "m1"), (f4, "m1")]
 
 
 def _run():
     fp = _fp_records()
-    conversations, facts = _build_inputs(fp)
-    model, batches = conv_modeler.model_conversations(
-        conversations, facts, reserved=["action_item"], repo_root=str(_tool_root())
+    result = conv_modeler.model_conversations(
+        [_conversation()], _facts(fp), reserved=["action_item"], repo_root=str(_tool_root())
     )
+    model, batches = result
     return model, batches
 
 
@@ -94,6 +95,13 @@ def _entity(model, name):
         if field(et, "name") == name:
             return et
     raise AssertionError("entity type not found: " + name)
+
+
+def _fields(et):
+    return [
+        (field(f, "name"), field(f, "type"), bool(field(f, "nullable")))
+        for f in field(et, "fields")
+    ]
 
 
 def test_entity_type_names_in_order():
@@ -108,9 +116,7 @@ def test_entity_type_names_in_order():
 def test_message_fields_and_key():
     model, _ = _run()
     msg = _entity(model, "message")
-    got = [(field(f, "name"), field(f, "type"), bool(field(f, "nullable")))
-           for f in field(msg, "fields")]
-    assert got == [
+    assert _fields(msg) == [
         ("message_id", "string", False),
         ("conversation_id", "string", False),
         ("sender", "string", False),
@@ -126,20 +132,19 @@ def test_message_fields_and_key():
 
 def test_typed_action_item_table():
     model, _ = _run()
-    ai = _entity(model, "action_item_2")
-    got = [(field(f, "name"), field(f, "type"), bool(field(f, "nullable")))
-           for f in field(ai, "fields")]
-    assert got == [
+    et = _entity(model, "action_item_2")
+    assert _fields(et) == [
         ("entity_key", "bigint", False),
         ("name", "string", False),
         ("due_date", "string", True),
     ]
-    assert list(field(ai, "primary_key")) == ["entity_key"]
+    assert list(field(et, "primary_key")) == ["entity_key"]
 
 
 def test_relationships_include_sender_and_typed_key():
     model, _ = _run()
     rels = {field(r, "name"): r for r in field(model, "relationships")}
+
     assert "message_sender" in rels
     r = rels["message_sender"]
     assert field(r, "from_entity") == "message"

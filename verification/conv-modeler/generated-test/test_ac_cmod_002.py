@@ -1,5 +1,6 @@
-# hotdocs-criterion: sha256:47d84fa39976330d63c2bedf3634d383afd2fce5eff6890779a65e84715b5a2e
+# hotdocs-criterion: sha256:f63eb3531d95be70e40d280dafd2067af5f3e01a8f4abb15526858ad1a611163
 import importlib.util
+import os
 import sys
 import types
 from pathlib import Path
@@ -20,58 +21,45 @@ def field(value, name):
 
 
 def _tool_root():
-    return next(p for p in Path(conv_modeler.__file__).resolve().parents if p.name == "gen").parent
+    gen = next(p for p in Path(conv_modeler.__file__).resolve().parents if p.name == "gen")
+    return gen.parent
 
 
-def _fp_records():
-    root = _tool_root()
+def _load_fp_records(root):
     base = root / "gen" / "fp-records"
     path = base / "fp_records.py"
     if not path.is_file():
         path = base / "fp_records" / "__init__.py"
     existing = sys.modules.get("fp_records")
-    if existing is not None and getattr(existing, "__file__", None):
-        try:
-            if Path(existing.__file__).resolve() == path.resolve():
-                return existing
-        except OSError:
-            pass
+    if existing is not None:
+        existing_file = getattr(existing, "__file__", None)
+        if existing_file and Path(existing_file).resolve() == path.resolve():
+            return existing
     return load_module(str(path), "fp_records")
 
 
-def _fact(fp, kind, entity_type, entity_name, quote, attribute=None, value=None,
-          value_type=None, relation=None, target_type=None, target_name=None):
-    evidence = fp.Evidence(
-        source_id="sources/q.mbox",
-        location=fp.Location(start=0, end=len(quote)),
-        quote=quote,
-        confidence=0.9,
-    )
-    return fp.Fact(
-        kind=kind,
-        entity_type=entity_type,
-        entity_name=entity_name,
-        attribute=attribute,
-        value=value,
-        value_type=value_type,
-        target_type=target_type,
-        target_name=target_name,
-        relation=relation,
-        evidence=evidence,
-    )
+def _make_fact(fp, quote, **kw):
+    loc = fp.Location(start=0, end=len(quote))
+    ev = fp.Evidence(source_id="sources/q.mbox", location=loc, quote=quote, confidence=0.9)
+    return fp.Fact(evidence=ev, **kw)
 
 
-def _rows(batches, entity):
-    matches = [b for b in batches if field(b, "entity") == entity]
-    assert len(matches) == 1, "expected exactly one batch for " + repr(entity)
-    return [list(r) for r in field(matches[0], "rows")], list(field(matches[0], "columns"))
+def _batches_by_entity(batches):
+    out = {}
+    for b in batches:
+        out[field(b, "entity")] = b
+    return out
 
 
-def test_ac_cmod_002_rows_of_every_table():
-    fp = _fp_records()
-    repo_root = str(_tool_root())
+def _rows(batch):
+    return [list(r) for r in field(batch, "rows")]
 
-    participant = types.SimpleNamespace(
+
+def test_ac_cmod_002_rows():
+    root = _tool_root()
+    fp = _load_fp_records(root)
+
+    ada = types.SimpleNamespace(
         participant_id="ada@x", display_name="Ada Lovelace", email="ada@x", handle=None
     )
     m1 = types.SimpleNamespace(
@@ -86,52 +74,50 @@ def test_ac_cmod_002_rows_of_every_table():
     )
     c1 = types.SimpleNamespace(
         conversation_id="c1", source_id="sources/q.mbox", medium="email", title="Plan",
-        started_at="2025-03-01T09:00:00Z", participants=[participant], messages=[m1, m2],
+        started_at="2025-03-01T09:00:00Z", participants=[ada], messages=[m1, m2],
     )
 
-    f1 = _fact(fp, "entity", "action_item", "Prepare plan", "Fred owns the plan")
-    f2 = _fact(fp, "attribute", "action_item", "prepare plan", "due June 1",
-               attribute="Due Date", value="June 1", value_type="date")
-    f3 = _fact(fp, "relationship", "action_item", "Prepare plan", "Fred owns",
-               relation="owned_by", target_type="person", target_name="Ada Lovelace")
-    f4 = _fact(fp, "entity", "person", "Fred", "Fred")
+    f1 = _make_fact(fp, "Fred owns the plan", kind="entity",
+                    entity_type="action_item", entity_name="Prepare plan")
+    f2 = _make_fact(fp, "due June 1", kind="attribute",
+                    entity_type="action_item", entity_name="prepare plan",
+                    attribute="Due Date", value="June 1", value_type="date")
+    f3 = _make_fact(fp, "Fred owns", kind="relationship",
+                    entity_type="action_item", entity_name="Prepare plan",
+                    relation="owned_by", target_type="person", target_name="Ada Lovelace")
+    f4 = _make_fact(fp, "Fred", kind="entity", entity_type="person", entity_name="Fred")
     facts = [(f1, "m1"), (f2, "m1"), (f3, "m1"), (f4, "m1")]
 
-    result = conv_modeler.model_conversations([c1], facts, repo_root=repo_root)
-    model, batches = result
-    batches = list(batches)
+    result = conv_modeler.model_conversations([c1], facts, repo_root=str(root))
+    _model, batches = result
+    by = _batches_by_entity(batches)
 
-    participant_rows, _ = _rows(batches, "participant")
-    assert participant_rows == [
+    assert _rows(by["participant"]) == [
         ["ada@x", "Ada Lovelace", "ada@x", None],
         ["bo@x", "bo@x", None, None],
     ]
 
-    message_rows, _ = _rows(batches, "message")
-    assert message_rows == [
+    assert _rows(by["message"]) == [
         ["m1", "c1", "ada@x", "2025-03-01T09:00:00Z", None, None, None,
          "message 1", "Fred owns the plan, due June 1."],
         ["m2", "c1", "bo@x", None, "1.5", "3.0", "m1", "message 2", "OK"],
     ]
 
-    entity_rows, _ = _rows(batches, "entity")
-    assert entity_rows == [
+    assert _rows(by["entity"]) == [
         ["1", "action_item", "Prepare plan", None],
         ["2", "person", "Ada Lovelace", "ada@x"],
         ["3", "person", "Fred", None],
     ]
 
-    link_rows, _ = _rows(batches, "entity_link")
-    assert link_rows == [["1", "owned_by", "2"]]
+    assert _rows(by["entity_link"]) == [["1", "owned_by", "2"]]
 
-    action_rows, _ = _rows(batches, "action_item")
-    assert action_rows == [["1", "Prepare plan", "June 1"]]
+    assert _rows(by["action_item"]) == [["1", "Prepare plan", "June 1"]]
+    assert _rows(by["person"]) == [["2", "Ada Lovelace"], ["3", "Fred"]]
 
-    person_rows, _ = _rows(batches, "person")
-    assert person_rows == [["2", "Ada Lovelace"], ["3", "Fred"]]
-
-    fact_rows, fact_columns = _rows(batches, "fact")
+    fact_batch = by["fact"]
+    fact_rows = _rows(fact_batch)
     assert len(fact_rows) == 4
+    columns = list(field(fact_batch, "columns"))
     second = fact_rows[1]
-    assert second[fact_columns.index("value")] == "June 1"
-    assert second[fact_columns.index("confidence")] == "0.9"
+    assert second[columns.index("value")] == "June 1"
+    assert second[columns.index("confidence")] == "0.9"

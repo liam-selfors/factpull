@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:7471d566daa5ed6d0e4936b48e0f1459824429c847f16d00bb23ea89d5b0fb7f
+# hotdocs-criterion: sha256:73b321c893574ba26554e6a234822dd85ec5fd1c1e992ca73596c33ca1d44144
 import importlib.util
 import os
 import sys
@@ -6,10 +6,6 @@ import types
 from pathlib import Path
 
 import conv_modeler
-
-
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def load_module(path, module_name):
@@ -20,9 +16,20 @@ def load_module(path, module_name):
     return module
 
 
-def _dep_file(gen_dir, slug):
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def _find_gen():
+    for p in Path(conv_modeler.__file__).resolve().parents:
+        if p.name == "gen":
+            return p
+    return None
+
+
+def _dep_file(root, slug):
     module_name = slug.replace("-", "_")
-    base = Path(gen_dir) / slug
+    base = Path(root) / "gen" / slug
     flat = base / (module_name + ".py")
     if flat.is_file():
         return flat
@@ -32,35 +39,49 @@ def _dep_file(gen_dir, slug):
     return None
 
 
-def _locate():
-    """Return (repo_root, path to fp_records module file)."""
+_STATE = {}
+
+
+def get_fp_records():
+    """Return (fp_records module, repo_root to pass or None)."""
+    if "fp" in _STATE:
+        return _STATE["fp"], _STATE["root"]
     candidates = []
-    cwd_gen = Path(os.getcwd()) / "gen"
-    if cwd_gen.is_dir():
-        candidates.append(cwd_gen)
-    for p in Path(conv_modeler.__file__).resolve().parents:
-        if p.name == "gen":
-            candidates.append(p)
-            break
-    for gen_dir in candidates:
-        found = _dep_file(gen_dir, "fp-records")
-        if found is not None:
-            return str(gen_dir.parent), found
-    raise AssertionError("cannot locate fp-records module under " + repr([str(c) for c in candidates]))
+    cwd = os.getcwd()
+    candidates.append(cwd)
+    gen = _find_gen()
+    if gen is not None:
+        candidates.append(str(gen.parent))
+    for root in candidates:
+        path = _dep_file(root, "fp-records")
+        if path is None:
+            continue
+        existing = sys.modules.get("fp_records")
+        if existing is not None and getattr(existing, "__file__", None):
+            if Path(existing.__file__).resolve() == path.resolve():
+                _STATE["fp"], _STATE["root"] = existing, root
+                return existing, root
+        module = load_module(str(path), "fp_records")
+        _STATE["fp"], _STATE["root"] = module, root
+        return module, root
+    # Fall back: let conv_modeler load its own dependency, then reuse it.
+    try:
+        conv_modeler.model_conversations([], [])
+    except Exception:
+        pass
+    module = sys.modules.get("fp_records")
+    assert module is not None, "could not locate fp_records"
+    _STATE["fp"], _STATE["root"] = module, None
+    return module, None
 
 
-def _fp_records(path):
-    existing = sys.modules.get("fp_records")
-    if existing is not None and getattr(existing, "__file__", None):
-        try:
-            if Path(existing.__file__).resolve() == Path(path).resolve():
-                return existing
-        except OSError:
-            pass
-    return load_module(str(path), "fp_records")
+def run_model(conversations, facts, root):
+    if root is None:
+        return conv_modeler.model_conversations(conversations, facts)
+    return conv_modeler.model_conversations(conversations, facts, repo_root=root)
 
 
-def _conversation():
+def make_conversation():
     ada = types.SimpleNamespace(
         participant_id="ada@x", display_name="Ada Lovelace", email="ada@x", handle=None
     )
@@ -75,84 +96,75 @@ def _conversation():
         location="message 2", text="OK",
     )
     return types.SimpleNamespace(
-        conversation_id="c1", source_id="sources/q.mbox", medium="email", title="Plan",
-        started_at="2025-03-01T09:00:00Z", participants=[ada], messages=[m1, m2],
+        conversation_id="c1", source_id="sources/q.mbox", medium="email",
+        title="Plan", started_at="2025-03-01T09:00:00Z",
+        participants=[ada], messages=[m1, m2],
     )
 
 
-def _ev(fp, quote, start=None, end=None):
+def make_fact(fp, kind, entity_type, entity_name, quote, *, attribute=None, value=None,
+              value_type=None, relation=None, target_type=None, target_name=None,
+              start=None, end=None):
     if start is None:
-        start, end = 0, len(quote)
-    return fp.Evidence(
-        source_id="sources/q.mbox",
-        location=fp.Location(start=start, end=end),
-        quote=quote,
-        confidence=0.9,
+        start = 0
+    if end is None:
+        end = len(quote)
+    loc = fp.Location(start=start, end=end)
+    ev = fp.Evidence(source_id="sources/q.mbox", location=loc, quote=quote, confidence=0.9)
+    return fp.Fact(
+        kind=kind, entity_type=entity_type, entity_name=entity_name,
+        attribute=attribute, value=value, value_type=value_type,
+        target_type=target_type, target_name=target_name, relation=relation,
+        evidence=ev,
     )
 
 
-def _facts(fp, message_id, f1_start=None, f1_end=None):
-    f1 = fp.Fact(
-        kind="entity", entity_type="action_item", entity_name="Prepare plan",
-        evidence=_ev(fp, "Fred owns the plan", f1_start, f1_end),
-    )
-    f2 = fp.Fact(
-        kind="attribute", entity_type="action_item", entity_name="prepare plan",
-        attribute="Due Date", value="June 1", value_type="date",
-        evidence=_ev(fp, "due June 1"),
-    )
-    f3 = fp.Fact(
-        kind="relationship", entity_type="action_item", entity_name="Prepare plan",
-        relation="owned_by", target_type="person", target_name="Ada Lovelace",
-        evidence=_ev(fp, "Fred owns"),
-    )
-    f4 = fp.Fact(
-        kind="entity", entity_type="person", entity_name="Fred",
-        evidence=_ev(fp, "Fred"),
-    )
-    return [(f, message_id) for f in (f1, f2, f3, f4)]
+def make_facts(fp, message_id, f1_start=None, f1_end=None):
+    f1 = make_fact(fp, "entity", "action_item", "Prepare plan", "Fred owns the plan",
+                   start=f1_start, end=f1_end)
+    f2 = make_fact(fp, "attribute", "action_item", "prepare plan", "due June 1",
+                   attribute="Due Date", value="June 1", value_type="date")
+    f3 = make_fact(fp, "relationship", "action_item", "Prepare plan", "Fred owns",
+                   relation="owned_by", target_type="person", target_name="Ada Lovelace")
+    f4 = make_fact(fp, "entity", "person", "Fred", "Fred")
+    return [(f1, message_id), (f2, message_id), (f3, message_id), (f4, message_id)]
 
 
-def _batch(batches, entity):
-    found = [b for b in batches if field(b, "entity") == entity]
+def prov_tuple(row):
+    return (
+        field(row, "entity"),
+        field(row, "entity_key"),
+        field(row, "field"),
+        field(row, "source_id"),
+        field(row, "location"),
+        field(row, "quote"),
+        float(field(row, "confidence")),
+    )
+
+
+def action_item_batch(batches):
+    found = [b for b in batches if field(b, "entity") == "action_item"]
     assert len(found) == 1, [field(b, "entity") for b in batches]
     return found[0]
 
 
-def _prov_tuple(p):
-    return (
-        field(p, "entity"),
-        field(p, "entity_key"),
-        field(p, "field"),
-        field(p, "source_id"),
-        field(p, "location"),
-        field(p, "quote"),
-        field(p, "confidence"),
-    )
-
-
-def test_provenance_uses_message_location_when_message_known():
-    repo_root, fp_path = _locate()
-    fp = _fp_records(fp_path)
-    facts = _facts(fp, "m1")
-    result = conv_modeler.model_conversations([_conversation()], facts, repo_root=repo_root)
-    _model, batches = result
-    batch = _batch(batches, "action_item")
-    prov = [_prov_tuple(p) for p in field(batch, "provenance")]
-    assert prov == [
+def test_provenance_with_known_message():
+    fp, root = get_fp_records()
+    facts = make_facts(fp, "m1")
+    _model, batches = run_model([make_conversation()], facts, root)
+    batch = action_item_batch(batches)
+    provenance = [prov_tuple(r) for r in field(batch, "provenance")]
+    assert provenance == [
         ("action_item", "1", "name", "sources/q.mbox", "message 1", "Fred owns the plan", 0.9),
         ("action_item", "1", "due_date", "sources/q.mbox", "message 1", "due June 1", 0.9),
     ]
 
 
-def test_provenance_uses_char_range_when_message_unknown():
-    repo_root, fp_path = _locate()
-    fp = _fp_records(fp_path)
-    facts = _facts(fp, None, f1_start=4, f1_end=22)
-    _model, batches = conv_modeler.model_conversations(
-        [_conversation()], facts, repo_root=repo_root
-    )
-    batch = _batch(batches, "action_item")
-    prov = list(field(batch, "provenance"))
-    assert prov
-    assert field(prov[0], "location") == "chars 4-22"
+def test_provenance_without_message_uses_char_range():
+    fp, root = get_fp_records()
+    facts = make_facts(fp, None, f1_start=4, f1_end=22)
+    _model, batches = run_model([make_conversation()], facts, root)
+    batch = action_item_batch(batches)
+    rows = list(field(batch, "provenance"))
+    assert rows, "expected provenance rows"
+    assert field(rows[0], "location") == "chars 4-22"
