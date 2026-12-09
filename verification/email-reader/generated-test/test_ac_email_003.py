@@ -1,0 +1,28 @@
+# hotdocs-criterion: sha256:e75b3be37d3e3e08d15d16cd247c2773b14d1629ea1445a009e20ea28ee10a37
+"""AC-EMAIL-003: clean_body and html_to_text transform text exactly as their
+interface sections state (R-EMAIL-003)."""
+
+import email_reader
+
+
+def test_clean_body_crlf_blank_lines_quote_and_forwarded_original():
+    text = (
+        "Hi team,\r\n\r\n\r\n\r\nPlan is set.  \r\n  > old quote\r\nThanks\r\n"
+        "-----Original Message-----\r\nFrom: x"
+    )
+    assert email_reader.clean_body(text) == "Hi team,\n\nPlan is set.\nThanks"
+
+
+def test_clean_body_cuts_at_signature_separator():
+    assert email_reader.clean_body("Short\n--\nSig") == "Short"
+
+
+def test_html_to_text_lines():
+    html = (
+        "<div>Price:&nbsp;<b>10&amp;nbsp;</b></div><script>x()</script>"
+        "<p>Line   two</p>a<br>b"
+    )
+    result = email_reader.html_to_text(html)
+    assert isinstance(result, str)
+    lines = [line for line in result.split("\n") if line != ""]
+    assert lines == ["Price: 10&nbsp;", "Line two", "a", "b"]
