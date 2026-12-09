@@ -18,8 +18,11 @@ dependency is reached through dependency loading with `repo_root`. The
 1. Workspace: `fp-config` `find_workspace(DIR or the current directory)`,
    then `load_config`.
 2. Sources: `source-discovery` `discover(config.sources.paths,
-   config.sources.exclude, workspace)`. Sources of kind other than `table`
-   are skipped.
+   config.sources.exclude, workspace)`. Table sources are those of kind
+   `table`; conversation sources are those for which
+   `conversation-pipeline` `is_conversation_source` is true; every other
+   source is skipped. Steps 3 to 5 run only when there is a table
+   source.
 3. Tables: `tabular-reader` `read_table(path)` for `.csv` and `.tsv`; for
    `.xlsx`, `read_table(path, sheet)` for each name of `list_sheets(path)`.
 4. Profiles: `table-profiler` `profile_table(table.name, source.source_id,
@@ -28,6 +31,15 @@ dependency is reached through dependency loading with `repo_root`. The
    appended to it. Then `find_relationships(profiles, rows_by_table)` with
    each table's rows under its profile's name.
 5. Model: `table-modeler` `build_model(profiles, inclusions)`.
+5a. Conversations, only when there is a conversation source:
+   `conversation-pipeline` `build_conversations(conversation sources,
+   model=None when config.model.provider is "none", else
+   config.model.extract_model, cache_dir=<workspace>/.factpull/llm,
+   max_chars=config.extract.chunk_chars,
+   min_confidence=config.extract.min_confidence, reserved=<the table
+   model's entity names>)`. The model used from here on has the table
+   model's entity types and relationships followed by the conversation
+   model's; with no table source, only the conversation model's.
 6. Project: `dmt-writer` `write_project(model, config.output.project_dir,
    config.output.target, config.output.duckdb_path,
    config.output.postgres_url)`.
@@ -36,7 +48,8 @@ dependency is reached through dependency loading with `repo_root`. The
    `{"FACTPULL_PG_PASSWORD": <password from postgres_url, or "">}`.
 8. Load: `record-loader` `load(target, duckdb_path, postgres_url, schema,
    batches)` with `schema` `main` for `duckdb` and `public` for
-   `postgres`, and one `RowBatch` per entity, described below.
+   `postgres`, and one `RowBatch` per table entity, described below,
+   followed by the conversation pipeline's batches.
 9. Test: `run_dmt(project_dir, ["test"])`.
 10. State: `source-discovery` `save_state(sources, <workspace>/.factpull/state.json)`
     with every discovered source.
@@ -57,11 +70,22 @@ text; `confidence` `1.0`.
 
 stdout, one line each, in this order:
 
-- `Read <t> table(s) from <s> source(s); skipped <k> source(s) of other kinds`
+- `Read <t> table(s) from <s> source(s); skipped <k> source(s) of other kinds`,
+  where `<s>` counts table sources and `<k>` sources that are neither
+  table nor conversation sources
+- `Read <c> conversation(s) with <m> message(s) from <n> source(s); <f> fact(s) kept, <r> rejected`,
+  only when there is a conversation source, with the pipeline's counts
 - `Model: <e> entities, <r> relationships -> <project_dir>`
 - `Loaded <n> rows into <entity>` per entity, in model order
 - dmt's test output, as dmt printed it
 - `Build complete` when the dmt test result is `ok`, else `Build finished with failing tests`.
+
+Each line is printed as soon as the step it reports is done (the
+`Read` lines after step 5a, before step 6; `Model:` after step 6; each
+`Loaded` line after step 8), so the lines of completed steps are on
+stdout when a later step fails. For each source the pipeline skipped,
+`factpull: skipped <source_id>: <message>` goes to stderr after the
+`Read` lines, and the build goes on.
 
 ## Exit codes and errors
 
@@ -71,8 +95,11 @@ failed (exit <code>)` and each of its diagnostics as `  <path>:<line>:
 <severity> <code>: <message>` to stderr (for a load failure,
 `factpull: load failed: <message>`), and stop. 3 for a configuration,
 discovery or table-reading error, `dmt` not found, or a bad argument:
-print `factpull: <message>` to stderr. When no table source exists,
-print `factpull: no table sources found` to stderr and return 1.
+print `factpull: <message>` to stderr. When no table or conversation source exists, print
+`factpull: no table or conversation sources found` to stderr and return
+1. A model call that fails (`llm-client` `LlmError`) prints
+`factpull: model call failed (<category>): <message>` to stderr and
+returns 1.
 
 ## Test fixtures
 

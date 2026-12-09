@@ -14,7 +14,7 @@ Then it returns 1, stderr contains "factpull: dmt compile failed (exit 1)" and
 
 Given a workspace with only memo.md in its sources folder
 When main(["build", "--workspace", w]) is called
-Then it returns 1 and stderr contains "factpull: no table sources found"
+Then it returns 1 and stderr contains "factpull: no table or conversation sources found"
 
 Given a workspace whose only source is t.csv and FACTPULL_DMT set to "/no/such/dmt"
 When main(["build", "--workspace", w]) is called

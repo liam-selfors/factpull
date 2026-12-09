@@ -1,0 +1,51 @@
+---
+id: comp-conversation-pipeline
+title: Conversation Pipeline
+status: draft
+owners: [factpull]
+depends_on: [comp-email-reader, comp-chat-reader, comp-transcript-reader, comp-conv-chunker, comp-fact-extractor, comp-conv-modeler]
+realizes: [P-PULL-FACTS, P-BUILD-MODEL]
+sealed: false
+---
+
+# Conversation Pipeline
+
+## Purpose
+
+Runs every conversation source of a build through reading, chunking, fact extraction and modeling, and hands `build` one model fragment and its row batches, so `build` treats email, chat and meetings as one step.
+
+## Scope
+
+**In scope:** choosing a reader by media type, one chunking and one extraction per source, mapping facts to messages, counts for the build summary. **Out of scope:** deploying and loading (build-task); table sources.
+
+## Definitions
+
+No deltas from `specs/glossary.md`.
+
+## Behavior
+
+See `requirements/`.
+
+## Interfaces
+
+See `interface/`.
+
+## Data
+
+None.
+
+## Acceptance criteria
+
+See `acceptance/`.
+
+## Non-functional constraints
+
+See `constraints.md`.
+
+## Open questions
+
+None.
+
+## Change log
+
+- Initial draft.

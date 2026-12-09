@@ -36,13 +36,15 @@ Components are a flat namespace; the layers below are for reading only.
 | extract | `fact-extractor` | Chunks into facts through `llm-client`; span verification (`D3`). | `fp-records`, `llm-client` |
 | extract | `value-normalizer` | Dates, timestamps, amounts with currency, quantities with units, booleans into canonical values. | `fp-records` |
 | extract | `entity-resolver` | Merges facts that name the same entity into one entity key per entity. | `fp-records`, `value-normalizer` |
+| model | `conv-modeler` | Conversations and their facts into fixed conversation, message, fact, entity and link tables plus one table per entity type, with provenance. | `fp-records`, `record-loader` |
+| model | `conversation-pipeline` | Reads, chunks, extracts and models every conversation source of a build. | `email-reader`, `chat-reader`, `transcript-reader`, `conv-chunker`, `fact-extractor`, `conv-modeler` |
 | model | `table-modeler` | Table profiles and inclusions into a LogicalModel, deterministically: one entity type per table, surrogate keys where none is found. | `fp-records`, `table-profiler` |
 | model | `schema-inferer` | Profiles and resolved facts into a LogicalModel; merges entity types across sources; repairs from dmt compile errors. | `fp-records`, `table-profiler`, `llm-client` |
 | model | `dmt-writer` | A LogicalModel into an output project: `models/factpull.yml`, `dmt_project.yml`, `profiles.yml`. | `fp-records` |
 | model | `dmt-runner` | Runs `dmt compile`, `plan`, `apply` and `test` in the output project; parses results (`D1`). | `fp-config` |
 | model | `record-loader` | Inserts entity rows and the provenance table into the target after `dmt apply`. | `fp-records`, `fp-config` |
 | tasks | `scan-task` | `init` and `scan` verbs. | `fp-config`, `source-discovery` |
-| tasks | `build-task` | `build` verb: the whole pipeline (tables only in its first version). | `fp-config`, `source-discovery`, `tabular-reader`, `table-profiler`, `table-modeler`, `dmt-writer`, `dmt-runner`, `record-loader` |
+| tasks | `build-task` | `build` verb: the whole pipeline, tables and conversations. | `fp-config`, `source-discovery`, `tabular-reader`, `table-profiler`, `table-modeler`, `dmt-writer`, `dmt-runner`, `record-loader`, `conversation-pipeline` |
 | tasks | `query-task` | `query` verb. | `fp-config` |
 | entry | `factpull-cli` | The `factpull` command: routes verbs to task `main`s by path. | — |
 
@@ -64,3 +66,4 @@ Components are a flat namespace; the layers below are for reading only.
 
 - Initial draft.
 - Conversation layer: conv-records, email-reader, chat-reader, transcript-reader (meetings, chat and email; plan doc 2026-12-09). conv-chunker added; llm-client runs `claude -p` with the person's login (Liam, 2026-12-09) and needs no config. Source kinds stay as fp-records has them: conversations are `text` (`.eml`, `.mbox`, `.vtt`, `.srt`) or `tree` (`.zip`), told apart by media type.
+- conv-modeler and conversation-pipeline; build reads conversation sources too.
