@@ -23,7 +23,11 @@ Components are a flat namespace; the layers below are for reading only.
 | read | `database-reader` | Tables of a DuckDB, SQLite or PostgreSQL database into rows, with declared keys. | `fp-records`, `fp-config` |
 | read | `tree-reader` | JSON, JSONL and XML into trees with JSON-pointer locations. | `fp-records` |
 | read | `log-reader` | Log lines into records by configured or detected patterns; unmatched lines become text. | `fp-records`, `fp-config` |
-| read | `document-reader` | Plain text, Markdown, HTML, PDF, Word and email into text with page and offset locations. | `fp-records` |
+| read | `document-reader` | Plain text, Markdown, HTML, PDF and Word into text with page and offset locations. | `fp-records` |
+| foundation | `conv-records` | Conversation, Message and Participant data classes for email, chat and meetings; JSON Lines files. | — |
+| read | `email-reader` | `.eml` and `.mbox` into conversations, threaded by headers or subject, with quotes and signatures removed. | `conv-records` |
+| read | `chat-reader` | Slack export zips into conversations, one per channel and day, threads kept together. | `conv-records` |
+| read | `transcript-reader` | WebVTT and SubRip meeting transcripts into speaker turns with time offsets. | `conv-records` |
 | read | `chunker` | Text into overlapping chunks at paragraph boundaries. | `fp-records` |
 | extract | `table-profiler` | Rows into column profiles: inferred logical type, nulls, distinct counts, a primary key, inclusion dependencies between tables. | — |
 | extract | `tree-flattener` | Trees into parent and child tables with generated keys, then profiled like tables. | `fp-records`, `table-profiler` |
@@ -58,3 +62,4 @@ Components are a flat namespace; the layers below are for reading only.
 ## Change log
 
 - Initial draft.
+- Conversation layer: conv-records, email-reader, chat-reader, transcript-reader (meetings, chat and email; plan doc 2026-12-09). Source kinds stay as fp-records has them: conversations are `text` (`.eml`, `.mbox`, `.vtt`, `.srt`) or `tree` (`.zip`), told apart by media type.

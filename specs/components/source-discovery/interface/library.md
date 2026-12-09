@@ -39,6 +39,10 @@ case-insensitively, and returns `(kind, media_type)`:
 | `.pdf` | `text` | `application/pdf` |
 | `.docx` | `text` | `application/vnd.openxmlformats-officedocument.wordprocessingml.document` |
 | `.eml` | `text` | `message/rfc822` |
+| `.mbox` | `text` | `application/mbox` |
+| `.vtt` | `text` | `text/vtt` |
+| `.srt` | `text` | `application/x-subrip` |
+| `.zip` | `tree` | `application/zip` |
 
 Any other extension, or none, returns `None`.
 
