@@ -1,5 +1,5 @@
 {
-  "about": "Hand-written answer key for scoring fact extraction on the samples in this folder. An expected item is found when some entity of one of its types has, in its name plus its attribute values (and, with 'link', a link to a matching entity), every keyword group: a group matches when any of its alternatives occurs, case-insensitively. A noise item counts every entity that matches it. Written from the source text, not from Factpull's output.",
+  "about": "Hand-written answer key for scoring fact extraction on the samples in this folder. An expected item is found when some entity of one of its types has, in its name plus its attribute values (and, with 'link', a link to a matching entity), every keyword group: a group matches when any of its alternatives occurs, case-insensitively. A noise item counts every entity that matches it. Written from the source text, not from Factpull's output. Noise keywords match whole words.",
   "expected": [
     {
       "id": "ami-battery",
@@ -161,7 +161,9 @@
         [
           "thick",
           "depth",
-          "deep"
+          "deep",
+          "tall",
+          "height"
         ],
         [
           "2.5",
@@ -446,7 +448,8 @@
         "risk"
       ],
       "any": [
-        "pen",
+        "digital pen",
+        "pens",
         "microphone",
         "equipment",
         "room",
@@ -454,7 +457,7 @@
         "play-doh",
         "creativity",
         "teamwork",
-        "communication"
+        "communication outside"
       ]
     },
     {

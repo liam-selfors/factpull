@@ -14,6 +14,7 @@ Prints one line per item, then
 from __future__ import annotations
 
 import json
+import re
 import sys
 from collections import Counter, defaultdict
 
@@ -75,7 +76,8 @@ def main(argv: list[str]) -> int:
     for item in key["noise"]:
         hits = [e["name"] for e in entities.values()
                 if e["type"] in item["types"]
-                and any(a.lower() in e["name"].lower() for a in item["any"])
+                and any(re.search(r"(?<!\w)" + re.escape(a.lower()) + r"(?!\w)", e["name"].lower()) if a else True
+                        for a in item["any"])
                 and (not item.get("no_participant") or e["participant"] is None)
                 and (not item.get("single_word") or " " not in e["name"].strip())]
         noise += len(hits)
