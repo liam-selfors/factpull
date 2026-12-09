@@ -10,7 +10,7 @@ Given a chunk Chunk("s", 0, 100, 159, "Remi: Fred owns the plan. Deadline is Jun
        "value": "June 1", "value_type": "date", "quote": "Deadline is June 1", "confidence": 0.8},
   (3) {"kind": "entity", "entity_type": "decision", "entity_name": "x", "quote": "never said", "confidence": 0.9},
   (4) {"kind": "entity", "entity_type": "risk", "entity_name": "y", "quote": "plan", "confidence": 0.2},
-  (5) {"kind": "attribute", "entity_type": "action_item", "entity_name": "z", "value_type": "color", "quote": "Fred", "confidence": 0.9},
+  (5) {"kind": "attribute", "entity_type": "action_item", "quote": "Fred", "confidence": 0.9} (no entity_name),
   (6) {"kind": "entity", "entity_type": "action_item", "entity_name": "prepare plan", "quote": "Fred owns", "confidence": 0.9}
 When extract([chunk], model="m", call=stub) is called
 Then its facts are two, in order: fact (1) with evidence source_id "s", location start 106, end 115, page None,

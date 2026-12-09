@@ -11,7 +11,13 @@ message_at(spans: list[tuple[str, int, int]], offset: int) -> str | None
 ```
 
 `conversations` are `conv-records` `Conversation` objects; only their
-attributes are read, so this component does not load `conv-records`.
+attributes are read, so this component does not load `conv-records`,
+and any objects with these attributes work: on a conversation
+`source_id`, `conversation_id`, `title`, `medium`, `participants` (a
+list) and `messages` (a list, in order); on a participant
+`participant_id` and `display_name`; on a message `message_id`, `sender`
+(a participant id), `sent_at` (a string, inserted as given, or `None`),
+`location` (a string) and `text`. No other attribute is read.
 `Chunk` is `fp-records`', reached through dependency loading with
 `repo_root`: from `<repo_root>/gen/fp-records/` when it exists, else from
 the tool root, the parent of the `gen` directory holding

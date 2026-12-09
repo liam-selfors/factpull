@@ -17,6 +17,7 @@ class LlmError(Exception)       # attribute category: str
 
 ```
 [command, "-p", "--model", model, "--tools", "", "--safe-mode",
+ "--settings", '{"verbose":false}',
  "--output-format", "json", "--json-schema", <schema>, "--system-prompt", system]
 ```
 
@@ -26,8 +27,11 @@ text=True, timeout=timeout, env=env)`, where `env` is a copy of `environ`
 without `ANTHROPIC_API_KEY`, so the person's login is used. The result's
 `returncode`, `stdout` and `stderr` are read.
 
-`stdout` is parsed as one JSON object. The call succeeds when the return
-code is 0, the object's `is_error` is not `true`, and it has a
+`stdout` is parsed as JSON. The result object is that value when it is
+an object; when it is an array (the form `claude` prints when the
+person's settings turn verbose output on), it is the last element that is
+an object whose `type` is `result`. The call succeeds when the return
+code is 0, the result object's `is_error` is not `true`, and it has a
 `structured_output` that is a JSON object; `call` returns that object.
 
 ## Errors
@@ -37,13 +41,14 @@ Every failure raises `LlmError` whose `category` is one of:
 - `timeout`: `runner` raised `subprocess.TimeoutExpired`.
 - `not_found`: `runner` raised `FileNotFoundError` (the command is not
   installed); the message names the command and `COMMAND_ENV`.
-- `auth`, `rate_limit`, `failed`: a non-zero return code or `is_error`
-  `true`. The category is `rate_limit` when the object's `result` or
+- `auth`, `rate_limit`, `failed`: a non-zero return code (whatever
+  `stdout` holds) or `is_error` `true`. When there is no result object,
+  only `stderr` is checked and used. The category is `rate_limit` when the object's `result` or
   `stderr`, lowercased, contains `rate limit` or `429`; else `auth` when
   it contains `login`, `auth`, `401` or `403`; else `failed`. The message
   includes the `result` text, or else `stderr`, cut to 500 characters.
-- `bad_output`: `stdout` is not a JSON object, or it has no
-  `structured_output` object.
+- `bad_output`: only with return code 0, when `stdout` gives no result
+  object, or the result object has no `structured_output` object.
 
 ## Cache
 

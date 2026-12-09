@@ -43,7 +43,8 @@ A chunk whose text is empty or only whitespace is not sent.
      "quote": {"type": "string"}, "confidence": {"type": "number", "minimum": 0, "maximum": 1}}}}}}
 ```
 
-`SYSTEM_PROMPT` tells the model, in this order: it extracts facts from
+`SYSTEM_PROMPT` contains literally every name written in backticks in
+this paragraph and the word `exactly`. It tells the model, in this order: it extracts facts from
 the text for a business database; each fact is an entity, an attribute
 of an entity, or a relationship between two entities, with `entity_type`
 and `relation`/`attribute` names in lower snake_case and singular; in
@@ -51,10 +52,15 @@ conversations it looks first for `decision`, `action_item` (with
 attributes `owner`, `due_date` and `status` when stated), `commitment`,
 `risk` and `open_question` entities named by a short phrase, and links
 them to the `person`, `organization`, `product` and `project` entities
-they involve; `quote` must be copied exactly, character for character,
+they involve, using only the relations `owned_by` (to the `person`
+responsible), `raised_by` (to the `person` who said it), `decided_by`,
+`involves` (to an `organization`, `product` or `project`) and, between
+people and organizations, `works_for`; people are named by their full
+name when the text gives it; `quote` must be copied exactly, character for character,
 from the text, and be as short as still proves the fact; it gives no
 fact the text does not state; `confidence` is how sure it is that the
-text states the fact.
+text states the fact; the quote must itself state the fact, not merely
+be near it.
 
 ## Checking each item
 
@@ -69,8 +75,10 @@ Each item of the returned `facts` list is handled in order:
    chunk.page}, "quote": quote, "confidence": confidence}`, where `i` is
    the found index. When that raises, the item is rejected `invalid_fact`.
 3. When `confidence < min_confidence`, it is rejected `low_confidence`.
-4. When a kept fact already has the same `fact_id`, it is rejected
-   `duplicate`.
+4. When a fact kept earlier in this call, from any chunk, has the same
+   `kind`, `entity_type`, `attribute`, `value`, `value_type`, `relation`
+   and `target_type`, and the same `entity_name` and `target_name` when
+   both are compared with `str.casefold`, it is rejected `duplicate`.
 5. Otherwise the fact is kept.
 
 `LlmError` from `call` is not caught.

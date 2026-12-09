@@ -12,7 +12,8 @@ MEDIA = ("email", "chat", "meeting")
 class ConversationFormatError(ValueError)
 ```
 
-Every type in `interface/data/` is a mutable dataclass (`eq=True`) with
+`conv_records.py` defines the dataclasses `Participant`, `Message` and
+`Conversation`, importable from it. Every type in `interface/data/` is a mutable dataclass (`eq=True`) with
 the fields of its document, in that order, built by keyword. List fields
 default to new empty lists and every other optional field to `None`.
 
@@ -37,7 +38,8 @@ document order, each nested object as a whole before the next key.
 UTF-8 JSON Lines: one line per conversation, in list order, each
 `json.dumps(to_dict(c), ensure_ascii=False)` followed by `\n`; an empty
 list writes an empty file. `read_conversations` ignores blank lines and
-raises `ConversationFormatError` naming the 1-based line number for a line
+raises `ConversationFormatError` naming the 1-based physical line
+number (blank lines count) for a line
 that is not valid JSON or not a valid conversation.
 
 ## `started_at`

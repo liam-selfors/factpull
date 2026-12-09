@@ -10,7 +10,7 @@ Given a stub runner that records its arguments and returns returncode 0, stderr 
 When call("Be exact.", "Text here", {"type": "object", "required": ["facts"]}, model="claude-sonnet-5-5", runner=stub, environ=environ, timeout=30) is called
 Then it returns {"facts": []}
 And the stub received argv ["/opt/claude", "-p", "--model", "claude-sonnet-5-5", "--tools", "", "--safe-mode",
-  "--output-format", "json", "--json-schema", '{"required":["facts"],"type":"object"}', "--system-prompt", "Be exact."]
+  "--settings", '{"verbose":false}', "--output-format", "json", "--json-schema", '{"required":["facts"],"type":"object"}', "--system-prompt", "Be exact."]
   with input "Text here", capture_output True, text True, timeout 30,
   and env {"PATH": "/bin", "FACTPULL_CLAUDE": "/opt/claude"}
 And environ still holds "ANTHROPIC_API_KEY"

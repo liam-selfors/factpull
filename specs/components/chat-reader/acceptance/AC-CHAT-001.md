@@ -16,8 +16,9 @@ Given a zip "ws.zip" the test builds with
     {"type": "message", "user": "U9", "text": "late reply", "ts": "1740900000.000000", "thread_ts": "1740823200.000100"},
     {"type": "message", "bot_id": "B1", "text": "<https://x.io|build> passed", "ts": "1740899000.000000"}]
 When read_slack_export(path, "sources/ws.zip") is called
-Then the first conversation's participants are
-  Participant("slack:U1", "Ada Lovelace", "ada@example.com", "ada") and Participant("slack:U2", "Bo", None, "bo")
+Then the first conversation's participants are exactly, in order,
+  Participant("slack:U1", "Ada Lovelace", "ada@example.com", "ada"), Participant("slack:U2", "Bo", None, "bo")
+  and Participant("slack:U9", "U9", None, None)
 And no message has the text "joined"
 
 Given a zip holding only "readme.txt", and a file "notes.zip" that is not a zip

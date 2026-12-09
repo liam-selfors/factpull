@@ -62,18 +62,21 @@ removed and the result stripped, or `None` when there is no subject.
 `From`, then `To`, then `Cc` of each message, in message order and first
 appearance: `participant_id` and `email` are the lowercased address,
 `display_name` is the first non-empty display name given for that
-address in those headers, in the same order, or the address when none is
-given, and `handle` is `None`.
+address in those headers, in the same order; else, for a sender, the
+first message's `X-From` header from that address, with any `<...>` part
+removed and stripped, when non-empty; else the address. `handle` is
+`None`.
 
 ## `clean_body`
 
 1. Replace `\r\n` and `\r` with `\n`.
 2. Cut the text at the first line that is exactly `-- ` or `--`
-   (a signature), that matches `On .+ wrote:` once trailing spaces are
-   removed, that starts with `-----Original Message-----` or with
-   `----- Forwarded by`, or that starts with `To:` followed by a tab (a
-   Lotus Notes reply header); that line and everything after it are
-   dropped. For the `To:` case, the up to two non-empty lines directly
+   (a signature), or that, once leading and trailing whitespace is
+   removed, matches `On .+ wrote:`, starts with `-----Original Message-----`
+   or `----- Forwarded by`, or consists only of ten or more `-` or `_`
+   characters (a mobile or Notes signature rule); or the first line that
+   starts with `To:` followed by a tab (a Lotus Notes reply header),
+   after leading spaces. That line and everything after it are dropped. For the `To:` case, the up to two non-empty lines directly
    above it (the quoted sender's name and date) are dropped too.
 3. Drop every line whose first non-space character is `>`.
 4. Remove trailing whitespace from every line, replace each run of three or

@@ -20,8 +20,7 @@ through dependency loading with `repo_root`.
 `path` is a zip file whose root holds `channels.json`, `users.json`
 (optional) and one folder per channel name holding `YYYY-MM-DD.json`
 files. A file that is not a zip, or a zip without `channels.json` at its
-root, raises `ChatReadError` naming the path and saying it is not a Slack
-export.
+root, raises `ChatReadError` with the message `<path>: not a Slack export`.
 
 `users.json` is a list of users with `id`, `name`, `real_name` and
 `profile` (`display_name`, `email`). Each user is a `Participant` with
