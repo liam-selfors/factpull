@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:55bb7ccb70689b599913a5cec73373d1c9e47fe6c62346e80f80be88e009ecac",
+  "spec_bundle_hash": "sha256:0cd9d6233e6972ad21492afed6ca430cfa1c471eba8779eca371c5a193795566",
   "spec_bundle_parts": {
-    "spec": "sha256:10ea583b046d39bed228579614387acf82083e5cf7e67f68f7effa209d37000f",
-    "dependency_code": "sha256:f30e5841027a6116b69627ff1c1efb02a34fa8c174685cf4a2a5e28176109e83"
+    "spec": "sha256:116b45727329eeb493db7bf761e3cc59ce062c76ba2e45aed231c324acd7ff5f",
+    "dependency_code": "sha256:4e520f0f591e2c4dd458bc21ca87fb84955d6299dde91a212fbcef11ec33b2fd"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 6,
+  "attempts": 7,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-08T22:57:25Z",
-  "verification_run_id": "scan-task-attempt-6",
+  "generated_at": "2026-12-09T11:49:15Z",
+  "verification_run_id": "scan-task-attempt-7",
   "verification_report": {
     "component_id": "comp-scan-task",
     "criteria": [
@@ -45,61 +45,31 @@
         "id": "AC-SCAN-001",
         "covers": "R-SCAN-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCAN-002",
         "covers": "R-SCAN-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCAN-003",
         "covers": "R-SCAN-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCAN-004",
         "covers": "R-SCAN-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCAN-005",
         "covers": "R-SCAN-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -109,7 +79,7 @@
       "R-SCAN-004": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8125,
+    "mutation_score": 0.8461538461538461,
     "mutation_error": null,
     "assets": [
       {
