@@ -1,5 +1,6 @@
-# hotdocs-criterion: sha256:03145b2793a6a112d2687077fec053c9b1810a80423137fce8c306a2b5523458
-import os
+# hotdocs-criterion: sha256:389d5040cee3bd8dd5644403f8ca175f22dc66d211744eed69958a179ec4f33c
+import hashlib
+from pathlib import Path
 
 import source_discovery
 
@@ -8,36 +9,39 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _slash(p):
-    return str(p).replace(os.sep, "/").replace("\\", "/")
+def test_ac_disc_003_overlapping_paths_and_outside_file(tmp_path, tmp_path_factory):
+    w = (tmp_path / "workspace").resolve()
+    sources_dir = w / "sources"
+    sources_dir.mkdir(parents=True)
+    (w / "factpull.toml").write_text("", encoding="utf-8")
+    a = sources_dir / "a.csv"
+    a_bytes = b"id,name\n1,Acme\n"
+    a.write_bytes(a_bytes)
 
-
-def test_ac_disc_003_overlapping_paths_and_outside_file(tmp_path):
-    w = tmp_path / "w"
-    (w / "sources").mkdir(parents=True)
-    a = w / "sources" / "a.csv"
-    a.write_bytes(b"id,name\n1,x\n")
-
-    o = tmp_path / "o"
-    o.mkdir()
+    o = tmp_path_factory.mktemp("outside").resolve()
+    assert w not in o.parents and o != w
     b = o / "b.txt"
-    b.write_bytes(b"hello outside\n")
+    b_bytes = b"hello outside\n"
+    b.write_bytes(b_bytes)
 
     result = source_discovery.discover(
-        [str(w / "sources"), str(a), str(b)],
+        [str(sources_dir), str(a), str(b)],
         [],
         str(w),
     )
 
+    result = list(result)
+    assert len(result) == 2
+
     ids = [field(s, "source_id") for s in result]
-    assert len(result) == 2, ids
+    expected_outside_id = b.as_posix()
 
-    assert ids.count("sources/a.csv") == 1, ids
+    assert ids.count("sources/a.csv") == 1
+    assert ids.count(expected_outside_id) == 1
+    assert sorted(ids) == ids
+    assert set(ids) == {"sources/a.csv", expected_outside_id}
 
-    acceptable_b_ids = {
-        _slash(os.path.abspath(str(b))),
-        _slash(os.path.realpath(str(b))),
-    }
-    others = [i for i in ids if i != "sources/a.csv"]
-    assert len(others) == 1, ids
-    assert others[0] in acceptable_b_ids, (others[0], acceptable_b_ids)
+    by_id = {field(s, "source_id"): s for s in result}
+    assert "\\" not in expected_outside_id
+    assert field(by_id["sources/a.csv"], "content_hash") == hashlib.sha256(a_bytes).hexdigest()
+    assert field(by_id[expected_outside_id], "content_hash") == hashlib.sha256(b_bytes).hexdigest()

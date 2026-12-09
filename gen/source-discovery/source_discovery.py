@@ -1,4 +1,5 @@
-"""Source discovery: find file sources, hash them and compare with the last run."""
+"""Source discovery: turn configured paths into sorted file sources and
+compare them with the previous run's state."""
 
 import dataclasses
 import fnmatch
@@ -10,12 +11,14 @@ import sys
 
 _DEP_SLUG = "fp-records"
 _DEP_MODULE = "fp_records"
-_BLOCK = 1024 * 1024
 
 _KINDS = {
     ".csv": ("table", "text/csv"),
     ".tsv": ("table", "text/tab-separated-values"),
-    ".xlsx": ("table", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+    ".xlsx": (
+        "table",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ),
     ".json": ("tree", "application/json"),
     ".jsonl": ("tree", "application/x-ndjson"),
     ".ndjson": ("tree", "application/x-ndjson"),
@@ -27,9 +30,18 @@ _KINDS = {
     ".html": ("text", "text/html"),
     ".htm": ("text", "text/html"),
     ".pdf": ("text", "application/pdf"),
-    ".docx": ("text", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+    ".docx": (
+        "text",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ),
     ".eml": ("text", "message/rfc822"),
+    ".mbox": ("text", "application/mbox"),
+    ".vtt": ("text", "text/vtt"),
+    ".srt": ("text", "application/x-subrip"),
+    ".zip": ("tree", "application/zip"),
 }
+
+_BLOCK = 1024 * 1024
 
 
 class DiscoveryError(Exception):
@@ -44,6 +56,12 @@ class ScanResult:
     removed: list = dataclasses.field(default_factory=list)
 
 
+def _get(obj, key):
+    if isinstance(obj, dict):
+        return obj[key]
+    return getattr(obj, key)
+
+
 def _tool_root():
     d = os.path.dirname(os.path.abspath(__file__))
     while True:
@@ -56,28 +74,26 @@ def _tool_root():
 
 
 def _load_dep(repo_root):
-    dep_dir = os.path.join(repo_root, "gen", _DEP_SLUG)
+    dep_dir = os.path.join(os.path.abspath(repo_root), "gen", _DEP_SLUG)
     if not os.path.isdir(dep_dir):
         dep_dir = os.path.join(_tool_root(), "gen", _DEP_SLUG)
-    file_path = os.path.realpath(os.path.join(dep_dir, _DEP_MODULE + ".py"))
+    dep_file = os.path.join(dep_dir, _DEP_MODULE + ".py")
     existing = sys.modules.get(_DEP_MODULE)
     existing_file = getattr(existing, "__file__", None)
-    if existing_file and os.path.realpath(existing_file) == file_path:
+    if existing_file and os.path.realpath(existing_file) == os.path.realpath(dep_file):
         return existing
-    spec = importlib.util.spec_from_file_location(_DEP_MODULE, file_path)
+    spec = importlib.util.spec_from_file_location(_DEP_MODULE, dep_file)
     module = importlib.util.module_from_spec(spec)
     sys.modules[_DEP_MODULE] = module
     spec.loader.exec_module(module)
     return module
 
 
-def _get(obj, key):
-    if isinstance(obj, dict):
-        return obj[key]
-    return getattr(obj, key)
+def _source_class(repo_root):
+    return _get(_load_dep(repo_root), "Source")
 
 
-Source = _get(_load_dep(os.getcwd()), "Source")
+Source = _source_class(os.getcwd())
 
 
 def detect_kind(path):
@@ -95,71 +111,71 @@ def _hash_file(path):
 
 def _source_id(abs_path, workspace_abs):
     rel = os.path.relpath(abs_path, workspace_abs)
-    if rel == os.pardir or rel.startswith(os.pardir + os.sep) or os.path.isabs(rel):
-        return abs_path.replace(os.sep, "/")
-    return rel.replace(os.sep, "/")
+    if os.path.commonpath([abs_path, workspace_abs]) == workspace_abs:
+        return rel.replace(os.sep, "/")
+    return abs_path.replace(os.sep, "/")
+
+
+def _iter_files(path):
+    if os.path.isfile(path):
+        yield path
+        return
+    for dirpath, dirnames, filenames in os.walk(path):
+        dirnames[:] = [d for d in dirnames if not d.startswith(".")]
+        for name in filenames:
+            yield os.path.join(dirpath, name)
 
 
 def discover(paths, exclude, workspace, *, repo_root="."):
-    source_cls = _get(_load_dep(repo_root), "Source")
+    source_cls = _source_class(repo_root)
     workspace_abs = os.path.abspath(workspace)
-    files = []
-    for p in paths:
-        if not os.path.exists(p):
-            raise DiscoveryError(f"source path does not exist: {p}")
-        if os.path.isdir(p):
-            for dirpath, dirnames, filenames in os.walk(p):
-                dirnames[:] = [d for d in dirnames if not d.startswith(".")]
-                for name in filenames:
-                    files.append(os.path.join(dirpath, name))
-        else:
-            files.append(p)
-
     found = {}
-    for f in files:
-        name = os.path.basename(f)
-        if name.startswith(".") or not os.path.isfile(f):
-            continue
-        detected = detect_kind(name)
-        if detected is None:
-            continue
-        abs_path = os.path.abspath(f)
-        sid = _source_id(abs_path, workspace_abs)
-        if sid in found or any(fnmatch.fnmatchcase(sid, pat) for pat in exclude):
-            continue
-        kind, media_type = detected
-        found[sid] = source_cls(
-            source_id=sid,
-            kind=kind,
-            path=abs_path,
-            content_hash=_hash_file(abs_path),
-            media_type=media_type,
-            meta={},
-        )
+    for entry in paths:
+        if not os.path.exists(entry):
+            raise DiscoveryError(f"source path does not exist: {entry}")
+        for file_path in _iter_files(entry):
+            if os.path.basename(file_path).startswith("."):
+                continue
+            if not os.path.isfile(file_path):
+                continue
+            detected = detect_kind(file_path)
+            if detected is None:
+                continue
+            abs_path = os.path.abspath(file_path)
+            sid = _source_id(abs_path, workspace_abs)
+            if any(fnmatch.fnmatchcase(sid, pat) for pat in exclude):
+                continue
+            if sid in found:
+                continue
+            kind, media_type = detected
+            found[sid] = source_cls(
+                source_id=sid,
+                kind=kind,
+                path=abs_path,
+                content_hash=_hash_file(abs_path),
+                media_type=media_type,
+                meta={},
+            )
     return [found[sid] for sid in sorted(found)]
 
 
-def _read_state(state_path):
-    if not os.path.exists(state_path):
-        return {}
-    with open(state_path, "r", encoding="utf-8") as f:
-        return json.load(f)
-
-
 def compare(sources, state_path):
-    state = _read_state(state_path)
+    recorded = {}
+    if os.path.exists(state_path):
+        with open(state_path, "r", encoding="utf-8") as f:
+            recorded = json.load(f)
     result = ScanResult()
     seen = set()
-    for s in sources:
-        sid = _get(s, "source_id")
+    for src in sources:
+        sid = _get(src, "source_id")
         seen.add(sid)
-        if sid not in state:
+        if sid not in recorded:
             result.new.append(sid)
-        elif state[sid] != _get(s, "content_hash"):
+        elif recorded[sid] != _get(src, "content_hash"):
             result.changed.append(sid)
         else:
             result.unchanged.append(sid)
-    result.removed = [sid for sid in state if sid not in seen]
+    result.removed = [sid for sid in recorded if sid not in seen]
     result.new.sort()
     result.changed.sort()
     result.unchanged.sort()
@@ -169,7 +185,7 @@ def compare(sources, state_path):
 
 def save_state(sources, state_path):
     data = {_get(s, "source_id"): _get(s, "content_hash") for s in sources}
-    os.makedirs(os.path.dirname(os.path.abspath(state_path)), exist_ok=True)
     text = json.dumps(data, indent=2, sort_keys=True) + "\n"
+    os.makedirs(os.path.dirname(os.path.abspath(state_path)), exist_ok=True)
     with open(state_path, "wb") as f:
         f.write(text.encode("utf-8"))
