@@ -1,17 +1,18 @@
-"""Conversation records: the shared shape for email chains, chat threads and
-meeting transcripts, with JSON and JSON Lines round trips."""
+"""Conversation records: one shape for email chains, chat threads and meeting transcripts."""
+
+from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 
 MEDIA = ("email", "chat", "meeting")
 
 
 class ConversationFormatError(ValueError):
-    pass
+    """Raised when a dict or file line is not a valid conversation."""
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Participant:
     participant_id: str
     display_name: str
@@ -19,7 +20,7 @@ class Participant:
     handle: str | None = None
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Message:
     message_id: str
     conversation_id: str
@@ -28,168 +29,143 @@ class Message:
     start_seconds: float | None = None
     end_seconds: float | None = None
     reply_to: str | None = None
-    text: str = None
+    text: str
     location: str | None = None
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Conversation:
     conversation_id: str
     source_id: str
     medium: str
     title: str | None = None
     started_at: str | None = None
-    participants: list = field(default_factory=list)
-    messages: list = field(default_factory=list)
+    participants: list[Participant] = field(default_factory=list)
+    messages: list[Message] = field(default_factory=list)
 
 
-def _participant_dict(p):
-    return {
-        "participant_id": p.participant_id,
-        "display_name": p.display_name,
-        "email": p.email,
-        "handle": p.handle,
-    }
+def to_dict(obj: Participant | Message | Conversation) -> dict:
+    out = {}
+    for f in fields(obj):
+        value = getattr(obj, f.name)
+        if isinstance(value, list):
+            value = [to_dict(item) for item in value]
+        out[f.name] = value
+    return out
 
 
-def _message_dict(m):
-    return {
-        "message_id": m.message_id,
-        "conversation_id": m.conversation_id,
-        "sender": m.sender,
-        "sent_at": m.sent_at,
-        "start_seconds": m.start_seconds,
-        "end_seconds": m.end_seconds,
-        "reply_to": m.reply_to,
-        "text": m.text,
-        "location": m.location,
-    }
+# Field kinds: "str" (required string), "optstr" (optional string),
+# "optnum" (optional number, not boolean), "list" (optional list of objects).
+_PARTICIPANT_FIELDS = (
+    ("participant_id", "str"),
+    ("display_name", "str"),
+    ("email", "optstr"),
+    ("handle", "optstr"),
+)
+
+_MESSAGE_FIELDS = (
+    ("message_id", "str"),
+    ("conversation_id", "str"),
+    ("sender", "str"),
+    ("sent_at", "optstr"),
+    ("start_seconds", "optnum"),
+    ("end_seconds", "optnum"),
+    ("reply_to", "optstr"),
+    ("text", "str"),
+    ("location", "optstr"),
+)
 
 
-def _conversation_dict(c):
-    return {
-        "conversation_id": c.conversation_id,
-        "source_id": c.source_id,
-        "medium": c.medium,
-        "title": c.title,
-        "started_at": c.started_at,
-        "participants": [_participant_dict(p) for p in c.participants],
-        "messages": [_message_dict(m) for m in c.messages],
-    }
+def _build(cls, d, spec, name):
+    if not isinstance(d, dict):
+        raise ConversationFormatError(f"{name}: expected a JSON object")
+    kwargs = {}
+    for key, kind in spec:
+        if kind == "str":
+            if key not in d:
+                raise ConversationFormatError(f"missing required key {key!r}")
+            value = d[key]
+            if not isinstance(value, str):
+                raise ConversationFormatError(f"key {key!r} must be a string")
+        elif key not in d:
+            continue
+        else:
+            value = d[key]
+            if value is not None:
+                if kind == "optstr" and not isinstance(value, str):
+                    raise ConversationFormatError(f"key {key!r} must be a string or null")
+                if kind == "optnum" and (
+                    isinstance(value, bool) or not isinstance(value, (int, float))
+                ):
+                    raise ConversationFormatError(f"key {key!r} must be a number or null")
+        kwargs[key] = value
+    return cls(**kwargs)
 
 
-def to_dict(obj):
-    if isinstance(obj, Conversation):
-        return _conversation_dict(obj)
-    if isinstance(obj, Message):
-        return _message_dict(obj)
-    return _participant_dict(obj)
-
-
-def _required_str(d, key):
+def _build_list(d, key, cls, spec):
     if key not in d:
-        raise ConversationFormatError(f"missing required key: {key}")
+        return None
     value = d[key]
-    if not isinstance(value, str):
-        raise ConversationFormatError(f"key {key} must be a string")
-    return value
-
-
-def _optional_number(d, key):
-    value = d.get(key)
-    if value is not None and (
-        isinstance(value, bool) or not isinstance(value, (int, float))
-    ):
-        raise ConversationFormatError(f"key {key} must be a number")
-    return value
-
-
-def _list(d, key):
-    value = d.get(key, [])
     if not isinstance(value, list):
-        raise ConversationFormatError(f"key {key} must be a list")
-    return value
+        raise ConversationFormatError(f"key {key!r} must be a list")
+    return [_build(cls, item, spec, key) for item in value]
 
 
-def _participant_from_dict(d):
-    return Participant(
-        participant_id=_required_str(d, "participant_id"),
-        display_name=_required_str(d, "display_name"),
-        email=d.get("email"),
-        handle=d.get("handle"),
+def conversation_from_dict(d: dict) -> Conversation:
+    conv = _build(
+        Conversation,
+        d,
+        (
+            ("conversation_id", "str"),
+            ("source_id", "str"),
+            ("medium", "str"),
+        ),
+        "conversation",
     )
+    if conv.medium not in MEDIA:
+        raise ConversationFormatError(
+            f"key 'medium' must be one of {', '.join(MEDIA)}, got {conv.medium!r}"
+        )
+    for key in ("title", "started_at"):
+        if key in d:
+            value = d[key]
+            if value is not None and not isinstance(value, str):
+                raise ConversationFormatError(f"key {key!r} must be a string or null")
+            setattr(conv, key, value)
+    participants = _build_list(d, "participants", Participant, _PARTICIPANT_FIELDS)
+    if participants is not None:
+        conv.participants = participants
+    messages = _build_list(d, "messages", Message, _MESSAGE_FIELDS)
+    if messages is not None:
+        conv.messages = messages
+    return conv
 
 
-def _message_from_dict(d):
-    message_id = _required_str(d, "message_id")
-    conversation_id = _required_str(d, "conversation_id")
-    sender = _required_str(d, "sender")
-    sent_at = d.get("sent_at")
-    start_seconds = _optional_number(d, "start_seconds")
-    end_seconds = _optional_number(d, "end_seconds")
-    reply_to = d.get("reply_to")
-    text = _required_str(d, "text")
-    return Message(
-        message_id=message_id,
-        conversation_id=conversation_id,
-        sender=sender,
-        sent_at=sent_at,
-        start_seconds=start_seconds,
-        end_seconds=end_seconds,
-        reply_to=reply_to,
-        text=text,
-        location=d.get("location"),
-    )
+def write_conversations(conversations: list[Conversation], path: str) -> None:
+    with open(path, "w", encoding="utf-8", newline="") as fh:
+        for conv in conversations:
+            fh.write(json.dumps(to_dict(conv), ensure_ascii=False))
+            fh.write("\n")
 
 
-def conversation_from_dict(d):
-    conversation_id = _required_str(d, "conversation_id")
-    source_id = _required_str(d, "source_id")
-    if "medium" not in d:
-        raise ConversationFormatError("missing required key: medium")
-    medium = d["medium"]
-    if medium not in MEDIA:
-        raise ConversationFormatError(f"key medium must be one of {MEDIA}")
-    title = d.get("title")
-    started = d.get("started_at")
-    participants = [_participant_from_dict(p) for p in _list(d, "participants")]
-    messages = [_message_from_dict(m) for m in _list(d, "messages")]
-    return Conversation(
-        conversation_id=conversation_id,
-        source_id=source_id,
-        medium=medium,
-        title=title,
-        started_at=started,
-        participants=participants,
-        messages=messages,
-    )
-
-
-def write_conversations(conversations, path):
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
-        for c in conversations:
-            f.write(json.dumps(to_dict(c), ensure_ascii=False))
-            f.write("\n")
-
-
-def read_conversations(path):
+def read_conversations(path: str) -> list[Conversation]:
+    with open(path, "r", encoding="utf-8", newline="") as fh:
+        content = fh.read()
     result = []
-    with open(path, "r", encoding="utf-8") as f:
-        for number, line in enumerate(f, start=1):
-            if not line.strip():
-                continue
-            try:
-                data = json.loads(line)
-            except json.JSONDecodeError as exc:
-                raise ConversationFormatError(
-                    f"line {number}: invalid JSON: {exc}"
-                ) from exc
-            try:
-                result.append(conversation_from_dict(data))
-            except ConversationFormatError as exc:
-                raise ConversationFormatError(f"line {number}: {exc}") from exc
+    for lineno, line in enumerate(content.split("\n"), start=1):
+        if not line.strip():
+            continue
+        try:
+            data = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise ConversationFormatError(f"line {lineno}: invalid JSON: {exc}") from exc
+        try:
+            result.append(conversation_from_dict(data))
+        except ConversationFormatError as exc:
+            raise ConversationFormatError(f"line {lineno}: {exc}") from exc
     return result
 
 
-def started_at(messages):
-    return min((m.sent_at for m in messages if m.sent_at is not None), default=None)
+def started_at(messages: list[Message]) -> str | None:
+    times = [m.sent_at for m in messages if m.sent_at is not None]
+    return min(times) if times else None

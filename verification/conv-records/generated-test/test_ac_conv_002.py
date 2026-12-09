@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:708cf61d12b7f7f49e4e7e41545d73e61a8014c0fdf9105f7424a9fc321616fd
+# hotdocs-criterion: sha256:d88d9c0be0f85efc20023fd498279f98dd66e397df814684594b7f7f47489d78
 import copy
 import dataclasses
 
@@ -11,13 +11,16 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _conversation():
-    ada = conv_records.Participant(participant_id="speaker:Ada", display_name="Ada")
+def make_conversation():
+    participant = conv_records.Participant(
+        participant_id="speaker:Ada",
+        display_name="Ada",
+    )
     m1 = conv_records.Message(
         message_id="m1",
         conversation_id="c",
         sender="speaker:Ada",
-        text="Morning everyone.",
+        text="Hello everyone.",
         start_seconds=0.0,
     )
     m2 = conv_records.Message(
@@ -32,21 +35,18 @@ def _conversation():
         source_id="sources/a.vtt",
         medium="meeting",
         title="Standup",
-        participants=[ada],
+        participants=[participant],
         messages=[m1, m2],
     )
 
 
-def _dict():
-    return copy.deepcopy(conv_records.to_dict(_conversation()))
-
-
 def test_round_trip_returns_equal_conversation_with_dataclass_children():
-    original = _conversation()
-    rebuilt = conv_records.conversation_from_dict(conv_records.to_dict(original))
+    conversation = make_conversation()
+    d = conv_records.to_dict(conversation)
+    rebuilt = conv_records.conversation_from_dict(d)
 
     assert isinstance(rebuilt, conv_records.Conversation)
-    assert rebuilt == original
+    assert rebuilt == conversation
 
     participants = field(rebuilt, "participants")
     messages = field(rebuilt, "messages")
@@ -58,13 +58,13 @@ def test_round_trip_returns_equal_conversation_with_dataclass_children():
     for m in messages:
         assert dataclasses.is_dataclass(m) and not isinstance(m, type)
         assert isinstance(m, conv_records.Message)
-    assert [field(m, "start_seconds") for m in messages] == [0.0, 4.5]
+    assert field(messages[0], "start_seconds") == 0.0
+    assert field(messages[1], "start_seconds") == 4.5
     assert field(participants[0], "participant_id") == "speaker:Ada"
-    assert field(participants[0], "display_name") == "Ada"
 
 
-def test_medium_not_in_media_raises_naming_medium():
-    d = _dict()
+def test_invalid_medium_raises_naming_medium():
+    d = copy.deepcopy(conv_records.to_dict(make_conversation()))
     d["medium"] = "fax"
     with pytest.raises(conv_records.ConversationFormatError) as excinfo:
         conv_records.conversation_from_dict(d)
@@ -72,15 +72,15 @@ def test_medium_not_in_media_raises_naming_medium():
 
 
 def test_missing_sender_raises_naming_sender():
-    d = _dict()
+    d = copy.deepcopy(conv_records.to_dict(make_conversation()))
     del d["messages"][0]["sender"]
     with pytest.raises(conv_records.ConversationFormatError) as excinfo:
         conv_records.conversation_from_dict(d)
     assert "sender" in str(excinfo.value)
 
 
-def test_messages_not_a_list_raises_naming_messages():
-    d = _dict()
+def test_messages_wrong_type_raises_naming_messages():
+    d = copy.deepcopy(conv_records.to_dict(make_conversation()))
     d["messages"] = "none"
     with pytest.raises(conv_records.ConversationFormatError) as excinfo:
         conv_records.conversation_from_dict(d)
