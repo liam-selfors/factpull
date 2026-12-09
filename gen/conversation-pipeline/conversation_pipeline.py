@@ -18,6 +18,7 @@ class ConvBuild:
     messages: int
     facts: int
     rejected: int
+    rejected_by_reason: dict
     skipped: list
 
 
@@ -45,7 +46,7 @@ def _load(slug, repo_root):
         directory = os.path.join(_tool_root(), "gen", slug)
     path = os.path.realpath(os.path.join(directory, name + ".py"))
     existing = sys.modules.get(name)
-    existing_file = getattr(existing, "__file__", None)
+    existing_file = getattr(existing, "__file__", None) if existing is not None else None
     if existing_file and os.path.realpath(existing_file) == path:
         return existing
     spec = importlib.util.spec_from_file_location(name, path)
@@ -59,60 +60,76 @@ def is_conversation_source(source) -> bool:
     return source.media_type in MEDIA_TYPES
 
 
-def build_conversations(sources, *, model, cache_dir=None, max_chars=6000,
-                        min_confidence=0.5, reserved=(), call=None, repo_root="."):
-    email_reader = _load("email-reader", repo_root)
-    transcript_reader = _load("transcript-reader", repo_root)
-    chat_reader = _load("chat-reader", repo_root)
-    conv_chunker = _load("conv-chunker", repo_root)
-    fact_extractor = _load("fact-extractor", repo_root)
-    conv_modeler = _load("conv-modeler", repo_root)
+def _read(source, repo_root):
+    kind = MEDIA_TYPES[source.media_type]
+    if kind == "email":
+        return list(_load("email-reader", repo_root).read_email(
+            source.path, source.source_id, repo_root=repo_root))
+    if kind == "transcript":
+        return [_load("transcript-reader", repo_root).read_transcript(
+            source.path, source.source_id, repo_root=repo_root)]
+    return list(_load("chat-reader", repo_root).read_slack_export(
+        source.path, source.source_id, repo_root=repo_root))
 
-    convs_all = []
+
+def build_conversations(sources: list, *, model, cache_dir=None, max_chars: int = 6000,
+                        min_confidence: float = 0.5, reserved=(), call=None,
+                        repo_root: str = ".") -> ConvBuild:
+    chunker = _load("conv-chunker", repo_root)
+    modeler = _load("conv-modeler", repo_root)
+
+    all_conversations = []
     pairs = []
+    rejections = []
     skipped = []
-    n_sources = 0
-    n_facts = 0
-    n_rejected = 0
+    read_count = 0
 
-    chosen = sorted((s for s in sources if is_conversation_source(s)), key=lambda s: s.source_id)
-    for source in chosen:
-        kind = MEDIA_TYPES[source.media_type]
+    conv_sources = sorted((s for s in sources if is_conversation_source(s)),
+                          key=lambda s: s.source_id)
+    for source in conv_sources:
         try:
-            if kind == "email":
-                conversations = list(email_reader.read_email(source.path, source.source_id, repo_root=repo_root))
-            elif kind == "transcript":
-                conversations = [transcript_reader.read_transcript(source.path, source.source_id,
-                                                                   repo_root=repo_root)]
-            else:
-                conversations = list(chat_reader.read_slack_export(source.path, source.source_id,
-                                                                   repo_root=repo_root))
+            conversations = _read(source, repo_root)
         except Exception as error:
             skipped.append([source.source_id, str(error)])
             continue
-        n_sources += 1
-        convs_all.extend(conversations)
+        read_count += 1
+        all_conversations.extend(conversations)
 
-        _text, chunks = conv_chunker.chunk_conversations(conversations, max_chars=max_chars,
-                                                         repo_root=repo_root)
-        _rendered, spans = conv_chunker.render(conversations)
+        _text, chunks = chunker.chunk_conversations(
+            conversations, max_chars=max_chars, repo_root=repo_root)
+        _rendered, spans = chunker.render(conversations)
 
         if model is not None:
-            kwargs = {"model": model, "cache_dir": cache_dir, "min_confidence": min_confidence,
-                      "repo_root": repo_root}
+            extractor = _load("fact-extractor", repo_root)
+            kwargs = {"model": model, "cache_dir": cache_dir,
+                      "min_confidence": min_confidence, "repo_root": repo_root}
             if call is not None:
                 kwargs["call"] = call
-            result = fact_extractor.extract(chunks, **kwargs)
+            result = extractor.extract(chunks, **kwargs)
             kept = list(_get(result, "facts"))
-            n_rejected += len(_get(result, "rejected"))
-            kept = kept + list(fact_extractor.link_supersedes(kept, **kwargs))
-            n_facts += len(kept)
+            rejections.extend(_get(result, "rejected"))
+            kept = kept + list(extractor.link_supersedes(kept, **kwargs))
             for fact in kept:
                 start = _get(_get(_get(fact, "evidence"), "location"), "start")
-                pairs.append((fact, conv_chunker.message_at(spans, start)))
+                pairs.append((fact, chunker.message_at(spans, start)))
 
-    logical_model, batches = conv_modeler.model_conversations(convs_all, pairs, reserved=reserved,
-                                                              repo_root=repo_root)
-    n_messages = sum(len(_get(c, "messages")) for c in convs_all)
-    return ConvBuild(logical_model, list(batches), n_sources, len(convs_all), n_messages,
-                     n_facts, n_rejected, skipped)
+    result = modeler.model_conversations(all_conversations, pairs,
+                                         reserved=reserved, repo_root=repo_root)
+    logical_model, batches = result[0], result[1]
+
+    counts = {}
+    for rejection in rejections:
+        reason = _get(rejection, "reason")
+        counts[reason] = counts.get(reason, 0) + 1
+
+    return ConvBuild(
+        model=logical_model,
+        batches=list(batches),
+        sources=read_count,
+        conversations=len(all_conversations),
+        messages=sum(len(_get(c, "messages")) for c in all_conversations),
+        facts=len(pairs),
+        rejected=len(rejections),
+        rejected_by_reason={k: counts[k] for k in sorted(counts)},
+        skipped=skipped,
+    )
