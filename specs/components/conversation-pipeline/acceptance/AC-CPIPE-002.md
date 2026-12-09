@@ -11,8 +11,8 @@ Given sources (types.SimpleNamespace with source_id, path, media_type):
     "entity_name": "Prepare plan", "quote": "Fred owns the plan", "confidence": 0.9},
     {"kind": "entity", "entity_type": "risk", "entity_name": "x", "quote": "not there", "confidence": 0.9}]}
 When build_conversations(sources, model=None, call=stub) is called
-Then the stub was not called, and the result has sources 1, conversations 1, messages 1, facts 0 and rejected 0
+Then the stub was not called, and the result has sources 1, conversations 1, messages 1, facts 0, rejected 0 and rejected_by_reason {}
 
 When build_conversations(sources, model="m", call=stub) is called
-Then the result has sources 1, conversations 1, messages 1, facts 1 and rejected 1
+Then the result has sources 1, conversations 1, messages 1, facts 1, rejected 1 and rejected_by_reason {"span_not_found": 1}
 ```

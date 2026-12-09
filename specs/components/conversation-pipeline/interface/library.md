@@ -46,7 +46,9 @@ For each conversation source, in `source_id` order (others are ignored):
 Then `conv-modeler` `model_conversations(all conversations, all
 (fact, message_id) pairs, reserved=reserved)` over every source read, in
 order, gives `model` and `batches`. `sources` counts the sources read,
-`conversations` and `messages` what they hold, `facts` the facts kept
-and `rejected` the extractor's rejections.
+`conversations` and `messages` what they hold, `facts` the facts kept,
+`rejected` the extractor's rejections, and `rejected_by_reason` their
+count per `reason`, with keys in sorted order and only reasons that
+occur.
 
 `LlmError` from extraction is not caught.

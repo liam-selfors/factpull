@@ -74,7 +74,9 @@ stdout, one line each, in this order:
   where `<s>` counts table sources and `<k>` sources that are neither
   table nor conversation sources
 - `Read <c> conversation(s) with <m> message(s) from <n> source(s); <f> fact(s) kept, <r> rejected`,
-  only when there is a conversation source, with the pipeline's counts
+  only when there is a conversation source, with the pipeline's counts;
+  when `<r>` is not 0, followed by ` (<reason> <n>, ...)` from
+  `rejected_by_reason`, in its key order, joined by `, `
 - `Model: <e> entities, <r> relationships -> <project_dir>`
 - `Loaded <n> rows into <entity>` per entity, in model order
 - dmt's test output, as dmt printed it
