@@ -1,0 +1,173 @@
+{
+  "spec_bundle_hash": "sha256:1e1d3f93448c8ccddf698201492ec61b627c1840c618bec11540a3772bb93547",
+  "spec_bundle_parts": {
+    "spec": "sha256:1e1d3f93448c8ccddf698201492ec61b627c1840c618bec11540a3772bb93547",
+    "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
+  },
+  "model_pin": "claude-cli:claude-opus-5-5",
+  "prompt_version": "v12",
+  "retry_feedback": null,
+  "generation": {
+    "mode": "single",
+    "generator_version": "generator@3.2.0+v12",
+    "transcript_sha256": null,
+    "turns": 1,
+    "tool_calls": 0,
+    "isolation": null
+  },
+  "attempts": 4,
+  "attempt_history": [
+    {
+      "number": 1,
+      "outcome": "passed",
+      "retry_feedback": [],
+      "error_category": null,
+      "failed_requirements": [],
+      "transcript_sha256": null
+    }
+  ],
+  "pipeline_version": "v1",
+  "gate_versions": {
+    "compiler": "criterion-compiler@1.0.0",
+    "generated_test": "generated_test@3.0.0",
+    "verifier": "verifier-orchestrator@4.0.0",
+    "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
+    "secret_scanner": "secret_scanner@3.1.0+detect-secrets.1.5.0",
+    "generator": "generator@3.2.0+v12"
+  },
+  "provenance_hit": false,
+  "generated_at": "2026-12-09T23:10:04Z",
+  "verification_run_id": "fact-ledger-attempt-4",
+  "verification_report": {
+    "component_id": "comp-fact-ledger",
+    "criteria": [
+      {
+        "id": "AC-LED-001",
+        "covers": "R-LED-001",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
+      },
+      {
+        "id": "AC-LED-002",
+        "covers": "R-LED-002",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
+      },
+      {
+        "id": "AC-LED-003",
+        "covers": "R-LED-002",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
+      }
+    ],
+    "requirement_results": {
+      "R-LED-001": "pass",
+      "R-LED-002": "pass"
+    },
+    "interface_drift": false,
+    "mutation_score": 1.0,
+    "mutation_error": null,
+    "assets": [
+      {
+        "kind": "python",
+        "path": ".",
+        "definition_sha256": null,
+        "adapter_sha256": "sha256:8362b78ab748ac18bc698e12021205d61ddea2a28505ad934a6ba26d8c3a3b73",
+        "versions": {
+          "python": "3.15.2",
+          "packages": "sha256:9beb9c635c396245a6f65cab1217d86e38ab741d2fc66d3dd365cebe827eebdf"
+        },
+        "lockfile_sha256": null
+      }
+    ],
+    "drivers": [],
+    "overall": "pass"
+  },
+  "license_scan": {
+    "component_id": "comp-fact-ledger",
+    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
+    "evaluated": false,
+    "reason": "no-reference-corpus",
+    "similarity_score": null,
+    "block_threshold": null,
+    "blocked": false,
+    "matches": [],
+    "notified": false,
+    "notification_delivery_error": null,
+    "cache_hit": false
+  },
+  "secret_scan": {
+    "scope": "full",
+    "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
+    "flagged": true,
+    "matches": [
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "specs/components/fact-ledger/acceptance/AC-LED-003.md",
+        "line": 14
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "specs/components/ledger-pipeline/acceptance/AC-LPIPE-001.md",
+        "line": 27
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "verification/fact-ledger/generated-test/test_ac_led_003.py",
+        "line": 59
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "verification/fp-records/generated-test/test_ac_rec_005.py",
+        "line": 45
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "verification/fp-records/generated-test/test_ac_rec_007.py",
+        "line": 41
+      }
+    ],
+    "allowed": [],
+    "unused_allowlist_entries": [],
+    "notified": false,
+    "notification_delivery_error": null,
+    "cache_hit": false
+  },
+  "assets": [
+    {
+      "kind": "python",
+      "path": ".",
+      "definition_sha256": null,
+      "adapter_sha256": "sha256:8362b78ab748ac18bc698e12021205d61ddea2a28505ad934a6ba26d8c3a3b73",
+      "versions": {
+        "python": "3.15.2",
+        "packages": "sha256:9beb9c635c396245a6f65cab1217d86e38ab741d2fc66d3dd365cebe827eebdf"
+      },
+      "lockfile_sha256": null
+    }
+  ],
+  "drivers": []
+}
