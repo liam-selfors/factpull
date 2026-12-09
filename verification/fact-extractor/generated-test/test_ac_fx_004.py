@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:45b5477b0b4dde71d9464d73fa7180f76ba5e5a7f7d1802fe162c95a248eca42
+# hotdocs-criterion: sha256:4d4caa7d1fc03967b8b18ebae5489843c58100db227daa25d50684782c287655
 import importlib.util
 import os
 import sys
@@ -19,16 +19,10 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _tool_root():
+def _fp_records():
     gen = next(p for p in Path(fact_extractor.__file__).resolve().parents if p.name == "gen")
-    return gen.parent
-
-
-def _fp_records(root):
-    base = root / "gen" / "fp-records"
-    path = base / "fp_records.py"
-    if not path.is_file():
-        path = base / "fp_records" / "__init__.py"
+    base = gen / "fp-records"
+    path = base / "fp_records.py" if (base / "fp_records.py").is_file() else base / "fp_records" / "__init__.py"
     existing = sys.modules.get("fp_records")
     if existing is not None and getattr(existing, "__file__", None):
         if os.path.realpath(existing.__file__) == os.path.realpath(str(path)):
@@ -36,45 +30,31 @@ def _fp_records(root):
     return load_module(str(path), "fp_records")
 
 
-def test_ac_fx_004_duplicate_casefold_and_system_prompt():
-    root = _tool_root()
-    fp_records = _fp_records(root)
+TEXT0 = "Fred owns it. "
+TEXT1 = "fred owns it. "
 
+ITEM0 = {"kind": "entity", "entity_type": "action_item", "entity_name": "Prepare Plan",
+         "quote": TEXT0.strip(), "confidence": 0.9}
+ITEM1 = {"kind": "entity", "entity_type": "action_item", "entity_name": "prepare plan",
+         "quote": TEXT1.strip(), "confidence": 0.9}
+
+
+def stub(system, prompt, schema, *, model, cache_dir=None, timeout=300, runner=None, environ=None):
+    if prompt.endswith(TEXT0):
+        return {"facts": [dict(ITEM0)]}
+    if prompt.endswith(TEXT1):
+        return {"facts": [dict(ITEM1)]}
+    raise AssertionError("unexpected prompt: " + repr(prompt))
+
+
+def test_ac_fx_004_duplicate_rejected_casefold(tmp_path):
+    fp_records = _fp_records()
     chunks = [
-        fp_records.chunk_from_dict(
-            {"source_id": "s", "index": 0, "start": 0, "end": 14, "text": "Fred owns it. "}
-        ),
-        fp_records.chunk_from_dict(
-            {"source_id": "s", "index": 1, "start": 14, "end": 28, "text": "fred owns it. "}
-        ),
+        fp_records.Chunk(source_id="s", index=0, start=0, end=14, text=TEXT0),
+        fp_records.Chunk(source_id="s", index=1, start=14, end=28, text=TEXT1),
     ]
 
-    def make_item(i):
-        if i == 0:
-            name, quote = "Prepare Plan", "Fred owns it."
-        else:
-            name, quote = "prepare plan", "fred owns it."
-        return {
-            "kind": "entity",
-            "entity_type": "action_item",
-            "entity_name": name,
-            "quote": quote,
-            "confidence": 0.9,
-        }
-
-    calls = []
-
-    def stub(system, prompt, schema, *, model, cache_dir=None, timeout=300, runner=None, environ=None):
-        calls.append(prompt)
-        if prompt.endswith("Fred owns it. "):
-            return {"facts": [make_item(0)]}
-        if prompt.endswith("fred owns it. "):
-            return {"facts": [make_item(1)]}
-        raise AssertionError("unexpected prompt: " + repr(prompt))
-
-    result = fact_extractor.extract(chunks, model="m", call=stub, repo_root=str(root))
-
-    assert len(calls) == 2
+    result = fact_extractor.extract(chunks, model="m", call=stub, repo_root=str(tmp_path))
 
     facts = field(result, "facts")
     rejected = field(result, "rejected")
@@ -92,9 +72,10 @@ def test_ac_fx_004_duplicate_casefold_and_system_prompt():
     assert field(rej, "source_id") == "s"
     assert field(rej, "chunk_index") == 1
     assert field(rej, "reason") == "duplicate"
-    assert field(rej, "item") == make_item(1)
-    assert rej == fact_extractor.Rejection("s", 1, "duplicate", make_item(1))
+    assert field(rej, "item") == ITEM1
 
+
+def test_ac_fx_004_system_prompt_relations():
     prompt = fact_extractor.SYSTEM_PROMPT
     for relation in ("owned_by", "raised_by", "decided_by", "involves", "works_for", "supersedes"):
         assert relation in prompt

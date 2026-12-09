@@ -1,6 +1,5 @@
-# hotdocs-criterion: sha256:a3e1782524043fb639b017b7a41933fb77c90ba1586146f16c6487477722e1f4
+# hotdocs-criterion: sha256:561a1ceecf0d20259258c1e5f9d77da6794612423629cda887fe88e8f31a74af
 import importlib.util
-import os
 import sys
 from pathlib import Path
 
@@ -19,31 +18,38 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _tool_root_fp_records():
-    gen = next(
-        p for p in Path(fact_extractor.__file__).resolve().parents if p.name == "gen"
-    )
-    path = gen / "fp-records" / "fp_records.py"
-    assert path.is_file(), "tool root fp_records.py not found at " + str(path)
-    existing = sys.modules.get("fp_records")
-    existing_file = getattr(existing, "__file__", None) if existing is not None else None
-    if existing_file is not None and Path(existing_file).resolve() == path.resolve():
-        return existing
-    return load_module(str(path), "fp_records")
+def _tool_root():
+    here = Path(fact_extractor.__file__).resolve()
+    gen = next(p for p in here.parents if p.name == "gen")
+    return gen.parent
+
+
+def _fp_records_path(tool_root):
+    base = tool_root / "gen" / "fp-records"
+    flat = base / "fp_records.py"
+    if flat.is_file():
+        return flat
+    return base / "fp_records" / "__init__.py"
 
 
 def test_ac_fx_003_falls_back_to_tool_root_fp_records(tmp_path):
     r = tmp_path / "r"
     r.mkdir()
-    assert os.listdir(r) == []
     assert not (r / "gen").exists()
+    assert list(r.iterdir()) == []
 
-    fp_records = _tool_root_fp_records()
-    chunk = fp_records.Chunk(source_id="s", index=0, start=0, end=3, text="Ada")
+    tool_root = _tool_root()
+    fp_path = _fp_records_path(tool_root)
+    assert fp_path.is_file()
 
-    def stub(system, prompt, schema, *, model, cache_dir=None, timeout=300,
-             runner=None, environ=None):
-        return {
+    sentinel = object()
+    previous = sys.modules.get("fp_records", sentinel)
+    try:
+        fp_records = load_module(str(fp_path), "fp_records")
+
+        chunk = fp_records.Chunk(source_id="s", index=0, start=0, end=3, text="Ada")
+
+        reply = {
             "facts": [
                 {
                     "kind": "entity",
@@ -55,14 +61,23 @@ def test_ac_fx_003_falls_back_to_tool_root_fp_records(tmp_path):
             ]
         }
 
-    result = fact_extractor.extract([chunk], model="m", call=stub, repo_root=str(r))
+        def stub(system, prompt, schema, *, model, cache_dir=None, timeout=300,
+                 runner=None, environ=None):
+            return {
+                "facts": [dict(item) for item in reply["facts"]]
+            }
 
-    facts = field(result, "facts")
-    assert len(facts) == 1
-    fact = facts[0]
-    assert isinstance(fact, fp_records.Fact), (
-        "fact class " + repr(type(fact)) + " from "
-        + repr(getattr(sys.modules.get(type(fact).__module__), "__file__", None))
-        + " is not the tool root's fp_records.Fact"
-    )
-    assert field(fact, "entity_name") == "Ada"
+        result = fact_extractor.extract([chunk], model="m", call=stub, repo_root=str(r))
+
+        facts = field(result, "facts")
+        assert len(facts) == 1
+        fact = facts[0]
+        assert isinstance(fact, fp_records.Fact), (
+            "fact is " + repr(type(fact)) + ", expected Fact from " + repr(str(fp_path))
+        )
+        assert field(fact, "entity_name") == "Ada"
+    finally:
+        if previous is sentinel:
+            sys.modules.pop("fp_records", None)
+        else:
+            sys.modules["fp_records"] = previous

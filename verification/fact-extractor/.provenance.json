@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:223ac4ff606998ecb3e947d9b7b98f913958600f91dac29d6c51c02a5fdd4763",
+  "spec_bundle_hash": "sha256:fb14c6fe32b567faf2ade7e4d0b768f91cf04bf8ddba3a210e6ad19a6f7c5c0b",
   "spec_bundle_parts": {
-    "spec": "sha256:e561765fd5595a9a148e6c4d190079545fdc8742594851b4353194bf8fb27dd3",
+    "spec": "sha256:4eb7effa8e9a49411b74fd652423acce5946361128a679af2bae5c2946179d2e",
     "dependency_code": "sha256:bfb01d523371ab33996ea221499573e35ca7c4e0117b0efc8ede398fb095751d"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 10,
+  "attempts": 11,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-09T20:22:35Z",
-  "verification_run_id": "fact-extractor-attempt-10",
+  "generated_at": "2026-12-09T20:46:23Z",
+  "verification_run_id": "fact-extractor-attempt-11",
   "verification_report": {
     "component_id": "comp-fact-extractor",
     "criteria": [
@@ -109,7 +109,7 @@
       "R-FX-004": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8275862068965517,
+    "mutation_score": 0.8235294117647058,
     "mutation_error": null,
     "assets": [
       {
