@@ -28,10 +28,11 @@ Components are a flat namespace; the layers below are for reading only.
 | read | `email-reader` | `.eml` and `.mbox` into conversations, threaded by headers or subject, with quotes and signatures removed. | `conv-records` |
 | read | `chat-reader` | Slack export zips into conversations, one per channel and day, threads kept together. | `conv-records` |
 | read | `transcript-reader` | WebVTT and SubRip meeting transcripts into speaker turns with time offsets. | `conv-records` |
+| read | `conv-chunker` | Conversations rendered as one text, a line per message, cut into chunks at message boundaries. | `fp-records` |
 | read | `chunker` | Text into overlapping chunks at paragraph boundaries. | `fp-records` |
 | extract | `table-profiler` | Rows into column profiles: inferred logical type, nulls, distinct counts, a primary key, inclusion dependencies between tables. | — |
 | extract | `tree-flattener` | Trees into parent and child tables with generated keys, then profiled like tables. | `fp-records`, `table-profiler` |
-| extract | `llm-client` | One model call with a tool schema and structured reply; provider seam; on-disk response cache. | `fp-config` |
+| extract | `llm-client` | One model call through the `claude` command with a JSON Schema and a structured reply; on-disk response cache. | — |
 | extract | `fact-extractor` | Chunks into facts through `llm-client`; span verification (`D3`). | `fp-records`, `llm-client` |
 | extract | `value-normalizer` | Dates, timestamps, amounts with currency, quantities with units, booleans into canonical values. | `fp-records` |
 | extract | `entity-resolver` | Merges facts that name the same entity into one entity key per entity. | `fp-records`, `value-normalizer` |
@@ -62,4 +63,4 @@ Components are a flat namespace; the layers below are for reading only.
 ## Change log
 
 - Initial draft.
-- Conversation layer: conv-records, email-reader, chat-reader, transcript-reader (meetings, chat and email; plan doc 2026-12-09). Source kinds stay as fp-records has them: conversations are `text` (`.eml`, `.mbox`, `.vtt`, `.srt`) or `tree` (`.zip`), told apart by media type.
+- Conversation layer: conv-records, email-reader, chat-reader, transcript-reader (meetings, chat and email; plan doc 2026-12-09). conv-chunker added; llm-client runs `claude -p` with the person's login (Liam, 2026-12-09) and needs no config. Source kinds stay as fp-records has them: conversations are `text` (`.eml`, `.mbox`, `.vtt`, `.srt`) or `tree` (`.zip`), told apart by media type.

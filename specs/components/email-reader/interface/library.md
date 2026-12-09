@@ -61,8 +61,9 @@ removed and the result stripped, or `None` when there is no subject.
 `participants` holds one `Participant` per distinct lowercased address in
 `From`, then `To`, then `Cc` of each message, in message order and first
 appearance: `participant_id` and `email` are the lowercased address,
-`display_name` is the header's display name, or the address when it has
-none, and `handle` is `None`.
+`display_name` is the first non-empty display name given for that
+address in those headers, in the same order, or the address when none is
+given, and `handle` is `None`.
 
 ## `clean_body`
 
@@ -81,6 +82,7 @@ none, and `handle` is `None`.
 ## `html_to_text`
 
 Parses with `html.parser.HTMLParser`. Text inside `script` and `style`
-is dropped; character references are decoded; each `br`, and each start
+is dropped; character references are decoded and each non-breaking
+space (U+00A0) becomes a space; each `br`, and each start
 or end of `p`, `div`, `li`, `tr` and `h1`–`h6`, inserts a newline; runs of
 spaces and tabs within a line become one space; each line is stripped.
