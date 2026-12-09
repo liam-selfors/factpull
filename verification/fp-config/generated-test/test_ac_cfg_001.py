@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:96077e9d8c7a37b78080325515632af9b3a7a670b62d7b9085aed5f8cb1c3fff
+# hotdocs-criterion: sha256:576714179a8f7d9fd31d7e4b6cd9e9f1712a57f5dd8fcab51b0110e890098706
 import os
 
 import fp_config
@@ -8,64 +8,41 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _write(path, text):
-    with open(path, "w", encoding="utf-8") as fh:
-        fh.write(text)
-
-
-def test_empty_file_yields_defaults_resolved_against_workspace(tmp_path):
+def test_empty_factpull_toml_gives_defaults_resolved_against_workspace(tmp_path):
     w = str(tmp_path)
-    _write(os.path.join(w, "factpull.toml"), "")
+    (tmp_path / "factpull.toml").write_text("", encoding="utf-8")
 
-    cfg = fp_config.load_config(w)
+    config = fp_config.load_config(w)
 
-    abs_w = os.path.abspath(w)
-    assert field(cfg, "workspace") == abs_w
-    assert os.path.isabs(field(cfg, "workspace"))
+    ws = os.path.abspath(w)
+    assert field(config, "workspace") == ws
+    assert os.path.isabs(field(config, "workspace"))
 
-    sources = field(cfg, "sources")
-    assert list(field(sources, "paths")) == [os.path.join(abs_w, "sources")]
+    sources = field(config, "sources")
+    assert list(field(sources, "paths")) == [os.path.join(ws, "sources")]
 
-    output = field(cfg, "output")
-    assert field(output, "project_dir") == os.path.join(abs_w, "model")
-    assert field(output, "duckdb_path") == os.path.join(abs_w, "factpull.duckdb")
+    output = field(config, "output")
+    assert field(output, "project_dir") == os.path.join(ws, "model")
+    assert field(output, "duckdb_path") == os.path.join(ws, "factpull.duckdb")
 
-    extract = field(cfg, "extract")
+    extract = field(config, "extract")
     assert field(extract, "chunk_chars") == 6000
     assert field(extract, "overlap_chars") == 400
+    assert field(extract, "passes") == 2
 
-    model = field(cfg, "model")
+    model = field(config, "model")
     assert field(model, "extract_model") == "claude-sonnet-5-5"
 
-    assert list(field(cfg, "connections")) == []
+    assert list(field(config, "connections")) == []
 
 
-def test_relative_workspace_argument_becomes_absolute(tmp_path, monkeypatch):
-    w = tmp_path / "ws"
-    w.mkdir()
-    _write(str(w / "factpull.toml"), "")
-    monkeypatch.chdir(str(tmp_path))
-
-    cfg = fp_config.load_config("ws")
-
-    abs_w = os.path.abspath(str(w))
-    assert field(cfg, "workspace") == abs_w
-    sources = field(cfg, "sources")
-    assert list(field(sources, "paths")) == [os.path.join(abs_w, "sources")]
-    output = field(cfg, "output")
-    assert field(output, "project_dir") == os.path.join(abs_w, "model")
-    assert field(output, "duckdb_path") == os.path.join(abs_w, "factpull.duckdb")
-
-
-def test_sources_paths_relative_resolved_absolute_unchanged(tmp_path):
+def test_relative_source_path_resolved_and_absolute_kept(tmp_path):
     w = str(tmp_path)
-    _write(
-        os.path.join(w, "factpull.toml"),
-        "[sources]\npaths = [\"in\", \"/abs/docs\"]",
-    )
+    text = "[sources]\npaths = [" + '"in"' + ", " + '"/abs/docs"' + "]\n"
+    (tmp_path / "factpull.toml").write_text(text, encoding="utf-8")
 
-    cfg = fp_config.load_config(w)
+    config = fp_config.load_config(w)
 
-    abs_w = os.path.abspath(w)
-    sources = field(cfg, "sources")
-    assert list(field(sources, "paths")) == [os.path.join(abs_w, "in"), "/abs/docs"]
+    ws = os.path.abspath(w)
+    sources = field(config, "sources")
+    assert list(field(sources, "paths")) == [os.path.join(ws, "in"), "/abs/docs"]

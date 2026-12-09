@@ -1,40 +1,46 @@
-# hotdocs-criterion: sha256:aac34769f6e6b54a4b37572618093ffd7d273ea2e0e477d9e2284cf46d0fb179
+# hotdocs-criterion: sha256:4ae105654fceb8fb2db2d0f2b31ecd55a770728871a065dafa4ccebdfac943a2
 import pytest
 
 import fp_config
 
 
-def write_toml(workspace, connections):
-    text = ""
-    for name, url in connections:
-        text += "[[connections]]\n"
-        text += "name = " + '"' + name + '"' + "\n"
-        text += "url = " + '"' + url + '"' + "\n"
-        text += "\n"
-    (workspace / "factpull.toml").write_text(text, encoding="utf-8")
+def _write_toml(tmp_path, text):
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    (ws / "factpull.toml").write_text(text, encoding="utf-8")
+    return str(ws)
 
 
-def test_duplicate_connection_name_reports_second_index(tmp_path):
-    write_toml(
-        tmp_path,
-        [("crm", "duckdb:///a.duckdb"), ("crm", "sqlite:///b.db")],
-    )
+def _conn(name, url):
+    return "[[connections]]\n" + "name = " + _q(name) + "\n" + "url = " + _q(url) + "\n\n"
+
+
+def _q(value):
+    # TOML basic string; the values used here contain no quotes or backslashes.
+    return '"' + value + '"'
+
+
+def test_duplicate_connection_name_rejected(tmp_path):
+    text = _conn("crm", "duckdb:///a.duckdb") + _conn("crm", "sqlite:///b.db")
+    ws = _write_toml(tmp_path, text)
     with pytest.raises(fp_config.ConfigError) as excinfo:
-        fp_config.load_config(str(tmp_path), environ={})
+        fp_config.load_config(ws, environ={})
     assert str(excinfo.value).startswith("connections[1].name: ")
 
 
 def test_uppercase_connection_name_rejected(tmp_path):
-    write_toml(tmp_path, [("CRM", "duckdb:///a.duckdb")])
+    text = _conn("CRM", "duckdb:///a.duckdb")
+    ws = _write_toml(tmp_path, text)
     with pytest.raises(fp_config.ConfigError) as excinfo:
-        fp_config.load_config(str(tmp_path), environ={})
+        fp_config.load_config(ws, environ={})
     assert str(excinfo.value).startswith("connections[0].name: ")
 
 
 def test_unsupported_url_scheme_rejected(tmp_path):
-    write_toml(tmp_path, [("crm", "mysql://h/db")])
+    text = _conn("crm", "mysql://h/db")
+    ws = _write_toml(tmp_path, text)
     with pytest.raises(fp_config.ConfigError) as excinfo:
-        fp_config.load_config(str(tmp_path), environ={})
+        fp_config.load_config(ws, environ={})
     assert str(excinfo.value).startswith("connections[0].url: ")
 
 
