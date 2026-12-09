@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:03fbb37a8f78dabdbe7a3896be3dc03d0156ef88d3cec5da33063d17666c47d2
+# hotdocs-criterion: sha256:6a0bcff1ae95fc09c01ce24d3ff5721052fd52ef46477f82eca399d9e7edb93d
 import subprocess
 
 import llm_client
@@ -7,22 +7,31 @@ import llm_client
 STDOUT = '{"type": "result", "is_error": false, "result": "", "structured_output": {"facts": []}}'
 
 
-class RecordingRunner:
-    def __init__(self):
-        self.calls = []
+class _Result:
+    def __init__(self, args):
+        self.args = args
+        self.returncode = 0
+        self.stdout = STDOUT
+        self.stderr = ""
 
-    def __call__(self, *args, **kwargs):
-        kwargs = dict(kwargs)
-        if args:
-            argv = args[0]
-        else:
-            argv = kwargs.pop("args")
-        self.calls.append({"argv": list(argv), "kwargs": kwargs})
-        return subprocess.CompletedProcess(args=argv, returncode=0, stdout=STDOUT, stderr="")
+
+def _make_stub(calls):
+    def stub(*args, **kwargs):
+        calls.append((args, dict(kwargs)))
+        argv = args[0] if args else kwargs.get("args")
+        return _Result(argv)
+
+    return stub
+
+
+def _argv_of(call_record):
+    args, kwargs = call_record
+    return list(args[0]) if args else list(kwargs["args"])
 
 
 def test_call_runs_exact_command_and_returns_structured_output():
-    stub = RecordingRunner()
+    calls = []
+    stub = _make_stub(calls)
     environ = {"PATH": "/bin", "ANTHROPIC_API_KEY": "k", "FACTPULL_CLAUDE": "/opt/claude"}
 
     result = llm_client.call(
@@ -37,14 +46,25 @@ def test_call_runs_exact_command_and_returns_structured_output():
 
     assert result == {"facts": []}
 
-    assert len(stub.calls) == 1
-    call = stub.calls[0]
-    assert call["argv"] == [
-        "/opt/claude", "-p", "--model", "claude-sonnet-5-5", "--tools", "", "--safe-mode",
-        "--output-format", "json", "--json-schema", '{"required":["facts"],"type":"object"}',
-        "--system-prompt", "Be exact.",
+    assert len(calls) == 1
+    args, kwargs = calls[0]
+    assert _argv_of(calls[0]) == [
+        "/opt/claude",
+        "-p",
+        "--model",
+        "claude-sonnet-5-5",
+        "--tools",
+        "",
+        "--safe-mode",
+        "--settings",
+        '{"verbose":false}',
+        "--output-format",
+        "json",
+        "--json-schema",
+        '{"required":["facts"],"type":"object"}',
+        "--system-prompt",
+        "Be exact.",
     ]
-    kwargs = call["kwargs"]
     assert kwargs["input"] == "Text here"
     assert kwargs["capture_output"] is True
     assert kwargs["text"] is True
@@ -56,10 +76,11 @@ def test_call_runs_exact_command_and_returns_structured_output():
 
 
 def test_call_defaults_command_to_claude_with_empty_environ():
-    stub = RecordingRunner()
+    calls = []
+    stub = _make_stub(calls)
     environ = {}
 
-    result = llm_client.call(
+    llm_client.call(
         "Be exact.",
         "Text here",
         {"type": "object", "required": ["facts"]},
@@ -69,6 +90,6 @@ def test_call_defaults_command_to_claude_with_empty_environ():
         timeout=30,
     )
 
-    assert result == {"facts": []}
-    assert len(stub.calls) == 1
-    assert stub.calls[0]["argv"][0] == "claude"
+    assert len(calls) == 1
+    argv = _argv_of(calls[0])
+    assert argv[0] == "claude"
