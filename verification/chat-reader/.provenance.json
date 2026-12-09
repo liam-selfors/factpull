@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:90cbbd583ff3499416e689adf79e0b1d8ac6be3d87bbc92d276807148fd6744c",
+  "spec_bundle_hash": "sha256:6d65c80fb6e544fe09f79ff0db6740f6d0594c5b5457a6e7bc93551d87d0d43b",
   "spec_bundle_parts": {
-    "spec": "sha256:03d2e26194d63456d36c5a738492b56a1129b3d980a5b8a996f1ce7451acd045",
-    "dependency_code": "sha256:48c765c8a7ffe3f6321202e919de1a1c57c7bfd35fdddb67745bf4a20ffb4067"
+    "spec": "sha256:4744dfe6d8976e036faaff0e0487aa30e0488b313a422e7dd0d9c5b319b9fea6",
+    "dependency_code": "sha256:fa70c4515a65532f18bc3cbec06dfd11124c7cb1090d9c04f6034b076dc66666"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 2,
+  "attempts": 3,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-09T11:28:57Z",
-  "verification_run_id": "chat-reader-attempt-2",
+  "generated_at": "2026-12-09T11:53:45Z",
+  "verification_run_id": "chat-reader-attempt-3",
   "verification_report": {
     "component_id": "comp-chat-reader",
     "criteria": [
@@ -45,49 +45,25 @@
         "id": "AC-CHAT-001",
         "covers": "R-CHAT-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-CHAT-002",
         "covers": "R-CHAT-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-CHAT-003",
         "covers": "R-CHAT-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-CHAT-004",
         "covers": "R-CHAT-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -97,7 +73,7 @@
       "R-CHAT-004": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.9032258064516129,
+    "mutation_score": 0.9428571428571428,
     "mutation_error": null,
     "assets": [
       {
