@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:c08ef158c7afcc0036632d7ebb685c8d8fc465794de100a88a7bff42408c1f77",
+  "spec_bundle_hash": "sha256:cd86e7db0f7334fdacf9c95613db94c855063b075f6001f14098beb94a577203",
   "spec_bundle_parts": {
-    "spec": "sha256:6f5c420cceb3b1528bc2c6f9c73b6795a13c4221841954f6df9e4d4140d651b2",
-    "dependency_code": "sha256:8cdf356b58b814eba546bd388ab282160759b356d66285aa447ef03b5766c2e8"
+    "spec": "sha256:fa2970799c2e1ee7356816ab98869aa9d559211d95cae418a01623207421597a",
+    "dependency_code": "sha256:bfb01d523371ab33996ea221499573e35ca7c4e0117b0efc8ede398fb095751d"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 1,
+  "attempts": 2,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-09T11:04:49Z",
-  "verification_run_id": "fact-extractor-attempt-1",
+  "generated_at": "2026-12-09T11:17:45Z",
+  "verification_run_id": "fact-extractor-attempt-2",
   "verification_report": {
     "component_id": "comp-fact-extractor",
     "criteria": [
@@ -76,6 +76,18 @@
           "prompt_version": "v1",
           "cache_hit": false
         }
+      },
+      {
+        "id": "AC-FX-004",
+        "covers": "R-FX-002",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       }
     ],
     "requirement_results": {
@@ -84,7 +96,7 @@
       "R-FX-003": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8181818181818182,
+    "mutation_score": 0.8,
     "mutation_error": null,
     "assets": [
       {
