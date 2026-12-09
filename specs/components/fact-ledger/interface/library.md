@@ -43,7 +43,9 @@ type and the normalized name; for `attribute`, `attribute`, the entity
 type, the normalized name and the normalized attribute; for
 `relationship`, `relationship`, the entity type, the normalized name,
 the normalized relation, the target type and the normalized target name.
-The value is never part of the key.
+The value is never part of the key. `claim_key` reads only `kind` and
+the fields its kind's key uses; other keys may be absent and are
+ignored.
 
 `run_id(...)` is the first 16 lowercase hex characters of the SHA-256 of
 the six arguments joined by `|` (`pass_no` written with `str`).
