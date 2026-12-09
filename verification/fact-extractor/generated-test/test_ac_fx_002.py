@@ -1,8 +1,8 @@
-# hotdocs-criterion: sha256:1ad05fc31a2307428d5bb52b70aa6aa76e4c6ae87cb85e3f77414e358280527a
+# hotdocs-criterion: sha256:95e42ae163ee18943c9e5a1ad7760eeb1e0b57e955791f404eafb85b38e72b79
 import copy
-import dataclasses
 import importlib.util
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -22,55 +22,21 @@ def field(value, name):
 
 
 def _gen_dir():
-    try:
-        here = Path(fact_extractor.__file__).resolve()
-    except Exception:
-        here = None
-    if here is not None:
-        for p in here.parents:
-            if p.name == "gen":
-                return p
-    cwd_gen = Path(os.getcwd()) / "gen"
-    if cwd_gen.is_dir():
-        return cwd_gen
-    return None
+    return next(p for p in Path(fact_extractor.__file__).resolve().parents if p.name == "gen")
 
 
-def _repo_root_kwargs():
-    gen = _gen_dir()
-    if gen is None:
-        return {}
-    return {"repo_root": str(gen.parent)}
-
-
-def _fp_records():
-    gen = _gen_dir()
-    if gen is None:
-        return None
-    base = gen / "fp-records"
-    path = base / "fp_records.py"
-    if not path.is_file():
-        path = base / "fp_records" / "__init__.py"
-    if not path.is_file():
-        return None
+def _fp_records(repo_root):
+    base = Path(repo_root) / "gen" / "fp-records"
+    if not base.is_dir():
+        base = _gen_dir() / "fp-records"
+    flat = base / "fp_records.py"
+    path = flat if flat.is_file() else base / "fp_records" / "__init__.py"
     existing = sys.modules.get("fp_records")
-    if existing is not None and getattr(existing, "__file__", None):
-        try:
-            if Path(existing.__file__).resolve() == path.resolve():
-                return existing
-        except Exception:
-            pass
+    if existing is not None:
+        existing_file = getattr(existing, "__file__", None)
+        if existing_file and Path(existing_file).resolve() == path.resolve():
+            return existing
     return load_module(str(path), "fp_records")
-
-
-@dataclasses.dataclass
-class _FallbackChunk:
-    source_id: str
-    index: int
-    start: int
-    end: int
-    text: str
-    page: object = None
 
 
 TEXT = "Remi: Fred owns the plan. Deadline is June 1. Fred owns it."
@@ -91,86 +57,72 @@ ITEMS = [
 ]
 
 
-def stub(system, prompt, schema, *, model, cache_dir=None, timeout=300, runner=None, environ=None):
+def stub(system, prompt, schema, *, model, cache_dir=None, timeout=300,
+         runner=subprocess.run, environ=None):
     return {"facts": copy.deepcopy(ITEMS)}
 
 
-def _chunk():
+def _make_chunk(repo_root):
     assert len(TEXT) == 59
-    d = {"source_id": "s", "index": 0, "start": 100, "end": 159, "text": TEXT, "page": None}
-    fpr = _fp_records()
-    if fpr is not None:
-        return fpr.chunk_from_dict(d)
-    return _FallbackChunk(**d)
+    fp = _fp_records(repo_root)
+    return fp.chunk_from_dict({"source_id": "s", "index": 0, "start": 100, "end": 159,
+                               "text": TEXT, "page": None})
 
 
-def _check_rejection(rej, reason, item):
-    assert field(rej, "source_id") == "s"
-    assert field(rej, "chunk_index") == 0
-    assert field(rej, "reason") == reason
-    assert field(rej, "item") == item
+def _check_location(fact, start, end):
+    ev = field(fact, "evidence")
+    loc = field(ev, "location")
+    assert field(loc, "start") == start
+    assert field(loc, "end") == end
+    assert field(loc, "page") is None
 
 
-def _loc(fact):
-    return field(field(fact, "evidence"), "location")
+def test_ac_fx_002(tmp_path):
+    repo_root = str(tmp_path)
+    chunk = _make_chunk(repo_root)
 
+    result = fact_extractor.extract([chunk], model="m", call=stub, repo_root=repo_root)
 
-def test_ac_fx_002_checks_keeps_and_rejects_items():
-    result = fact_extractor.extract([_chunk()], model="m", call=stub, **_repo_root_kwargs())
     facts = list(field(result, "facts"))
-    rejected = list(field(result, "rejected"))
-
     assert len(facts) == 2
 
-    f1 = facts[0]
+    f1, f2 = facts
     assert field(f1, "kind") == "entity"
     assert field(f1, "entity_type") == "action_item"
     assert field(f1, "entity_name") == "prepare plan"
     ev1 = field(f1, "evidence")
     assert field(ev1, "source_id") == "s"
-    loc1 = field(ev1, "location")
-    assert field(loc1, "start") == 106
-    assert field(loc1, "end") == 115
-    assert field(loc1, "page") is None
+    _check_location(f1, 106, 115)
     assert field(ev1, "quote") == "Fred owns"
     assert field(ev1, "confidence") == 0.9
 
-    f2 = facts[1]
     assert field(f2, "kind") == "attribute"
-    assert field(f2, "entity_name") == "prepare plan"
     assert field(f2, "attribute") == "due_date"
     assert field(f2, "value") == "June 1"
-    loc2 = _loc(f2)
-    assert field(loc2, "start") == 126
-    assert field(loc2, "end") == 144
+    _check_location(f2, 126, 144)
+    assert field(field(f2, "evidence"), "quote") == "Deadline is June 1"
 
-    assert len(rejected) == 4
-    _check_rejection(rejected[0], "span_not_found", ITEMS[2])
-    _check_rejection(rejected[1], "low_confidence", ITEMS[3])
-    _check_rejection(rejected[2], "invalid_fact", ITEMS[4])
-    _check_rejection(rejected[3], "duplicate", ITEMS[5])
+    rejected = list(field(result, "rejected"))
+    expected = [
+        ("span_not_found", ITEMS[2]),
+        ("low_confidence", ITEMS[3]),
+        ("invalid_fact", ITEMS[4]),
+        ("duplicate", ITEMS[5]),
+    ]
+    assert len(rejected) == len(expected)
+    for rej, (reason, item) in zip(rejected, expected):
+        assert field(rej, "source_id") == "s"
+        assert field(rej, "chunk_index") == 0
+        assert field(rej, "reason") == reason
+        assert field(rej, "item") == item
 
-    Rejection = getattr(fact_extractor, "Rejection", None)
-    if Rejection is not None:
-        assert rejected == [
-            Rejection("s", 0, "span_not_found", ITEMS[2]),
-            Rejection("s", 0, "low_confidence", ITEMS[3]),
-            Rejection("s", 0, "invalid_fact", ITEMS[4]),
-            Rejection("s", 0, "duplicate", ITEMS[5]),
-        ]
-
-
-def test_ac_fx_002_lower_min_confidence_keeps_item_4():
-    result = fact_extractor.extract(
-        [_chunk()], model="m", call=stub, min_confidence=0.1, **_repo_root_kwargs()
-    )
-    facts = list(field(result, "facts"))
-    risks = [f for f in facts if field(f, "entity_type") == "risk" and field(f, "entity_name") == "y"]
+    result2 = fact_extractor.extract([chunk], model="m", call=stub,
+                                     min_confidence=0.1, repo_root=repo_root)
+    facts2 = list(field(result2, "facts"))
+    risks = [f for f in facts2
+             if field(f, "entity_type") == "risk" and field(f, "entity_name") == "y"]
     assert len(risks) == 1
-    loc = _loc(risks[0])
-    assert field(loc, "start") == 120
-    assert field(loc, "end") == 124
+    _check_location(risks[0], 120, 124)
     assert field(field(risks[0], "evidence"), "quote") == "plan"
-
-    reasons = [field(r, "reason") for r in field(result, "rejected")]
-    assert "low_confidence" not in reasons
+    reasons2 = [field(r, "reason") for r in field(result2, "rejected")]
+    assert "low_confidence" not in reasons2

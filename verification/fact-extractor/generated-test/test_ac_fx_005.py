@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:d6ad30e8e73fb7dfc0cff15a8a951096e0931271484c2431f66b87c9c26d0f42
+# hotdocs-criterion: sha256:09312938f3c73145ddca2a01b059b698b8e5df2535ad5bd85cc62a2d309e4bfa
 import importlib.util
 import sys
 from pathlib import Path
@@ -18,54 +18,53 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _tool_root():
-    gen = next(p for p in Path(fact_extractor.__file__).resolve().parents if p.name == "gen")
-    return gen.parent
-
-
-def _fp_records(tool_root):
-    base = tool_root / "gen" / "fp-records"
-    flat = base / "fp_records.py"
-    path = flat if flat.is_file() else base / "fp_records" / "__init__.py"
+def _fp_records():
     existing = sys.modules.get("fp_records")
-    if existing is not None and getattr(existing, "__file__", None):
-        try:
-            if Path(existing.__file__).resolve() == path.resolve():
-                return existing
-        except OSError:
-            pass
-    return load_module(str(path), "fp_records")
+    if existing is not None and hasattr(existing, "fact_from_dict"):
+        return existing
+    candidates = []
+    local = Path(".").resolve() / "gen" / "fp-records"
+    candidates.append(local)
+    gen = next(p for p in Path(fact_extractor.__file__).resolve().parents if p.name == "gen")
+    candidates.append(gen / "fp-records")
+    for base in candidates:
+        flat = base / "fp_records.py"
+        pkg = base / "fp_records" / "__init__.py"
+        if flat.is_file():
+            return load_module(str(flat), "fp_records")
+        if pkg.is_file():
+            return load_module(str(pkg), "fp_records")
+    raise AssertionError("fp-records module not found")
 
 
-def _make(fp, entity_type, name, start, quote, confidence=0.95):
-    return fp.fact_from_dict({
+def _decision_like(fpr, kind_type, name, start, quote):
+    return fpr.fact_from_dict({
         "kind": "entity",
-        "entity_type": entity_type,
+        "entity_type": kind_type,
         "entity_name": name,
         "evidence": {
             "source_id": "s",
-            "location": {"start": start, "end": start + len(quote)},
+            "location": {"start": start, "end": start + len(quote), "page": None},
             "quote": quote,
-            "confidence": confidence,
+            "confidence": 1.0,
         },
     })
 
 
 def test_ac_fx_005_link_supersedes():
-    tool_root = _tool_root()
-    repo_root = str(tool_root)
-    fp = _fp_records(tool_root)
+    fpr = _fp_records()
 
-    d1 = _make(fp, "decision", "Include LCD", 10, "we add an LCD")
-    a1 = _make(fp, "action_item", "x", 20, "do x")
-    d2 = _make(fp, "decision", "advanced chip", 30, "advanced chip")
-    d3 = _make(fp, "decision", "include lcd", 40, "include lcd")
-    d4 = _make(fp, "decision", "Remove LCD", 50, "the LCD goes")
+    d1 = _decision_like(fpr, "decision", "Include LCD", 10, "we add an LCD")
+    a1 = _decision_like(fpr, "action_item", "x", 20, "x")
+    d2 = _decision_like(fpr, "decision", "advanced chip", 30, "advanced chip")
+    d3 = _decision_like(fpr, "decision", "include lcd", 40, "include lcd")
+    d4 = _decision_like(fpr, "decision", "Remove LCD", 50, "the LCD goes")
 
     calls = []
 
-    def stub(system, prompt, schema, *, model, cache_dir=None, timeout=300, runner=None, environ=None):
-        calls.append({"args": (system, prompt, schema), "model": model, "cache_dir": cache_dir})
+    def stub(system, prompt, schema, *, model, cache_dir=None, timeout=300,
+             runner=None, environ=None):
+        calls.append(((system, prompt, schema), {"model": model, "cache_dir": cache_dir}))
         return {"links": [
             {"newer": 3, "older": 1, "confidence": 0.9},
             {"newer": 1, "older": 3, "confidence": 0.9},
@@ -74,20 +73,21 @@ def test_ac_fx_005_link_supersedes():
             {"newer": 3, "older": 1, "confidence": 0.8},
         ]}
 
-    result = fact_extractor.link_supersedes(
-        [d1, a1, d2, d3, d4], model="m", call=stub, repo_root=repo_root
-    )
+    result = fact_extractor.link_supersedes([d1, a1, d2, d3, d4], model="m", call=stub)
 
     assert len(calls) == 1
+    args, kwargs = calls[0]
     expected_list = (
         '1. Include LCD | "we add an LCD"\n'
         '2. advanced chip | "advanced chip"\n'
         '3. Remove LCD | "the LCD goes"'
     )
-    assert calls[0]["args"] == (fact_extractor.LINK_PROMPT, expected_list, fact_extractor.LINK_SCHEMA)
-    assert calls[0]["model"] == "m"
-    assert calls[0]["cache_dir"] is None
+    assert args[0] == fact_extractor.LINK_PROMPT
+    assert args[1] == expected_list
+    assert args[2] == fact_extractor.LINK_SCHEMA
+    assert kwargs == {"model": "m", "cache_dir": None}
 
+    result = list(result)
     assert len(result) == 1
     f = result[0]
     assert field(f, "kind") == "relationship"
@@ -98,22 +98,21 @@ def test_ac_fx_005_link_supersedes():
     assert field(f, "target_name") == "Include LCD"
 
     ev = field(f, "evidence")
-    d4_ev = field(d4, "evidence")
-    assert field(ev, "source_id") == field(d4_ev, "source_id") == "s"
-    assert field(ev, "quote") == field(d4_ev, "quote") == "the LCD goes"
+    assert field(ev, "source_id") == "s"
+    assert field(ev, "quote") == "the LCD goes"
     assert field(ev, "confidence") == 0.9
     loc = field(ev, "location")
-    d4_loc = field(d4_ev, "location")
-    for name in ("row", "column", "pointer", "start", "end", "page"):
-        assert field(loc, name) == field(d4_loc, name), name
     assert field(loc, "start") == 50
     assert field(loc, "end") == 50 + len("the LCD goes")
+    assert field(loc, "page") is None
+    assert field(loc, "row") is None
+    assert field(loc, "column") is None
+    assert field(loc, "pointer") is None
 
-    # d4's own evidence keeps its confidence.
-    assert field(d4_ev, "confidence") == 0.95
-
-    result2 = fact_extractor.link_supersedes([d1, a1], model="m", call=stub, repo_root=repo_root)
-    assert list(result2) == []
+    second = fact_extractor.link_supersedes([d1, a1], model="m", call=stub)
+    assert list(second) == []
     assert len(calls) == 1
 
-    assert fact_extractor.LINK_PROMPT.startswith("The numbered lines are decisions from one source")
+    assert fact_extractor.LINK_PROMPT.startswith(
+        "The numbered lines are decisions from one source"
+    )

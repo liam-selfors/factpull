@@ -1,9 +1,12 @@
-"""Fact extractor: turns text chunks into evidenced facts via the model."""
+"""Fact extractor: turns text chunks into evidence-backed facts via the model."""
 
+import dataclasses
 import importlib.util
 import os
 import sys
 from dataclasses import dataclass, field
+from pathlib import Path
+
 
 SYSTEM_PROMPT = """You extract facts from text for a business database. Return every fact the text states, and nothing it does not.
 
@@ -21,6 +24,7 @@ In conversations (email, chat, meetings), look first for these entity types, eac
 - open_question: a question about the work left unanswered.
 Do not make an entity for the conversation or meeting itself. Skip talk about the conversation itself (recording, microphones, scheduling the call, how the meeting or the team's process went, feedback on tools or rooms) unless it is the business at hand. A risk is a threat to the product, the deal or the business, not a complaint about how the work is organized.
 
+A size, price, cost or date the participants settle on is a decision: one decision per measured dimension, with the value as an attribute. A cost overrun or budget gap is a risk, with the amount as an attribute. Scores or ratings a team gives its own work are not facts to extract.
 Put numbers, dates, money and measurements in attributes, not in names: a decision "case thickness" with attribute value "2.5 cm" (value_type "quantity"), not a decision named "thickness of 2.5 cm". Name the measured dimension exactly (length, width, thickness, depth) and give each dimension its own entity.
 When a later message changes, removes or reverses an earlier decision, give the later decision and link it to each earlier decision it replaces with the relation supersedes, from the newer to the older.
 
@@ -31,9 +35,9 @@ Link these to the person, organization, product and project entities they involv
 - involves: an organization, product or project the item concerns.
 - works_for: a person to an organization.
 - supersedes: a decision to the earlier decision it replaces.
-Name people by their full name when the text gives it.
+Name people by their full name when the text gives it. Make a person entity only for someone who takes part in the conversation or who owns, raises, decides or commits to something; skip names mentioned only in passing.
 
-"quote" must be copied exactly, character for character, from the text. It must itself state the fact, not merely sit near it, and be as short as still proves it. "confidence" is how sure you are that the text states the fact, from 0 to 1."""
+"quote" must be copied exactly, character for character, from the text. It must itself state the fact, not merely sit near it, and be as short as still proves it. "confidence" is how sure you are that the text states the fact, from 0 to 1; go below 0.5 only when the text leaves it open whether the fact holds."""
 
 SCHEMA = {
     "type": "object",
@@ -110,80 +114,95 @@ def _get(obj, key):
 
 
 def _tool_root():
-    p = os.path.dirname(os.path.abspath(__file__))
-    while os.path.basename(p) != "gen" and os.path.dirname(p) != p:
-        p = os.path.dirname(p)
-    return os.path.dirname(p)
+    here = Path(__file__).resolve().parent
+    for d in [here, *here.parents]:
+        if d.name == "gen":
+            return str(d.parent)
 
 
 def _load(slug, repo_root):
     name = slug.replace("-", "_")
-    d = os.path.join(repo_root, "gen", slug)
-    if not os.path.isdir(d):
-        d = os.path.join(_tool_root(), "gen", slug)
-    path = os.path.realpath(os.path.join(d, name + ".py"))
-    mod = sys.modules.get(name)
-    if mod is not None and os.path.realpath(getattr(mod, "__file__", "") or "") == path:
-        return mod
+    directory = os.path.join(repo_root, "gen", slug)
+    if not os.path.isdir(directory):
+        directory = os.path.join(_tool_root(), "gen", slug)
+    path = os.path.realpath(os.path.join(directory, name + ".py"))
+    existing = sys.modules.get(name)
+    existing_file = getattr(existing, "__file__", None)
+    if existing_file and os.path.realpath(existing_file) == path:
+        return existing
     spec = importlib.util.spec_from_file_location(name, path)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[name] = mod
-    spec.loader.exec_module(mod)
-    return mod
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
-def user_prompt(chunk):
-    return f"Source: {chunk.source_id}\n\n{chunk.text}"
+def _resolve_call(call, repo_root):
+    if call is None:
+        return _get(_load("llm-client", repo_root), "call")
+    return call
 
 
-def _fold(s):
-    return s.casefold() if isinstance(s, str) else s
+def user_prompt(chunk) -> str:
+    return f"Source: {_get(chunk, 'source_id')}\n\n{_get(chunk, 'text')}"
 
 
-def _dup_key(f):
+def _dedup_key(fact):
+    entity_name = _get(fact, "entity_name")
+    target_name = _get(fact, "target_name")
     return (
-        _get(f, "kind"), _get(f, "entity_type"), _get(f, "attribute"), _get(f, "value"),
-        _get(f, "value_type"), _get(f, "relation"), _get(f, "target_type"),
-        _fold(_get(f, "entity_name")), _fold(_get(f, "target_name")),
+        _get(fact, "kind"),
+        _get(fact, "entity_type"),
+        _get(fact, "attribute"),
+        _get(fact, "value"),
+        _get(fact, "value_type"),
+        _get(fact, "relation"),
+        _get(fact, "target_type"),
+        entity_name.casefold() if isinstance(entity_name, str) else entity_name,
+        target_name.casefold() if isinstance(target_name, str) else target_name,
     )
 
 
 def extract(chunks, *, model, call=None, cache_dir=None, min_confidence=0.5, repo_root="."):
     fp = _load("fp-records", repo_root)
-    if call is None:
-        call = _load("llm-client", repo_root).call
-    result = ExtractResult(facts=[], rejected=[])
+    call = _resolve_call(call, repo_root)
+    fact_from_dict = _get(fp, "fact_from_dict")
+    result = ExtractResult()
     seen = []
     for chunk in chunks:
-        if not chunk.text.strip():
+        text = _get(chunk, "text")
+        if not text.strip():
             continue
-        resp = call(SYSTEM_PROMPT, user_prompt(chunk), SCHEMA, model=model, cache_dir=cache_dir)
-        for item in _get(resp, "facts"):
-            quote = _get(item, "quote")
-            confidence = _get(item, "confidence")
-            i = chunk.text.find(quote) if quote else -1
-            if i < 0:
-                result.rejected.append(Rejection(chunk.source_id, chunk.index, "span_not_found", item))
+        source_id = _get(chunk, "source_id")
+        chunk_index = _get(chunk, "index")
+        start = _get(chunk, "start")
+        page = _get(chunk, "page")
+        response = call(SYSTEM_PROMPT, user_prompt(chunk), SCHEMA, model=model, cache_dir=cache_dir)
+        for item in _get(response, "facts"):
+            quote = item["quote"]
+            i = text.find(quote)
+            if not quote or i < 0:
+                result.rejected.append(Rejection(source_id, chunk_index, "span_not_found", item))
                 continue
+            confidence = item["confidence"]
             d = {k: v for k, v in item.items() if k not in ("quote", "confidence")}
             d["evidence"] = {
-                "source_id": chunk.source_id,
-                "location": {"start": chunk.start + i, "end": chunk.start + i + len(quote),
-                             "page": chunk.page},
+                "source_id": source_id,
+                "location": {"start": start + i, "end": start + i + len(quote), "page": page},
                 "quote": quote,
                 "confidence": confidence,
             }
             try:
-                fact = fp.fact_from_dict(d)
+                fact = fact_from_dict(d)
             except Exception:
-                result.rejected.append(Rejection(chunk.source_id, chunk.index, "invalid_fact", item))
+                result.rejected.append(Rejection(source_id, chunk_index, "invalid_fact", item))
                 continue
             if confidence < min_confidence:
-                result.rejected.append(Rejection(chunk.source_id, chunk.index, "low_confidence", item))
+                result.rejected.append(Rejection(source_id, chunk_index, "low_confidence", item))
                 continue
-            key = _dup_key(fact)
+            key = _dedup_key(fact)
             if key in seen:
-                result.rejected.append(Rejection(chunk.source_id, chunk.index, "duplicate", item))
+                result.rejected.append(Rejection(source_id, chunk_index, "duplicate", item))
                 continue
             seen.append(key)
             result.facts.append(fact)
@@ -192,47 +211,50 @@ def extract(chunks, *, model, call=None, cache_dir=None, min_confidence=0.5, rep
 
 def link_supersedes(facts, *, model, call=None, cache_dir=None, min_confidence=0.5, repo_root="."):
     fp = _load("fp-records", repo_root)
-    if call is None:
-        call = _load("llm-client", repo_root).call
-    candidates = [f for f in facts
-                  if _get(f, "kind") == "entity" and _get(f, "entity_type") == "decision"]
-    candidates = sorted(candidates, key=lambda f: _get(_get(_get(f, "evidence"), "location"), "start"))
+    call = _resolve_call(call, repo_root)
+    candidates = [
+        f for f in facts
+        if _get(f, "kind") == "entity" and _get(f, "entity_type") == "decision"
+    ]
+    candidates.sort(key=lambda f: _get(_get(_get(f, "evidence"), "location"), "start"))
     decisions = []
     names = set()
     for f in candidates:
-        n = _get(f, "entity_name").casefold()
-        if n not in names:
-            names.add(n)
-            decisions.append(f)
+        folded = _get(f, "entity_name").casefold()
+        if folded in names:
+            continue
+        names.add(folded)
+        decisions.append(f)
     if len(decisions) < 2:
         return []
     lines = "\n".join(
         f'{n}. {_get(f, "entity_name")} | "{_get(_get(f, "evidence"), "quote")}"'
-        for n, f in enumerate(decisions, 1)
+        for n, f in enumerate(decisions, start=1)
     )
-    resp = call(LINK_PROMPT, lines, LINK_SCHEMA, model=model, cache_dir=cache_dir)
+    response = call(LINK_PROMPT, lines, LINK_SCHEMA, model=model, cache_dir=cache_dir)
+    fact_cls = _get(fp, "Fact")
     out = []
     pairs = set()
-    for link in _get(resp, "links"):
+    count = len(decisions)
+    for link in _get(response, "links"):
         newer = _get(link, "newer")
         older = _get(link, "older")
-        conf = _get(link, "confidence")
-        if not (1 <= older < newer <= len(decisions)) or conf < min_confidence:
+        confidence = _get(link, "confidence")
+        if not (1 <= older < newer <= count) or confidence < min_confidence:
             continue
         if (newer, older) in pairs:
             continue
         pairs.add((newer, older))
-        new_f = decisions[newer - 1]
-        old_f = decisions[older - 1]
-        ev = dict(fp.to_dict(_get(new_f, "evidence")))
-        ev["confidence"] = conf
-        out.append(fp.fact_from_dict({
-            "kind": "relationship",
-            "entity_type": "decision",
-            "entity_name": _get(new_f, "entity_name"),
-            "relation": "supersedes",
-            "target_type": "decision",
-            "target_name": _get(old_f, "entity_name"),
-            "evidence": ev,
-        }))
+        newer_fact = decisions[newer - 1]
+        older_fact = decisions[older - 1]
+        evidence = dataclasses.replace(_get(newer_fact, "evidence"), confidence=confidence)
+        out.append(fact_cls(
+            kind="relationship",
+            entity_type="decision",
+            entity_name=_get(newer_fact, "entity_name"),
+            relation="supersedes",
+            target_type="decision",
+            target_name=_get(older_fact, "entity_name"),
+            evidence=evidence,
+        ))
     return out
