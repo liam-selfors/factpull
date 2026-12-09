@@ -1,8 +1,4 @@
-# hotdocs-criterion: sha256:f85b663eb53570bc5ed3aad87b5df70a30a00cef81a4b048ab9c1a8bd97b0844
-"""AC-TRANS-001: read_transcript reads .vtt cues; parse_timestamp accepts/rejects as stated."""
-
-from pathlib import Path
-
+# hotdocs-criterion: sha256:4439f8d3e508c82f30cb55c31cf0543f3591524dbcd73eedbf4d0efdb29efcb1
 import pytest
 
 import transcript_reader
@@ -10,13 +6,6 @@ import transcript_reader
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-def _repo_root():
-    gen = next(
-        p for p in Path(transcript_reader.__file__).resolve().parents if p.name == "gen"
-    )
-    return str(gen.parent)
 
 
 STANDUP_TEXT = (
@@ -27,32 +16,38 @@ STANDUP_TEXT = (
 )
 
 
-def test_vtt_cues_give_message_timings(tmp_path):
-    path = tmp_path / "standup.vtt"
+def test_read_transcript_vtt_message_timings(tmp_path):
+    sources = tmp_path / "sources"
+    sources.mkdir()
+    path = sources / "standup.vtt"
     path.write_bytes(STANDUP_TEXT.encode("utf-8"))
 
-    conv = transcript_reader.read_transcript(
-        str(path), "sources/standup.vtt", repo_root=_repo_root()
-    )
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
 
-    messages = list(field(conv, "messages"))
+    conv = transcript_reader.read_transcript(
+        str(path), "sources/standup.vtt", repo_root=str(repo_root)
+    )
+    messages = field(conv, "messages")
     timings = [
         (field(m, "start_seconds"), field(m, "end_seconds")) for m in messages
     ]
+    assert len(timings) == 3
     expected = [(1.0, 6.0), (7.0, 9.25), (10.0, 11.0)]
-    assert len(timings) == len(expected), timings
     for got, want in zip(timings, expected):
         assert got[0] == pytest.approx(want[0])
         assert got[1] == pytest.approx(want[1])
 
 
-def test_parse_timestamp_accepts_stated_forms():
+def test_parse_timestamp_accepts_valid_forms():
     assert transcript_reader.parse_timestamp("01:02:03.500") == pytest.approx(3723.5)
     assert transcript_reader.parse_timestamp("02:03.250") == pytest.approx(123.25)
-    assert transcript_reader.parse_timestamp("100:00:00,001") == pytest.approx(360000.001)
+    assert transcript_reader.parse_timestamp("100:00:00,001") == pytest.approx(
+        360000.001
+    )
 
 
-def test_parse_timestamp_rejects_other_forms():
+def test_parse_timestamp_rejects_invalid_form():
     with pytest.raises(transcript_reader.TranscriptReadError):
         transcript_reader.parse_timestamp("1:2")
 
@@ -61,8 +56,9 @@ def test_vtt_without_header_raises_naming_path(tmp_path):
     path = tmp_path / "a.vtt"
     path.write_bytes("00:00:01.000 --> 00:00:02.000\nHi\n".encode("utf-8"))
 
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+
     with pytest.raises(transcript_reader.TranscriptReadError) as excinfo:
-        transcript_reader.read_transcript(
-            str(path), "sources/a.vtt", repo_root=_repo_root()
-        )
+        transcript_reader.read_transcript(str(path), "a.vtt", repo_root=str(repo_root))
     assert "a.vtt" in str(excinfo.value)

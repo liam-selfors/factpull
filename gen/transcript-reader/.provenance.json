@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:df56fd399830ba99657eb14ae9a2b9ec6e0c4d11d94aa20b6a6b73984891bd24",
+  "spec_bundle_hash": "sha256:b090b666e7833e652b127fafb5143686fc889736e31c28f3a19861a7b11d3515",
   "spec_bundle_parts": {
-    "spec": "sha256:51164ee344a2b5a2e4e84ac1351fe3c3a1e05c68b908ed31e690447ad424413a",
-    "dependency_code": "sha256:48c765c8a7ffe3f6321202e919de1a1c57c7bfd35fdddb67745bf4a20ffb4067"
+    "spec": "sha256:c1e1313e813c46f17df26325e5ab379ae0563455c9cdaa94b1784f0928a57641",
+    "dependency_code": "sha256:fa70c4515a65532f18bc3cbec06dfd11124c7cb1090d9c04f6034b076dc66666"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 2,
+  "attempts": 3,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-09T11:30:45Z",
-  "verification_run_id": "transcript-reader-attempt-2",
+  "generated_at": "2026-12-09T11:42:57Z",
+  "verification_run_id": "transcript-reader-attempt-3",
   "verification_report": {
     "component_id": "comp-transcript-reader",
     "criteria": [
@@ -45,25 +45,49 @@
         "id": "AC-TRANS-001",
         "covers": "R-TRANS-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-TRANS-002",
         "covers": "R-TRANS-002",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-TRANS-003",
         "covers": "R-TRANS-003",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-TRANS-004",
         "covers": "R-TRANS-004",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       }
     ],
     "requirement_results": {
@@ -73,7 +97,7 @@
       "R-TRANS-004": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8918918918918919,
+    "mutation_score": 0.8666666666666667,
     "mutation_error": null,
     "assets": [
       {

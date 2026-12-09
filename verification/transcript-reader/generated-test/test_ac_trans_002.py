@@ -1,9 +1,17 @@
-# hotdocs-criterion: sha256:5edfdf5355cb6e162792fbea386fa7354b95ffc25917860a48e1aad081bea278
+# hotdocs-criterion: sha256:9c80fb1f9ed153839d912ea6bab54718887de90a639ba29bff261d1a83d72ef6
+"""AC-TRANS-002: read_transcript finds speakers and cleans cue text."""
+
 import transcript_reader
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def write_text_exact(path, text):
+    # newline="" keeps "\n" and "\r\n" exactly as given.
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write(text)
 
 
 VTT_TEXT = (
@@ -21,7 +29,7 @@ SRT_TEXT = (
 
 def test_vtt_speakers_and_cleaned_text(tmp_path):
     path = tmp_path / "standup.vtt"
-    path.write_bytes(VTT_TEXT.encode("utf-8"))
+    write_text_exact(path, VTT_TEXT)
 
     conv = transcript_reader.read_transcript(str(path), "sources/standup.vtt")
     messages = list(field(conv, "messages"))
@@ -37,9 +45,9 @@ def test_vtt_speakers_and_cleaned_text(tmp_path):
     ]
 
 
-def test_srt_digit_name_is_unknown_and_empty_cue_skipped(tmp_path):
+def test_srt_digit_name_not_speaker_and_empty_cue_skipped(tmp_path):
     path = tmp_path / "b.srt"
-    path.write_bytes(SRT_TEXT.encode("utf-8"))
+    write_text_exact(path, SRT_TEXT)
 
     conv = transcript_reader.read_transcript(str(path), "sources/b.srt")
     messages = list(field(conv, "messages"))
