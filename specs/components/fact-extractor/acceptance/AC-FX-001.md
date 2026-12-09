@@ -4,7 +4,7 @@ Covers: R-FX-001
 Kind: generated-test
 
 ```gherkin
-Given chunks Chunk("sources/q1.mbox", 0, 0, 20, "Ada: we ship Friday."), Chunk("sources/q1.mbox", 1, 20, 23, " \n "),
+Given chunks Chunk(source_id="sources/q1.mbox", index=0, start=0, end=20, text="Ada: we ship Friday."), Chunk(source_id="sources/q1.mbox", index=1, start=20, end=23, text=" \n "),
   and a stub call that records its arguments and returns {"facts": []}
 When extract(chunks, model="claude-sonnet-5-5", call=stub, cache_dir="/tmp/c") is called
 Then the stub was called once, with (SYSTEM_PROMPT, "Source: sources/q1.mbox\n\nAda: we ship Friday.", SCHEMA)

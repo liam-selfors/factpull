@@ -4,7 +4,7 @@ Covers: R-FX-002
 Kind: generated-test
 
 ```gherkin
-Given chunks Chunk("s", 0, 0, 14, "Fred owns it. "), Chunk("s", 1, 14, 28, "fred owns it. ")
+Given chunks Chunk(source_id="s", index=0, start=0, end=14, text="Fred owns it. "), Chunk(source_id="s", index=1, start=14, end=28, text="fred owns it. ")
   and a stub call that returns, for each chunk, {"facts": [{"kind": "entity", "entity_type": "action_item",
   "entity_name": "<Prepare Plan for chunk 0, prepare plan for chunk 1>", "quote": "<the chunk's text stripped>", "confidence": 0.9}]}
 When extract(chunks, model="m", call=stub) is called

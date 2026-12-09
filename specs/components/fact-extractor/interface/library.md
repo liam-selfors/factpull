@@ -60,10 +60,10 @@ In conversations (email, chat, meetings), look first for these entity types, eac
 - commitment: a promise one party makes to another.
 - risk: a concern about the work or the business.
 - open_question: a question about the work left unanswered.
-Skip talk about the conversation itself (recording, microphones, scheduling the call) unless it is the business at hand.
+Skip talk about the conversation itself (recording, microphones, scheduling the call, how the meeting or the team's process went, feedback on tools or rooms) unless it is the business at hand. A risk is a threat to the product, the deal or the business, not a complaint about how the work is organized.
 
-Put numbers, dates, money and measurements in attributes, not in names: a decision "case height" with attribute value "2.5 cm" (value_type "quantity"), not a decision named "height of 2.5 cm".
-When a later message changes or reverses an earlier decision, give the later one and link it to the earlier one with the relation supersedes.
+Put numbers, dates, money and measurements in attributes, not in names: a decision "case thickness" with attribute value "2.5 cm" (value_type "quantity"), not a decision named "thickness of 2.5 cm". Name the measured dimension exactly (length, width, thickness, depth) and give each dimension its own entity.
+When a later message changes, removes or reverses an earlier decision, give the later decision and link it to each earlier decision it replaces with the relation supersedes, from the newer to the older.
 
 Link these to the person, organization, product and project entities they involve, using only these relations:
 - owned_by: the person responsible for an action_item or commitment.

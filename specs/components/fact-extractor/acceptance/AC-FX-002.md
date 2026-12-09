@@ -4,7 +4,7 @@ Covers: R-FX-002
 Kind: generated-test
 
 ```gherkin
-Given a chunk Chunk("s", 0, 100, 159, "Remi: Fred owns the plan. Deadline is June 1. Fred owns it.") and a stub call returning facts
+Given a chunk Chunk(source_id="s", index=0, start=100, end=159, text="Remi: Fred owns the plan. Deadline is June 1. Fred owns it.") and a stub call returning facts
   (1) {"kind": "entity", "entity_type": "action_item", "entity_name": "prepare plan", "quote": "Fred owns", "confidence": 0.9},
   (2) {"kind": "attribute", "entity_type": "action_item", "entity_name": "prepare plan", "attribute": "due_date",
        "value": "June 1", "value_type": "date", "quote": "Deadline is June 1", "confidence": 0.8},
