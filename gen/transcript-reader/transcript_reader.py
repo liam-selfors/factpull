@@ -5,21 +5,23 @@ import os
 import re
 import sys
 
-_DEP_SLUG = "conv-records"
-_DEP_MODULE = "conv_records"
-
-_TS_HOURS = re.compile(r"([0-9]{2,}):([0-9]{2}):([0-9]{2})[.,]([0-9]{3})")
-_TS_MINUTES = re.compile(r"([0-9]{2}):([0-9]{2})\.([0-9]{3})")
-_VOICE = re.compile(r"<v(?:\.[^\s>]*)?\s+([^>]*)>")
-_COLON_SPEAKER = re.compile(r"^([^:<>]{1,40}):\s+(.+)$", re.DOTALL)
-_TAG = re.compile(r"<[^>]*>")
-_ENTITY = re.compile(r"&(amp|lt|gt|nbsp);")
-_ENTITIES = {"amp": "&", "lt": "<", "gt": ">", "nbsp": "\u00a0"}
-_SPACES = re.compile(r"\s+")
+__all__ = ["read_transcript", "parse_timestamp", "format_offset", "TranscriptReadError"]
 
 
 class TranscriptReadError(Exception):
-    pass
+    """Raised when a transcript file cannot be read."""
+
+
+_DEP_SLUG = "conv-records"
+_DEP_MODULE = "conv_records"
+
+_TS_LONG = re.compile(r"([0-9]{2,}):([0-9]{2}):([0-9]{2})[.,]([0-9]{3})")
+_TS_SHORT = re.compile(r"([0-9]{2}):([0-9]{2})\.([0-9]{3})")
+_VOICE = re.compile(r"^<v(?:\.[^ \t>]+)?[ \t]+([^>]*)>")
+_COLON = re.compile(r"^([^:<>]{1,40}):\s+(.+)$")
+_TAG = re.compile(r"<[^>]*>")
+_WS = re.compile(r"\s+")
+_SKIP_PREFIXES = ("NOTE", "STYLE", "REGION", "WEBVTT")
 
 
 def _tool_root():
@@ -34,56 +36,47 @@ def _tool_root():
         current = parent
 
 
-def _load_conv_records(repo_root):
-    dep_dir = os.path.join(repo_root, "gen", _DEP_SLUG)
-    if not os.path.isdir(dep_dir):
-        root = _tool_root()
-        if root is not None:
-            dep_dir = os.path.join(root, "gen", _DEP_SLUG)
-    dep_file = os.path.realpath(os.path.join(dep_dir, _DEP_MODULE + ".py"))
+def _load_dependency(repo_root):
+    rel = os.path.join("gen", _DEP_SLUG)
+    base = os.path.join(repo_root, rel)
+    if not os.path.isdir(base):
+        base = os.path.join(_tool_root(), rel)
+    file_path = os.path.realpath(os.path.join(base, _DEP_MODULE + ".py"))
     existing = sys.modules.get(_DEP_MODULE)
     existing_file = getattr(existing, "__file__", None) if existing is not None else None
-    if existing_file and os.path.realpath(existing_file) == dep_file:
+    if existing_file and os.path.realpath(existing_file) == file_path:
         return existing
-    spec = importlib.util.spec_from_file_location(_DEP_MODULE, dep_file)
+    spec = importlib.util.spec_from_file_location(_DEP_MODULE, file_path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[_DEP_MODULE] = module
     spec.loader.exec_module(module)
     return module
 
 
-def parse_timestamp(text: str) -> float:
-    m = _TS_HOURS.fullmatch(text)
+def parse_timestamp(text):
+    m = _TS_LONG.fullmatch(text)
     if m:
         h, mi, s, ms = m.groups()
         return int(h) * 3600 + int(mi) * 60 + int(s) + int(ms) / 1000.0
-    m = _TS_MINUTES.fullmatch(text)
+    m = _TS_SHORT.fullmatch(text)
     if m:
         mi, s, ms = m.groups()
         return int(mi) * 60 + int(s) + int(ms) / 1000.0
-    raise TranscriptReadError(f"invalid timestamp: {text!r}")
+    raise TranscriptReadError("invalid timestamp: %r" % (text,))
 
 
-def format_offset(seconds: float) -> str:
+def format_offset(seconds):
     total_ms = int(round(seconds * 1000))
-    hours, rest = divmod(total_ms, 3600000)
-    minutes, rest = divmod(rest, 60000)
-    secs, ms = divmod(rest, 1000)
-    return f"{hours:02d}:{minutes:02d}:{secs:02d}.{ms:03d}"
+    h, rem = divmod(total_ms, 3600000)
+    m, rem = divmod(rem, 60000)
+    s, ms = divmod(rem, 1000)
+    return "%02d:%02d:%02d.%03d" % (h, m, s, ms)
 
 
-def _read_text(path):
-    with open(path, "rb") as f:
-        text = f.read().decode("utf-8")
-    if text.startswith("\ufeff"):
-        text = text[1:]
-    return text.replace("\r\n", "\n").replace("\r", "\n")
-
-
-def _blocks(lines):
+def _split_blocks(text):
     blocks = []
     current = []
-    for line in lines:
+    for line in text.split("\n"):
         if line.strip() == "":
             if current:
                 blocks.append(current)
@@ -95,96 +88,107 @@ def _blocks(lines):
     return blocks
 
 
-def _parse_cues(blocks, is_vtt):
+def _cut(part):
+    return part.strip().split(" ", 1)[0]
+
+
+def _parse_cues(text):
     cues = []
-    for index, block in enumerate(blocks):
-        if is_vtt and index == 0:
+    for block in _split_blocks(text):
+        if block[0].startswith(_SKIP_PREFIXES):
             continue
-        if block[0].startswith(("NOTE", "STYLE", "REGION")):
-            continue
-        timing_index = None
         for i, line in enumerate(block):
             if "-->" in line:
-                timing_index = i
+                before, after = line.split("-->", 1)
+                start = parse_timestamp(_cut(before))
+                end = parse_timestamp(_cut(after))
+                cues.append((start, end, " ".join(block[i + 1:])))
                 break
-        if timing_index is None:
-            continue
-        before, after = block[timing_index].split("-->", 1)
-        start = parse_timestamp(before.strip().split(" ", 1)[0])
-        end = parse_timestamp(after.strip().split(" ", 1)[0])
-        text = " ".join(block[timing_index + 1:])
-        cues.append((start, end, text))
     return cues
 
 
-def _speaker_and_text(text):
-    speaker = None
+def _clean(text):
+    text = _TAG.sub("", text)
+    text = (
+        text.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&nbsp;", " ")
+        .replace("&amp;", "&")
+    )
+    return _WS.sub(" ", text).strip()
+
+
+def _speaker(text):
     m = _VOICE.match(text)
     if m:
-        speaker = m.group(1).strip()
-    else:
-        m = _COLON_SPEAKER.match(text)
-        if m and not m.group(1).strip().isdigit():
-            speaker = m.group(1).strip()
-            text = m.group(2)
-    text = _TAG.sub("", text)
-    text = _ENTITY.sub(lambda mm: _ENTITIES[mm.group(1)], text)
-    text = _SPACES.sub(" ", text).strip()
-    return speaker, text
+        return m.group(1).strip(), text
+    m = _COLON.match(text)
+    if m and not m.group(1).isdigit():
+        return m.group(1).strip(), m.group(2)
+    return None, text
 
 
-def read_transcript(path: str, source_id: str, *, repo_root: str = ".") -> "Conversation":
+def read_transcript(path, source_id, *, repo_root="."):
     ext = os.path.splitext(path)[1].lower()
     if ext not in (".vtt", ".srt"):
-        raise TranscriptReadError(f"{path}: unsupported transcript extension")
-    is_vtt = ext == ".vtt"
-    text = _read_text(path)
-    lines = text.split("\n")
-    if is_vtt and not lines[0].startswith("WEBVTT"):
-        raise TranscriptReadError(f"{path}: missing WEBVTT header")
-    cues = _parse_cues(_blocks(lines), is_vtt)
+        raise TranscriptReadError("unsupported transcript extension: %s" % path)
+    with open(path, "r", encoding="utf-8-sig", newline="") as fh:
+        text = fh.read()
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    if ext == ".vtt" and not text.split("\n", 1)[0].startswith("WEBVTT"):
+        raise TranscriptReadError("missing WEBVTT header: %s" % path)
+    cues = _parse_cues(text)
     if not cues:
-        raise TranscriptReadError(f"{path}: no cues found")
-
-    cr = _load_conv_records(repo_root)
+        raise TranscriptReadError("no cues in transcript: %s" % path)
 
     groups = []
     for start, end, raw in cues:
-        speaker, cleaned = _speaker_and_text(raw)
-        if cleaned == "":
+        name, rest = _speaker(raw)
+        cleaned = _clean(rest)
+        if not cleaned:
             continue
-        if groups and groups[-1][0] == speaker:
-            groups[-1][1].append(cleaned)
-            groups[-1][3] = end
+        if groups and groups[-1]["name"] == name:
+            groups[-1]["texts"].append(cleaned)
+            groups[-1]["end"] = end
         else:
-            groups.append([speaker, [cleaned], start, end])
+            groups.append({"name": name, "texts": [cleaned], "start": start, "end": end})
+
+    mod = _load_dependency(repo_root)
+    Conversation = getattr(mod, "Conversation")
+    Message = getattr(mod, "Message")
+    Participant = getattr(mod, "Participant")
 
     messages = []
     participants = []
     seen = set()
-    for n, (speaker, texts, start, end) in enumerate(groups, 1):
-        sender = f"speaker:{speaker}" if speaker is not None else "speaker:unknown"
-        messages.append(cr.Message(
-            message_id=f"{source_id}#{n}",
-            conversation_id=source_id,
-            sender=sender,
-            sent_at=None,
-            start_seconds=start,
-            end_seconds=end,
-            reply_to=None,
-            text=" ".join(texts),
-            location=format_offset(start),
-        ))
+    for n, g in enumerate(groups, 1):
+        name = g["name"]
+        sender = "speaker:%s" % (name if name is not None else "unknown")
+        messages.append(
+            Message(
+                message_id="%s#%d" % (source_id, n),
+                conversation_id=source_id,
+                sender=sender,
+                sent_at=None,
+                start_seconds=g["start"],
+                end_seconds=g["end"],
+                reply_to=None,
+                text=" ".join(g["texts"]),
+                location=format_offset(g["start"]),
+            )
+        )
         if sender not in seen:
             seen.add(sender)
-            participants.append(cr.Participant(
-                participant_id=sender,
-                display_name=speaker if speaker is not None else "Unknown speaker",
-                email=None,
-                handle=None,
-            ))
+            participants.append(
+                Participant(
+                    participant_id=sender,
+                    display_name=name if name is not None else "Unknown speaker",
+                    email=None,
+                    handle=None,
+                )
+            )
 
-    return cr.Conversation(
+    return Conversation(
         conversation_id=source_id,
         source_id=source_id,
         medium="meeting",
