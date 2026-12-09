@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:58359c107b87b0206a4cf09baa2c91aa781c6d4807bdd5bc56a7321212dc0f3e",
+  "spec_bundle_hash": "sha256:6fd1b96d6cd8cbc1aeac8a778f675af54891db01e69c43cf3012445a4921de8d",
   "spec_bundle_parts": {
-    "spec": "sha256:c04e19e831b2f0276bb0f43afe677632cd55a32003436b174d5870b4bf6118d5",
-    "dependency_code": "sha256:48c765c8a7ffe3f6321202e919de1a1c57c7bfd35fdddb67745bf4a20ffb4067"
+    "spec": "sha256:4a990a1d6caed654980a7a0702e82e8ed76e276e49cecd683dca0990b68e29b5",
+    "dependency_code": "sha256:fa70c4515a65532f18bc3cbec06dfd11124c7cb1090d9c04f6034b076dc66666"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 5,
+  "attempts": 6,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-09T11:26:12Z",
-  "verification_run_id": "email-reader-attempt-5",
+  "generated_at": "2026-12-09T11:40:11Z",
+  "verification_run_id": "email-reader-attempt-6",
   "verification_report": {
     "component_id": "comp-email-reader",
     "criteria": [
@@ -124,6 +124,18 @@
           "prompt_version": "v1",
           "cache_hit": false
         }
+      },
+      {
+        "id": "AC-EMAIL-008",
+        "covers": "R-EMAIL-002",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       }
     ],
     "requirement_results": {
@@ -133,7 +145,7 @@
       "R-EMAIL-004": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8695652173913043,
+    "mutation_score": 0.8723404255319149,
     "mutation_error": null,
     "assets": [
       {

@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:24e5c9f1ef8266da2316dacf6d8fe0beaba4f38cf727eea2cd602cb95ac9a9c2
+# hotdocs-criterion: sha256:3a2df75c92f98339ecfc7059748ee57e6369efa04c9e14f4656cf8750044f916
 import pytest
 
 import email_reader
@@ -8,7 +8,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-MBOX_TEXT = (
+MBOX_CONTENT = (
     "From ada@example.com Sat Mar  1 09:00:00 2025\n"
     "Message-ID: <m1@x>\n"
     "From: Ada Lovelace <Ada@Example.com>\n"
@@ -50,54 +50,57 @@ MBOX_TEXT = (
 )
 
 
+EXPECTED = [
+    {
+        "message_id": "<m1@x>",
+        "conversation_id": "<m1@x>",
+        "sender": "ada@example.com",
+        "sent_at": "2025-03-01T09:00:00Z",
+        "start_seconds": None,
+        "end_seconds": None,
+        "reply_to": None,
+        "text": "Ship Friday?",
+        "location": "message 1",
+    },
+    {
+        "message_id": "<m2@x>",
+        "conversation_id": "<m1@x>",
+        "sender": "bo@example.com",
+        "sent_at": "2025-03-01T09:30:00Z",
+        "start_seconds": None,
+        "end_seconds": None,
+        "reply_to": "<m1@x>",
+        "text": "Yes.",
+        "location": "message 3",
+    },
+]
+
+
 def test_mbox_first_conversation_messages(tmp_path):
     path = tmp_path / "q1.mbox"
-    path.write_bytes(MBOX_TEXT.encode("utf-8"))
+    path.write_bytes(MBOX_CONTENT.encode("utf-8"))
 
-    conversations = email_reader.read_email(
-        str(path), "sources/q1.mbox", repo_root=str(tmp_path)
-    )
+    conversations = email_reader.read_email(str(path), "sources/q1.mbox")
 
     assert len(conversations) >= 1
     first = conversations[0]
-    messages = list(field(first, "messages"))
-    assert len(messages) == 2
+    messages = field(first, "messages")
+    assert len(messages) == len(EXPECTED)
 
-    expected = [
-        {
-            "message_id": "<m1@x>",
-            "conversation_id": "<m1@x>",
-            "sender": "ada@example.com",
-            "sent_at": "2025-03-01T09:00:00Z",
-            "start_seconds": None,
-            "end_seconds": None,
-            "reply_to": None,
-            "text": "Ship Friday?",
-            "location": "message 1",
-        },
-        {
-            "message_id": "<m2@x>",
-            "conversation_id": "<m1@x>",
-            "sender": "bo@example.com",
-            "sent_at": "2025-03-01T09:30:00Z",
-            "start_seconds": None,
-            "end_seconds": None,
-            "reply_to": "<m1@x>",
-            "text": "Yes.",
-            "location": "message 3",
-        },
-    ]
-
-    for msg, exp in zip(messages, expected):
-        for name, value in exp.items():
-            assert field(msg, name) == value, (name, field(msg, name), value)
+    for actual, expected in zip(messages, EXPECTED):
+        for name, value in expected.items():
+            assert field(actual, name) == value, (
+                "field " + repr(name) + " of message "
+                + repr(expected["message_id"]) + ": got "
+                + repr(field(actual, name)) + ", expected " + repr(value)
+            )
 
 
-def test_non_email_extension_raises(tmp_path):
+def test_other_extension_raises_email_read_error(tmp_path):
     path = tmp_path / "notes.txt"
     path.write_text("Just some notes.\n", encoding="utf-8")
 
     with pytest.raises(email_reader.EmailReadError) as excinfo:
-        email_reader.read_email(str(path), "sources/notes.txt", repo_root=str(tmp_path))
+        email_reader.read_email(str(path), "sources/notes.txt")
 
     assert "notes.txt" in str(excinfo.value)

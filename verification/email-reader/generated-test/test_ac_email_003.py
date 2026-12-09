@@ -1,5 +1,6 @@
-# hotdocs-criterion: sha256:dfed3f31903d2e60d2c1a85893d54fdf507a4ede9993515210356ac828cd57ca
-"""AC-EMAIL-003: clean_body and html_to_text transform text as their interface states."""
+# hotdocs-criterion: sha256:8a7be9e9f0c3ec8a7fd2e436bc16a8584f175375e6f8bc1862a1a9bc06076c93
+"""AC-EMAIL-003: clean_body and html_to_text transform text exactly as their
+interface sections state (R-EMAIL-003)."""
 
 import email_reader
 
@@ -9,13 +10,11 @@ def test_clean_body_crlf_blank_lines_quote_and_forwarded_original():
         "Hi team,\r\n\r\n\r\n\r\nPlan is set.  \r\n  > old quote\r\nThanks\r\n"
         "-----Original Message-----\r\nFrom: x"
     )
-    result = email_reader.clean_body(text)
-    assert result == "Hi team,\n\nPlan is set.\nThanks"
+    assert email_reader.clean_body(text) == "Hi team,\n\nPlan is set.\nThanks"
 
 
-def test_clean_body_cuts_signature_separator():
-    result = email_reader.clean_body("Short\n--\nSig")
-    assert result == "Short"
+def test_clean_body_cuts_at_signature_separator():
+    assert email_reader.clean_body("Short\n--\nSig") == "Short"
 
 
 def test_html_to_text_lines():

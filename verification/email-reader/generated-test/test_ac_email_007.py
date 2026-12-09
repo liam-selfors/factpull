@@ -1,4 +1,7 @@
-# hotdocs-criterion: sha256:b87a94927ea6a6ce6cdfdf9d3612772a36b679e4af1faba8a9dde4735cb2ac89
+# hotdocs-criterion: sha256:55d3cd5c88fafba78f6d4b9086348e5faf6636d37cf0f9b12d1d092af2605625
+"""AC-EMAIL-007: participants take the sender's display name from a cleaned X-From
+header when From carries none, and fall back to the address for recipients."""
+
 import email_reader
 
 
@@ -15,8 +18,8 @@ def participant_tuple(p):
     )
 
 
-def test_ac_email_007_x_from_display_name_for_sender(tmp_path):
-    raw = (
+def test_ac_email_007_participants_from_x_from(tmp_path):
+    eml = (
         "Message-ID: <x@y>\r\n"
         "From: louise.kitchen@enron.com\r\n"
         "X-From: Louise Kitchen <IMCEANOTES-x@ENRON>\r\n"
@@ -27,15 +30,27 @@ def test_ac_email_007_x_from_display_name_for_sender(tmp_path):
         "Hi\r\n"
     )
     path = tmp_path / "x.eml"
-    path.write_bytes(raw.encode("utf-8"))
+    path.write_bytes(eml.encode("utf-8"))
 
-    conversations = email_reader.read_email(str(path), "sources/x.eml")
+    # An empty repo_root has no gen/ directory, so conv-records is loaded
+    # from the tool's own copy.
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+
+    conversations = email_reader.read_email(
+        str(path), "sources/x.eml", repo_root=str(repo_root)
+    )
 
     assert len(conversations) == 1
     participants = field(conversations[0], "participants")
     got = [participant_tuple(p) for p in participants]
 
     assert got == [
-        ("louise.kitchen@enron.com", "Louise Kitchen", "louise.kitchen@enron.com", None),
+        (
+            "louise.kitchen@enron.com",
+            "Louise Kitchen",
+            "louise.kitchen@enron.com",
+            None,
+        ),
         ("a@enron.com", "a@enron.com", "a@enron.com", None),
     ]
