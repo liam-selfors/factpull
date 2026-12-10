@@ -64,7 +64,9 @@ When `ledger_dir` is given, `ledger-pipeline`
 `record_and_detect(extractions, {source_id: content_hash of each
 conversation source, read or skipped}, ledger_dir=ledger_dir,
 model_name=model, now=now, reserved=<reserved followed by the
-conversation model's entity type names>)` follows; `ledger` is its
+conversation model's entity type names>, match_model=model,
+cache_dir=cache_dir)` follows, passing `call=call` only when `call` is
+not `None`; `ledger` is its
 `LedgerBuild`, its model's entity types and relationships are appended
 to the conversation model's, and its batches to the conversation
 batches. Otherwise `ledger` is `None`.

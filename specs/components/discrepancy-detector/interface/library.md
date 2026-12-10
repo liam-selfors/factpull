@@ -37,7 +37,14 @@ workspace to its content hash. `now` is a UTC time `YYYY-MM-DDTHH:MM:SSZ`.
 A run is active when `current[run.source_id] == run.content_hash` and
 its `(model, prompt_version)` equals that of the active-hash run of the
 same source with the latest `started_at` (ties: later in the ledger).
-An observation is active when its run is active. A claim's group runs
+An observation is active when its run is active. An observation's
+subject entity claim key is its `entity_key` when it has one (as
+`claim-matcher` adds), else `claim_key` of the entity fact
+`{"kind": "entity", "entity_type": <its entity_type>, "entity_name":
+<its entity_name>}`; its target entity claim key, for a relationship,
+is its `target_key` when it has one, else `claim_key` of the entity
+fact for its `target_type` and `target_name`. A claim's subject and
+target entities are those of its first active observation. A claim's group runs
 are the active runs of the source(s) of its active observations.
 
 ## Claims and values
@@ -52,20 +59,25 @@ A value is `normalize(str(value))` for an attribute (booleans as
 `true`/`false`) and `"true"` otherwise. `values` has one `ClaimValue`
 per (claim, value) over all observations of the claimed keys, active or
 not, in order of first observation, counting observations. The
-`current_value` is the `value` of the latest `resolved` event for a
-`value_conflict` of that claim, when there is one; else the value with
-most active observations, ties going to the one first observed.
+`current_value` is the `value` of the latest `resolved` event for the
+`value_conflict` of that claim when that discrepancy's status (see
+"Status and audit events") is `resolved`; otherwise, including after it
+is reopened, the value with most active observations, ties going to the
+one first observed.
 
 ## Discrepancies
 
 In claim order, each claim gives, in this order:
 
 - `unstable` when its group runs are at least 2 and `0 < support <
-  runs`.
+  runs` (the unstable condition), unless it is an attribute or
+  relationship claim whose subject entity, or (for a relationship) whose
+  target entity, has an entity claim that meets the unstable condition:
+  such a claim only echoes its entity's instability.
 - `value_conflict` when it is an attribute claim with at least two
   distinct values among its active observations.
 - `superseded` when it is a relationship claim with subject `supersedes`.
-- `low_support` when it is not `unstable`, has exactly one active
+- `low_support` when it does not meet the unstable condition, has exactly one active
   observation, and that observation's confidence is below `0.7`.
 
 `discrepancy_id(kind, claim_key)` is the first 16 hex characters of

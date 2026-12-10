@@ -50,3 +50,4 @@ None.
 
 - Initial draft (disagreement as data, plan doc 2026-12-09).
 - Evidence keys stated; criteria for run history, prior events and kind boundaries.
+- Echoed instability suppressed; current value ignores a resolution that was reopened (claim matching, Liam 2026-12-10).

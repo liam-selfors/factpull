@@ -50,3 +50,4 @@ None.
 
 - Initial draft.
 - Extraction passes and the fact ledger (milestone 4).
+- Claim matching uses the extraction model, call and cache.

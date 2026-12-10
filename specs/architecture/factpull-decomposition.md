@@ -39,9 +39,10 @@ Components are a flat namespace; the layers below are for reading only.
 | model | `conv-modeler` | Conversations and their facts into fixed conversation, message, fact, entity and link tables plus one table per entity type, with provenance. | `fp-records`, `record-loader` |
 | model | `conversation-pipeline` | Reads, chunks, extracts (in one or more passes) and models every conversation source of a build; hands the passes to the ledger. | `email-reader`, `chat-reader`, `transcript-reader`, `conv-chunker`, `fact-extractor`, `conv-modeler`, `ledger-pipeline` |
 | ledger | `fact-ledger` | Append-only workspace ledger of extraction runs, observations and audit events; claim keys. | — |
+| ledger | `claim-matcher` | Canonical claim keys: names that share quoted evidence across passes merge; a model call groups attribute claims about the same property of the same thing across sources. | `fact-ledger`, `llm-client` |
 | ledger | `discrepancy-detector` | Claims, value history, current values and the four discrepancy kinds; status from audit events. | `fact-ledger` |
 | ledger | `ledger-modeler` | Ledger and detection into run, observation, claim, value, discrepancy, audit and open-discrepancy tables. | `fp-records`, `record-loader` |
-| ledger | `ledger-pipeline` | Records a build's passes, detects, appends audit events, models the ledger. | `fact-ledger`, `discrepancy-detector`, `ledger-modeler` |
+| ledger | `ledger-pipeline` | Records a build's passes, matches claims, detects, appends audit events, models the ledger. | `fact-ledger`, `claim-matcher`, `discrepancy-detector`, `ledger-modeler` |
 | model | `table-modeler` | Table profiles and inclusions into a LogicalModel, deterministically: one entity type per table, surrogate keys where none is found. | `fp-records`, `table-profiler` |
 | model | `schema-inferer` | Profiles and resolved facts into a LogicalModel; merges entity types across sources; repairs from dmt compile errors. | `fp-records`, `table-profiler`, `llm-client` |
 | model | `dmt-writer` | A LogicalModel into an output project: `models/factpull.yml`, `dmt_project.yml`, `profiles.yml`. | `fp-records` |
@@ -72,3 +73,4 @@ Components are a flat namespace; the layers below are for reading only.
 - Conversation layer: conv-records, email-reader, chat-reader, transcript-reader (meetings, chat and email; plan doc 2026-12-09). conv-chunker added; llm-client runs `claude -p` with the person's login (Liam, 2026-12-09) and needs no config. Source kinds stay as fp-records has them: conversations are `text` (`.eml`, `.mbox`, `.vtt`, `.srt`) or `tree` (`.zip`), told apart by media type.
 - conv-modeler and conversation-pipeline; build reads conversation sources too.
 - Disagreement as data (Liam, 2026-12-09): fact-ledger, discrepancy-detector, ledger-modeler, ledger-pipeline; extraction passes (`[extract] passes`).
+- Claim matching across names (Liam, 2026-12-10): claim-matcher; detector stops flagging instability that only echoes an unstable entity.

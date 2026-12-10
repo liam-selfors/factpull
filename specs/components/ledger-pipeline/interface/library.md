@@ -6,7 +6,8 @@ One module file, `ledger_pipeline.py`.
 
 ```
 record_and_detect(extractions: list[dict], current: dict[str, str], *, ledger_dir: str, model_name: str | None,
-                  now: str, reserved: list[str] = (), repo_root: str = ".") -> LedgerBuild
+                  now: str, reserved: list[str] = (), match_model: str | None = None, call=None,
+                  cache_dir: str | None = None, repo_root: str = ".") -> LedgerBuild
 output_digest(facts: list) -> str
 LEDGER_TABLES: tuple[str, ...]
 ```
@@ -18,7 +19,7 @@ dict `{"source_id", "pass_no", "prompt_version", "facts"}`, where
 the `fp-records` `to_dict` form and `message_id` a string or `None`.
 `current` maps each source id now in the workspace to its content hash.
 `now` is a UTC time `YYYY-MM-DDTHH:MM:SSZ`. `fact-ledger`,
-`discrepancy-detector` and `ledger-modeler` are reached through
+`claim-matcher`, `discrepancy-detector` and `ledger-modeler` are reached through
 dependency loading with `repo_root` (from `<repo_root>/gen/<slug>/` when
 it exists, else from the tool root, the parent of the `gen` directory
 holding `ledger_pipeline.py`).
@@ -43,10 +44,14 @@ ensure_ascii=False)`.
    `claim_key(fact)`, `fact`, `message_id`.
 3. `append(ledger_dir, runs, observations, [])`, then `ledger =
    read(ledger_dir)`.
-4. `detection = discrepancy-detector detect(ledger, current, now=now)`.
+4. `matched = claim-matcher canonicalize(ledger, current,
+   model=match_model, cache_dir=cache_dir)`, passing `call=call` only
+   when `call` is not `None`; then `detection = discrepancy-detector
+   detect(matched, current, now=now)`. The ledger files keep the
+   observations as recorded; matching is redone on every build.
 5. `append(ledger_dir, [], [], detection.new_events)`; the ledger used
-   from here on is `ledger` with `detection.new_events` added to the end
-   of its events.
+   from here on is `matched` with `detection.new_events` added to the
+   end of its events.
 6. `ledger-modeler model_ledger(that ledger, detection,
    reserved=reserved)` gives `model` and `batches`.
 
