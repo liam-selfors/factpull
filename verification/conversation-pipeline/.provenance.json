@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:51beea02388edf923ba265150ef998ec527107d31457b6374638fa146e79375e",
+  "spec_bundle_hash": "sha256:0cd41d8545146ffe8474e90b3602d13d9aabf21a9a9823c4d9761d829d5797d3",
   "spec_bundle_parts": {
-    "spec": "sha256:9fe3f95afb5db761ec11fcc4444d27599d55ccae59cfed341bcbdd44a55713bc",
-    "dependency_code": "sha256:84620a22d575ede57e6498fb0aebd00e4994b621c3dd5803ce22b1d32484aa0e"
+    "spec": "sha256:6c18ec1c59d95a05243725579d7c9f498377a08b4ce880ef8b637e9a9c09a766",
+    "dependency_code": "sha256:6af27982f73d454caffc7245f378b77ec28582c46d3886ca4224ffe6fc38b5ae"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 8,
+  "attempts": 9,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T00:01:56Z",
-  "verification_run_id": "conversation-pipeline-attempt-8",
+  "generated_at": "2026-12-10T15:25:45Z",
+  "verification_run_id": "conversation-pipeline-attempt-9",
   "verification_report": {
     "component_id": "comp-conversation-pipeline",
     "criteria": [
@@ -88,6 +88,18 @@
           "prompt_version": "v1",
           "cache_hit": false
         }
+      },
+      {
+        "id": "AC-CPIPE-005",
+        "covers": "R-CPIPE-004",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       }
     ],
     "requirement_results": {
@@ -97,7 +109,7 @@
       "R-CPIPE-004": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.9259259259259259,
+    "mutation_score": 0.8518518518518519,
     "mutation_error": null,
     "assets": [
       {
@@ -167,7 +179,7 @@
         "rule_id": "Hex High Entropy String",
         "risk_tier": "low",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 123
+        "line": 133
       }
     ],
     "allowed": [],
