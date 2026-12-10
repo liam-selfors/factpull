@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:2ec717022a9356f52b420c9da647d147385cc6e3788badeff70bed3d755b62bd
+# hotdocs-criterion: sha256:33137260793f478a406c250199a640c1906141eb98fcd8f003752de2d8d22c69
 import hashlib
 import json
 from pathlib import Path
@@ -35,7 +35,7 @@ def _discrepancy_id(kind, claim_key):
     return hashlib.sha256((kind + "|" + claim_key).encode("utf-8")).hexdigest()[:16]
 
 
-def test_record_and_detect_counts_with_prior_resolution(tmp_path):
+def test_ac_lpipe_002_record_and_detect_counts(tmp_path):
     sup = _fact(
         kind="relationship",
         entity_type="decision",
@@ -44,20 +44,9 @@ def test_record_and_detect_counts_with_prior_resolution(tmp_path):
         target_type="decision",
         target_name="Basic LCD",
     )
-    t2 = _fact(
-        kind="attribute",
-        entity_type="decision",
-        entity_name="Case",
-        attribute="thickness",
-        value="2 cm",
-    )
-    t3 = _fact(
-        kind="attribute",
-        entity_type="decision",
-        entity_name="Case",
-        attribute="thickness",
-        value="3 cm",
-    )
+    t2 = _fact(kind="attribute", entity_type="decision", entity_name="Case", attribute="thickness", value="2 cm")
+    t3 = _fact(kind="attribute", entity_type="decision", entity_name="Case", attribute="thickness", value="3 cm")
+
     x1 = {"source_id": "s", "pass_no": 1, "prompt_version": "p", "facts": [[sup, None], [t2, None]]}
     x2 = {"source_id": "s", "pass_no": 2, "prompt_version": "p", "facts": [[sup, None], [t3, None]]}
 
@@ -78,31 +67,30 @@ def test_record_and_detect_counts_with_prior_resolution(tmp_path):
         json.dumps(event, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8"
     )
 
-    build = ledger_pipeline.record_and_detect(
+    result = ledger_pipeline.record_and_detect(
         [x1, x2], {"s": "h"}, ledger_dir=str(d), model_name="m", now="2026-12-09T11:00:00Z"
     )
 
-    assert field(build, "runs_added") == 2
-    assert field(build, "observations_added") == 4
-    assert field(build, "open") == 0
-    assert field(build, "accepted") == 1
-    assert field(build, "resolved") == 1
-    assert dict(field(build, "open_by_kind")) == {}
+    assert field(result, "runs_added") == 2
+    assert field(result, "observations_added") == 4
+    assert field(result, "open") == 0
+    assert field(result, "accepted") == 1
+    assert field(result, "resolved") == 1
+    assert dict(field(result, "open_by_kind")) == {}
 
-    batches = field(build, "batches")
+    batches = field(result, "batches")
     claim_batches = [b for b in batches if field(b, "entity") == "claim"]
     assert len(claim_batches) == 1
-    cb = claim_batches[0]
-    columns = list(field(cb, "columns"))
-    key_i = columns.index("claim_key")
-    cur_i = columns.index("current_value")
-    rows = [r for r in field(cb, "rows") if r[key_i] == claim_key]
+    batch = claim_batches[0]
+    columns = list(field(batch, "columns"))
+    key_idx = columns.index("claim_key")
+    value_idx = columns.index("current_value")
+    rows = [r for r in field(batch, "rows") if r[key_idx] == claim_key]
     assert len(rows) == 1
-    assert rows[0][cur_i] == "3 cm"
+    assert rows[0][value_idx] == "3 cm"
 
-    lines = [
-        ln for ln in (d / "audit.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()
-    ]
+    lines = [ln for ln in Path(d / "audit.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert len(lines) == 2
     events = [json.loads(ln) for ln in lines]
-    assert len(events) == 2
+    assert events[0]["event_id"] == "e0"
     assert events[1]["action"] == "accepted"

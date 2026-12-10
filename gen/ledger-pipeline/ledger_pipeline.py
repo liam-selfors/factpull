@@ -1,5 +1,5 @@
 """Ledger pipeline: record extraction passes into the fact ledger, detect
-discrepancies, append audit events and model the ledger as tables."""
+discrepancies, append audit events and model the ledger tables."""
 
 import dataclasses
 import hashlib
@@ -8,16 +8,8 @@ import json
 import os
 import sys
 
-LEDGER_TABLES = (
-    "extraction_run",
-    "observation",
-    "claim",
-    "claim_value",
-    "discrepancy",
-    "discrepancy_observation",
-    "audit_event",
-    "open_discrepancy",
-)
+LEDGER_TABLES = ("extraction_run", "observation", "claim", "claim_value", "discrepancy",
+                 "discrepancy_observation", "audit_event", "open_discrepancy")
 
 
 @dataclasses.dataclass(eq=True)
@@ -39,22 +31,22 @@ def _get(obj, name):
 
 
 def _tool_root():
-    here = os.path.dirname(os.path.realpath(__file__))
+    d = os.path.dirname(os.path.abspath(__file__))
     while True:
-        if os.path.basename(here) == "gen":
-            return os.path.dirname(here)
-        parent = os.path.dirname(here)
-        if parent == here:
-            return parent
-        here = parent
+        if os.path.basename(d) == "gen":
+            return os.path.dirname(d)
+        parent = os.path.dirname(d)
+        if parent == d:
+            return None
+        d = parent
 
 
 def _load(slug, repo_root):
     name = slug.replace("-", "_")
-    base = os.path.join(repo_root, "gen", slug)
-    if not os.path.isdir(base):
-        base = os.path.join(_tool_root(), "gen", slug)
-    path = os.path.realpath(os.path.join(base, name + ".py"))
+    d = os.path.join(repo_root, "gen", slug)
+    if not os.path.isdir(d):
+        d = os.path.join(_tool_root(), "gen", slug)
+    path = os.path.realpath(os.path.join(d, name + ".py"))
     existing = sys.modules.get(name)
     if existing is not None:
         existing_file = getattr(existing, "__file__", None)
@@ -72,13 +64,14 @@ def output_digest(facts):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
-def record_and_detect(extractions, current, *, ledger_dir, model_name, now,
-                      reserved=(), repo_root="."):
-    fl = _load("fact-ledger", repo_root)
-    dd = _load("discrepancy-detector", repo_root)
-    lm = _load("ledger-modeler", repo_root)
+def record_and_detect(extractions, current, *, ledger_dir, model_name, now, reserved=(),
+                      match_model=None, call=None, cache_dir=None, repo_root="."):
+    fact_ledger = _load("fact-ledger", repo_root)
+    claim_matcher = _load("claim-matcher", repo_root)
+    discrepancy_detector = _load("discrepancy-detector", repo_root)
+    ledger_modeler = _load("ledger-modeler", repo_root)
 
-    before = fl.read(ledger_dir)
+    before = fact_ledger.read(ledger_dir)
     seen_runs = {_get(r, "run_id") for r in _get(before, "runs")}
     seen_obs = {_get(o, "observation_id") for o in _get(before, "observations")}
 
@@ -88,20 +81,19 @@ def record_and_detect(extractions, current, *, ledger_dir, model_name, now,
     observations_added = 0
     for extraction in extractions:
         source_id = extraction["source_id"]
-        pass_no = extraction["pass_no"]
-        prompt_version = extraction["prompt_version"]
-        facts = extraction["facts"]
         content_hash = current[source_id]
+        facts = extraction["facts"]
         digest = output_digest(facts)
-        rid = fl.run_id(source_id, content_hash, model_name, prompt_version, pass_no, digest)
+        rid = fact_ledger.run_id(source_id, content_hash, model_name, extraction["prompt_version"],
+                                 extraction["pass_no"], digest)
         runs.append({
             "run_id": rid,
             "kind": "extract",
             "source_id": source_id,
             "content_hash": content_hash,
             "model": model_name,
-            "prompt_version": prompt_version,
-            "pass_no": pass_no,
+            "prompt_version": extraction["prompt_version"],
+            "pass_no": extraction["pass_no"],
             "output_digest": digest,
             "started_at": now,
         })
@@ -109,11 +101,11 @@ def record_and_detect(extractions, current, *, ledger_dir, model_name, now,
             seen_runs.add(rid)
             runs_added += 1
         for fact, message_id in facts:
-            oid = fl.observation_id(rid, fact)
+            oid = fact_ledger.observation_id(rid, fact)
             observations.append({
                 "observation_id": oid,
                 "run_id": rid,
-                "claim_key": fl.claim_key(fact),
+                "claim_key": fact_ledger.claim_key(fact),
                 "fact": fact,
                 "message_id": message_id,
             })
@@ -121,34 +113,38 @@ def record_and_detect(extractions, current, *, ledger_dir, model_name, now,
                 seen_obs.add(oid)
                 observations_added += 1
 
-    fl.append(ledger_dir, runs, observations, [])
-    ledger = fl.read(ledger_dir)
+    fact_ledger.append(ledger_dir, runs, observations, [])
+    ledger = fact_ledger.read(ledger_dir)
 
-    detection = dd.detect(ledger, current, now=now, repo_root=repo_root)
+    kwargs = {"model": match_model, "cache_dir": cache_dir, "repo_root": repo_root}
+    if call is not None:
+        kwargs["call"] = call
+    matched = claim_matcher.canonicalize(ledger, current, **kwargs)
+    detection = discrepancy_detector.detect(matched, current, now=now, repo_root=repo_root)
     new_events = list(_get(detection, "new_events"))
 
-    fl.append(ledger_dir, [], [], new_events)
-    full_ledger = fl.Ledger(
-        runs=list(_get(ledger, "runs")),
-        observations=list(_get(ledger, "observations")),
-        events=list(_get(ledger, "events")) + new_events,
+    fact_ledger.append(ledger_dir, [], [], new_events)
+    final_ledger = fact_ledger.Ledger(
+        runs=list(_get(matched, "runs")),
+        observations=list(_get(matched, "observations")),
+        events=list(_get(matched, "events")) + new_events,
     )
 
-    result = lm.model_ledger(full_ledger, detection, reserved=reserved, repo_root=repo_root)
+    result = ledger_modeler.model_ledger(final_ledger, detection, reserved=reserved, repo_root=repo_root)
     model, batches = result[0], result[1]
 
     counts = {"open": 0, "accepted": 0, "resolved": 0}
     by_kind = {}
     for discrepancy in _get(detection, "discrepancies"):
         status = _get(discrepancy, "status")
-        counts[status] += 1
+        counts[status] = counts.get(status, 0) + 1
         if status == "open":
             kind = _get(discrepancy, "kind")
             by_kind[kind] = by_kind.get(kind, 0) + 1
 
     return LedgerBuild(
         model=model,
-        batches=batches,
+        batches=list(batches),
         runs_added=runs_added,
         observations_added=observations_added,
         open=counts["open"],
