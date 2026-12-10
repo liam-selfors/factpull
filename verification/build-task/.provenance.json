@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:7983a75bad6792b35e84bd578a3b82948ced6b92e976d83663013f786d236ba5",
+  "spec_bundle_hash": "sha256:6abdf7727eedef35af8768b2c9a0bb46cc52a4664898e76fa8f7d90098fdeb2e",
   "spec_bundle_parts": {
-    "spec": "sha256:02b9ca4ff468e15315e4c2080dc9e6f8282ac39e33dae7c85e2d852f2431d585",
-    "dependency_code": "sha256:c64fcb81001bf04339d6908f16857293f64bea13270344458df414a4e60de1c3"
+    "spec": "sha256:6495d38ae04b738527b2fb0a72d409cef5326321153dfedfdeb6fb30b11c9dc4",
+    "dependency_code": "sha256:7e149dee489050e14cc74ab170a293f5647fe26f1a7b21f9e8eb24ee822c3999"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 12,
+  "attempts": 13,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T00:13:19Z",
-  "verification_run_id": "build-task-attempt-12",
+  "generated_at": "2026-12-10T15:32:38Z",
+  "verification_run_id": "build-task-attempt-13",
   "verification_report": {
     "component_id": "comp-build-task",
     "criteria": [
@@ -45,97 +45,49 @@
         "id": "AC-BUILD-001",
         "covers": "R-BUILD-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-BUILD-002",
         "covers": "R-BUILD-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-BUILD-003",
         "covers": "R-BUILD-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-BUILD-004",
         "covers": "R-BUILD-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-BUILD-005",
         "covers": "R-BUILD-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-BUILD-006",
         "covers": "R-BUILD-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-BUILD-007",
         "covers": "R-BUILD-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-BUILD-008",
         "covers": "R-BUILD-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -144,7 +96,7 @@
       "R-BUILD-003": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.926829268292683,
+    "mutation_score": 0.8461538461538461,
     "mutation_error": null,
     "assets": [
       {
@@ -214,7 +166,7 @@
         "rule_id": "Hex High Entropy String",
         "risk_tier": "low",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 123
+        "line": 133
       }
     ],
     "allowed": [],
