@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:db5ec359e2508caeee6a9083f73f8da279d131c97fb7a395d207ffdda9d5faed",
+  "spec_bundle_hash": "sha256:bd60c032cd39b4ce19fe505df954deaf7f5d465bdf7a0b6b5dad323c9daf1230",
   "spec_bundle_parts": {
-    "spec": "sha256:66d6ffbbece4c89dd2f2949ccb8bc47b3c9cfa1427d94e9eae0e100028403baf",
-    "dependency_code": "sha256:86f3298c2095c6a4f215063d4b3122a0c98d9f458653b7ef1d47b460f1865aa0"
+    "spec": "sha256:ebff54579072868caf24b65b7f75db3b4ca2722369175b022f2a0bc3a42302f4",
+    "dependency_code": "sha256:2896370a3bf3dc51dedfb923f780f66994c90a830c52637becafb74120694f15"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 9,
+  "attempts": 10,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-08T23:11:21Z",
-  "verification_run_id": "query-task-attempt-9",
+  "generated_at": "2026-12-10T00:17:46Z",
+  "verification_run_id": "query-task-attempt-10",
   "verification_report": {
     "component_id": "comp-query-task",
     "criteria": [
@@ -45,61 +45,31 @@
         "id": "AC-QUERY-001",
         "covers": "R-QUERY-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-QUERY-002",
         "covers": "R-QUERY-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-QUERY-003",
         "covers": "R-QUERY-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-QUERY-004",
         "covers": "R-QUERY-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-QUERY-005",
         "covers": "R-QUERY-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -108,7 +78,7 @@
       "R-QUERY-003": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8285714285714286,
+    "mutation_score": 0.8108108108108109,
     "mutation_error": null,
     "assets": [
       {
@@ -147,218 +117,20 @@
       {
         "rule_id": "Hex High Entropy String",
         "risk_tier": "low",
-        "file": "e2e/run/ws/.factpull/state.json",
-        "line": 2
+        "file": "specs/components/fact-ledger/acceptance/AC-LED-003.md",
+        "line": 14
       },
       {
         "rule_id": "Hex High Entropy String",
         "risk_tier": "low",
-        "file": "e2e/run/ws/.factpull/state.json",
-        "line": 3
+        "file": "specs/components/ledger-pipeline/acceptance/AC-LPIPE-001.md",
+        "line": 27
       },
       {
         "rule_id": "Hex High Entropy String",
         "risk_tier": "low",
-        "file": "e2e/venv/lib/python3.15/site-packages/dmt_modeling-0.1.0.dist-info/direct_url.json",
-        "line": 1
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "e2e/venv/lib/python3.15/site-packages/duckdb/_build_info.py",
-        "line": 3
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "e2e/venv/lib/python3.15/site-packages/duckdb/experimental/spark/sql/functions.py",
-        "line": 3698
-      },
-      {
-        "rule_id": "Base64 High Entropy String",
-        "risk_tier": "low",
-        "file": "e2e/venv/lib/python3.15/site-packages/pip/_internal/utils/filesystem.py",
-        "line": 98
-      },
-      {
-        "rule_id": "Base64 High Entropy String",
-        "risk_tier": "low",
-        "file": "e2e/venv/lib/python3.15/site-packages/pip/_vendor/requests/utils.py",
-        "line": 676
-      },
-      {
-        "rule_id": "Base64 High Entropy String",
-        "risk_tier": "low",
-        "file": "e2e/venv/lib/python3.15/site-packages/pip/_vendor/rich/_wrap.py",
-        "line": 86
-      },
-      {
-        "rule_id": "Base64 High Entropy String",
-        "risk_tier": "low",
-        "file": "e2e/venv/lib/python3.15/site-packages/pip/_vendor/tomli/_parser.py",
+        "file": "verification/fact-ledger/generated-test/test_ac_led_003.py",
         "line": 59
-      },
-      {
-        "rule_id": "Base64 High Entropy String",
-        "risk_tier": "low",
-        "file": "e2e/venv/lib/python3.15/site-packages/pip/_vendor/tomli/_parser.py",
-        "line": 59
-      },
-      {
-        "rule_id": "Base64 High Entropy String",
-        "risk_tier": "low",
-        "file": "e2e/venv/lib/python3.15/site-packages/pip/_vendor/tomli_w/_writer.py",
-        "line": 16
-      },
-      {
-        "rule_id": "Base64 High Entropy String",
-        "risk_tier": "low",
-        "file": "e2e/venv/lib/python3.15/site-packages/pip/_vendor/tomli_w/_writer.py",
-        "line": 16
-      },
-      {
-        "rule_id": "Basic Auth Credentials",
-        "risk_tier": "high",
-        "file": "e2e/venv/lib/python3.15/site-packages/pip/_vendor/urllib3/contrib/socks.py",
-        "line": 37
-      },
-      {
-        "rule_id": "Basic Auth Credentials",
-        "risk_tier": "high",
-        "file": "e2e/venv/lib/python3.15/site-packages/pip/_vendor/urllib3/util/url.py",
-        "line": 186
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
-        "line": 51
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
-        "line": 85
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
-        "line": 112
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
-        "line": 139
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
-        "line": 170
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
-        "line": 201
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
-        "line": 232
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
-        "line": 267
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
-        "line": 298
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
-        "line": 329
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
-        "line": 368
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
-        "line": 399
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
-        "line": 434
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
-        "line": 465
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
-        "line": 496
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
-        "line": 527
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "e2e/venv/lib/python3.15/site-packages/rpds_py-2026.9.1.dist-info/sboms/rpds-py.cyclonedx.json",
-        "line": 554
-      },
-      {
-        "rule_id": "Base64 High Entropy String",
-        "risk_tier": "low",
-        "file": "e2e/venv/lib/python3.15/site-packages/sqlglot/generators/duckdb.py",
-        "line": 64
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "e2e/venv/lib/python3.15/site-packages/sqlglot/generators/sqlite.py",
-        "line": 454
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "e2e/venv/lib/python3.15/site-packages/sqlglot/parsers/teradata.py",
-        "line": 110
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "e2e/venv/lib/python3.15/site-packages/sqlglot/tokenizer_core.py",
-        "line": 11
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "e2e/venv/lib/python3.15/site-packages/yaml/scanner.py",
-        "line": 1212
       },
       {
         "rule_id": "Hex High Entropy String",
@@ -371,6 +143,12 @@
         "risk_tier": "low",
         "file": "verification/fp-records/generated-test/test_ac_rec_007.py",
         "line": 41
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
+        "line": 123
       }
     ],
     "allowed": [],

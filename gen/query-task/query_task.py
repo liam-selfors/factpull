@@ -19,23 +19,24 @@ def _get(obj, name):
 
 
 def _tool_root():
-    d = os.path.dirname(os.path.abspath(__file__))
-    while os.path.basename(d) != "gen":
-        parent = os.path.dirname(d)
-        if parent == d:
-            return None
-        d = parent
-    return os.path.dirname(d)
+    current = os.path.dirname(os.path.abspath(__file__))
+    while True:
+        if os.path.basename(current) == "gen":
+            return os.path.dirname(current)
+        parent = os.path.dirname(current)
+        if parent == current:
+            return current
+        current = parent
 
 
-def _load(slug, repo_root):
+def _load_dependency(slug, repo_root):
     module_name = slug.replace("-", "_")
-    base = os.path.join(repo_root, "gen", slug)
-    if not os.path.isdir(base):
-        base = os.path.join(_tool_root(), "gen", slug)
-    path = os.path.join(base, module_name + ".py")
+    dep_dir = os.path.join(repo_root, "gen", slug)
+    if not os.path.isdir(dep_dir):
+        dep_dir = os.path.join(_tool_root(), "gen", slug)
+    path = os.path.join(dep_dir, module_name + ".py")
     existing = sys.modules.get(module_name)
-    existing_file = getattr(existing, "__file__", None)
+    existing_file = getattr(existing, "__file__", None) if existing is not None else None
     if existing_file and os.path.realpath(existing_file) == os.path.realpath(path):
         return existing
     spec = importlib.util.spec_from_file_location(module_name, path)
@@ -45,13 +46,14 @@ def _load(slug, repo_root):
     return module
 
 
-def _one_line(error):
-    text = re.sub(
-        r"\s+",
-        lambda m: " " if ("\n" in m.group(0) or "\r" in m.group(0)) else m.group(0),
-        str(error),
-    )
-    return text.strip()
+def _one_line(message):
+    def repl(match):
+        text = match.group(0)
+        if "\n" in text or "\r" in text:
+            return " "
+        return text
+
+    return re.sub(r"\s+", repl, message).strip()
 
 
 def format_value(value):
@@ -65,7 +67,7 @@ def format_value(value):
         text = str(int(value))
     elif isinstance(value, decimal.Decimal):
         text = str(value)
-    elif isinstance(value, datetime.date):
+    elif isinstance(value, (datetime.date, datetime.datetime)):
         text = value.isoformat()
     else:
         text = str(value)
@@ -73,19 +75,19 @@ def format_value(value):
 
 
 def _parse(argv):
-    args = list(argv[1:])
-    if not args or args[0].startswith("-"):
+    rest = list(argv[1:])
+    if not rest or rest[0].startswith("-"):
         return None
-    sql = args[0]
+    sql = rest[0]
     workspace = None
     header = True
     i = 1
-    while i < len(args):
-        arg = args[i]
+    while i < len(rest):
+        arg = rest[i]
         if arg == "--workspace":
-            if i + 1 >= len(args):
+            if i + 1 >= len(rest):
                 return None
-            workspace = args[i + 1]
+            workspace = rest[i + 1]
             i += 2
         elif arg == "--no-header":
             header = False
@@ -95,22 +97,21 @@ def _parse(argv):
     return sql, workspace, header
 
 
-def main(argv, *, repo_root="."):
+def main(argv, *, repo_root=os.getcwd()):
     parsed = _parse(argv)
     if parsed is None:
         sys.stderr.write(_USAGE)
         return 3
     sql, workspace_dir, header = parsed
 
-    fp_config = _load("fp-config", repo_root)
-    config_error = getattr(fp_config, "ConfigError")
+    fp_config = _load_dependency("fp-config", repo_root)
     try:
         workspace = fp_config.find_workspace(
             workspace_dir if workspace_dir is not None else os.getcwd()
         )
         config = fp_config.load_config(workspace)
-    except config_error as exc:
-        sys.stderr.write("factpull: " + _one_line(exc) + "\n")
+    except fp_config.ConfigError as exc:
+        sys.stderr.write("factpull: " + _one_line(str(exc)) + "\n")
         return 3
 
     output = _get(config, "output")
@@ -127,13 +128,13 @@ def main(argv, *, repo_root="."):
     try:
         con = duckdb.connect(path, read_only=True)
         try:
-            con.execute(sql)
-            columns = [d[0] for d in con.description]
-            rows = con.fetchall()
+            cursor = con.execute(sql)
+            columns = [d[0] for d in cursor.description]
+            rows = cursor.fetchall()
         finally:
             con.close()
     except duckdb.Error as exc:
-        sys.stderr.write("factpull: " + _one_line(exc) + "\n")
+        sys.stderr.write("factpull: " + _one_line(str(exc)) + "\n")
         return 1
 
     lines = []
