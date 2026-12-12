@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:7236afd357736de0bdc34dba6fc184359d6aae372be498496aea12365600c6cc",
+  "spec_bundle_hash": "sha256:ce1dcd2815c15439943f9ac8a5ee5ebdf1d6edf536acc8b8e8e685e82b07335c",
   "spec_bundle_parts": {
-    "spec": "sha256:a2981b81632e0e1d89282229e626ea4dce6663e23f1eca3ed587b5ea196a17cc",
+    "spec": "sha256:a8f7d1b199e586147be45433a1c604ef0f5393209090404c30fe26107f51898b",
     "dependency_code": "sha256:405cf179f1519d9a2022008765a86a07b6f103b079938dc855841dfc02d2e607"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 1,
+  "attempts": 2,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T15:07:22Z",
-  "verification_run_id": "claim-matcher-attempt-1",
+  "generated_at": "2026-12-12T05:59:29Z",
+  "verification_run_id": "claim-matcher-attempt-2",
   "verification_report": {
     "component_id": "comp-claim-matcher",
     "criteria": [
@@ -76,15 +76,28 @@
           "prompt_version": "v1",
           "cache_hit": false
         }
+      },
+      {
+        "id": "AC-CMATCH-004",
+        "covers": "R-CMATCH-004",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       }
     ],
     "requirement_results": {
       "R-CMATCH-001": "pass",
       "R-CMATCH-002": "pass",
-      "R-CMATCH-003": "pass"
+      "R-CMATCH-003": "pass",
+      "R-CMATCH-004": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.9019607843137255,
+    "mutation_score": 0.8461538461538461,
     "mutation_error": null,
     "assets": [
       {
@@ -154,7 +167,7 @@
         "rule_id": "Hex High Entropy String",
         "risk_tier": "low",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 123
+        "line": 133
       }
     ],
     "allowed": [],

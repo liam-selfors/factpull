@@ -1,5 +1,6 @@
-# hotdocs-criterion: sha256:25d1f25348c4ff14f150579eb0ed09b301ca1c15a39f3303c13f01230ac88392
+# hotdocs-criterion: sha256:569038a09cce522dc123e030ac2930a0deff8e490751e3f9b5c750e665cc9fb8
 import importlib.util
+import os
 import sys
 from pathlib import Path
 
@@ -31,11 +32,11 @@ def _tool_fact_ledger():
     return load_module(str(path), "fact_ledger")
 
 
-def test_canonicalize_falls_back_to_tool_root_fact_ledger(tmp_path):
+def test_ac_cmatch_003_falls_back_to_tool_root_dependencies(tmp_path):
     r = tmp_path / "r"
     r.mkdir()
     assert not (r / "gen").exists()
-    assert list(r.iterdir()) == []
+    assert os.listdir(str(r)) == []
 
     fact_ledger = _tool_fact_ledger()
     Ledger = fact_ledger.Ledger
