@@ -102,10 +102,16 @@ claim. For `dropped`, `values` are the distinct values of its previous
 observations, sorted, `observation_ids` those observations' ids in
 ledger order, and `<q>` and `<s>` below come from the first of them.
 
-Then each pair of `contradictions`, in order, is a pair of claim keys
-`[a, b]`. When both are claims of this detection, they differ, and the
-pair was not given before in either order, it gives one
-`contradiction`: with `first` and `second` the two in claim order,
+Then the pairs of `contradictions`, each a pair of claim keys `[a, b]`,
+are filtered. A pair is valid when both are claims of this detection
+and they differ. A valid pair is dropped when one side's claim has an
+active observation whose subject entity claim key is the other side's
+subject entity claim key (matching already made them one claim, and any
+disagreement shows as a `value_conflict`). The rest are grouped by the
+unordered pair of their two subject entity claim keys; each group keeps
+one pair: the one with the most `attribute` sides, ties going to the
+one given first, and a pair given before in either order counts once.
+Each kept pair, in the order given, gives one `contradiction`: with `first` and `second` the two in claim order,
 `claim_key` is `first`, `discrepancy_id` is
 `discrepancy_id("contradiction", first + "||" + second)`, `values` are
 the two claims' labels, sorted, `observation_ids` both claims' active

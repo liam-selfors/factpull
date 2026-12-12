@@ -50,3 +50,4 @@ None.
 
 - Initial draft.
 - Extraction passes, the fact ledger and the Discrepancies line (milestone 4).
+- apply runs with --allow-destructive (D4, Liam 2026-12-12).

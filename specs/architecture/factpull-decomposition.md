@@ -75,3 +75,4 @@ Components are a flat namespace; the layers below are for reading only.
 - Disagreement as data (Liam, 2026-12-09): fact-ledger, discrepancy-detector, ledger-modeler, ledger-pipeline; extraction passes (`[extract] passes`).
 - Claim matching across names (Liam, 2026-12-10): claim-matcher; detector stops flagging instability that only echoes an unstable entity.
 - Dropped claims, contradictions across types and sources, order-free current-value tie-break (Liam, 2026-12-12).
+- Cleanup (Liam, 2026-12-12): one contradiction per entity pair; build applies destructive plans (D4, works around dmt#25).

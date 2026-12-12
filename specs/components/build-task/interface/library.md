@@ -46,8 +46,10 @@ dependency is reached through dependency loading with `repo_root`. The
 6. Project: `dmt-writer` `write_project(model, config.output.project_dir,
    config.output.target, config.output.duckdb_path,
    config.output.postgres_url)`.
-7. Deploy: `dmt-runner` `run_dmt(project_dir, [cmd])` for `compile`,
-   `plan`, `apply`, in that order, with `env`
+7. Deploy: `dmt-runner` `run_dmt(project_dir, args)` with `args`
+   `["compile"]`, `["plan"]` and `["apply", "--allow-destructive"]`
+   (D4: every table is reloaded on each build, so a destructive plan
+   loses nothing), in that order, with `env`
    `{"FACTPULL_PG_PASSWORD": <password from postgres_url, or "">}`.
 8. Load: `record-loader` `load(target, duckdb_path, postgres_url, schema,
    batches)` with `schema` `main` for `duckdb` and `public` for
