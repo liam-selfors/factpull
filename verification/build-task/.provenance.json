@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:6abdf7727eedef35af8768b2c9a0bb46cc52a4664898e76fa8f7d90098fdeb2e",
+  "spec_bundle_hash": "sha256:31b9ae667387e7db07cd40f838c17adeee050b343b5fd77345ffd0c184dea5ca",
   "spec_bundle_parts": {
     "spec": "sha256:6495d38ae04b738527b2fb0a72d409cef5326321153dfedfdeb6fb30b11c9dc4",
-    "dependency_code": "sha256:7e149dee489050e14cc74ab170a293f5647fe26f1a7b21f9e8eb24ee822c3999"
+    "dependency_code": "sha256:ad4caa5bddcee660927630e944a12a51f0a86c32749044452c0915b89136d4df"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T15:32:38Z",
+  "generated_at": "2026-12-12T06:54:50Z",
   "verification_run_id": "build-task-attempt-13",
   "verification_report": {
     "component_id": "comp-build-task",
@@ -87,7 +87,13 @@
         "id": "AC-BUILD-008",
         "covers": "R-BUILD-003",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       }
     ],
     "requirement_results": {
@@ -125,7 +131,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
@@ -166,7 +172,7 @@
         "rule_id": "Hex High Entropy String",
         "risk_tier": "low",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 133
+        "line": 127
       }
     ],
     "allowed": [],
