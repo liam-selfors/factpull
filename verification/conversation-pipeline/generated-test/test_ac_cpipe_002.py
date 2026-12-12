@@ -1,4 +1,5 @@
-# hotdocs-criterion: sha256:1d79f010fc871e34350726dc01583edba19b20d3d2f7b772041417294828d189
+# hotdocs-criterion: sha256:2bab5cce5ccee183e69391d63e3b69fe762e4fd6497edeed3a8b40e9812c7b8c
+import copy
 import types
 
 import conversation_pipeline
@@ -32,13 +33,13 @@ STUB_REPLY = {
 
 def make_sources(tmp_path):
     src_dir = tmp_path / "sources"
-    src_dir.mkdir(parents=True, exist_ok=True)
+    src_dir.mkdir()
     vtt = src_dir / "b.vtt"
     vtt.write_text(VTT_TEXT, encoding="utf-8")
     csv = src_dir / "a.csv"
     csv.write_text("id,name\n1,Ada\n", encoding="utf-8")
     zip_path = src_dir / "c.zip"
-    zip_path.write_bytes(b"this is not a zip file at all")
+    zip_path.write_bytes(b"this is not a zip file")
     return [
         types.SimpleNamespace(source_id="sources/b.vtt", path=str(vtt), media_type="text/vtt"),
         types.SimpleNamespace(source_id="sources/a.csv", path=str(csv), media_type="text/csv"),
@@ -49,9 +50,9 @@ def make_sources(tmp_path):
 def make_stub():
     calls = []
 
-    def stub(*args, **kwargs):
-        calls.append((args, kwargs))
-        return {"facts": [dict(item) for item in STUB_REPLY["facts"]]}
+    def stub(system, user, schema, *args, model=None, cache_dir=None, **kwargs):
+        calls.append({"system": system, "user": user, "model": model, "cache_dir": cache_dir})
+        return copy.deepcopy(STUB_REPLY)
 
     return stub, calls
 
@@ -77,6 +78,7 @@ def test_with_model_counts_facts_and_rejections(tmp_path):
 
     result = conversation_pipeline.build_conversations(sources, model="m", call=stub)
 
+    assert len(calls) >= 1
     assert field(result, "sources") == 1
     assert field(result, "conversations") == 1
     assert field(result, "messages") == 1
