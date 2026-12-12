@@ -1,23 +1,26 @@
-"""Discrepancy Detector: finds where the facts in a fact ledger disagree."""
+"""Discrepancy detector: finds where the facts in the ledger disagree."""
 
 import hashlib
 import importlib.util
 import os
 import sys
-from dataclasses import dataclass, field
+from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 
-KINDS = ("unstable", "value_conflict", "superseded", "low_support")
+KINDS = ("unstable", "value_conflict", "superseded", "low_support", "dropped", "contradiction")
 
+_DEP_SLUG = "fact-ledger"
+_DEP_MODULE = "fact_ledger"
 _ACTOR = "rule:detector"
 
 
 @dataclass(eq=True)
 class Detection:
-    claims: list = field(default_factory=list)
-    values: list = field(default_factory=list)
-    discrepancies: list = field(default_factory=list)
-    new_events: list = field(default_factory=list)
+    claims: list
+    values: list
+    discrepancies: list
+    new_events: list
 
 
 @dataclass(eq=True)
@@ -28,7 +31,7 @@ class Claim:
     entity_name: str
     subject: object
     target_name: object
-    current_value: object
+    current_value: str
     support: int
     runs: int
     first_seen: str
@@ -57,36 +60,6 @@ class Discrepancy:
     opened_at: object
 
 
-def _g(obj, key, default=None):
-    if isinstance(obj, dict):
-        return obj.get(key, default)
-    return getattr(obj, key, default)
-
-
-def _tool_root():
-    here = Path(__file__).resolve().parent
-    for p in [here, *here.parents]:
-        if p.name == "gen":
-            return str(p.parent)
-    return None
-
-
-def _load_fact_ledger(repo_root):
-    d = os.path.join(repo_root, "gen", "fact-ledger")
-    if not os.path.isdir(d):
-        d = os.path.join(_tool_root(), "gen", "fact-ledger")
-    path = os.path.realpath(os.path.join(d, "fact_ledger.py"))
-    mod = sys.modules.get("fact_ledger")
-    mod_file = getattr(mod, "__file__", None)
-    if mod_file and os.path.realpath(mod_file) == path:
-        return mod
-    spec = importlib.util.spec_from_file_location("fact_ledger", path)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules["fact_ledger"] = mod
-    spec.loader.exec_module(mod)
-    return mod
-
-
 def _sha16(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
@@ -95,142 +68,165 @@ def discrepancy_id(kind, claim_key):
     return _sha16(kind + "|" + claim_key)
 
 
-def _value(fl, fact):
-    if _g(fact, "kind") == "attribute":
-        v = _g(fact, "value")
-        if isinstance(v, bool):
-            return "true" if v else "false"
-        return fl.normalize(str(v))
-    return "true"
+def _g(obj, key):
+    return obj[key] if isinstance(obj, dict) else getattr(obj, key)
 
 
-def _entity_key(fl, entity_type, entity_name):
-    return fl.claim_key(
-        {"kind": "entity", "entity_type": entity_type, "entity_name": entity_name}
-    )
+def _tool_root():
+    here = Path(__file__).resolve()
+    return next(d.parent for d in here.parents if d.name == "gen")
 
 
-def detect(ledger, current, *, now, repo_root="."):
-    fl = _load_fact_ledger(repo_root)
+def _load(repo_root):
+    sub = os.path.join("gen", _DEP_SLUG)
+    directory = os.path.join(str(repo_root), sub)
+    if not os.path.isdir(directory):
+        directory = os.path.join(str(_tool_root()), sub)
+    path = os.path.realpath(os.path.join(directory, _DEP_MODULE + ".py"))
+    existing = sys.modules.get(_DEP_MODULE)
+    if os.path.realpath(getattr(existing, "__file__", None) or "") == path:
+        return existing
+    spec = importlib.util.spec_from_file_location(_DEP_MODULE, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[_DEP_MODULE] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _ver(run):
+    return (run["content_hash"], run["model"], run["prompt_version"])
+
+
+def _latest(runs, pred):
+    best = {}
+    for r in runs:
+        s = r["source_id"]
+        if pred(r) and (s not in best or r["started_at"] >= best[s]["started_at"]):
+            best[s] = r
+    return best
+
+
+def _top(counts):
+    return min(counts, key=lambda v: (-counts[v], v))
+
+
+def _label(c):
+    text = f'{c.entity_type} "{c.entity_name}"'
+    if c.kind == "attribute":
+        text += f": {c.subject} = {c.current_value}"
+    if c.kind == "relationship":
+        text += f' {c.subject} "{c.target_name}"'
+    return text
+
+
+def detect(ledger, current, *, now, contradictions=(), repo_root="."):
+    fl = _load(repo_root)
+    normalize = getattr(fl, "normalize")
+    ckey = getattr(fl, "claim_key")
+
     runs = list(_g(ledger, "runs"))
     observations = list(_g(ledger, "observations"))
     events = list(_g(ledger, "events"))
+    run_by_id = {r["run_id"]: r for r in runs}
 
-    # Active runs.
-    run_by_id = {}
-    latest = {}
-    for r in runs:
-        run_by_id[_g(r, "run_id")] = r
-        sid = _g(r, "source_id")
-        if current.get(sid) == _g(r, "content_hash"):
-            prev = latest.get(sid)
-            if prev is None or _g(r, "started_at") >= _g(prev, "started_at"):
-                latest[sid] = r
-    active_run_ids = set()
-    active_runs_by_source = {}
-    for r in runs:
-        sid = _g(r, "source_id")
-        if current.get(sid) == _g(r, "content_hash"):
-            best = latest[sid]
-            if (_g(r, "model"), _g(r, "prompt_version")) == (
-                _g(best, "model"),
-                _g(best, "prompt_version"),
-            ):
-                rid = _g(r, "run_id")
-                active_run_ids.add(rid)
-                active_runs_by_source.setdefault(sid, set()).add(rid)
-
-    def source_of(o):
-        return _g(run_by_id[_g(o, "run_id")], "source_id")
+    def source(o):
+        return run_by_id[o["run_id"]]["source_id"]
 
     def started(o):
-        return _g(run_by_id[_g(o, "run_id")], "started_at")
+        return run_by_id[o["run_id"]]["started_at"]
 
-    # Group active observations by claim key, in order of first active observation.
-    active_by_claim = {}
+    def val(o):
+        f = o["fact"]
+        return normalize(str(f["value"])) if f["kind"] == "attribute" else "true"
+
+    def subject_key(o):
+        f = o["fact"]
+        return o.get("entity_key") or ckey(
+            {"kind": "entity", "entity_type": f["entity_type"], "entity_name": f["entity_name"]})
+
+    def target_key(o):
+        f = o["fact"]
+        return o.get("target_key") or ckey(
+            {"kind": "entity", "entity_type": f["target_type"], "entity_name": f["target_name"]})
+
+    def echoes(kind, o, bad):
+        return kind != "entity" and (
+            subject_key(o) in bad or (kind == "relationship" and target_key(o) in bad))
+
+    # Active runs.
+    latest = _latest(runs, lambda r: current.get(r["source_id"]) == r["content_hash"])
+    active_by_source = {}
+    for r in runs:
+        s = r["source_id"]
+        if s in latest and _ver(r) == _ver(latest[s]):
+            active_by_source.setdefault(s, []).append(r["run_id"])
+    active = {rid for rids in active_by_source.values() for rid in rids}
+
+    act = [o for o in observations if o["run_id"] in active]
+    by_key_act = {}
+    for o in act:
+        by_key_act.setdefault(o["claim_key"], []).append(o)
+    by_key_all = {}
     for o in observations:
-        if _g(o, "run_id") in active_run_ids:
-            active_by_claim.setdefault(_g(o, "claim_key"), []).append(o)
+        by_key_all.setdefault(o["claim_key"], []).append(o)
 
-    all_by_claim = {}
+    def seen(key):
+        times = [started(o) for o in by_key_all[key]]
+        return min(times), max(times)
+
+    def subject_of(f):
+        return f.get({"attribute": "attribute", "relationship": "relation"}.get(f["kind"], ""))
+
+    def make_claim(key, f, current_value, support, nruns):
+        first, last = seen(key)
+        return Claim(key, f["kind"], f["entity_type"], f["entity_name"], subject_of(f),
+                     f.get("target_name"), current_value, support, nruns, first, last)
+
+    claims = []
+    for key, obs in by_key_act.items():
+        sources = {source(o) for o in obs}
+        claims.append(make_claim(
+            key, obs[0]["fact"], _top(Counter(val(o) for o in obs)),
+            len({o["run_id"] for o in obs}),
+            sum(len(active_by_source[s]) for s in sources)))
+
+    # Dropped claims.
+    prev_latest = _latest(
+        runs, lambda r: r["source_id"] in latest and r["content_hash"] != current[r["source_id"]])
+    prev_runs = {r["run_id"]: r["source_id"] for r in runs
+                 if r["source_id"] in prev_latest and _ver(r) == _ver(prev_latest[r["source_id"]])}
+    prev_count = Counter(prev_runs.values())
+    prev_seen = {}
     for o in observations:
-        key = _g(o, "claim_key")
-        if key in active_by_claim:
-            all_by_claim.setdefault(key, []).append(o)
+        if o["run_id"] in prev_runs and o["claim_key"] not in by_key_act:
+            prev_seen.setdefault((o["claim_key"], prev_runs[o["run_id"]]), []).append(o)
+    dropped = {}
+    for (key, s), obs in prev_seen.items():
+        if key not in dropped and len({o["run_id"] for o in obs}) == prev_count[s]:
+            dropped[key] = (s, obs)
+    for key, (s, obs) in dropped.items():
+        claims.append(make_claim(key, obs[0]["fact"], _top(Counter(val(o) for o in obs)),
+                                 0, len(active_by_source[s])))
+    claim_by_key = {c.claim_key: c for c in claims}
 
-    # Per-claim statistics.
-    info = {}
-    for key, act in active_by_claim.items():
-        first = act[0]
-        fact = _g(first, "fact")
-        kind = _g(fact, "kind")
-        subj_key = _g(first, "entity_key")
-        if subj_key is None:
-            subj_key = _entity_key(fl, _g(fact, "entity_type"), _g(fact, "entity_name"))
-        tgt_key = None
-        if kind == "relationship":
-            tgt_key = _g(first, "target_key")
-            if tgt_key is None:
-                tgt_key = _entity_key(
-                    fl, _g(fact, "target_type"), _g(fact, "target_name")
-                )
-        support = len({_g(o, "run_id") for o in act})
-        group = set()
-        for sid in {source_of(o) for o in act}:
-            group |= active_runs_by_source[sid]
-        n_runs = len(group)
-        times = [started(o) for o in all_by_claim[key]]
-        info[key] = {
-            "first": first,
-            "fact": fact,
-            "kind": kind,
-            "subj_key": subj_key,
-            "tgt_key": tgt_key,
-            "support": support,
-            "runs": n_runs,
-            "unstable": n_runs >= 2 and 0 < support < n_runs,
-            "first_seen": min(times),
-            "last_seen": max(times),
-            "active": act,
-        }
-
-    # Values over all observations of the claimed keys.
-    value_stats = {}
+    # Values.
+    grouped = {}
     for o in observations:
-        key = _g(o, "claim_key")
-        if key not in info:
-            continue
-        v = _value(fl, _g(o, "fact"))
-        t = started(o)
-        st = value_stats.get((key, v))
-        if st is None:
-            value_stats[(key, v)] = {"count": 1, "first": t, "last": t, "active": 0}
-            st = value_stats[(key, v)]
-        else:
-            st["count"] += 1
-            st["first"] = min(st["first"], t)
-            st["last"] = max(st["last"], t)
-        if _g(o, "run_id") in active_run_ids:
-            st["active"] += 1
+        if o["claim_key"] in claim_by_key:
+            grouped.setdefault((o["claim_key"], val(o)), []).append(started(o))
+    values = [ClaimValue(k, v, len(ts), min(ts), max(ts)) for (k, v), ts in grouped.items()]
 
-    values = [
-        ClaimValue(key, v, st["count"], st["first"], st["last"])
-        for (key, v), st in value_stats.items()
-    ]
-
-    # Last event per discrepancy id, and latest opened/reopened time.
-    last_event = {}
-    opened_time = {}
+    # Status bookkeeping.
+    last = {}
+    opened_at = {}
     for e in events:
-        did = _g(e, "discrepancy_id")
-        last_event[did] = e
-        if _g(e, "action") in ("opened", "reopened"):
-            opened_time[did] = _g(e, "at")
-
+        last[e["discrepancy_id"]] = e
+        if e["action"] in ("opened", "reopened"):
+            opened_at[e["discrepancy_id"]] = e["at"]
     new_events = []
 
-    def make_event(did, action, fingerprint, note=None):
-        ev = {
+    def emit(did, action, fingerprint, note=None):
+        new_events.append({
             "event_id": _sha16(did + "|" + action + "|" + now),
             "at": now,
             "discrepancy_id": did,
@@ -239,145 +235,89 @@ def detect(ledger, current, *, now, repo_root="."):
             "note": note,
             "value": None,
             "fingerprint": fingerprint,
-        }
-        new_events.append(ev)
-        return ev
+        })
+        if action in ("opened", "reopened"):
+            opened_at[did] = now
 
     discrepancies = []
-    detected = set()
-    conflict_resolved = {}
 
-    for key, ci in info.items():
-        act = ci["active"]
-        fact = ci["fact"]
-        kind = ci["kind"]
-        first = ci["first"]
-        q = _g(_g(_g(first, "fact"), "evidence"), "quote")
-        s = source_of(first)
-        act_values = sorted({_value(fl, _g(o, "fact")) for o in act})
-        obs_ids = [_g(o, "observation_id") for o in act]
-        source_ids = sorted({source_of(o) for o in act})
-
-        found = []
-        if ci["unstable"]:
-            echoes = False
-            if kind in ("attribute", "relationship"):
-                for ek in (ci["subj_key"], ci["tgt_key"]):
-                    if ek is not None and ek in info and info[ek]["unstable"]:
-                        echoes = True
-            if not echoes:
-                found.append(
-                    (
-                        "unstable",
-                        f'Seen in {ci["support"]} of {ci["runs"]} passes. '
-                        f'Re-read "{q}" in {s} and confirm or reject: '
-                        f'{_g(fact, "entity_type")} "{_g(fact, "entity_name")}".',
-                    )
-                )
-        if kind == "attribute" and len(act_values) >= 2:
-            found.append(
-                (
-                    "value_conflict",
-                    f'Values differ: {" / ".join(act_values)}. '
-                    "Check the quoted evidence and resolve to one value.",
-                )
-            )
-        if kind == "relationship" and _g(fact, "relation") == "supersedes":
-            found.append(
-                (
-                    "superseded",
-                    f'"{_g(fact, "entity_name")}" replaces "{_g(fact, "target_name")}". '
-                    "Confirm the earlier decision no longer holds.",
-                )
-            )
-        if not ci["unstable"] and len(act) == 1:
-            c = _g(_g(_g(act[0], "fact"), "evidence"), "confidence")
-            if c < 0.7:
-                found.append(
-                    ("low_support", f'One weak sighting (confidence {c}). Confirm "{q}" in {s}.')
-                )
-
-        fingerprint = "|".join(act_values)
-        for dkind, check in found:
-            did = discrepancy_id(dkind, key)
-            detected.add(did)
-            last = last_event.get(did)
-            opened_at = opened_time.get(did)
-            if last is None:
-                action = "accepted" if dkind == "superseded" else "opened"
-                make_event(did, action, fingerprint)
-                status = "open" if action == "opened" else "accepted"
-                if action == "opened":
-                    opened_at = now
-            else:
-                last_action = _g(last, "action")
-                if last_action == "closed":
-                    make_event(did, "reopened", fingerprint)
-                    status = "open"
-                    opened_at = now
-                elif last_action in ("resolved", "accepted"):
-                    fp = _g(last, "fingerprint")
-                    if fp is not None and fp != fingerprint:
-                        make_event(did, "reopened", fingerprint)
-                        status = "open"
-                        opened_at = now
-                    else:
-                        status = last_action
-                else:
-                    status = "open"
-            if dkind == "value_conflict" and status == "resolved":
-                conflict_resolved[key] = _g(last, "value")
-            discrepancies.append(
-                Discrepancy(
-                    did,
-                    dkind,
-                    key,
-                    status,
-                    list(act_values),
-                    list(obs_ids),
-                    list(source_ids),
-                    check,
-                    opened_at,
-                )
-            )
-
-    for did, e in last_event.items():
-        if _g(e, "action") in ("opened", "reopened") and did not in detected:
-            make_event(did, "closed", None, note="no longer observed")
-
-    claims = []
-    for key, ci in info.items():
-        fact = ci["fact"]
-        if key in conflict_resolved:
-            cur = conflict_resolved[key]
+    def add(kind, key, vals, obs, check, did):
+        fp = "|".join(vals)
+        e = last.get(did)
+        if e is None:
+            action = "accepted" if kind == "superseded" else "opened"
+            emit(did, action, fp)
+            status = "accepted" if kind == "superseded" else "open"
+        elif e["action"] == "closed" or (
+                e["action"] in ("resolved", "accepted")
+                and e["fingerprint"] is not None and e["fingerprint"] != fp):
+            emit(did, "reopened", fp)
+            status = "open"
+        elif e["action"] in ("resolved", "accepted"):
+            status = e["action"]
         else:
-            cur = None
-            best = 0
-            for (k, v), st in value_stats.items():
-                if k == key and st["active"] > best:
-                    best = st["active"]
-                    cur = v
-        kind = ci["kind"]
-        if kind == "attribute":
-            subject = _g(fact, "attribute")
-        elif kind == "relationship":
-            subject = _g(fact, "relation")
-        else:
-            subject = None
-        claims.append(
-            Claim(
-                key,
-                kind,
-                _g(fact, "entity_type"),
-                _g(fact, "entity_name"),
-                subject,
-                _g(fact, "target_name"),
-                cur,
-                ci["support"],
-                ci["runs"],
-                ci["first_seen"],
-                ci["last_seen"],
-            )
-        )
+            status = "open"
+        d = Discrepancy(did, kind, key, status, vals, [o["observation_id"] for o in obs],
+                        sorted({source(o) for o in obs}), check, opened_at.get(did))
+        discrepancies.append(d)
+        return d
+
+    unstable = {c.claim_key for c in claims if 0 < c.support < c.runs}
+    for c in claims:
+        if c.claim_key in dropped:
+            continue
+        obs = by_key_act[c.claim_key]
+        o0 = obs[0]
+        ev = o0["fact"]["evidence"]
+        q, s = ev["quote"], source(o0)
+        vals = sorted({val(o) for o in obs})
+        if c.claim_key in unstable and not echoes(c.kind, o0, unstable):
+            add("unstable", c.claim_key, vals, obs,
+                f'Seen in {c.support} of {c.runs} passes. Re-read "{q}" in {s} and confirm or reject: '
+                f'{c.entity_type} "{c.entity_name}".',
+                discrepancy_id("unstable", c.claim_key))
+        if c.kind == "attribute" and len(vals) >= 2:
+            did = discrepancy_id("value_conflict", c.claim_key)
+            d = add("value_conflict", c.claim_key, vals, obs,
+                    f'Values differ: {" / ".join(vals)}. Check the quoted evidence and resolve to one value.',
+                    did)
+            if d.status == "resolved":
+                c.current_value = last[did]["value"]
+        if c.kind == "relationship" and c.subject == "supersedes":
+            add("superseded", c.claim_key, vals, obs,
+                f'"{c.entity_name}" replaces "{c.target_name}". Confirm the earlier decision no longer holds.',
+                discrepancy_id("superseded", c.claim_key))
+        if c.claim_key not in unstable and len(obs) == 1 and ev["confidence"] < 0.7:
+            add("low_support", c.claim_key, vals, obs,
+                f'One weak sighting (confidence {ev["confidence"]}). Confirm "{q}" in {s}.',
+                discrepancy_id("low_support", c.claim_key))
+
+    for key, (s, obs) in dropped.items():
+        o0 = obs[0]
+        if echoes(claim_by_key[key].kind, o0, dropped):
+            continue
+        q = o0["fact"]["evidence"]["quote"]
+        add("dropped", key, sorted({val(o) for o in obs}), obs,
+            f'Seen in every pass of the previous version of {s} but in none of the current one. '
+            f'Check whether "{q}" was removed or missed.',
+            discrepancy_id("dropped", key))
+
+    order = {c.claim_key: i for i, c in enumerate(claims)}
+    given = set()
+    for a, b in contradictions:
+        pair = frozenset((a, b))
+        if a in order and b in order and a != b and pair not in given:
+            given.add(pair)
+            first, second = sorted((a, b), key=order.__getitem__)
+            l1, l2 = _label(claim_by_key[first]), _label(claim_by_key[second])
+            add("contradiction", first, sorted([l1, l2]),
+                [o for o in act if o["claim_key"] in pair],
+                f"These claims disagree: {l1} / {l2}. Check which one holds now.",
+                discrepancy_id("contradiction", first + "||" + second))
+
+    detected = {d.discrepancy_id for d in discrepancies}
+    for did, e in last.items():
+        if e["action"] in ("opened", "reopened") and did not in detected:
+            emit(did, "closed", None, "no longer observed")
 
     return Detection(claims, values, discrepancies, new_events)

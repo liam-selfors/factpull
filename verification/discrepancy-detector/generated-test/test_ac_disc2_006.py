@@ -1,6 +1,4 @@
-# hotdocs-criterion: sha256:82b1090dc4ea7aed0db68a453091767ba53811c3fb4ce76d871de138c95ca6f6
-"""AC-DISC2-006: low_support found for a lone weak sighting; stable claims give none."""
-
+# hotdocs-criterion: sha256:0cf828033ca0975050b004dbba722e81c73e4b70138ecf49b81b529f24b2c188
 import importlib.util
 import sys
 from pathlib import Path
@@ -20,15 +18,14 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _tool_root():
-    gen = next(
+def _gen_dir():
+    return next(
         p for p in Path(discrepancy_detector.__file__).resolve().parents if p.name == "gen"
     )
-    return gen.parent
 
 
-def _load_fact_ledger(root):
-    base = root / "gen" / "fact-ledger"
+def _load_fact_ledger():
+    base = _gen_dir() / "fact-ledger"
     flat = base / "fact_ledger.py"
     path = flat if flat.is_file() else base / "fact_ledger" / "__init__.py"
     existing = sys.modules.get("fact_ledger")
@@ -38,9 +35,9 @@ def _load_fact_ledger(root):
     return load_module(str(path), "fact_ledger")
 
 
-def _fact(kind, entity_type, entity_name, source_id, quote="q", confidence=0.9,
-          attribute=None, value=None, value_type=None,
-          target_type=None, target_name=None, relation=None):
+def _fact(kind, entity_type, entity_name, source_id, *, attribute=None, value=None,
+          value_type=None, target_type=None, target_name=None, relation=None,
+          quote="q", confidence=0.9):
     return {
         "kind": kind,
         "entity_type": entity_type,
@@ -60,27 +57,27 @@ def _fact(kind, entity_type, entity_name, source_id, quote="q", confidence=0.9,
     }
 
 
-def test_ac_disc2_006_low_support_only():
-    root = _tool_root()
-    fl = _load_fact_ledger(root)
+def test_ac_disc2_006_low_support_only_and_claim_values():
+    fl = _load_fact_ledger()
+    repo_root = str(_gen_dir().parent)
 
-    def make_run(source_id, content_hash, pass_no, started_at):
-        rid = fl.run_id(source_id, content_hash, "m", "p", pass_no, "digest-" + str(pass_no) + "-" + source_id)
+    def make_run(source, content_hash, pass_no, started_at, digest):
+        rid = fl.run_id(source, content_hash, "m", "p", pass_no, digest)
         return {
             "run_id": rid,
             "kind": "extract",
-            "source_id": source_id,
+            "source_id": source,
             "content_hash": content_hash,
             "model": "m",
             "prompt_version": "p",
             "pass_no": pass_no,
-            "output_digest": "digest-" + str(pass_no) + "-" + source_id,
+            "output_digest": digest,
             "started_at": started_at,
         }
 
-    r1 = make_run("s", "h", 1, "2026-12-09T10:00:00Z")
-    r2 = make_run("s", "h", 2, "2026-12-09T10:00:01Z")
-    ru = make_run("u", "hu", 1, "2026-12-09T10:00:00Z")
+    r1 = make_run("s", "h", 1, "2026-12-09T10:00:00Z", "d1")
+    r2 = make_run("s", "h", 2, "2026-12-09T10:00:01Z", "d2")
+    ru = make_run("u", "hu", 1, "2026-12-09T10:00:00Z", "du")
 
     def make_obs(run, fact):
         return {
@@ -92,12 +89,12 @@ def test_ac_disc2_006_low_support_only():
         }
 
     def rel(src):
-        return _fact("relationship", "action_item", "Report", src,
-                     relation="owned_by", target_type="person", target_name="Ada")
+        return _fact("relationship", "action_item", "Report", src, relation="owned_by",
+                     target_type="person", target_name="Ada")
 
     def attr(src):
-        return _fact("attribute", "decision", "Case", src,
-                     attribute="thickness", value="3 cm", value_type="string")
+        return _fact("attribute", "decision", "Case", src, attribute="thickness",
+                     value="3 cm", value_type="string")
 
     p1 = make_obs(r1, rel("s"))
     p2 = make_obs(r2, rel("s"))
@@ -116,10 +113,12 @@ def test_ac_disc2_006_low_support_only():
     current = {"s": "h", "u": "hu"}
     now = "2026-12-09T11:00:00Z"
 
-    detection = discrepancy_detector.detect(ledger, current, now=now, repo_root=str(root))
+    result = discrepancy_detector.detect(ledger, current, now=now, repo_root=repo_root)
 
+    assert q1["claim_key"] == "entity|risk|weak"
     expected_id = discrepancy_detector.discrepancy_id("low_support", "entity|risk|weak")
-    discrepancies = list(field(detection, "discrepancies"))
+
+    discrepancies = list(field(result, "discrepancies"))
     assert len(discrepancies) == 1
     d = discrepancies[0]
     assert field(d, "discrepancy_id") == expected_id
@@ -133,7 +132,7 @@ def test_ac_disc2_006_low_support_only():
     assert field(d, "opened_at") == "2026-12-09T11:00:00Z"
 
     key = "attribute|decision|case|thickness"
-    matching = [v for v in field(detection, "values") if field(v, "claim_key") == key]
+    matching = [v for v in field(result, "values") if field(v, "claim_key") == key]
     assert len(matching) == 1
     cv = matching[0]
     assert field(cv, "claim_key") == key
@@ -142,7 +141,7 @@ def test_ac_disc2_006_low_support_only():
     assert field(cv, "first_seen") == "2026-12-09T10:00:00Z"
     assert field(cv, "last_seen") == "2026-12-09T10:00:01Z"
 
-    new_events = list(field(detection, "new_events"))
+    new_events = list(field(result, "new_events"))
     assert len(new_events) == 1
     ev = new_events[0]
     assert field(ev, "action") == "opened"
