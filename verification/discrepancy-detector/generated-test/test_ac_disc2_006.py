@@ -1,9 +1,16 @@
-# hotdocs-criterion: sha256:aa9a837c13889631ecab892f05131c12cb01f378936d16c499aeb5a0c1156824
+# hotdocs-criterion: sha256:b02811bd9f220220c4821c7a55c54bfaa76570c268a4b38c8858d959ac95a2a8
+import hashlib
 import importlib.util
+import json
+import os
 import sys
 from pathlib import Path
 
 import discrepancy_detector
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def load_module(path, module_name):
@@ -14,33 +21,79 @@ def load_module(path, module_name):
     return module
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
 def _tool_root():
-    gen = next(
-        p for p in Path(discrepancy_detector.__file__).resolve().parents
-        if p.name == "gen"
-    )
-    return gen.parent
+    return next(p for p in Path(discrepancy_detector.__file__).resolve().parents if p.name == "gen").parent
 
 
-def _load_fact_ledger(root):
-    base = root / "gen" / "fact-ledger"
-    flat = base / "fact_ledger.py"
-    path = flat if flat.is_file() else base / "fact_ledger" / "__init__.py"
+def _fact_ledger(repo_root):
+    base = Path(repo_root) / "gen" / "fact-ledger"
+    if not base.is_dir():
+        base = _tool_root() / "gen" / "fact-ledger"
+    path = base / "fact_ledger.py"
+    if not path.is_file():
+        path = base / "fact_ledger" / "__init__.py"
     existing = sys.modules.get("fact_ledger")
     if existing is not None and getattr(existing, "__file__", None):
-        if Path(existing.__file__).resolve() == path.resolve():
+        if os.path.realpath(existing.__file__) == os.path.realpath(str(path)):
             return existing
     return load_module(str(path), "fact_ledger")
+
+
+def _norm(text):
+    if text is None:
+        return ""
+    return " ".join(str(text).casefold().split())
+
+
+def _claim_key(fact):
+    kind = fact["kind"]
+    if kind == "entity":
+        parts = ["entity", fact["entity_type"], _norm(fact["entity_name"])]
+    elif kind == "attribute":
+        parts = ["attribute", fact["entity_type"], _norm(fact["entity_name"]), _norm(fact["attribute"])]
+    else:
+        parts = [
+            "relationship",
+            fact["entity_type"],
+            _norm(fact["entity_name"]),
+            _norm(fact["relation"]),
+            fact["target_type"],
+            _norm(fact["target_name"]),
+        ]
+    return "|".join(parts)
+
+
+def _sha16(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def _run_id(source_id, content_hash, model, prompt_version, pass_no, output_digest):
+    return _sha16("|".join([source_id, content_hash, model, prompt_version, str(pass_no), output_digest]))
+
+
+def _observation_id(run_id, fact):
+    return _sha16(run_id + "|" + json.dumps(fact, sort_keys=True, separators=(",", ":"), ensure_ascii=False))
+
+
+def _run(source_id, content_hash, pass_no, started_at):
+    digest = "d-" + source_id + "-" + str(pass_no)
+    return {
+        "run_id": _run_id(source_id, content_hash, "m", "p", pass_no, digest),
+        "kind": "extract",
+        "source_id": source_id,
+        "content_hash": content_hash,
+        "model": "m",
+        "prompt_version": "p",
+        "pass_no": pass_no,
+        "output_digest": digest,
+        "started_at": started_at,
+    }
 
 
 def _evidence(source_id, quote, confidence):
     return {
         "source_id": source_id,
-        "location": {"start": 0, "end": 1},
+        "location": {"start": 0, "end": len(quote)},
         "quote": quote,
         "confidence": confidence,
     }
@@ -76,8 +129,7 @@ def _attribute(entity_type, name, attribute, value, source_id, quote="q", confid
     }
 
 
-def _relationship(entity_type, name, relation, target_type, target_name, source_id,
-                  quote="q", confidence=0.9):
+def _relationship(entity_type, name, relation, target_type, target_name, source_id, quote="q", confidence=0.9):
     return {
         "kind": "relationship",
         "entity_type": entity_type,
@@ -92,48 +144,32 @@ def _relationship(entity_type, name, relation, target_type, target_name, source_
     }
 
 
+def _observation(run, fact):
+    return {
+        "observation_id": _observation_id(run["run_id"], fact),
+        "run_id": run["run_id"],
+        "claim_key": _claim_key(fact),
+        "fact": fact,
+        "message_id": None,
+    }
+
+
 def test_ac_disc2_006_low_support_only_for_single_weak_sighting():
-    root = _tool_root()
-    fl = _load_fact_ledger(root)
+    repo_root = str(_tool_root())
+    fl = _fact_ledger(repo_root)
 
-    def make_run(source_id, content_hash, pass_no, started_at, digest):
-        rid = fl.run_id(source_id, content_hash, "m", "p", pass_no, digest)
-        return {
-            "run_id": rid,
-            "kind": "extract",
-            "source_id": source_id,
-            "content_hash": content_hash,
-            "model": "m",
-            "prompt_version": "p",
-            "pass_no": pass_no,
-            "output_digest": digest,
-            "started_at": started_at,
-        }
+    r1 = _run("s", "h", 1, "2026-12-09T10:00:00Z")
+    r2 = _run("s", "h", 2, "2026-12-09T10:00:01Z")
+    ru = _run("u", "hu", 1, "2026-12-09T10:00:00Z")
 
-    r1 = make_run("s", "h", 1, "2026-12-09T10:00:00Z", "d1")
-    r2 = make_run("s", "h", 2, "2026-12-09T10:00:01Z", "d2")
-    ru = make_run("u", "hu", 1, "2026-12-09T10:00:00Z", "du")
-
-    def make_obs(run, fact):
-        return {
-            "observation_id": fl.observation_id(run["run_id"], fact),
-            "run_id": run["run_id"],
-            "claim_key": fl.claim_key(fact),
-            "fact": fact,
-            "message_id": None,
-        }
-
-    p1 = make_obs(r1, _relationship("action_item", "Report", "owned_by", "person", "Ada", "s"))
-    p2 = make_obs(r2, _relationship("action_item", "Report", "owned_by", "person", "Ada", "s"))
-    p3 = make_obs(r1, _entity("decision", "Ship", "s", quote="Ada said ship"))
-    p4 = make_obs(r2, _entity("decision", "Ship", "s", quote="ship it"))
-    p5 = make_obs(r1, _attribute("decision", "Case", "thickness", "3 cm", "s"))
-    p6 = make_obs(r2, _attribute("decision", "Case", "thickness", "3 cm", "s"))
-    q1 = make_obs(ru, _entity("risk", "Weak", "u", quote="w", confidence=0.6))
-    q2 = make_obs(ru, _entity("risk", "Strong", "u", confidence=0.9))
-
-    assert q1["claim_key"] == "entity|risk|weak"
-    assert p5["claim_key"] == "attribute|decision|case|thickness"
+    p1 = _observation(r1, _relationship("action_item", "Report", "owned_by", "person", "Ada", "s"))
+    p2 = _observation(r2, _relationship("action_item", "Report", "owned_by", "person", "Ada", "s"))
+    p3 = _observation(r1, _entity("decision", "Ship", "s", quote="Ada said ship"))
+    p4 = _observation(r2, _entity("decision", "Ship", "s", quote="ship it"))
+    p5 = _observation(r1, _attribute("decision", "Case", "thickness", "3 cm", "s"))
+    p6 = _observation(r2, _attribute("decision", "Case", "thickness", "3 cm", "s"))
+    q1 = _observation(ru, _entity("risk", "Weak", "u", quote="w", confidence=0.6))
+    q2 = _observation(ru, _entity("risk", "Strong", "u", confidence=0.9))
 
     ledger = fl.Ledger(
         runs=[r1, r2, ru],
@@ -141,43 +177,37 @@ def test_ac_disc2_006_low_support_only_for_single_weak_sighting():
         events=[],
     )
     current = {"s": "h", "u": "hu"}
-    now = "2026-12-09T11:00:00Z"
 
-    detection = discrepancy_detector.detect(
-        ledger, current, now=now, repo_root=str(root)
-    )
+    detection = discrepancy_detector.detect(ledger, current, now="2026-12-09T11:00:00Z", repo_root=repo_root)
 
-    did = discrepancy_detector.discrepancy_id("low_support", "entity|risk|weak")
-    expected = discrepancy_detector.Discrepancy(
-        discrepancy_id=did,
-        kind="low_support",
-        claim_key="entity|risk|weak",
-        status="open",
-        values=["true"],
-        observation_ids=[q1["observation_id"]],
-        source_ids=["u"],
-        suggested_check='One weak sighting (confidence 0.6). Confirm "w" in u.',
-        opened_at=now,
-    )
-    assert list(field(detection, "discrepancies")) == [expected]
+    expected_id = discrepancy_detector.discrepancy_id("low_support", "entity|risk|weak")
+    assert expected_id == hashlib.sha256("low_support|entity|risk|weak".encode("utf-8")).hexdigest()[:16]
 
-    values = list(field(detection, "values"))
-    matching = [
-        v for v in values
-        if field(v, "claim_key") == "attribute|decision|case|thickness"
-    ]
-    assert matching == [
-        discrepancy_detector.ClaimValue(
-            claim_key="attribute|decision|case|thickness",
-            value="3 cm",
-            observations=2,
-            first_seen="2026-12-09T10:00:00Z",
-            last_seen="2026-12-09T10:00:01Z",
-        )
-    ]
+    discrepancies = list(field(detection, "discrepancies"))
+    assert len(discrepancies) == 1, discrepancies
+    d = discrepancies[0]
+    assert field(d, "discrepancy_id") == expected_id
+    assert field(d, "kind") == "low_support"
+    assert field(d, "claim_key") == "entity|risk|weak"
+    assert field(d, "status") == "open"
+    assert list(field(d, "values")) == ["true"]
+    assert list(field(d, "observation_ids")) == [q1["observation_id"]]
+    assert list(field(d, "source_ids")) == ["u"]
+    assert field(d, "suggested_check") == 'One weak sighting (confidence 0.6). Confirm "w" in u.'
+    assert field(d, "opened_at") == "2026-12-09T11:00:00Z"
+
+    key = "attribute|decision|case|thickness"
+    matching = [v for v in field(detection, "values") if field(v, "claim_key") == key]
+    assert len(matching) == 1, matching
+    cv = matching[0]
+    assert field(cv, "claim_key") == key
+    assert field(cv, "value") == "3 cm"
+    assert field(cv, "observations") == 2
+    assert field(cv, "first_seen") == "2026-12-09T10:00:00Z"
+    assert field(cv, "last_seen") == "2026-12-09T10:00:01Z"
 
     new_events = list(field(detection, "new_events"))
-    assert len(new_events) == 1
+    assert len(new_events) == 1, new_events
     event = new_events[0]
     assert field(event, "action") == "opened"
-    assert field(event, "discrepancy_id") == did
+    assert field(event, "discrepancy_id") == expected_id

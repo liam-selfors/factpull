@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:973c57a6323aad951435d4163dfe29841dfb9f07739b1752a9f9505d026fb86b",
+  "spec_bundle_hash": "sha256:b534fcb97938f3450a22fa6380d910d6d482ff25a6cb3c9f93bdaa762173a06d",
   "spec_bundle_parts": {
-    "spec": "sha256:e5b5e4c16dcaafb61b26c459c7459e12a6b7e1b6b9e32282c7bd0fc9a3ca3fb5",
+    "spec": "sha256:2110deb5872bffa1f0c13a4fc04a2dfb11d96b6b46ab588d759f3c9214f31912",
     "dependency_code": "sha256:29323c4380b018c7a4dc7f8831f71a332be69c15dc9d690738e43cf2bf90c965"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 7,
+  "attempts": 8,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-12T18:49:56Z",
-  "verification_run_id": "discrepancy-detector-attempt-7",
+  "generated_at": "2026-12-12T23:14:43Z",
+  "verification_run_id": "discrepancy-detector-attempt-8",
   "verification_report": {
     "component_id": "comp-discrepancy-detector",
     "criteria": [
@@ -148,6 +148,18 @@
           "prompt_version": "v1",
           "cache_hit": false
         }
+      },
+      {
+        "id": "AC-DISC2-010",
+        "covers": "R-DISC2-002",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       }
     ],
     "requirement_results": {
@@ -157,7 +169,7 @@
       "R-DISC2-004": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.9354838709677419,
+    "mutation_score": 0.8828828828828829,
     "mutation_error": null,
     "assets": [
       {
