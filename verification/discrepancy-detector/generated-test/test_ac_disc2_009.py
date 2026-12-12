@@ -1,8 +1,6 @@
-# hotdocs-criterion: sha256:680e7f625a1bb61189e58231db0a3e0a1e249f5558b3ab971fbe2f7f67fc974a
+# hotdocs-criterion: sha256:fe3d27304d587c1d4fde46aa7f61ee4468562ad947fc7dc2caa6554423553d05
 import hashlib
 import importlib.util
-import json
-import os
 import sys
 from pathlib import Path
 
@@ -21,193 +19,145 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _tool_root():
-    gen = next(
-        p for p in Path(discrepancy_detector.__file__).resolve().parents if p.name == "gen"
-    )
-    return gen.parent
-
-
-def _load_fact_ledger(repo_root):
-    base = Path(repo_root) / "gen" / "fact-ledger"
-    flat = base / "fact_ledger.py"
-    path = flat if flat.is_file() else base / "fact_ledger" / "__init__.py"
+def _fact_ledger():
+    gen = next(p for p in Path(discrepancy_detector.__file__).resolve().parents if p.name == "gen")
+    base = gen / "fact-ledger"
+    path = base / "fact_ledger.py" if (base / "fact_ledger.py").is_file() else base / "fact_ledger" / "__init__.py"
     existing = sys.modules.get("fact_ledger")
-    if existing is not None:
-        existing_file = getattr(existing, "__file__", None)
-        if existing_file and os.path.realpath(existing_file) == os.path.realpath(str(path)):
+    if existing is not None and getattr(existing, "__file__", None):
+        if Path(existing.__file__).resolve() == path.resolve():
             return existing
     return load_module(str(path), "fact_ledger")
 
 
-def _sha16(text):
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+A = "entity|action_item|reallocate cmp value to llodra"
+B = "attribute|decision|deal allocation|owner"
+C = "relationship|decision|deal allocation|decided_by|person|john llodra"
+D = "attribute|risk|cmp|amount"
+E = "entity|decision|original value"
 
 
-def _evidence(source_id):
-    return {"source_id": source_id, "location": None, "quote": "q", "confidence": 0.9}
+def _evidence(source):
+    return {"source_id": source, "location": None, "quote": "q", "confidence": 0.9}
 
 
-def _entity_fact(entity_type, entity_name, source_id):
+def _entity(entity_type, name, source):
     return {
-        "kind": "entity",
-        "entity_type": entity_type,
-        "entity_name": entity_name,
-        "attribute": None,
-        "value": None,
-        "value_type": None,
-        "target_type": None,
-        "target_name": None,
-        "relation": None,
-        "evidence": _evidence(source_id),
+        "kind": "entity", "entity_type": entity_type, "entity_name": name,
+        "attribute": None, "value": None, "value_type": None,
+        "target_type": None, "target_name": None, "relation": None,
+        "evidence": _evidence(source),
     }
 
 
-def _attribute_fact(entity_type, entity_name, attribute, value, source_id):
+def _attribute(entity_type, name, attribute, value, source):
     return {
-        "kind": "attribute",
-        "entity_type": entity_type,
-        "entity_name": entity_name,
-        "attribute": attribute,
-        "value": value,
-        "value_type": "string",
-        "target_type": None,
-        "target_name": None,
-        "relation": None,
-        "evidence": _evidence(source_id),
+        "kind": "attribute", "entity_type": entity_type, "entity_name": name,
+        "attribute": attribute, "value": value, "value_type": "string",
+        "target_type": None, "target_name": None, "relation": None,
+        "evidence": _evidence(source),
     }
 
 
-def _relationship_fact(entity_type, entity_name, relation, target_type, target_name, source_id):
+def _relationship(entity_type, name, relation, target_type, target_name, source):
     return {
-        "kind": "relationship",
-        "entity_type": entity_type,
-        "entity_name": entity_name,
-        "attribute": None,
-        "value": None,
-        "value_type": None,
-        "target_type": target_type,
-        "target_name": target_name,
-        "relation": relation,
-        "evidence": _evidence(source_id),
+        "kind": "relationship", "entity_type": entity_type, "entity_name": name,
+        "attribute": None, "value": None, "value_type": None,
+        "target_type": target_type, "target_name": target_name, "relation": relation,
+        "evidence": _evidence(source),
     }
 
 
-def test_ac_disc2_009_contradictions_dedup_order_and_skip(tmp_path):
-    repo_root = str(_tool_root())
-    fact_ledger = _load_fact_ledger(repo_root)
+def _build():
+    fl = _fact_ledger()
+    runs = {}
+    run_list = []
+    for source, h in (("a", "ha"), ("b", "hb")):
+        rid = fl.run_id(source, h, "m", "p", 1, "digest-" + source)
+        run = {
+            "run_id": rid, "kind": "extract", "source_id": source, "content_hash": h,
+            "model": "m", "prompt_version": "p", "pass_no": 1,
+            "output_digest": "digest-" + source, "started_at": "2026-12-01T00:00:00Z",
+        }
+        runs[source] = run
+        run_list.append(run)
 
-    runs = [
-        {
-            "run_id": "ra",
-            "kind": "extract",
-            "source_id": "a",
-            "content_hash": "ha",
-            "model": "m",
-            "prompt_version": "p",
-            "pass_no": 1,
-            "output_digest": "da",
-            "started_at": "2026-12-01T10:00:00Z",
-        },
-        {
-            "run_id": "rb",
-            "kind": "extract",
-            "source_id": "b",
-            "content_hash": "hb",
-            "model": "m",
-            "prompt_version": "p",
-            "pass_no": 1,
-            "output_digest": "db",
-            "started_at": "2026-12-01T11:00:00Z",
-        },
-    ]
+    def obs(source, fact, claim_key=None, entity_key=None):
+        rid = runs[source]["run_id"]
+        record = {
+            "observation_id": fl.observation_id(rid, fact),
+            "run_id": rid,
+            "claim_key": claim_key if claim_key is not None else fl.claim_key(fact),
+            "fact": fact,
+            "message_id": None,
+        }
+        if entity_key is not None:
+            record["entity_key"] = entity_key
+        return record
 
-    f1 = _entity_fact("action_item", "Reallocate CMP value to Llodra", "a")
-    f2 = _attribute_fact("decision", "Deal allocation", "owner", "Jeff Ader", "b")
-    f3 = _relationship_fact("decision", "Deal allocation", "decided_by", "person", "John Llodra", "b")
+    x1 = obs("a", _entity("action_item", "Reallocate CMP value to Llodra", "a"))
+    x2 = obs("b", _attribute("decision", "Deal allocation", "owner", "Jeff Ader", "b"))
+    x3 = obs("b", _relationship("decision", "Deal allocation", "decided_by", "person", "John Llodra", "b"))
+    x5 = obs("a", _attribute("risk", "CMP", "amount", "$5 MM", "a"))
+    x4 = obs("b", _attribute("decision", "Original value", "value", "$4 MM", "b"), claim_key=D, entity_key=E)
+    x6 = obs("b", _entity("decision", "Original value", "b"))
+    observations = [x1, x2, x3, x5, x4, x6]
+    ledger = fl.Ledger(runs=run_list, observations=observations, events=[])
+    ids = {"x1": x1["observation_id"], "x2": x2["observation_id"]}
+    return ledger, ids
 
-    x1 = {
-        "observation_id": fact_ledger.observation_id("ra", f1),
-        "run_id": "ra",
-        "claim_key": fact_ledger.claim_key(f1),
-        "fact": f1,
-        "message_id": None,
-    }
-    x2 = {
-        "observation_id": fact_ledger.observation_id("rb", f2),
-        "run_id": "rb",
-        "claim_key": fact_ledger.claim_key(f2),
-        "fact": f2,
-        "message_id": None,
-    }
-    x3 = {
-        "observation_id": fact_ledger.observation_id("rb", f3),
-        "run_id": "rb",
-        "claim_key": fact_ledger.claim_key(f3),
-        "fact": f3,
-        "message_id": None,
-    }
 
-    A = "entity|action_item|reallocate cmp value to llodra"
-    B = "attribute|decision|deal allocation|owner"
-    C = "relationship|decision|deal allocation|decided_by|person|john llodra"
-    assert x1["claim_key"] == A
-    assert x2["claim_key"] == B
-    assert x3["claim_key"] == C
-
-    ledger = fact_ledger.Ledger(runs=runs, observations=[x1, x2, x3], events=[])
-    current = {"a": "ha", "b": "hb"}
-    now = "2026-12-10T10:00:00Z"
-
-    detection = discrepancy_detector.detect(
-        ledger,
-        current,
-        now=now,
-        contradictions=[[B, A], [A, B], ["entity|x|missing", A], [A, A], [C, A]],
-        repo_root=repo_root,
+def _detect(ledger, tmp_path, contradictions):
+    return discrepancy_detector.detect(
+        ledger, {"a": "ha", "b": "hb"}, now="2026-12-10T10:00:00Z",
+        contradictions=contradictions, repo_root=str(tmp_path),
     )
 
-    discrepancies = list(field(detection, "discrepancies"))
-    assert len(discrepancies) == 2
-    for d in discrepancies:
-        assert field(d, "kind") == "contradiction"
-        assert field(d, "status") == "open"
-        assert field(d, "claim_key") == A
 
-    id_ab = discrepancy_detector.discrepancy_id("contradiction", A + "||" + B)
-    id_ac = discrepancy_detector.discrepancy_id("contradiction", A + "||" + C)
-    assert id_ab == _sha16("contradiction|" + A + "||" + B)
-    assert id_ac == _sha16("contradiction|" + A + "||" + C)
+def _discrepancies(detection):
+    return list(field(detection, "discrepancies"))
 
-    first, second = discrepancies
-    assert field(first, "discrepancy_id") == id_ab
-    assert list(field(first, "values")) == [
+
+def test_ac_disc2_009_contradiction_filtering(tmp_path):
+    ledger, ids = _build()
+    detection = _detect(
+        ledger, tmp_path,
+        [[C, A], [B, A], [A, B], ["entity|x|missing", A], [A, A], [E, D]],
+    )
+    ds = _discrepancies(detection)
+    assert [(field(d, "kind"), field(d, "claim_key")) for d in ds] == [
+        ("value_conflict", D),
+        ("contradiction", A),
+    ]
+    c = ds[1]
+    expected_id = hashlib.sha256(("contradiction|" + A + "||" + B).encode("utf-8")).hexdigest()[:16]
+    assert discrepancy_detector.discrepancy_id("contradiction", A + "||" + B) == expected_id
+    assert field(c, "discrepancy_id") == expected_id
+    assert field(c, "status") == "open"
+    assert list(field(c, "values")) == [
         'action_item "Reallocate CMP value to Llodra"',
         'decision "Deal allocation": owner = jeff ader',
     ]
-    assert list(field(first, "observation_ids")) == [x1["observation_id"], x2["observation_id"]]
-    assert list(field(first, "source_ids")) == ["a", "b"]
-    assert field(first, "suggested_check") == (
+    assert list(field(c, "observation_ids")) == [ids["x1"], ids["x2"]]
+    assert list(field(c, "source_ids")) == ["a", "b"]
+    assert field(c, "suggested_check") == (
         'These claims disagree: action_item "Reallocate CMP value to Llodra" / '
         'decision "Deal allocation": owner = jeff ader. Check which one holds now.'
     )
 
-    assert field(second, "discrepancy_id") == id_ac
-    assert list(field(second, "values")) == [
+
+def test_ac_disc2_009_relationship_label(tmp_path):
+    ledger, _ = _build()
+    ds = _discrepancies(_detect(ledger, tmp_path, [[C, A]]))
+    contradictions = [d for d in ds if field(d, "kind") == "contradiction"]
+    assert len(contradictions) == 1
+    assert list(field(contradictions[0], "values")) == [
         'action_item "Reallocate CMP value to Llodra"',
         'decision "Deal allocation" decided_by "John Llodra"',
     ]
 
-    new_events = list(field(detection, "new_events"))
-    assert len(new_events) == 2
-    for e in new_events:
-        assert field(e, "action") == "opened"
-    assert sorted(field(e, "discrepancy_id") for e in new_events) == sorted([id_ab, id_ac])
 
-    detection2 = discrepancy_detector.detect(
-        ledger,
-        current,
-        now=now,
-        repo_root=repo_root,
-    )
-    assert list(field(detection2, "discrepancies")) == []
+def test_ac_disc2_009_no_contradictions(tmp_path):
+    ledger, _ = _build()
+    ds = _discrepancies(_detect(ledger, tmp_path, []))
+    assert [(field(d, "kind"), field(d, "claim_key")) for d in ds] == [("value_conflict", D)]

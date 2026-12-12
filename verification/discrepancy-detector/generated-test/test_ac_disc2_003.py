@@ -1,8 +1,8 @@
-# hotdocs-criterion: sha256:85bfcbba73fefb0a1e596a6340a8a5467b1ba1da682f2a545e1b43f99447fb34
+# hotdocs-criterion: sha256:8b20b8c785d709c27daa497c1c2857c1eba2fdd0459eca420d11241fe54e7e79
+import dataclasses
 import hashlib
 import json
 import re
-from dataclasses import dataclass, field as dc_field
 
 import discrepancy_detector
 
@@ -11,14 +11,14 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-@dataclass(eq=True)
+@dataclasses.dataclass(eq=True)
 class Ledger:
-    runs: list = dc_field(default_factory=list)
-    observations: list = dc_field(default_factory=list)
-    events: list = dc_field(default_factory=list)
+    runs: list
+    observations: list
+    events: list
 
 
-def h16(text):
+def sha16(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
@@ -33,12 +33,7 @@ def claim_key(fact):
     if kind == "entity":
         parts = ["entity", fact["entity_type"], normalize(fact["entity_name"])]
     elif kind == "attribute":
-        parts = [
-            "attribute",
-            fact["entity_type"],
-            normalize(fact["entity_name"]),
-            normalize(fact["attribute"]),
-        ]
+        parts = ["attribute", fact["entity_type"], normalize(fact["entity_name"]), normalize(fact["attribute"])]
     else:
         parts = [
             "relationship",
@@ -52,18 +47,18 @@ def claim_key(fact):
 
 
 def run_id(source_id, content_hash, model, prompt_version, pass_no, output_digest):
-    return h16("|".join([source_id, content_hash, model, prompt_version, str(pass_no), output_digest]))
+    return sha16("|".join([source_id, content_hash, model, prompt_version, str(pass_no), output_digest]))
 
 
 def observation_id(rid, fact):
-    return h16(rid + "|" + json.dumps(fact, sort_keys=True, separators=(",", ":"), ensure_ascii=False))
+    return sha16(rid + "|" + json.dumps(fact, sort_keys=True, separators=(",", ":"), ensure_ascii=False))
 
 
-def evidence(confidence=0.9):
+def evidence(confidence):
     return {"source_id": "s", "location": None, "quote": "q", "confidence": confidence}
 
 
-def attr_fact(name, value):
+def attr_fact(name, value, confidence=0.9):
     return {
         "kind": "attribute",
         "entity_type": "decision",
@@ -74,7 +69,7 @@ def attr_fact(name, value):
         "target_type": None,
         "target_name": None,
         "relation": None,
-        "evidence": evidence(),
+        "evidence": evidence(confidence),
     }
 
 
@@ -93,22 +88,22 @@ def entity_fact(entity_type, name, confidence=0.9):
     }
 
 
-def rel_fact():
+def rel_fact(name, relation, target_type, target_name, confidence=0.9):
     return {
         "kind": "relationship",
         "entity_type": "decision",
-        "entity_name": "Remove LCD",
+        "entity_name": name,
         "attribute": None,
         "value": None,
         "value_type": None,
-        "target_type": "decision",
-        "target_name": "Basic LCD",
-        "relation": "supersedes",
-        "evidence": evidence(),
+        "target_type": target_type,
+        "target_name": target_name,
+        "relation": relation,
+        "evidence": evidence(confidence),
     }
 
 
-def make_run(content_hash, pass_no, digest, started_at):
+def make_run(content_hash, pass_no, started_at, digest):
     rid = run_id("s", content_hash, "m", "p", pass_no, digest)
     return {
         "run_id": rid,
@@ -133,32 +128,29 @@ def make_obs(run, fact):
     }
 
 
-def event_to_dict(e):
-    return {
-        k: field(e, k)
-        for k in ("event_id", "at", "discrepancy_id", "action", "actor", "note", "value", "fingerprint")
-    }
+EVENT_FIELDS = ("event_id", "at", "discrepancy_id", "action", "actor", "note", "value", "fingerprint")
 
 
-def find_disc(detection, kind, key):
-    found = [
-        d for d in field(detection, "discrepancies")
-        if field(d, "kind") == kind and field(d, "claim_key") == key
-    ]
-    assert len(found) == 1, (kind, key, field(detection, "discrepancies"))
-    return found[0]
+def as_event_dict(e):
+    return {name: field(e, name) for name in EVENT_FIELDS}
+
+
+def find_disc(detection, did):
+    matches = [d for d in field(detection, "discrepancies") if field(d, "discrepancy_id") == did]
+    assert len(matches) == 1, matches
+    return matches[0]
 
 
 def find_claim(detection, key):
-    found = [c for c in field(detection, "claims") if field(c, "claim_key") == key]
-    assert len(found) == 1, (key, field(detection, "claims"))
-    return found[0]
+    matches = [c for c in field(detection, "claims") if field(c, "claim_key") == key]
+    assert len(matches) == 1, matches
+    return matches[0]
 
 
 def test_ac_disc2_003_status_and_audit_events():
-    r0 = make_run("h0", 1, "d0", "2026-12-01T10:00:00Z")
-    r1 = make_run("h1", 1, "d1", "2026-12-09T10:00:00Z")
-    r2 = make_run("h1", 2, "d2", "2026-12-09T10:00:01Z")
+    r0 = make_run("h0", 1, "2026-12-01T10:00:00Z", "d0")
+    r1 = make_run("h1", 1, "2026-12-09T10:00:00Z", "d1")
+    r2 = make_run("h1", 2, "2026-12-09T10:00:01Z", "d2")
     runs = [r0, r1, r2]
 
     o0 = make_obs(r0, attr_fact("Case thickness", "3 cm"))
@@ -166,40 +158,45 @@ def test_ac_disc2_003_status_and_audit_events():
     o2 = make_obs(r2, attr_fact("case thickness", "2.5 cm"))
     o3 = make_obs(r1, entity_fact("action_item", "Write report"))
     o4 = make_obs(r1, attr_fact("Case thickness", "2 cm"))
-    o5 = make_obs(r1, rel_fact())
-    o6 = make_obs(r2, rel_fact())
+    o5 = make_obs(r1, rel_fact("Remove LCD", "supersedes", "decision", "Basic LCD"))
+    o6 = make_obs(r2, rel_fact("Remove LCD", "supersedes", "decision", "Basic LCD"))
     o7 = make_obs(r1, entity_fact("risk", "Yellow", 0.6))
     o8 = make_obs(r2, entity_fact("risk", "Yellow", 0.6))
     observations = [o0, o1, o2, o3, o4, o5, o6, o7, o8]
 
-    current = {"s": "h1"}
+    ct_key = claim_key(attr_fact("Case thickness", "x"))
+    ai_key = claim_key(entity_fact("action_item", "Write report"))
+    rel_key = claim_key(rel_fact("Remove LCD", "supersedes", "decision", "Basic LCD"))
 
-    ct_key = o1["claim_key"]
-    wr_key = o3["claim_key"]
-    rel_key = o5["claim_key"]
-    vc_id = h16("value_conflict|" + ct_key)
-    un_id = h16("unstable|" + wr_key)
-    sup_id = h16("superseded|" + rel_key)
+    vc_id = sha16("value_conflict|" + ct_key)
+    un_id = sha16("unstable|" + ai_key)
+    sup_id = sha16("superseded|" + rel_key)
+    assert discrepancy_detector.discrepancy_id("value_conflict", ct_key) == vc_id
+    assert discrepancy_detector.discrepancy_id("unstable", ai_key) == un_id
+    assert discrepancy_detector.discrepancy_id("superseded", rel_key) == sup_id
+
+    current = {"s": "h1"}
 
     # Step 1
     now1 = "2026-12-09T11:00:00Z"
     ledger1 = Ledger(runs=list(runs), observations=list(observations), events=[])
     det1 = discrepancy_detector.detect(ledger1, current, now=now1)
-    events1 = list(field(det1, "new_events"))
-    got1 = [(field(e, "discrepancy_id"), field(e, "action")) for e in events1]
-    assert got1 == [(vc_id, "opened"), (un_id, "opened"), (sup_id, "accepted")]
-    for e in events1:
-        assert field(e, "actor") == "rule:detector"
-        assert field(e, "at") == now1
-        assert field(e, "event_id") == h16(
-            field(e, "discrepancy_id") + "|" + field(e, "action") + "|" + now1
-        )
-    assert field(events1[0], "fingerprint") == "2 cm|2.5 cm"
+    ev1 = [as_event_dict(e) for e in field(det1, "new_events")]
+    assert [(e["discrepancy_id"], e["action"]) for e in ev1] == [
+        (vc_id, "opened"),
+        (un_id, "opened"),
+        (sup_id, "accepted"),
+    ]
+    for e in ev1:
+        assert e["actor"] == "rule:detector"
+        assert e["at"] == now1
+        assert e["event_id"] == sha16(e["discrepancy_id"] + "|" + e["action"] + "|" + now1)
+    assert ev1[0]["fingerprint"] == "2 cm|2.5 cm"
 
     # Step 2
     now2 = "2026-12-09T13:00:00Z"
     resolved = {
-        "event_id": h16(vc_id + "|resolved|2026-12-09T12:00:00Z"),
+        "event_id": sha16(vc_id + "|resolved|2026-12-09T12:00:00Z"),
         "at": "2026-12-09T12:00:00Z",
         "discrepancy_id": vc_id,
         "action": "resolved",
@@ -208,34 +205,40 @@ def test_ac_disc2_003_status_and_audit_events():
         "value": "2.5 cm",
         "fingerprint": "2 cm|2.5 cm",
     }
-    events_ledger = [event_to_dict(e) for e in events1] + [resolved]
-    obs2 = [o for o in observations if o is not o3]
-    ledger2 = Ledger(runs=list(runs), observations=list(obs2), events=list(events_ledger))
+    events2 = ev1 + [resolved]
+    observations2 = [o for o in observations if o is not o3]
+    ledger2 = Ledger(runs=list(runs), observations=list(observations2), events=list(events2))
     det2 = discrepancy_detector.detect(ledger2, current, now=now2)
-    vc2 = find_disc(det2, "value_conflict", ct_key)
+
+    vc2 = find_disc(det2, vc_id)
     assert field(vc2, "status") == "resolved"
     assert field(find_claim(det2, ct_key), "current_value") == "2.5 cm"
-    events2 = list(field(det2, "new_events"))
-    assert len(events2) == 1
-    closed = events2[0]
-    assert field(closed, "action") == "closed"
-    assert field(closed, "discrepancy_id") == un_id
-    assert field(closed, "note") == "no longer observed"
-    assert field(closed, "fingerprint") is None
+
+    ev2 = [as_event_dict(e) for e in field(det2, "new_events")]
+    assert len(ev2) == 1, ev2
+    closed = ev2[0]
+    assert closed["discrepancy_id"] == un_id
+    assert closed["action"] == "closed"
+    assert closed["note"] == "no longer observed"
+    assert closed["fingerprint"] is None
+    assert closed["at"] == now2
+    assert closed["event_id"] == sha16(un_id + "|closed|" + now2)
 
     # Step 3
     now3 = "2026-12-09T14:00:00Z"
     o9 = make_obs(r2, attr_fact("Case thickness", "4 cm"))
-    obs3 = obs2 + [o9]
-    events_ledger3 = events_ledger + [event_to_dict(e) for e in events2]
-    ledger3 = Ledger(runs=list(runs), observations=list(obs3), events=list(events_ledger3))
+    observations3 = observations2 + [o9]
+    events3 = events2 + ev2
+    ledger3 = Ledger(runs=list(runs), observations=list(observations3), events=list(events3))
     det3 = discrepancy_detector.detect(ledger3, current, now=now3)
-    vc3 = find_disc(det3, "value_conflict", ct_key)
+
+    vc3 = find_disc(det3, vc_id)
     assert field(vc3, "status") == "open"
     assert list(field(vc3, "values")) == ["2 cm", "2.5 cm", "4 cm"]
     assert field(vc3, "opened_at") == now3
-    reopened = [
-        e for e in field(det3, "new_events")
-        if field(e, "discrepancy_id") == vc_id and field(e, "action") == "reopened"
-    ]
-    assert len(reopened) == 1
+
+    ev3 = [as_event_dict(e) for e in field(det3, "new_events")]
+    reopened = [e for e in ev3 if e["discrepancy_id"] == vc_id and e["action"] == "reopened"]
+    assert len(reopened) == 1, ev3
+    assert reopened[0]["at"] == now3
+    assert reopened[0]["event_id"] == sha16(vc_id + "|reopened|" + now3)
