@@ -1,104 +1,102 @@
 """Ledger Modeler: turns the fact ledger and detection results into tables."""
 
 import importlib.util
+import os
 import sys
-from pathlib import Path
 
 FIXED = ("extraction_run", "observation", "claim", "claim_value", "discrepancy",
          "discrepancy_observation", "audit_event", "open_discrepancy")
 
-_DISCREPANCY_KINDS = ["unstable", "value_conflict", "superseded", "low_support"]
-_DISCREPANCY_STATUSES = ["open", "accepted", "resolved"]
 
-# (name, type, nullable, accepted_values) per table, in FIXED order.
-_FIELDS = {
+def _tool_root():
+    d = os.path.dirname(os.path.abspath(__file__))
+    while True:
+        if os.path.basename(d) == "gen":
+            return os.path.dirname(d)
+        parent = os.path.dirname(d)
+        if parent == d:
+            return d
+        d = parent
+
+
+def _load_dep(slug, repo_root):
+    mod_name = slug.replace("-", "_")
+    rel = os.path.join("gen", slug)
+    base = os.path.join(repo_root, rel)
+    if not os.path.isdir(base):
+        base = os.path.join(_tool_root(), rel)
+    path = os.path.realpath(os.path.join(base, mod_name + ".py"))
+    existing = sys.modules.get(mod_name)
+    existing_file = getattr(existing, "__file__", None) if existing is not None else None
+    if existing_file and os.path.realpath(existing_file) == path:
+        return existing
+    spec = importlib.util.spec_from_file_location(mod_name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[mod_name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _get(obj, name):
+    if isinstance(obj, dict):
+        return obj[name]
+    return getattr(obj, name)
+
+
+_TABLES = {
     "extraction_run": [
-        ("run_id", "string", False, None),
-        ("kind", "string", False, None),
-        ("source_id", "string", False, None),
-        ("content_hash", "string", False, None),
-        ("model_name", "string", False, None),
-        ("prompt_version", "string", False, None),
-        ("pass_no", "bigint", False, None),
-        ("output_digest", "string", False, None),
-        ("started_at", "timestamp_tz", False, None),
+        ("run_id", "string", False), ("kind", "string", False),
+        ("source_id", "string", False), ("content_hash", "string", False),
+        ("model_name", "string", False), ("prompt_version", "string", False),
+        ("pass_no", "bigint", False), ("output_digest", "string", False),
+        ("started_at", "timestamp_tz", False),
     ],
     "observation": [
-        ("observation_id", "string", False, None),
-        ("run_id", "string", False, None),
-        ("claim_key", "string", False, None),
-        ("source_id", "string", False, None),
-        ("message_id", "string", True, None),
-        ("kind", "string", False, None),
-        ("entity_type", "string", False, None),
-        ("entity_name", "string", False, None),
-        ("attribute", "string", True, None),
-        ("value", "string", True, None),
-        ("relation", "string", True, None),
-        ("target_type", "string", True, None),
-        ("target_name", "string", True, None),
-        ("quote", "string", False, None),
-        ("location", "string", False, None),
-        ("confidence", "decimal(4,3)", False, None),
+        ("observation_id", "string", False), ("run_id", "string", False),
+        ("claim_key", "string", False), ("source_id", "string", False),
+        ("message_id", "string", True), ("kind", "string", False),
+        ("entity_type", "string", False), ("entity_name", "string", False),
+        ("attribute", "string", True), ("value", "string", True),
+        ("relation", "string", True), ("target_type", "string", True),
+        ("target_name", "string", True), ("quote", "string", False),
+        ("location", "string", False), ("confidence", "decimal(4,3)", False),
     ],
     "claim": [
-        ("claim_key", "string", False, None),
-        ("kind", "string", False, None),
-        ("entity_type", "string", False, None),
-        ("entity_name", "string", False, None),
-        ("subject", "string", True, None),
-        ("target_name", "string", True, None),
-        ("current_value", "string", True, None),
-        ("support", "bigint", False, None),
-        ("runs", "bigint", False, None),
-        ("first_seen", "timestamp_tz", False, None),
-        ("last_seen", "timestamp_tz", False, None),
+        ("claim_key", "string", False), ("kind", "string", False),
+        ("entity_type", "string", False), ("entity_name", "string", False),
+        ("subject", "string", True), ("target_name", "string", True),
+        ("current_value", "string", True), ("support", "bigint", False),
+        ("runs", "bigint", False), ("first_seen", "timestamp_tz", False),
+        ("last_seen", "timestamp_tz", False),
     ],
     "claim_value": [
-        ("claim_key", "string", False, None),
-        ("value", "string", False, None),
-        ("observations", "bigint", False, None),
-        ("first_seen", "timestamp_tz", False, None),
-        ("last_seen", "timestamp_tz", False, None),
+        ("claim_key", "string", False), ("value", "string", False),
+        ("observations", "bigint", False), ("first_seen", "timestamp_tz", False),
+        ("last_seen", "timestamp_tz", False),
     ],
     "discrepancy": [
-        ("discrepancy_id", "string", False, None),
-        ("kind", "string", False, _DISCREPANCY_KINDS),
-        ("claim_key", "string", False, None),
-        ("status", "string", False, _DISCREPANCY_STATUSES),
-        ("observed_values", "string", False, None),
-        ("source_ids", "string", False, None),
-        ("suggested_check", "string", False, None),
-        ("opened_at", "timestamp_tz", True, None),
+        ("discrepancy_id", "string", False), ("kind", "string", False),
+        ("claim_key", "string", False), ("status", "string", False),
+        ("observed_values", "string", False), ("source_ids", "string", False),
+        ("suggested_check", "string", False), ("opened_at", "timestamp_tz", True),
     ],
     "discrepancy_observation": [
-        ("discrepancy_id", "string", False, None),
-        ("observation_id", "string", False, None),
+        ("discrepancy_id", "string", False), ("observation_id", "string", False),
     ],
     "audit_event": [
-        ("event_id", "string", False, None),
-        ("occurred_at", "timestamp_tz", False, None),
-        ("discrepancy_id", "string", False, None),
-        ("action", "string", False, None),
-        ("actor", "string", False, None),
-        ("note", "string", True, None),
-        ("value", "string", True, None),
-        ("fingerprint", "string", True, None),
+        ("event_id", "string", False), ("occurred_at", "timestamp_tz", False),
+        ("discrepancy_id", "string", False), ("action", "string", False),
+        ("actor", "string", False), ("note", "string", True),
+        ("value", "string", True), ("fingerprint", "string", True),
     ],
     "open_discrepancy": [
-        ("discrepancy_id", "string", False, None),
-        ("kind", "string", False, None),
-        ("entity_type", "string", False, None),
-        ("entity_name", "string", False, None),
-        ("subject", "string", True, None),
-        ("target_name", "string", True, None),
-        ("current_value", "string", True, None),
-        ("observed_values", "string", False, None),
-        ("support", "bigint", False, None),
-        ("runs", "bigint", False, None),
-        ("suggested_check", "string", False, None),
-        ("evidence", "string", False, None),
-        ("opened_at", "timestamp_tz", True, None),
+        ("discrepancy_id", "string", False), ("kind", "string", False),
+        ("entity_type", "string", False), ("entity_name", "string", False),
+        ("subject", "string", True), ("target_name", "string", True),
+        ("current_value", "string", True), ("observed_values", "string", False),
+        ("support", "bigint", False), ("runs", "bigint", False),
+        ("suggested_check", "string", False), ("evidence", "string", False),
+        ("opened_at", "timestamp_tz", True),
     ],
 }
 
@@ -113,54 +111,23 @@ _KEYS = {
     "open_discrepancy": ["discrepancy_id"],
 }
 
-# (from table, from field, to table, to field)
+_ACCEPTED = {
+    ("discrepancy", "kind"): ["unstable", "value_conflict", "superseded",
+                              "low_support", "dropped", "contradiction"],
+    ("discrepancy", "status"): ["open", "accepted", "resolved"],
+}
+
 _RELATIONSHIPS = [
-    ("observation", "run_id", "extraction_run", "run_id"),
-    ("claim_value", "claim_key", "claim", "claim_key"),
-    ("discrepancy", "claim_key", "claim", "claim_key"),
-    ("discrepancy_observation", "discrepancy_id", "discrepancy", "discrepancy_id"),
-    ("discrepancy_observation", "observation_id", "observation", "observation_id"),
-    ("open_discrepancy", "discrepancy_id", "discrepancy", "discrepancy_id"),
+    ("observation", "run_id", "extraction_run"),
+    ("claim_value", "claim_key", "claim"),
+    ("discrepancy", "claim_key", "claim"),
+    ("discrepancy_observation", "discrepancy_id", "discrepancy"),
+    ("discrepancy_observation", "observation_id", "observation"),
+    ("open_discrepancy", "discrepancy_id", "discrepancy"),
 ]
 
 
-def _get(obj, key):
-    if isinstance(obj, dict):
-        return obj[key]
-    return getattr(obj, key)
-
-
-def _tool_root():
-    for parent in Path(__file__).resolve().parents:
-        if parent.name == "gen":
-            return parent.parent
-    return Path(__file__).resolve().parent
-
-
-def _load(slug, repo_root):
-    modname = slug.replace("-", "_")
-    directory = Path(repo_root) / "gen" / slug
-    if not directory.is_dir():
-        directory = _tool_root() / "gen" / slug
-    path = (directory / f"{modname}.py").resolve()
-    existing = sys.modules.get(modname)
-    existing_file = getattr(existing, "__file__", None) if existing is not None else None
-    if existing_file and Path(existing_file).resolve() == path:
-        return existing
-    spec = importlib.util.spec_from_file_location(modname, str(path))
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[modname] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-def _cell(value):
-    if value is None:
-        return None
-    return str(value)
-
-
-def _fact_value(value):
+def _value_text(value):
     if value is None:
         return None
     if isinstance(value, bool):
@@ -168,31 +135,20 @@ def _fact_value(value):
     return str(value)
 
 
-def _location_text(evidence):
-    loc = _get(evidence, "location")
-    return f"chars {_get(loc, 'start')}-{_get(loc, 'end')}"
+def model_ledger(ledger, detection, *, reserved=(), repo_root="."):
+    fp = _load_dep("fp-records", repo_root)
+    rl = _load_dep("record-loader", repo_root)
 
-
-def _names(reserved):
     used = set(reserved)
     names = {}
     for name in FIXED:
         final = name
-        if final in used:
-            n = 2
-            while f"{name}_{n}" in used:
-                n += 1
-            final = f"{name}_{n}"
+        n = 2
+        while final in used:
+            final = "%s_%d" % (name, n)
+            n += 1
         used.add(final)
         names[name] = final
-    return names
-
-
-def model_ledger(ledger, detection, *, reserved=(), repo_root="."):
-    fp_records = _load("fp-records", repo_root)
-    record_loader = _load("record-loader", repo_root)
-
-    names = _names(reserved)
 
     runs = list(_get(ledger, "runs"))
     observations = list(_get(ledger, "observations"))
@@ -204,165 +160,109 @@ def model_ledger(ledger, detection, *, reserved=(), repo_root="."):
     source_ids = sorted({_get(r, "source_id") for r in runs})
 
     entity_types = []
-    for table in FIXED:
+    for name in FIXED:
         fields = [
-            fp_records.Field(name=fname, type=ftype, nullable=fnull,
-                             description=None, accepted_values=accepted)
-            for fname, ftype, fnull, accepted in _FIELDS[table]
+            fp.Field(name=fname, type=ftype, nullable=fnull, description=None,
+                     accepted_values=(list(_ACCEPTED[(name, fname)])
+                                      if (name, fname) in _ACCEPTED else None))
+            for fname, ftype, fnull in _TABLES[name]
         ]
-        entity_types.append(fp_records.EntityType(
-            name=names[table],
-            description=None,
-            primary_key=list(_KEYS[table]),
-            fields=fields,
-            source_ids=list(source_ids),
-        ))
+        entity_types.append(fp.EntityType(
+            name=names[name], description=None,
+            primary_key=list(_KEYS[name]), fields=fields,
+            source_ids=list(source_ids)))
 
-    relationships = [
-        fp_records.Relationship(
-            name=f"{names[from_t]}_{from_f}",
-            from_entity=names[from_t],
-            from_fields=[from_f],
-            to_entity=names[to_t],
-            to_fields=[to_f],
-            nullable=False,
-        )
-        for from_t, from_f, to_t, to_f in _RELATIONSHIPS
-    ]
+    relationships = []
+    for from_t, from_f, to_t in _RELATIONSHIPS:
+        relationships.append(fp.Relationship(
+            name="%s_%s" % (names[from_t], from_f),
+            from_entity=names[from_t], from_fields=[from_f],
+            to_entity=names[to_t], to_fields=list(_KEYS[to_t]),
+            nullable=False))
 
-    model = fp_records.LogicalModel(entity_types=entity_types,
-                                    relationships=relationships)
+    model = fp.LogicalModel(entity_types=entity_types, relationships=relationships)
 
-    rows = {table: [] for table in FIXED}
+    rows = {name: [] for name in FIXED}
 
     for r in runs:
         rows["extraction_run"].append([
-            _cell(_get(r, "run_id")),
-            _cell(_get(r, "kind")),
-            _cell(_get(r, "source_id")),
-            _cell(_get(r, "content_hash")),
-            _cell(_get(r, "model")),
-            _cell(_get(r, "prompt_version")),
-            _cell(_get(r, "pass_no")),
-            _cell(_get(r, "output_digest")),
-            _cell(_get(r, "started_at")),
+            _get(r, "run_id"), _get(r, "kind"), _get(r, "source_id"),
+            _get(r, "content_hash"), _get(r, "model"), _get(r, "prompt_version"),
+            str(_get(r, "pass_no")), _get(r, "output_digest"), _get(r, "started_at"),
         ])
 
-    obs_by_id = {}
+    obs_info = {}
     for o in observations:
         fact = _get(o, "fact")
-        evidence = _get(fact, "evidence")
-        source_id = _cell(_get(evidence, "source_id"))
-        message_id = _cell(_get(o, "message_id"))
-        quote = _cell(_get(evidence, "quote"))
-        location = _location_text(evidence)
-        obs_id = _cell(_get(o, "observation_id"))
-        obs_by_id[obs_id] = (source_id, message_id, quote, location)
+        ev = fact["evidence"]
+        loc = ev["location"]
+        location = "chars %s-%s" % (loc["start"], loc["end"])
+        message_id = _get(o, "message_id")
+        obs_info[_get(o, "observation_id")] = (
+            ev["source_id"], message_id, location, ev["quote"])
         rows["observation"].append([
-            obs_id,
-            _cell(_get(o, "run_id")),
-            _cell(_get(o, "claim_key")),
-            source_id,
-            message_id,
-            _cell(_get(fact, "kind")),
-            _cell(_get(fact, "entity_type")),
-            _cell(_get(fact, "entity_name")),
-            _cell(_get(fact, "attribute")),
-            _fact_value(_get(fact, "value")),
-            _cell(_get(fact, "relation")),
-            _cell(_get(fact, "target_type")),
-            _cell(_get(fact, "target_name")),
-            quote,
-            location,
-            _cell(_get(evidence, "confidence")),
+            _get(o, "observation_id"), _get(o, "run_id"), _get(o, "claim_key"),
+            ev["source_id"], message_id, fact["kind"], fact["entity_type"],
+            fact["entity_name"], fact["attribute"], _value_text(fact["value"]),
+            fact["relation"], fact["target_type"], fact["target_name"],
+            ev["quote"], location, str(ev["confidence"]),
         ])
 
-    claims_by_key = {}
+    claim_by_key = {}
     for c in claims:
-        claims_by_key[_get(c, "claim_key")] = c
+        claim_by_key[_get(c, "claim_key")] = c
         rows["claim"].append([
-            _cell(_get(c, "claim_key")),
-            _cell(_get(c, "kind")),
-            _cell(_get(c, "entity_type")),
-            _cell(_get(c, "entity_name")),
-            _cell(_get(c, "subject")),
-            _cell(_get(c, "target_name")),
-            _cell(_get(c, "current_value")),
-            _cell(_get(c, "support")),
-            _cell(_get(c, "runs")),
-            _cell(_get(c, "first_seen")),
-            _cell(_get(c, "last_seen")),
+            _get(c, "claim_key"), _get(c, "kind"), _get(c, "entity_type"),
+            _get(c, "entity_name"), _get(c, "subject"), _get(c, "target_name"),
+            _get(c, "current_value"), str(_get(c, "support")), str(_get(c, "runs")),
+            _get(c, "first_seen"), _get(c, "last_seen"),
         ])
 
     for v in values:
         rows["claim_value"].append([
-            _cell(_get(v, "claim_key")),
-            _cell(_get(v, "value")),
-            _cell(_get(v, "observations")),
-            _cell(_get(v, "first_seen")),
-            _cell(_get(v, "last_seen")),
+            _get(v, "claim_key"), _get(v, "value"), str(_get(v, "observations")),
+            _get(v, "first_seen"), _get(v, "last_seen"),
         ])
 
     for d in discrepancies:
-        disc_id = _cell(_get(d, "discrepancy_id"))
-        observed = " / ".join(str(x) for x in _get(d, "values"))
-        obs_ids = [str(x) for x in _get(d, "observation_ids")]
+        observed = " / ".join(_get(d, "values"))
+        obs_ids = list(_get(d, "observation_ids"))
         rows["discrepancy"].append([
-            disc_id,
-            _cell(_get(d, "kind")),
-            _cell(_get(d, "claim_key")),
-            _cell(_get(d, "status")),
-            observed,
-            ", ".join(str(x) for x in _get(d, "source_ids")),
-            _cell(_get(d, "suggested_check")),
-            _cell(_get(d, "opened_at")),
+            _get(d, "discrepancy_id"), _get(d, "kind"), _get(d, "claim_key"),
+            _get(d, "status"), observed, ", ".join(_get(d, "source_ids")),
+            _get(d, "suggested_check"), _get(d, "opened_at"),
         ])
-        for obs_id in obs_ids:
-            rows["discrepancy_observation"].append([disc_id, obs_id])
+        for oid in obs_ids:
+            rows["discrepancy_observation"].append([_get(d, "discrepancy_id"), oid])
         if _get(d, "status") == "open":
-            claim = claims_by_key[_get(d, "claim_key")]
+            c = claim_by_key[_get(d, "claim_key")]
             lines = []
-            for obs_id in obs_ids:
-                source_id, message_id, quote, location = obs_by_id[obs_id]
-                where = f"message {message_id}" if message_id else location
-                lines.append(f'{source_id} [{where}]: "{quote}"')
+            for oid in obs_ids:
+                src, message_id, location, quote = obs_info[oid]
+                where = ("message %s" % message_id) if message_id is not None else location
+                lines.append('%s [%s]: "%s"' % (src, where, quote))
             rows["open_discrepancy"].append([
-                disc_id,
-                _cell(_get(d, "kind")),
-                _cell(_get(claim, "entity_type")),
-                _cell(_get(claim, "entity_name")),
-                _cell(_get(claim, "subject")),
-                _cell(_get(claim, "target_name")),
-                _cell(_get(claim, "current_value")),
-                observed,
-                _cell(_get(claim, "support")),
-                _cell(_get(claim, "runs")),
-                _cell(_get(d, "suggested_check")),
-                "\n".join(lines),
-                _cell(_get(d, "opened_at")),
+                _get(d, "discrepancy_id"), _get(d, "kind"),
+                _get(c, "entity_type"), _get(c, "entity_name"), _get(c, "subject"),
+                _get(c, "target_name"), _get(c, "current_value"), observed,
+                str(_get(c, "support")), str(_get(c, "runs")),
+                _get(d, "suggested_check"), "\n".join(lines), _get(d, "opened_at"),
             ])
 
     for e in events:
         rows["audit_event"].append([
-            _cell(_get(e, "event_id")),
-            _cell(_get(e, "at")),
-            _cell(_get(e, "discrepancy_id")),
-            _cell(_get(e, "action")),
-            _cell(_get(e, "actor")),
-            _cell(_get(e, "note")),
-            _cell(_get(e, "value")),
-            _cell(_get(e, "fingerprint")),
+            _get(e, "event_id"), _get(e, "at"), _get(e, "discrepancy_id"),
+            _get(e, "action"), _get(e, "actor"), _get(e, "note"),
+            _get(e, "value"), _get(e, "fingerprint"),
         ])
 
-    batches = [
-        record_loader.RowBatch(
-            entity=names[table],
-            columns=[f[0] for f in _FIELDS[table]],
-            types=[f[1] for f in _FIELDS[table]],
-            rows=rows[table],
-            provenance=[],
-        )
-        for table in FIXED
-    ]
+    batches = []
+    for name in FIXED:
+        batches.append(rl.RowBatch(
+            entity=names[name],
+            columns=[f[0] for f in _TABLES[name]],
+            types=[f[1] for f in _TABLES[name]],
+            rows=rows[name],
+            provenance=[]))
 
     return model, batches
