@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:94c8bc4c0001f3e0505ef963954082078957d27833d0619a08b1da123cb1ca12",
+  "spec_bundle_hash": "sha256:7321b45c71b66e6a0cafe59d3826e5a4a82c36d21f45331c492fc106f28d74c2",
   "spec_bundle_parts": {
     "spec": "sha256:c0230d9c55c57fcf4b8aa7a04daeaa89387b7d1b0a6bd8826a2f2fff3a8f0330",
-    "dependency_code": "sha256:ce08d49de36f835d3d42556c3ab5e7cf8f7b1daa6b543442eff271021fd91270"
+    "dependency_code": "sha256:952c26dd921011fd5fafa5870099c75cc6b6aacdb53268a57351be4419bd2b60"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -44,7 +44,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-12T06:32:15Z",
+  "generated_at": "2026-12-12T19:11:01Z",
   "verification_run_id": "conversation-pipeline-attempt-11",
   "verification_report": {
     "component_id": "comp-conversation-pipeline",
@@ -116,7 +116,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
@@ -124,47 +124,47 @@
     "flagged": true,
     "matches": [
       {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
         "file": "specs/components/fact-ledger/acceptance/AC-LED-003.md",
-        "line": 14
+        "line": 14,
+        "risk_tier": "low",
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
         "file": "specs/components/ledger-pipeline/acceptance/AC-LPIPE-001.md",
-        "line": 27
+        "line": 27,
+        "risk_tier": "low",
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
         "file": "verification/fact-ledger/generated-test/test_ac_led_003.py",
-        "line": 59
+        "line": 59,
+        "risk_tier": "low",
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
         "file": "verification/fp-records/generated-test/test_ac_rec_005.py",
-        "line": 45
+        "line": 45,
+        "risk_tier": "low",
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
         "file": "verification/fp-records/generated-test/test_ac_rec_007.py",
-        "line": 41
+        "line": 41,
+        "risk_tier": "low",
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 127
+        "line": 127,
+        "risk_tier": "low",
+        "rule_id": "Hex High Entropy String"
       }
     ],
     "allowed": [],
     "unused_allowlist_entries": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "assets": [
     {
