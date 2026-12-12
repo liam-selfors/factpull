@@ -1,7 +1,7 @@
-# hotdocs-criterion: sha256:33137260793f478a406c250199a640c1906141eb98fcd8f003752de2d8d22c69
+# hotdocs-criterion: sha256:d968c7df58f3110ccfa848ad54fa26d3e1fd51a253d954db4e7b7f68fc857300
 import hashlib
 import json
-from pathlib import Path
+import os
 
 import ledger_pipeline
 
@@ -15,7 +15,7 @@ def _evidence():
 
 
 def _fact(**kw):
-    base = {
+    fact = {
         "kind": None,
         "entity_type": None,
         "entity_name": None,
@@ -27,8 +27,8 @@ def _fact(**kw):
         "relation": None,
         "evidence": _evidence(),
     }
-    base.update(kw)
-    return base
+    fact.update(kw)
+    return fact
 
 
 def _discrepancy_id(kind, claim_key):
@@ -36,23 +36,19 @@ def _discrepancy_id(kind, claim_key):
 
 
 def test_ac_lpipe_002_record_and_detect_counts(tmp_path):
-    sup = _fact(
-        kind="relationship",
-        entity_type="decision",
-        entity_name="Remove LCD",
-        relation="supersedes",
-        target_type="decision",
-        target_name="Basic LCD",
-    )
-    t2 = _fact(kind="attribute", entity_type="decision", entity_name="Case", attribute="thickness", value="2 cm")
-    t3 = _fact(kind="attribute", entity_type="decision", entity_name="Case", attribute="thickness", value="3 cm")
+    sup = _fact(kind="relationship", entity_type="decision", entity_name="Remove LCD",
+                relation="supersedes", target_type="decision", target_name="Basic LCD")
+    t2 = _fact(kind="attribute", entity_type="decision", entity_name="Case",
+               attribute="thickness", value="2 cm")
+    t3 = _fact(kind="attribute", entity_type="decision", entity_name="Case",
+               attribute="thickness", value="3 cm")
 
     x1 = {"source_id": "s", "pass_no": 1, "prompt_version": "p", "facts": [[sup, None], [t2, None]]}
     x2 = {"source_id": "s", "pass_no": 2, "prompt_version": "p", "facts": [[sup, None], [t3, None]]}
 
+    claim_key = "attribute|decision|case|thickness"
     d = tmp_path / "ledger"
     d.mkdir()
-    claim_key = "attribute|decision|case|thickness"
     event = {
         "event_id": "e0",
         "at": "2026-12-09T10:00:00Z",
@@ -63,12 +59,16 @@ def test_ac_lpipe_002_record_and_detect_counts(tmp_path):
         "value": "3 cm",
         "fingerprint": "2 cm|3 cm",
     }
-    (d / "audit.jsonl").write_text(
-        json.dumps(event, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8"
-    )
+    with open(d / "audit.jsonl", "w", encoding="utf-8") as fh:
+        fh.write(json.dumps(event, ensure_ascii=False, sort_keys=True) + "\n")
+
+    # Fresh repo_root without gen/ so the real dependencies load from the tool root.
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
 
     result = ledger_pipeline.record_and_detect(
-        [x1, x2], {"s": "h"}, ledger_dir=str(d), model_name="m", now="2026-12-09T11:00:00Z"
+        [x1, x2], {"s": "h"}, ledger_dir=str(d), model_name="m",
+        now="2026-12-09T11:00:00Z", repo_root=str(repo_root),
     )
 
     assert field(result, "runs_added") == 2
@@ -89,8 +89,8 @@ def test_ac_lpipe_002_record_and_detect_counts(tmp_path):
     assert len(rows) == 1
     assert rows[0][value_idx] == "3 cm"
 
-    lines = [ln for ln in Path(d / "audit.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
-    assert len(lines) == 2
-    events = [json.loads(ln) for ln in lines]
+    with open(os.path.join(str(d), "audit.jsonl"), encoding="utf-8") as fh:
+        events = [json.loads(line) for line in fh if line.strip()]
+    assert len(events) == 2
     assert events[0]["event_id"] == "e0"
     assert events[1]["action"] == "accepted"

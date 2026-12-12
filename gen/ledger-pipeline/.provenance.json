@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:73920cc5127d413f4e35eeba296caefdfa0ac2ccff211c4ee82740a6ffa32dfa",
+  "spec_bundle_hash": "sha256:c3a5023a050efdb4d2f6abefae01ecfc827b92db05a01810acda1a94c8829ba3",
   "spec_bundle_parts": {
-    "spec": "sha256:6d0688f6cd0425a8c599c1b83f4e40c51343e0fa74135ec0b1d5065c1c80e927",
-    "dependency_code": "sha256:f480a7f772c027c06543665756927d4c51aec31a4c1bb12de17e300a34f1aa5a"
+    "spec": "sha256:1ecc762edee9254fe7544e3069e22cc0b56dcefe58c6c0779aae7ad454a03277",
+    "dependency_code": "sha256:685e22884697bbf1fee8c661687b211fa625855b45c53c34ae3fc927eb146cd7"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 2,
+  "attempts": 3,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T15:20:54Z",
-  "verification_run_id": "ledger-pipeline-attempt-2",
+  "generated_at": "2026-12-12T06:21:28Z",
+  "verification_run_id": "ledger-pipeline-attempt-3",
   "verification_report": {
     "component_id": "comp-ledger-pipeline",
     "criteria": [
@@ -88,6 +88,18 @@
           "prompt_version": "v1",
           "cache_hit": false
         }
+      },
+      {
+        "id": "AC-LPIPE-005",
+        "covers": "R-LPIPE-001",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       }
     ],
     "requirement_results": {
@@ -96,7 +108,7 @@
       "R-LPIPE-003": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8235294117647058,
+    "mutation_score": 0.9333333333333333,
     "mutation_error": null,
     "assets": [
       {
@@ -166,7 +178,7 @@
         "rule_id": "Hex High Entropy String",
         "risk_tier": "low",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 133
+        "line": 127
       }
     ],
     "allowed": [],

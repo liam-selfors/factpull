@@ -1,7 +1,6 @@
-# hotdocs-criterion: sha256:478724a9f24e16ae087dd5f78780f61f72df5b2cef12092009b66a6cbfac7090
+# hotdocs-criterion: sha256:a9b9d22a459d6f8badbf07c7c73cd68a8061b96bc5af45416b6a9d243ed5578d
 import dataclasses
 import importlib.util
-import inspect
 import sys
 from pathlib import Path
 
@@ -20,15 +19,14 @@ def load_module(path, module_name):
     return module
 
 
-def _tool_root():
+def tool_root():
     gen = next(p for p in Path(ledger_pipeline.__file__).resolve().parents if p.name == "gen")
     return gen.parent
 
 
-def _shared_module(path, module_name):
-    # Per dependency loading: a module already in sys.modules under the
-    # dependency's module name whose __file__ resolves to the same file is reused.
-    path = Path(path).resolve()
+def get_tool_module(slug):
+    module_name = slug.replace("-", "_")
+    path = (tool_root() / "gen" / slug / (module_name + ".py")).resolve()
     existing = sys.modules.get(module_name)
     if existing is not None:
         existing_file = getattr(existing, "__file__", None)
@@ -37,7 +35,7 @@ def _shared_module(path, module_name):
     return load_module(str(path), module_name)
 
 
-def _call(r, d):
+def call_pipeline(r, d):
     return ledger_pipeline.record_and_detect(
         [],
         {},
@@ -48,20 +46,16 @@ def _call(r, d):
     )
 
 
-def test_ac_lpipe_003_falls_back_to_tool_root(tmp_path):
+def test_ac_lpipe_003(tmp_path):
     r = tmp_path / "r"
     d = tmp_path / "d"
     r.mkdir()
     d.mkdir()
     assert not (r / "gen").exists()
+    assert list(r.iterdir()) == []
+    assert list(d.iterdir()) == []
 
-    tool_root = _tool_root()
-    fp_path = (tool_root / "gen" / "fp-records" / "fp_records.py").resolve()
-    assert fp_path.is_file()
-    fp_records = _shared_module(fp_path, "fp_records")
-    LogicalModel = fp_records.LogicalModel
-
-    first = _call(r, d)
+    first = call_pipeline(r, d)
 
     assert field(first, "runs_added") == 0
     assert field(first, "observations_added") == 0
@@ -70,23 +64,20 @@ def test_ac_lpipe_003_falls_back_to_tool_root(tmp_path):
     assert field(first, "resolved") == 0
     assert field(first, "open_by_kind") == {}
 
-    model = field(first, "model")
-    model_cls = type(model)
-    same_class_file = (
-        model_cls.__name__ == "LogicalModel"
-        and Path(inspect.getfile(model_cls)).resolve() == fp_path
-    )
-    assert isinstance(model, LogicalModel) or same_class_file
-    assert same_class_file
+    fp_records = get_tool_module("fp-records")
+    assert isinstance(field(first, "model"), fp_records.LogicalModel)
 
-    second = _call(r, d)
+    second = call_pipeline(r, d)
 
     assert (second == first) is True
-    altered = dataclasses.replace(first, open=1)
-    assert (second != altered) is True
 
-    lm_path = (tool_root / "gen" / "ledger-modeler" / "ledger_modeler.py").resolve()
-    assert lm_path.is_file()
-    ledger_modeler = _shared_module(lm_path, "ledger_modeler")
-    assert isinstance(ledger_pipeline.LEDGER_TABLES, tuple)
+    changed = dataclasses.replace(first, open=1)
+    assert field(changed, "open") == 1
+    for f in dataclasses.fields(first):
+        if f.name != "open":
+            assert getattr(changed, f.name) == getattr(first, f.name)
+    assert (second != changed) is True
+
+    ledger_modeler = get_tool_module("ledger-modeler")
     assert ledger_pipeline.LEDGER_TABLES == ledger_modeler.FIXED
+    assert isinstance(ledger_pipeline.LEDGER_TABLES, tuple)
