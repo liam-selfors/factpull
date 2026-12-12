@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:846290c2db6f55d57a8ddeea75222efbcd7592ab3d91ed4accd1498a8b39e602
+# hotdocs-criterion: sha256:6e6cd5e5ae9646c74cf1b57ea1234e421e12cafb80c5da04c9833dd285ff9f52
 from pathlib import Path
 
 import ledger_pipeline
@@ -28,7 +28,7 @@ def make_fact(entity_type, entity_name, source_id, quote):
     }
 
 
-def test_ac_lpipe_005_contradiction_detected_through_stub_call(tmp_path):
+def test_ac_lpipe_005_contradiction_via_stub_call(tmp_path):
     d = tmp_path
     fa = make_fact("action_item", "Reallocate to Llodra", "a", "to me")
     fb = make_fact("decision", "Allocate to Ader", "b", "Ader")
@@ -39,17 +39,19 @@ def test_ac_lpipe_005_contradiction_detected_through_stub_call(tmp_path):
 
     calls = []
 
-    def stub(prompt, lines, schema, *args, model=None, cache_dir=None, **kwargs):
+    def stub(*args, **kwargs):
+        prompt = args[0] if len(args) > 0 else kwargs.get("prompt")
+        lines = args[1] if len(args) > 1 else kwargs.get("lines")
+        schema = args[2] if len(args) > 2 else kwargs.get("schema")
         calls.append({
             "prompt": prompt,
             "lines": lines,
             "schema": schema,
-            "args": args,
-            "model": model,
-            "cache_dir": cache_dir,
-            "kwargs": kwargs,
+            "model": kwargs.get("model"),
+            "cache_dir": kwargs.get("cache_dir"),
         })
-        if "pairs" in (schema or {}).get("properties", {}):
+        props = (schema or {}).get("properties", {})
+        if "pairs" in props:
             return {"pairs": [{"a": 1, "b": 2, "confidence": 0.9}]}
         return {"groups": []}
 
@@ -64,26 +66,27 @@ def test_ac_lpipe_005_contradiction_detected_through_stub_call(tmp_path):
         cache_dir=str(d / "llm"),
     )
 
-    # The stub was called exactly once, with the contradiction schema, model "m", cache_dir d/"llm".
-    assert len(calls) == 1
+    # The stub was called exactly once, with the contradiction schema.
+    assert len(calls) == 1, calls
     only = calls[0]
-    assert "pairs" in only["schema"]["properties"]
+    assert isinstance(only["schema"], dict)
+    assert "pairs" in only["schema"].get("properties", {})
     assert only["model"] == "m"
     assert only["cache_dir"] is not None
     assert Path(only["cache_dir"]) == d / "llm"
 
-    # The result has open 1 and open_by_kind {"contradiction": 1}.
+    # Counts.
     assert field(result, "open") == 1
     assert dict(field(result, "open_by_kind")) == {"contradiction": 1}
 
-    # The discrepancy batch's one row has kind "contradiction" and the action item's claim key.
+    # The discrepancy batch's one row.
     batches = field(result, "batches")
     disc = [b for b in batches if field(b, "entity") == "discrepancy"]
-    assert len(disc) == 1
+    assert len(disc) == 1, [field(b, "entity") for b in batches]
     batch = disc[0]
     columns = list(field(batch, "columns"))
     rows = field(batch, "rows")
-    assert len(rows) == 1
+    assert len(rows) == 1, rows
     row = rows[0]
     assert row[columns.index("kind")] == "contradiction"
     assert row[columns.index("claim_key")] == "entity|action_item|reallocate to llodra"

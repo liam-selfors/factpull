@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:4fdb0e2d9dc27d0f56cd6111d1be76d0cd69b50433cfd4ba9d2051cc1db2db06
+# hotdocs-criterion: sha256:1e9e989e78857f079910192f3b526ee387cc9f3326380819f57718878c43d22d
 import json
 from pathlib import Path
 
@@ -38,8 +38,8 @@ def make_extractions():
     ]
 
 
-def test_ac_lpipe_004_matched_claims_conflict_and_ledger_keeps_raw_keys(tmp_path):
-    d = tmp_path / "work"
+def test_ac_lpipe_004_matched_claims_give_value_conflict(tmp_path):
+    d = tmp_path / "d"
     d.mkdir()
     calls = []
 
@@ -58,18 +58,15 @@ def test_ac_lpipe_004_matched_claims_conflict_and_ledger_keeps_raw_keys(tmp_path
         cache_dir=str(d / "llm"),
     )
 
-    # The stub was called once with model "m" and cache_dir d/"llm"
     assert len(calls) == 1
-    args, kwargs = calls[0]
+    _, kwargs = calls[0]
     assert kwargs.get("model") == "m"
     assert kwargs.get("cache_dir") is not None
     assert str(kwargs.get("cache_dir")) == str(d / "llm")
 
-    # open 1 and open_by_kind {"value_conflict": 1}
     assert field(result, "open") == 1
     assert dict(field(result, "open_by_kind")) == {"value_conflict": 1}
 
-    # The discrepancy batch's one row
     batches = field(result, "batches")
     disc = [b for b in batches if field(b, "entity") == "discrepancy"]
     assert len(disc) == 1
@@ -81,7 +78,6 @@ def test_ac_lpipe_004_matched_claims_conflict_and_ledger_keeps_raw_keys(tmp_path
     assert row[columns.index("claim_key")] == "attribute|risk|cmp deal misallocated|amount"
     assert row[columns.index("observed_values")] == "$4 mm / $5 mm"
 
-    # observations.jsonl's second observation keeps its raw claim key
     obs_path = d / "led" / "observations.jsonl"
     lines = [ln for ln in obs_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
     assert len(lines) >= 2
@@ -89,7 +85,7 @@ def test_ac_lpipe_004_matched_claims_conflict_and_ledger_keeps_raw_keys(tmp_path
     assert second["claim_key"] == "attribute|decision|original value|value"
 
 
-def test_ac_lpipe_004_without_matching_nothing_open(tmp_path):
+def test_ac_lpipe_004_without_match_model_no_conflict(tmp_path):
     d = tmp_path / "fresh"
     d.mkdir()
 
