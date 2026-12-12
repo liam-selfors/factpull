@@ -46,8 +46,11 @@ ensure_ascii=False)`.
    read(ledger_dir)`.
 4. `matched = claim-matcher canonicalize(ledger, current,
    model=match_model, cache_dir=cache_dir)`, passing `call=call` only
-   when `call` is not `None`; then `detection = discrepancy-detector
-   detect(matched, current, now=now)`. The ledger files keep the
+   when `call` is not `None`; then `pairs = claim-matcher
+   find_contradictions(matched, current, model=match_model,
+   cache_dir=cache_dir)` (again passing `call` only when given); then
+   `detection = discrepancy-detector detect(matched, current, now=now,
+   contradictions=pairs)`. The ledger files keep the
    observations as recorded; matching is redone on every build.
 5. `append(ledger_dir, [], [], detection.new_events)`; the ledger used
    from here on is `matched` with `detection.new_events` added to the

@@ -5,9 +5,9 @@ Implements: `specs/architecture/dependency-loading.md`
 One module file, `discrepancy_detector.py`.
 
 ```
-detect(ledger, current: dict[str, str], *, now: str, repo_root: str = ".") -> Detection
+detect(ledger, current: dict[str, str], *, now: str, contradictions: list = (), repo_root: str = ".") -> Detection
 discrepancy_id(kind: str, claim_key: str) -> str
-KINDS = ("unstable", "value_conflict", "superseded", "low_support")
+KINDS = ("unstable", "value_conflict", "superseded", "low_support", "dropped", "contradiction")
 ```
 
 `ledger` is a `fact-ledger` `Ledger`; `normalize` and `claim_key` are
@@ -63,11 +63,27 @@ not, in order of first observation, counting observations. The
 `value_conflict` of that claim when that discrepancy's status (see
 "Status and audit events") is `resolved`; otherwise, including after it
 is reopened, the value with most active observations, ties going to the
-one first observed.
+smallest value (Python string order), so the choice does not depend on
+the order observations were recorded in.
+
+## Dropped claims
+
+A source of `current` that has active runs may have a previous version:
+among its runs whose `content_hash` differs from `current[source]`, the
+one with the latest `started_at` (ties: later in the ledger) names it;
+the previous runs are the runs with that content hash and that run's
+`(model, prompt_version)`. A claim key that every previous run of a
+source observed, and that no active observation has, is a dropped
+claim. Dropped claims follow the other claims, in order of first
+previous observation. Each is a `Claim` with its fields from that
+observation's fact, `support` 0, `runs` the number of active runs of
+the source, `first_seen`/`last_seen` as for other claims, and
+`current_value` the value with most previous observations (ties: the
+smallest).
 
 ## Discrepancies
 
-In claim order, each claim gives, in this order:
+In claim order, each claim that is not dropped gives, in this order:
 
 - `unstable` when its group runs are at least 2 and `0 < support <
   runs` (the unstable condition), unless it is an attribute or
@@ -80,6 +96,24 @@ In claim order, each claim gives, in this order:
 - `low_support` when it does not meet the unstable condition, has exactly one active
   observation, and that observation's confidence is below `0.7`.
 
+Each dropped claim gives `dropped`, unless it is an attribute or
+relationship claim whose subject or target entity has a dropped entity
+claim. For `dropped`, `values` are the distinct values of its previous
+observations, sorted, `observation_ids` those observations' ids in
+ledger order, and `<q>` and `<s>` below come from the first of them.
+
+Then each pair of `contradictions`, in order, is a pair of claim keys
+`[a, b]`. When both are claims of this detection, they differ, and the
+pair was not given before in either order, it gives one
+`contradiction`: with `first` and `second` the two in claim order,
+`claim_key` is `first`, `discrepancy_id` is
+`discrepancy_id("contradiction", first + "||" + second)`, `values` are
+the two claims' labels, sorted, `observation_ids` both claims' active
+observations' ids in ledger order, and `source_ids` their sorted
+distinct sources. A claim's label is `<entity_type> "<entity_name>"`,
+followed for an attribute by `: <subject> = <current_value>` and for a
+relationship by ` <subject> "<target_name>"`.
+
 `discrepancy_id(kind, claim_key)` is the first 16 hex characters of
 the SHA-256 of `kind + "|" + claim_key`. `values` are the distinct
 active values, sorted; `observation_ids` the active observations' ids in
@@ -91,6 +125,8 @@ first active observation's quote and `<s>` its source id:
 - `value_conflict`: `Values differ: <values joined by " / ">. Check the quoted evidence and resolve to one value.`
 - `superseded`: `"<entity_name>" replaces "<target_name>". Confirm the earlier decision no longer holds.`
 - `low_support`: `One weak sighting (confidence <c>). Confirm "<q>" in <s>.`
+- `dropped`: `Seen in every pass of the previous version of <s> but in none of the current one. Check whether "<q>" was removed or missed.`
+- `contradiction`: `These claims disagree: <first's label> / <second's label>. Check which one holds now.`
 
 ## Status and audit events
 

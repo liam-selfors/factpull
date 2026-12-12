@@ -50,3 +50,4 @@ None.
 
 - Initial draft (disagreement as data, plan doc 2026-12-09).
 - Claims matched across names before detection (Liam, 2026-12-10).
+- Contradictions found and passed to detection (Liam, 2026-12-12).

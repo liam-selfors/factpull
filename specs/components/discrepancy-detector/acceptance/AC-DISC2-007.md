@@ -27,7 +27,7 @@ Then the unstable discrepancies are exactly, in order, those for "entity|risk|de
 And there is no unstable discrepancy for a2's claim (its entity Delay is unstable), for a5's claim (its target Bo is unstable)
   or for a10's claim (its target_key names the unstable "entity|person|cy")
 And the "Case" claim's current_value is "plastic" (the reopened resolution no longer counts; plastic and rubber tie and
-  plastic was observed first), the value_conflict for it has status "open",
+  plastic is the smaller string), the value_conflict for it has status "open",
   and new_events holds no event for it
 
 Given the same ledger without the reopened event

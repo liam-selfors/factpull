@@ -7,11 +7,16 @@ One module file, `claim_matcher.py`.
 ```
 canonicalize(ledger, current: dict[str, str], *, model: str | None, call=None, cache_dir: str | None = None,
              repo_root: str = ".") -> Ledger
+find_contradictions(ledger, current: dict[str, str], *, model: str | None, call=None,
+                    cache_dir: str | None = None, repo_root: str = ".") -> list[list[str]]
 same_span(a: dict, b: dict) -> bool
 ALIGN_PROMPT: str
 ALIGN_SCHEMA: dict
 BATCH = 300
 MIN_CONFIDENCE = 0.7
+CONTRA_PROMPT: str
+CONTRA_SCHEMA: dict
+CONTRA_TYPES = ("decision", "action_item", "commitment", "risk", "answer")
 ```
 
 `ledger` and the result are `fact-ledger` `Ledger`s; `claim_key` and
@@ -101,4 +106,43 @@ that claim key instead. `LlmError` is not caught.
 
 ```text
 Each numbered line is a claimed value of a property of some thing, with the words it comes from and its source. The same thing may be named differently on different lines. Group the lines that state the same property of the same real-world thing, so that their values ought to agree: a later line may repeat, update or correct an earlier one. Put a line in at most one group and leave it out unless it clearly belongs with another line. Return each group as its line numbers with your confidence from 0 to 1.
+```
+
+## Contradictions
+
+`find_contradictions` takes a ledger whose observations already carry
+canonical claim keys (the result of `canonicalize`) and returns pairs of
+claim keys that cannot both hold. It returns `[]` when `model` is
+`None`. The candidates are the distinct `claim_key`s of observations
+whose content hash equals `current[source]` and whose fact is an
+`attribute`, or an `entity` whose `entity_type` is in `CONTRA_TYPES`, in
+order of first such observation; with fewer than two it returns `[]`
+without a call. Otherwise they are sent in batches of at most `BATCH`,
+in order, each as one call `call(CONTRA_PROMPT, <lines>,
+CONTRA_SCHEMA, model=model, cache_dir=cache_dir)`. `<lines>` holds, for
+the `n`-th candidate of the batch (from 1) and that key's first such
+observation, `<n>. <entity_type> "<entity_name>"`, followed for an
+attribute by `: <attribute> = <value>` (as in Step 2), then
+` | "<quote>" | <source>`, joined by `\n`.
+
+A returned pair `{"a", "b", "confidence"}` is kept when `confidence >=
+MIN_CONFIDENCE`, `a` and `b` differ and lie between 1 and the batch
+size, and the two candidates' first observations have different
+sources. Kept pairs give `[<a's claim key>, <b's claim key>]`, in the
+order returned, batch by batch, without a pair already given in either
+order. `LlmError` is not caught.
+
+`CONTRA_SCHEMA` is exactly:
+
+```json
+{"type": "object", "additionalProperties": false, "required": ["pairs"],
+ "properties": {"pairs": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+   "required": ["a", "b", "confidence"],
+   "properties": {"a": {"type": "integer"}, "b": {"type": "integer"}, "confidence": {"type": "number"}}}}}}
+```
+
+`CONTRA_PROMPT` is exactly the text of this block:
+
+```text
+Each numbered line is a claim taken from a conversation: a decision, action item, commitment, risk, answer or property value, with the words it comes from and its source. Find pairs of lines from different sources that cannot both be true now, because one reverses, corrects or replaces what the other says about the same thing, for example a different owner, amount, date or outcome. Ignore pairs that only add detail or that concern different things. Return each pair as its two line numbers with your confidence from 0 to 1.
 ```
