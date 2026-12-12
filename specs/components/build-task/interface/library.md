@@ -39,7 +39,9 @@ dependency is reached through dependency loading with `repo_root`. The
    min_confidence=config.extract.min_confidence, reserved=<the table
    model's entity names>, passes=config.extract.passes,
    ledger_dir=<workspace>/.factpull/ledger, now=<the current UTC time
-   as YYYY-MM-DDTHH:MM:SSZ>)`. The ledger keeps every pass's
+   as YYYY-MM-DDTHH:MM:SSZ>, tables=<one dict {"source_id", "entity",
+   "columns", "rows"} per table read in step 3, in step 4's order, with
+   "entity" its profile's name>)`. The ledger keeps every pass's
    observations across builds, so discrepancies are tracked over time. The model used from here on has the table
    model's entity types and relationships followed by the conversation
    model's; with no table source, only the conversation model's.

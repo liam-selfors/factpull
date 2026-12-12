@@ -13,7 +13,7 @@ When main(["build", "--workspace", w]) is called with the fake dmt
 Then it returns 0 and stdout's lines start with
   "Read 0 table(s) from 0 source(s); skipped 0 source(s) of other kinds",
   "Read 1 conversation(s) with 1 message(s) from 1 source(s); 0 fact(s) kept, 0 rejected",
-  "Discrepancies: 0 open, 0 accepted, 0 resolved" and "Model: 15 entities, 14 relationships -> "
+  "Discrepancies: 0 open, 0 accepted, 0 resolved" and "Model: 17 entities, 15 relationships -> "
 And the DuckDB table main.message holds one row whose text is "We ship Friday."
 And the dmt log holds "compile", "plan", "apply" and "test" in that order
 ```

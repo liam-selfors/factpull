@@ -42,7 +42,9 @@ Components are a flat namespace; the layers below are for reading only.
 | ledger | `claim-matcher` | Canonical claim keys: names that share quoted evidence across passes merge; a model call groups attribute claims about the same property of the same thing across sources; another finds claims from different sources that contradict. | `fact-ledger`, `llm-client` |
 | ledger | `discrepancy-detector` | Claims, value history, current values and the four discrepancy kinds; status from audit events. | `fact-ledger` |
 | ledger | `ledger-modeler` | Ledger and detection into run, observation, claim, value, discrepancy, audit and open-discrepancy tables. | `fp-records`, `record-loader` |
-| ledger | `ledger-pipeline` | Records a build's passes, matches claims, detects, appends audit events, models the ledger. | `fact-ledger`, `claim-matcher`, `discrepancy-detector`, `ledger-modeler` |
+| ledger | `party-resolver` | People and companies across participants, fact entities and table rows: by email, by name keys, then a model call; `party` and `party_member` tables. | `fp-records`, `record-loader`, `llm-client` |
+| ledger | `cross-checker` | Pairs conversation claims with table rows about the same thing and has a model judge agreement; findings become `cross_source` discrepancies. | `llm-client` |
+| ledger | `ledger-pipeline` | Records a build's passes, matches claims, resolves parties, checks tables, detects, appends audit events, models the ledger. | `fact-ledger`, `claim-matcher`, `discrepancy-detector`, `ledger-modeler`, `party-resolver`, `cross-checker` |
 | model | `table-modeler` | Table profiles and inclusions into a LogicalModel, deterministically: one entity type per table, surrogate keys where none is found. | `fp-records`, `table-profiler` |
 | model | `schema-inferer` | Profiles and resolved facts into a LogicalModel; merges entity types across sources; repairs from dmt compile errors. | `fp-records`, `table-profiler`, `llm-client` |
 | model | `dmt-writer` | A LogicalModel into an output project: `models/factpull.yml`, `dmt_project.yml`, `profiles.yml`. | `fp-records` |
@@ -76,3 +78,4 @@ Components are a flat namespace; the layers below are for reading only.
 - Claim matching across names (Liam, 2026-12-10): claim-matcher; detector stops flagging instability that only echoes an unstable entity.
 - Dropped claims, contradictions across types and sources, order-free current-value tie-break (Liam, 2026-12-12).
 - Cleanup (Liam, 2026-12-12): one contradiction per entity pair; build applies destructive plans (D4, works around dmt#25).
+- Entity resolution and cross-source checks (Liam, 2026-12-12): party-resolver, cross-checker; detector kind `cross_source`. The planned `entity-resolver` and `value-normalizer` rows are superseded by these.

@@ -11,6 +11,6 @@ Given a workspace whose [model] provider is "none" and whose sources folder hold
   using DuckDB types VARCHAR for string, BIGINT for bigint, DECIMAL(p,s) for decimal(p,s) and TIMESTAMPTZ for timestamp_tz
 When main(["build", "--workspace", w]) is called with the fake dmt
 Then it returns 0, stdout's first lines start with "Read 3 table(s) from 3 source(s)", "Read 1 conversation(s) with 1 message(s)",
-  "Discrepancies: 0 open, 0 accepted, 0 resolved" and "Model: 18 entities, ",
+  "Discrepancies: 0 open, 0 accepted, 0 resolved" and "Model: 20 entities, ",
   the tables t, t_2 and t_3 hold one row each, and main.message holds one row whose text is "We ship Friday."
 ```

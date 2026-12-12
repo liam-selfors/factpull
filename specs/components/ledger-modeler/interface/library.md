@@ -63,7 +63,7 @@ fields `nullable` false unless marked `null`:
    timestamp_tz`.
 5. `discrepancy`: `discrepancy_id string` (key), `kind string`
    (`accepted_values` `["unstable", "value_conflict", "superseded",
-   "low_support", "dropped", "contradiction"]`), `claim_key string`, `status string`
+   "low_support", "dropped", "contradiction", "cross_source"]`), `claim_key string`, `status string`
    (`accepted_values` `["open", "accepted", "resolved"]`),
    `observed_values string`, `source_ids string`, `suggested_check
    string`, `opened_at timestamp_tz` null.

@@ -14,5 +14,6 @@ When the same call is made again
 Then its result == the first result is True, and != LedgerBuild with open 1 and every other field the same is True
 
 When LEDGER_TABLES is read
-Then it equals the FIXED tuple of the tool root's gen/ledger-modeler/ledger_modeler.py
+Then it equals the FIXED tuple of the tool root's gen/ledger-modeler/ledger_modeler.py followed by the FIXED tuple of
+  gen/party-resolver/party_resolver.py
 ```

@@ -5,9 +5,10 @@ Implements: `specs/architecture/dependency-loading.md`
 One module file, `discrepancy_detector.py`.
 
 ```
-detect(ledger, current: dict[str, str], *, now: str, contradictions: list = (), repo_root: str = ".") -> Detection
+detect(ledger, current: dict[str, str], *, now: str, contradictions: list = (), cross_source: list = (),
+       repo_root: str = ".") -> Detection
 discrepancy_id(kind: str, claim_key: str) -> str
-KINDS = ("unstable", "value_conflict", "superseded", "low_support", "dropped", "contradiction")
+KINDS = ("unstable", "value_conflict", "superseded", "low_support", "dropped", "contradiction", "cross_source")
 ```
 
 `ledger` is a `fact-ledger` `Ledger`; `normalize` and `claim_key` are
@@ -120,6 +121,18 @@ distinct sources. A claim's label is `<entity_type> "<entity_name>"`,
 followed for an attribute by `: <subject> = <current_value>` and for a
 relationship by ` <subject> "<target_name>"`.
 
+Last, each finding of `cross_source` (a `cross-checker` finding dict
+`{"claim_key", "source_id", "entity", "row", "column", "value",
+"confidence"}`), in order, whose `claim_key` is a claim of this
+detection, gives one `cross_source` discrepancy, skipping one whose id
+was already given: `claim_key` its claim key, `discrepancy_id`
+`discrepancy_id("cross_source", claim_key + "||" + source_id + "#" +
+entity + ":" + str(row))`, `values` the sorted pair of the claim's
+label and `<entity> row <row>: <column> = <value>`, `observation_ids`
+the claim's active observations' ids in ledger order, and `source_ids`
+the sorted distinct sources of those observations and the finding's
+`source_id`.
+
 `discrepancy_id(kind, claim_key)` is the first 16 hex characters of
 the SHA-256 of `kind + "|" + claim_key`. `values` are the distinct
 active values, sorted; `observation_ids` the active observations' ids in
@@ -133,6 +146,7 @@ first active observation's quote and `<s>` its source id:
 - `low_support`: `One weak sighting (confidence <c>). Confirm "<q>" in <s>.`
 - `dropped`: `Seen in every pass of the previous version of <s> but in none of the current one. Check whether "<q>" was removed or missed.`
 - `contradiction`: `These claims disagree: <first's label> / <second's label>. Check which one holds now.`
+- `cross_source`: `The conversations say <label>; <table source> row <row> has <column> = "<value>". Check which is right and correct the other.`
 
 ## Status and audit events
 

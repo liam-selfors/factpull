@@ -25,5 +25,5 @@ Then, for each entity type, the list of (name, type, nullable) of its fields is 
 And the primary keys are observation ["observation_id"], claim ["claim_key"], discrepancy ["discrepancy_id"],
   audit_event ["event_id"] and open_discrepancy ["discrepancy_id"]
 And only discrepancy.kind and discrepancy.status have accepted_values, discrepancy.kind's being ["unstable", "value_conflict",
-  "superseded", "low_support", "dropped", "contradiction"]
+  "superseded", "low_support", "dropped", "contradiction", "cross_source"]
 ```

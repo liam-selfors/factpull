@@ -10,7 +10,8 @@ MEDIA_TYPES = {"message/rfc822": "email", "application/mbox": "email", "text/vtt
 is_conversation_source(source) -> bool
 build_conversations(sources: list, *, model: str | None, cache_dir: str | None = None, max_chars: int = 6000,
                     min_confidence: float = 0.5, reserved: list[str] = (), call=None, passes: int = 1,
-                    ledger_dir: str | None = None, now: str | None = None, repo_root: str = ".") -> ConvBuild
+                    ledger_dir: str | None = None, now: str | None = None, tables: list[dict] = (),
+                    repo_root: str = ".") -> ConvBuild
 prompt_version(repo_root: str = ".") -> str
 ```
 
@@ -65,7 +66,9 @@ When `ledger_dir` is given, `ledger-pipeline`
 conversation source, read or skipped}, ledger_dir=ledger_dir,
 model_name=model, now=now, reserved=<reserved followed by the
 conversation model's entity type names>, match_model=model,
-cache_dir=cache_dir)` follows, passing `call=call` only when `call` is
+cache_dir=cache_dir, participants=<one dict per row of the
+conversation model's "participant" batch, keyed by its columns>,
+entities=<likewise for its "entity" batch>, tables=tables)` follows, passing `call=call` only when `call` is
 not `None`; `ledger` is its
 `LedgerBuild`, its model's entity types and relationships are appended
 to the conversation model's, and its batches to the conversation

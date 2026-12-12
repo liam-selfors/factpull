@@ -51,3 +51,4 @@ None.
 - Initial draft.
 - Extraction passes and the fact ledger (milestone 4).
 - Claim matching uses the extraction model, call and cache.
+- Passes participants, entities and the build's tables to the ledger (Liam, 2026-12-12).

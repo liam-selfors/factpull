@@ -3,7 +3,7 @@ id: comp-ledger-pipeline
 title: Ledger Pipeline
 status: draft
 owners: [factpull]
-depends_on: [comp-fact-ledger, comp-claim-matcher, comp-discrepancy-detector, comp-ledger-modeler]
+depends_on: [comp-fact-ledger, comp-claim-matcher, comp-discrepancy-detector, comp-ledger-modeler, comp-party-resolver, comp-cross-checker]
 realizes: [P-PULL-FACTS, P-BUILD-MODEL]
 sealed: false
 ---
@@ -51,3 +51,4 @@ None.
 - Initial draft (disagreement as data, plan doc 2026-12-09).
 - Claims matched across names before detection (Liam, 2026-12-10).
 - Contradictions found and passed to detection (Liam, 2026-12-12).
+- Parties and cross-source checks (Liam, 2026-12-12).

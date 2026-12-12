@@ -7,7 +7,8 @@ One module file, `ledger_pipeline.py`.
 ```
 record_and_detect(extractions: list[dict], current: dict[str, str], *, ledger_dir: str, model_name: str | None,
                   now: str, reserved: list[str] = (), match_model: str | None = None, call=None,
-                  cache_dir: str | None = None, repo_root: str = ".") -> LedgerBuild
+                  cache_dir: str | None = None, participants: list[dict] = (), entities: list[dict] = (),
+                  tables: list[dict] = (), repo_root: str = ".") -> LedgerBuild
 output_digest(facts: list) -> str
 LEDGER_TABLES: tuple[str, ...]
 ```
@@ -19,13 +20,17 @@ dict `{"source_id", "pass_no", "prompt_version", "facts"}`, where
 the `fp-records` `to_dict` form and `message_id` a string or `None`.
 `current` maps each source id now in the workspace to its content hash.
 `now` is a UTC time `YYYY-MM-DDTHH:MM:SSZ`. `fact-ledger`,
-`claim-matcher`, `discrepancy-detector` and `ledger-modeler` are reached through
+`claim-matcher`, `discrepancy-detector`, `ledger-modeler`,
+`party-resolver` and `cross-checker` are reached through
 dependency loading with `repo_root` (from `<repo_root>/gen/<slug>/` when
 it exists, else from the tool root, the parent of the `gen` directory
 holding `ledger_pipeline.py`).
 
-`LEDGER_TABLES` is `ledger-modeler`'s `FIXED`, written out as a literal tuple equal to it, so callers can keep
-their own table names clear of the ledger's.
+`LEDGER_TABLES` is `ledger-modeler`'s `FIXED` followed by
+`party-resolver`'s `FIXED`, written out as a literal tuple equal to
+them, so callers can keep their own table names clear of the ledger's.
+`participants`, `entities` and `tables` are passed to `party-resolver`
+and `cross-checker` in the forms they state.
 
 `output_digest(facts)` is the first 16 lowercase hex characters of the
 SHA-256 of `json.dumps(facts, sort_keys=True, separators=(",", ":"),
@@ -52,11 +57,21 @@ ensure_ascii=False)`.
    `detection = discrepancy-detector detect(matched, current, now=now,
    contradictions=pairs)`. The ledger files keep the
    observations as recorded; matching is redone on every build.
+4a. `party = party-resolver resolve_parties(participants, entities,
+   tables, model=match_model, cache_dir=cache_dir,
+   reserved=<reserved followed by ledger-modeler's FIXED>)`; then
+   `findings = cross-checker find_cross_source(detection.claims, tables,
+   party.parties, model=match_model, cache_dir=cache_dir)` (both passing
+   `call` only when given). When `findings` is not empty, `detection`
+   is replaced by `detect(matched, current, now=now,
+   contradictions=pairs, cross_source=findings)`.
 5. `append(ledger_dir, [], [], detection.new_events)`; the ledger used
    from here on is `matched` with `detection.new_events` added to the
    end of its events.
 6. `ledger-modeler model_ledger(that ledger, detection,
-   reserved=reserved)` gives `model` and `batches`.
+   reserved=reserved)` gives `model` and `batches`; the party model's
+   entity types and relationships are appended to that model, and its
+   batches to `batches`. `parties` is the number of `party.parties`.
 
 `runs_added` and `observations_added` count the runs and observations
 of step 2 whose ids were neither in `before` nor earlier in step 2.
