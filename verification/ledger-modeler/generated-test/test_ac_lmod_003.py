@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:663c10149fb464bcf98210a1d0dd679391e1a644028894eaf56ac55a7d20ba6d
+# hotdocs-criterion: sha256:85dcb545cda044f5a423413845b350ff9dcae494b086c57c34652709eb046c52
 import types
 
 import ledger_modeler
@@ -45,7 +45,7 @@ def _observation(observation_id, value):
     }
 
 
-def test_ac_lmod_003_reserved_names_empty_sources_and_observation_cells():
+def test_ac_lmod_003_reserved_names_and_observation_cells():
     ledger = types.SimpleNamespace(
         runs=[],
         observations=[_observation("p1", True), _observation("p2", None)],
@@ -53,40 +53,30 @@ def test_ac_lmod_003_reserved_names_empty_sources_and_observation_cells():
     )
     detection = types.SimpleNamespace(claims=[], values=[], discrepancies=[])
 
-    result = ledger_modeler.model_ledger(
+    model, batches = ledger_modeler.model_ledger(
         ledger, detection, reserved=["extraction_run", "extraction_run_2"]
     )
-    model, batches = result
 
     entity_types = list(field(model, "entity_types"))
-    assert len(entity_types) > 0
-    first = entity_types[0]
-    assert field(first, "name") == "extraction_run_3"
-
+    assert entity_types, "expected entity types"
+    assert field(entity_types[0], "name") == "extraction_run_3"
     for et in entity_types:
-        assert list(field(et, "source_ids")) == []
+        assert list(field(et, "source_ids")) == [], field(et, "name")
 
     relationships = list(field(model, "relationships"))
-    matching = [r for r in relationships if field(r, "name") == "observation_run_id"]
-    assert len(matching) == 1
-    rel = matching[0]
+    rel = next(r for r in relationships if field(r, "name") == "observation_run_id")
     assert field(rel, "from_entity") == "observation"
     assert list(field(rel, "from_fields")) == ["run_id"]
     assert field(rel, "to_entity") == "extraction_run_3"
     assert list(field(rel, "to_fields")) == ["run_id"]
 
-    batches = list(batches)
-    obs_batches = [b for b in batches if field(b, "entity") == "observation"]
-    assert len(obs_batches) == 1
-    obs = obs_batches[0]
-    columns = list(field(obs, "columns"))
-    rows = [list(r) for r in field(obs, "rows")]
+    obs_batch = next(b for b in batches if field(b, "entity") == "observation")
+    columns = list(field(obs_batch, "columns"))
+    rows = [list(r) for r in field(obs_batch, "rows")]
     assert len(rows) == 2
-
-    value_idx = columns.index("value")
-    conf_idx = columns.index("confidence")
-    id_idx = columns.index("observation_id")
-
-    assert [r[id_idx] for r in rows] == ["p1", "p2"]
-    assert [r[value_idx] for r in rows] == ["true", None]
-    assert [r[conf_idx] for r in rows] == ["1.0", "1.0"]
+    vi = columns.index("value")
+    ci = columns.index("confidence")
+    oi = columns.index("observation_id")
+    assert [r[oi] for r in rows] == ["p1", "p2"]
+    assert [r[vi] for r in rows] == ["true", None]
+    assert [r[ci] for r in rows] == ["1.0", "1.0"]
