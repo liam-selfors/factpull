@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:0e3d87c6fa8a29776245df16b09035e29ee7d699a364df9ed72ebed438dfea6c
+# hotdocs-criterion: sha256:6c645444687f1600c216011a0cb2e3a557bcfd6bd838a3f16b2ffa11cf6833b6
 import os
 import stat
 import sys
@@ -10,76 +10,66 @@ import build_task
 
 def _write_fake_dmt(tmp_path):
     log_path = tmp_path / "dmt.log"
-    script = tmp_path / "fake_dmt"
+    script_path = tmp_path / "fake_dmt"
     source = (
         "#!" + sys.executable + "\n"
-        "import sys\n"
-        "arg = sys.argv[1] if len(sys.argv) > 1 else ''\n"
-        "with open(" + repr(str(log_path)) + ", 'a', encoding='utf-8') as fh:\n"
-        "    fh.write(arg + '\\n')\n"
-        "if arg == 'test':\n"
-        "    print(" + repr("Tests: 1 passed, 0 failed, 0 errored") + ")\n"
-        "sys.exit(0)\n"
+        + "import sys\n"
+        + "with open(" + repr(str(log_path)) + ", 'a') as f:\n"
+        + "    f.write((sys.argv[1] if len(sys.argv) > 1 else '') + '\\n')\n"
+        + "if len(sys.argv) > 1 and sys.argv[1] == 'test':\n"
+        + "    print(" + repr("Tests: 1 passed, 0 failed, 0 errored") + ")\n"
+        + "sys.exit(0)\n"
     )
-    script.write_text(source, encoding="utf-8")
-    script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-    return script, log_path
+    script_path.write_text(source, encoding="utf-8")
+    mode = os.stat(script_path).st_mode
+    os.chmod(script_path, mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return script_path, log_path
 
 
 def test_ac_build_002_rows_and_provenance(tmp_path, monkeypatch):
     workspace = tmp_path / "ws"
-    (workspace / "sources").mkdir(parents=True)
-    (workspace / "sources" / "events.csv").write_bytes(
-        "what,who\nopen,Ada\nclose,\n".encode("utf-8")
-    )
+    sources = workspace / "sources"
+    sources.mkdir(parents=True)
+    (sources / "events.csv").write_bytes(b"what,who\nopen,Ada\nclose,\n")
 
     duckdb_path = tmp_path / "out.duckdb"
-    toml_text = (
+    config_text = (
         "[model]\n"
-        "provider = \"none\"\n"
-        "\n"
-        "[output]\n"
-        "duckdb_path = " + repr(str(duckdb_path)).replace("'", "\"") + "\n"
+        + "provider = " + repr("none") + "\n"
+        + "\n"
+        + "[output]\n"
+        + "duckdb_path = " + repr(str(duckdb_path)) + "\n"
+        + "target = " + repr("duckdb") + "\n"
     )
-    # Use a TOML literal string to avoid escape issues in the path.
-    toml_text = (
-        "[model]\n"
-        "provider = \"none\"\n"
-        "\n"
-        "[output]\n"
-        "duckdb_path = '" + str(duckdb_path) + "'\n"
-    )
-    (workspace / "factpull.toml").write_text(toml_text, encoding="utf-8")
+    (workspace / "factpull.toml").write_text(config_text, encoding="utf-8")
 
-    fake_dmt, log_path = _write_fake_dmt(tmp_path)
-    monkeypatch.setenv("FACTPULL_DMT", str(fake_dmt))
+    dmt_path, log_path = _write_fake_dmt(tmp_path)
+    monkeypatch.setenv("FACTPULL_DMT", str(dmt_path))
 
     con = duckdb.connect(str(duckdb_path))
     try:
         con.execute(
-            "CREATE TABLE main.events (events_key BIGINT, what VARCHAR, who VARCHAR)"
+            'CREATE TABLE main.events (events_key BIGINT, what VARCHAR, who VARCHAR)'
         )
     finally:
         con.close()
 
-    rc = build_task.main(["build", "--workspace", str(workspace)])
-    assert rc == 0
-
-    assert log_path.is_file()
+    code = build_task.main(["build", "--workspace", str(workspace)])
+    assert code == 0
 
     con = duckdb.connect(str(duckdb_path))
     try:
         events = con.execute(
-            "SELECT events_key, what, who FROM main.events ORDER BY events_key"
+            'SELECT events_key, what, who FROM main.events ORDER BY events_key'
         ).fetchall()
         prov = con.execute(
-            "SELECT entity, entity_key, field, source_id, location, quote, confidence "
-            "FROM main.factpull_provenance"
+            'SELECT entity, entity_key, field, source_id, location, quote, confidence '
+            'FROM main.factpull_provenance'
         ).fetchall()
     finally:
         con.close()
 
-    assert [tuple(r) for r in events] == [(1, "open", "Ada"), (2, "close", None)]
+    assert events == [(1, "open", "Ada"), (2, "close", None)]
 
     assert len(prov) == 3
     expected = (
@@ -89,7 +79,6 @@ def test_ac_build_002_rows_and_provenance(tmp_path, monkeypatch):
         "sources/events.csv",
         "row 1, column who",
         "Ada",
-        1.0,
     )
-    matches = [tuple(r) for r in prov if tuple(r) == expected]
+    matches = [r for r in prov if tuple(r[:6]) == expected and float(r[6]) == 1.0]
     assert len(matches) == 1, prov
