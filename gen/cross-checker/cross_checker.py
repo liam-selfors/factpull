@@ -2,7 +2,9 @@
 
 import importlib.util
 import os
+import re
 import sys
+from pathlib import Path
 
 CHECK_TYPES = ("decision", "action_item", "commitment", "risk", "answer")
 BATCH = 100
@@ -41,20 +43,21 @@ CHECK_SCHEMA = {
 }
 
 _PARTY_TYPES = ("person", "organization")
+_WS = re.compile(r"\s+")
 
 
-def _get(obj, name):
+def _get(obj, key):
     if isinstance(obj, dict):
-        return obj.get(name)
-    return getattr(obj, name, None)
+        return obj.get(key)
+    return getattr(obj, key, None)
 
 
-def _norm(t):
-    return " ".join((t or "").casefold().split())
+def norm(t):
+    return _WS.sub(" ", t.casefold()).strip()
 
 
-def _filled(cell):
-    return cell is not None and cell != ""
+def _empty(cell):
+    return cell is None or cell == ""
 
 
 def _cell(row, i):
@@ -65,12 +68,12 @@ def label_columns(rows, width):
     result = []
     for i in range(width):
         cells = [_cell(row, i) for row in rows]
-        cells = [c for c in cells if _filled(c)]
+        cells = [c for c in cells if not _empty(c)]
         if not cells:
             continue
         if not all(any(ch.isalpha() for ch in c) for c in cells):
             continue
-        normed = [_norm(c) for c in cells]
+        normed = [norm(c) for c in cells]
         if len(set(normed)) != len(normed):
             continue
         result.append(i)
@@ -81,9 +84,9 @@ def _bounded_in(needle, hay):
     start = hay.find(needle)
     while start != -1:
         end = start + len(needle)
-        before_ok = start == 0 or not hay[start - 1].isalnum()
-        after_ok = end == len(hay) or not hay[end].isalnum()
-        if before_ok and after_ok:
+        left_ok = start == 0 or not hay[start - 1].isalnum()
+        right_ok = end == len(hay) or not hay[end].isalnum()
+        if left_ok and right_ok:
             return True
         start = hay.find(needle, start + 1)
     return False
@@ -94,147 +97,137 @@ def _is_checked(claim):
     if kind == "attribute":
         return True
     if kind == "entity":
-        et = _get(claim, "entity_type")
-        return et in CHECK_TYPES or et in _PARTY_TYPES
+        etype = _get(claim, "entity_type")
+        return etype in CHECK_TYPES or etype in _PARTY_TYPES
     return False
 
 
 def _party_refs(claim, parties):
-    entity_type = _get(claim, "entity_type")
-    if entity_type not in _PARTY_TYPES:
-        return set()
-    name = _norm(_get(claim, "entity_name"))
-    refs = set()
+    etype = _get(claim, "entity_type")
+    if etype not in _PARTY_TYPES:
+        return []
+    name = norm(_get(claim, "entity_name"))
+    refs = []
     for party in parties:
-        if party.get("kind") != entity_type:
+        if _get(party, "kind") != etype:
             continue
-        members = party.get("members") or []
-        if not any(_norm(m.get("name")) == name for m in members):
+        members = _get(party, "members")
+        if not any(norm(_get(m, "name")) == name for m in members):
             continue
         for m in members:
-            if m.get("member_kind") == "table_row":
-                refs.add(m.get("member_ref"))
+            if _get(m, "member_kind") == "table_row":
+                refs.append(_get(m, "member_ref"))
     return refs
 
 
-def _claim_rows(claim, tables, labels, parties):
-    name = _norm(_get(claim, "entity_name"))
+def _claim_rows(claim, tables, label_cols, parties):
+    name = norm(_get(claim, "entity_name"))
     refs = _party_refs(claim, parties)
     found = []
-    for t_index, table in enumerate(tables):
+    for ti, table in enumerate(tables):
         entity = table["entity"]
-        for r_index, row in enumerate(table["rows"]):
-            n = r_index + 1
-            match = False
-            for i in labels[t_index]:
-                cell = _cell(row, i)
-                if _filled(cell):
-                    text = _norm(cell)
-                    if len(text) >= 6 and _bounded_in(text, name):
-                        match = True
-                        break
-            if not match and refs:
-                if f"{entity}:{n}" in refs or f"{entity}:{n}:org" in refs:
-                    match = True
-            if match:
-                found.append((t_index, r_index))
+        for ri, row in enumerate(table["rows"]):
+            n = ri + 1
+            by_label = False
+            for ci in label_cols[ti]:
+                cell = _cell(row, ci)
+                if _empty(cell):
+                    continue
+                text = norm(cell)
+                if len(text) >= 6 and _bounded_in(text, name):
+                    by_label = True
+                    break
+            exact = "%s:%d" % (entity, n)
+            by_party = any(r == exact or r.startswith(exact + ":") for r in refs)
+            if by_label or by_party:
+                found.append((ti, ri))
                 if len(found) >= MAX_ROWS:
                     return found
     return found
 
 
-def _line(n, claim, table, r_index):
-    text = f'{n}. Claim: {_get(claim, "entity_type")} "{_get(claim, "entity_name")}"'
+def _line(n, claim, table, ri):
+    text = '%d. Claim: %s "%s"' % (n, _get(claim, "entity_type"), _get(claim, "entity_name"))
     if _get(claim, "kind") == "attribute":
-        text += f': {_get(claim, "subject")} = {_get(claim, "current_value")}'
-    row = table["rows"][r_index]
+        text += ": %s = %s" % (_get(claim, "subject"), _get(claim, "current_value"))
+    row = table["rows"][ri]
     cells = []
-    for i, column in enumerate(table["columns"]):
-        cell = _cell(row, i)
-        if _filled(cell):
-            cells.append(f"{column}={cell}")
-    text += f' | Row {r_index + 1} of {table["entity"]} ({table["source_id"]}): ' + "; ".join(cells)
+    for ci, col in enumerate(table["columns"]):
+        cell = _cell(row, ci)
+        if not _empty(cell):
+            cells.append("%s=%s" % (col, cell))
+    text += " | Row %d of %s (%s): %s" % (ri + 1, table["entity"], table["source_id"], "; ".join(cells))
     return text
 
 
 def _tool_root():
-    here = os.path.dirname(os.path.abspath(__file__))
-    while True:
-        if os.path.basename(here) == "gen":
-            return os.path.dirname(here)
-        parent = os.path.dirname(here)
-        if parent == here:
-            return None
-        here = parent
+    for parent in Path(os.path.abspath(__file__)).parents:
+        if parent.name == "gen":
+            return parent.parent
+    return None
 
 
-def _load_llm_client(repo_root):
-    directory = os.path.join(repo_root, "gen", "llm-client")
-    if not os.path.isdir(directory):
-        directory = os.path.join(_tool_root(), "gen", "llm-client")
-    path = os.path.realpath(os.path.join(directory, "llm_client.py"))
-    existing = sys.modules.get("llm_client")
-    if existing is not None:
-        existing_file = getattr(existing, "__file__", None)
-        if existing_file and os.path.realpath(existing_file) == path:
-            return existing
-    spec = importlib.util.spec_from_file_location("llm_client", path)
+def _load_dependency(slug, repo_root):
+    mod_name = slug.replace("-", "_")
+    directory = Path(repo_root) / "gen" / slug
+    if not directory.is_dir():
+        directory = _tool_root() / "gen" / slug
+    path = os.path.realpath(directory / (mod_name + ".py"))
+    existing = sys.modules.get(mod_name)
+    existing_file = getattr(existing, "__file__", None) if existing is not None else None
+    if existing_file and os.path.realpath(existing_file) == path:
+        return existing
+    spec = importlib.util.spec_from_file_location(mod_name, path)
     module = importlib.util.module_from_spec(spec)
-    sys.modules["llm_client"] = module
+    sys.modules[mod_name] = module
     spec.loader.exec_module(module)
     return module
 
 
 def find_cross_source(claims, tables, parties, *, model, call=None, cache_dir=None, repo_root="."):
-    labels = [label_columns(t["rows"], len(t["columns"])) for t in tables]
+    label_cols = [label_columns(t["rows"], len(t["columns"])) for t in tables]
     candidates = []
     for claim in claims:
         if not _is_checked(claim):
             continue
-        for t_index, r_index in _claim_rows(claim, tables, labels, parties):
-            candidates.append((claim, t_index, r_index))
+        for ti, ri in _claim_rows(claim, tables, label_cols, parties):
+            candidates.append((claim, ti, ri))
     if model is None or not candidates:
         return []
     if call is None:
-        call = _get(_load_llm_client(repo_root), "call")
+        call = _load_dependency("llm-client", repo_root).call
     findings = []
     seen = set()
     for start in range(0, len(candidates), BATCH):
         batch = candidates[start:start + BATCH]
-        lines = "\n".join(
-            _line(n, claim, tables[t_index], r_index)
-            for n, (claim, t_index, r_index) in enumerate(batch, 1)
-        )
-        reply = call(CHECK_PROMPT, lines, CHECK_SCHEMA, model=model, cache_dir=cache_dir)
-        for check in _get(reply, "checks") or []:
+        lines = [_line(i + 1, c, tables[ti], ri) for i, (c, ti, ri) in enumerate(batch)]
+        result = call(CHECK_PROMPT, "\n".join(lines), CHECK_SCHEMA, model=model, cache_dir=cache_dir)
+        for check in _get(result, "checks") or []:
             if _get(check, "verdict") != "disagrees":
                 continue
             confidence = _get(check, "confidence")
-            if not confidence >= MIN_CONFIDENCE:
+            if confidence < MIN_CONFIDENCE:
                 continue
             n = _get(check, "n")
             if not 1 <= n <= len(batch):
                 continue
-            claim, t_index, r_index = batch[n - 1]
-            table = tables[t_index]
-            row = table["rows"][r_index]
+            claim, ti, ri = batch[n - 1]
+            table = tables[ti]
             column = _get(check, "column")
-            value = None
-            for i, name in enumerate(table["columns"]):
-                if name == column and _filled(_cell(row, i)):
-                    value = row[i]
-                    break
-            if value is None:
+            if column not in table["columns"]:
                 continue
-            key = (_get(claim, "claim_key"), table["source_id"], table["entity"], r_index + 1)
+            value = _cell(table["rows"][ri], table["columns"].index(column))
+            if _empty(value):
+                continue
+            key = (_get(claim, "claim_key"), table["source_id"], table["entity"], ri + 1)
             if key in seen:
                 continue
             seen.add(key)
             findings.append({
                 "claim_key": key[0],
-                "source_id": key[1],
-                "entity": key[2],
-                "row": key[3],
+                "source_id": table["source_id"],
+                "entity": table["entity"],
+                "row": ri + 1,
                 "column": column,
                 "value": value,
                 "confidence": confidence,

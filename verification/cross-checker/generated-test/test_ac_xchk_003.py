@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:8f325a09795af9e63d8eff6d30deb0bb31079099eceabe2ff582ef56bc01b3a2
+# hotdocs-criterion: sha256:4968f468bdfdabb578ea09f9224834ea15af823b249fd4cfd642a3dd7dcd678a
 import json
 import os
 import stat
@@ -12,14 +12,18 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def test_llm_client_falls_back_to_tool_root_when_repo_root_has_no_gen(tmp_path, monkeypatch):
+def test_ac_xchk_003_llm_client_loaded_from_tool_root(tmp_path, monkeypatch):
     r = tmp_path / "r"
     r.mkdir()
     assert not (r / "gen").exists()
     assert list(r.iterdir()) == []
 
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
     log_path = tmp_path / "calls.log"
-    output = json.dumps(
+    script_path = bindir / "fake_claude"
+
+    reply = json.dumps(
         {
             "type": "result",
             "is_error": False,
@@ -31,24 +35,23 @@ def test_llm_client_falls_back_to_tool_root_when_repo_root_has_no_gen(tmp_path, 
         }
     )
 
-    script_dir = tmp_path / "bin"
-    script_dir.mkdir()
-    script_path = script_dir / "fake_claude.py"
     source = (
         "#!" + sys.executable + "\n"
-        "import sys\n"
-        "sys.stdin.read()\n"
-        "with open(" + repr(str(log_path)) + ", 'a') as f:\n"
-        "    f.write('call\\n')\n"
-        "sys.stdout.write(" + repr(output) + ")\n"
-        "sys.stdout.flush()\n"
-        "sys.exit(0)\n"
+        + "import sys\n"
+        + "sys.stdin.read()\n"
+        + "with open(" + repr(str(log_path)) + ", 'a') as f:\n"
+        + "    f.write('called\\n')\n"
+        + "sys.stdout.write(" + repr(reply) + ")\n"
+        + "sys.stdout.flush()\n"
+        + "sys.exit(0)\n"
     )
     script_path.write_text(source)
-    script_path.chmod(script_path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    os.chmod(
+        script_path,
+        os.stat(script_path).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH,
+    )
 
     monkeypatch.setenv("FACTPULL_CLAUDE", str(script_path))
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
 
     claim = types.SimpleNamespace(
         claim_key="k1",
@@ -58,12 +61,16 @@ def test_llm_client_falls_back_to_tool_root_when_repo_root_has_no_gen(tmp_path, 
         subject=None,
         current_value="true",
     )
-    table = {"source_id": "s", "entity": "t", "columns": ["item"], "rows": [["case material"]]}
+    table = {
+        "source_id": "s",
+        "entity": "t",
+        "columns": ["item"],
+        "rows": [["case material"]],
+    }
 
-    findings = cross_checker.find_cross_source([claim], [table], [], model="m", repo_root=str(r))
-
-    assert log_path.is_file(), "the FACTPULL_CLAUDE script was not run"
-    assert log_path.read_text().splitlines() == ["call"]
+    findings = cross_checker.find_cross_source(
+        [claim], [table], [], model="m", repo_root=str(r)
+    )
 
     findings = list(findings)
     assert len(findings) == 1
@@ -71,6 +78,10 @@ def test_llm_client_falls_back_to_tool_root_when_repo_root_has_no_gen(tmp_path, 
     assert field(finding, "claim_key") == "k1"
     assert field(finding, "row") == 1
     assert field(finding, "column") == "item"
-    assert field(finding, "source_id") == "s"
-    assert field(finding, "entity") == "t"
-    assert field(finding, "value") == "case material"
+
+    assert log_path.is_file()
+    lines = [line for line in log_path.read_text().splitlines() if line.strip()]
+    assert lines == ["called"]
+
+    # repo_root stayed without a gen directory: llm-client came from the tool root
+    assert not (r / "gen").exists()

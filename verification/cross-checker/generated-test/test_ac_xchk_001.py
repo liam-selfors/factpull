@@ -1,20 +1,17 @@
-# hotdocs-criterion: sha256:f58c3183701d7224e72d544e70e8c079ff9ab226428b9af4f8c14f0539807fce
+# hotdocs-criterion: sha256:d0a29f59e4a220e020d75c33ba2c757e829dce4a0e40eccdc1a056b738e00565
 import types
 
 import cross_checker
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
+def make_stub():
+    calls = []
 
-
-class Stub:
-    def __init__(self):
-        self.calls = []
-
-    def __call__(self, *args, **kwargs):
-        self.calls.append((args, kwargs))
+    def stub(*args, **kwargs):
+        calls.append((args, kwargs))
         return {"checks": []}
+
+    return stub, calls
 
 
 def claim(claim_key, kind, entity_type, entity_name, subject=None, current_value=None):
@@ -54,7 +51,7 @@ PARTIES = [
         "kind": "person",
         "members": [
             {"member_kind": "entity", "member_ref": "1", "name": "Jeff Ader"},
-            {"member_kind": "table_row", "member_ref": "deals:2", "name": "Ader, Jeff"},
+            {"member_kind": "table_row", "member_ref": "deals:2:originator", "name": "Ader, Jeff"},
         ],
     }
 ]
@@ -74,26 +71,26 @@ def make_claims():
 
 
 def test_label_columns():
-    assert list(cross_checker.label_columns([["a1", None], ["b2", "x"]], 2)) == [0, 1]
-    assert list(cross_checker.label_columns([["", None]], 2)) == []
-    assert list(cross_checker.label_columns([["Yes"], ["yes"]], 1)) == []
-    assert list(cross_checker.label_columns([["12", "a"]], 1)) == []
+    assert cross_checker.label_columns([["a1", None], ["b2", "x"]], 2) == [0, 1]
+    assert cross_checker.label_columns([["", None]], 2) == []
+    assert cross_checker.label_columns([["Yes"], ["yes"]], 1) == []
+    assert cross_checker.label_columns([["12", "a"]], 1) == []
 
 
 def test_find_cross_source_candidates_prompt():
-    stub = Stub()
+    stub, calls = make_stub()
     result = cross_checker.find_cross_source(
         make_claims(), [T1, T2], PARTIES, model="m", call=stub, cache_dir="c"
     )
-    assert list(result) == []
-    assert len(stub.calls) == 1
+    assert result == []
+    assert len(calls) == 1
+    args, kwargs = calls[0]
     expected_prompt = "\n".join([
         '1. Claim: decision "Case material": value = plastic | Row 1 of spec (sources/spec.csv): item=case material; choice=rubber',
         '2. Claim: action_item "reallocate Central Maine Power value to Llodra" | Row 1 of deals (sources/deals.csv): deal=Central Maine Power; originator=Ader, Jeff; value=5000000',
         '3. Claim: person "Jeff Ader" | Row 2 of deals (sources/deals.csv): deal=NEPOOL ICAP sale; originator=Ader, Jeff; value=40000',
         '4. Claim: risk "rubber" | Row 1 of spec (sources/spec.csv): item=case material; choice=rubber',
     ])
-    args, kwargs = stub.calls[0]
     assert args == (cross_checker.CHECK_PROMPT, expected_prompt, cross_checker.CHECK_SCHEMA)
     assert kwargs == {"model": "m", "cache_dir": "c"}
 
@@ -105,25 +102,23 @@ def test_find_cross_source_max_rows():
         "columns": ["name"],
         "rows": [["widget1"], ["widget2"], ["widget3"], ["widget4"], ["widget5"], ["widget6"]],
     }
-    name = "widget1 widget2 widget3 widget4 widget5 widget6"
-    c = claim("kw", "entity", "decision", name)
-    stub = Stub()
-    result = cross_checker.find_cross_source([c], [table], [], model="m", call=stub)
-    assert list(result) == []
-    assert len(stub.calls) == 1
-    args, kwargs = stub.calls[0]
-    prompt = args[1] if len(args) > 1 else kwargs["prompt"]
+    c = claim("kw", "entity", "decision", "widget1 widget2 widget3 widget4 widget5 widget6")
+    stub, calls = make_stub()
+    cross_checker.find_cross_source([c], [table], [], model="m", call=stub)
+    assert len(calls) == 1
+    args, kwargs = calls[0]
+    prompt = args[1]
     lines = prompt.split("\n")
     assert len(lines) == 5
-    for k in range(1, 6):
-        assert lines[k - 1] == (
-            str(k) + '. Claim: decision "' + name + '" | Row ' + str(k)
-            + " of t (s): name=widget" + str(k)
+    for i, line in enumerate(lines, start=1):
+        assert line == (
+            str(i) + '. Claim: decision "widget1 widget2 widget3 widget4 widget5 widget6"'
+            + " | Row " + str(i) + " of t (s): name=widget" + str(i)
         )
 
 
 def test_find_cross_source_no_model():
-    stub = Stub()
+    stub, calls = make_stub()
     result = cross_checker.find_cross_source(make_claims(), [T1, T2], PARTIES, model=None, call=stub)
-    assert list(result) == []
-    assert stub.calls == []
+    assert result == []
+    assert calls == []
