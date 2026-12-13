@@ -52,3 +52,4 @@ None.
 - Claims matched across names before detection (Liam, 2026-12-10).
 - Contradictions found and passed to detection (Liam, 2026-12-12).
 - Parties and cross-source checks (Liam, 2026-12-12).
+- Claim quotes passed to the cross-check (Liam, 2026-12-13).

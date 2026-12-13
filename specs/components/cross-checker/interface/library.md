@@ -6,7 +6,7 @@ One module file, `cross_checker.py`.
 
 ```
 find_cross_source(claims: list, tables: list[dict], parties: list[dict], *, model: str | None, call=None,
-                  cache_dir: str | None = None, repo_root: str = ".") -> list[dict]
+                  cache_dir: str | None = None, quotes: dict | None = None, repo_root: str = ".") -> list[dict]
 label_columns(rows: list[list[str | None]], width: int) -> list[int]
 CHECK_PROMPT: str
 CHECK_SCHEMA: dict
@@ -58,9 +58,11 @@ no call is made. Otherwise candidates are sent in batches of at most
 model=model, cache_dir=cache_dir)`, where the `n`-th candidate (from 1)
 gives the line
 
-`<n>. Claim: <entity_type> "<entity_name>"[: <subject> = <current_value>] | Row <row> of <entity> (<source_id>): <column>=<cell>; ...`
+`<n>. Claim: <entity_type> "<entity_name>"[: <subject> = <current_value>][ (said: "<quote>")] | Row <row> of <entity> (<source_id>): <column>=<cell>; ...`
 
-with the bracketed part only for an attribute, and the row's non-empty
+with the first bracketed part only for an attribute, the second only
+when `quotes` (a dict from claim key to the words the claim was taken
+from) has the claim's key, and the row's non-empty
 cells in column order, joined by `; `; lines joined by `\n`.
 
 A returned check `{"n", "verdict", "column", "confidence"}` gives a
@@ -85,5 +87,5 @@ order returned, batch by batch, keeping only the first for each
 `CHECK_PROMPT` is exactly the text of this block:
 
 ```text
-Each numbered line pairs a claim taken from a company's conversations with a row from one of its tables. For each line decide whether the row is about the same thing as the claim and, if so, whether it agrees or disagrees with the claim, allowing for different wording, units and formats. Answer "unrelated" when the row is about something else or has nothing to say about the claim. For "agrees" and "disagrees", name the column that decides it. Return every line number with your verdict, the column (empty for "unrelated") and your confidence from 0 to 1.
+Each numbered line pairs a claim taken from a company's conversations with a row from one of its tables. For each line decide whether the row is about the same thing as the claim and, if so, whether it agrees or disagrees with the claim, allowing for different wording, units and formats. Use the quoted words as well as the claim: a claim that says the row's value is wrong, was a mistake or must change disagrees with the row. Answer "unrelated" when the row is about something else or has nothing to say about the claim. For "agrees" and "disagrees", name the column that decides it. Return every line number with your verdict, the column (empty for "unrelated") and your confidence from 0 to 1.
 ```

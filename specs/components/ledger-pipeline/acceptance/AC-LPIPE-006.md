@@ -16,7 +16,7 @@ Given an empty temporary directory d, a fact dict fc (fp-records to_dict form; o
 When record_and_detect([extraction], {"a": "ha"}, ledger_dir=d/"led", model_name="m", now="2026-12-12T10:00:00Z",
   match_model="m", call=stub, cache_dir=d/"llm", participants=participants, entities=entities, tables=tables) is called
 Then the result has parties 2, open 1 and open_by_kind {"cross_source": 1}
-And the stub was called with a "checks" schema exactly once
+And the stub was called with a "checks" schema exactly once, and that call's prompt contains '(said: "plastic")'
 And the model's last two entity type names are "party" and "party_member"
 And the discrepancy batch's one row has kind "cross_source" and claim_key "attribute|decision|case material|value"
 

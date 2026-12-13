@@ -61,7 +61,10 @@ ensure_ascii=False)`.
    tables, model=match_model, cache_dir=cache_dir,
    reserved=<reserved followed by ledger-modeler's FIXED>)`; then
    `findings = cross-checker find_cross_source(detection.claims, tables,
-   party.parties, model=match_model, cache_dir=cache_dir)` (both passing
+   party.parties, model=match_model, cache_dir=cache_dir,
+   quotes=<for each claim key of matched observations whose run's
+   content_hash equals current[source], the evidence quote of the first
+   such observation in ledger order>)` (both passing
    `call` only when given). When `findings` is not empty, `detection`
    is replaced by `detect(matched, current, now=now,
    contradictions=pairs, cross_source=findings)`.

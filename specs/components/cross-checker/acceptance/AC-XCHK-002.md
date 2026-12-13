@@ -21,6 +21,10 @@ Then it returns exactly [{"claim_key": "k1", "source_id": "sources/spec.csv", "e
   "column": "choice", "value": "battery", "confidence": 0.7}]
   (agrees, an empty cell, an unknown column, low confidence, an out-of-range number and a repeat give nothing)
 
+When find_cross_source([c1, c2], [T1], [], model="m", call=stub, quotes={"k1": "We used plastic."}) is called with a fresh stub
+Then the stub's prompt is exactly
+  "1. Claim: decision \"Case material\": value = plastic (said: \"We used plastic.\") | Row 1 of spec (sources/spec.csv): item=case material; choice=rubber\n2. Claim: decision \"power source\" | Row 2 of spec (sources/spec.csv): item=power source; choice=battery"
+
 When find_cross_source([], [T1], [], model="m", call=stub) is called with a fresh stub
 Then it returns [] and the stub is not called
 ```
