@@ -1,0 +1,1 @@
+{"model": "claude-sonnet-5-5", "response": {"links": [{"confidence": 0.93, "newer": 14, "older": 8}, {"confidence": 0.9, "newer": 17, "older": 2}, {"confidence": 0.6, "newer": 17, "older": 13}, {"confidence": 0.3, "newer": 15, "older": 11}, {"confidence": 0.6, "newer": 19, "older": 3}, {"confidence": 0.4, "newer": 20, "older": 12}]}}

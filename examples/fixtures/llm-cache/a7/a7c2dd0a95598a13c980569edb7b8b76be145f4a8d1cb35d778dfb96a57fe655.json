@@ -1,0 +1,1 @@
+{"model": "claude-sonnet-5-5", "response": {"facts": [{"confidence": 0.6, "entity_name": "Andrew", "entity_type": "person", "kind": "entity", "quote": "um do you wanna start Andrew?"}, {"confidence": 0.6, "entity_name": "Craig", "entity_type": "person", "kind": "entity", "quote": "next up is Craig."}]}}
