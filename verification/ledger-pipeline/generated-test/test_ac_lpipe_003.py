@@ -1,10 +1,14 @@
-# hotdocs-criterion: sha256:a79904db8b3de3ca4f85328746780daeb097c2003010c64edb6db32f881326d9
+# hotdocs-criterion: sha256:8131ad7ec4b2b26e151ee8a5469e74c027d40e67cdb75eb1f69d8adc35db2cb3
 import dataclasses
 import importlib.util
 import sys
 from pathlib import Path
 
 import ledger_pipeline
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def load_module(path, module_name):
@@ -15,45 +19,31 @@ def load_module(path, module_name):
     return module
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
 def tool_root():
     gen = next(p for p in Path(ledger_pipeline.__file__).resolve().parents if p.name == "gen")
     return gen.parent
 
 
-def dep_path(slug):
-    module_name = slug.replace("-", "_")
+def module_path(slug):
     base = tool_root() / "gen" / slug
-    flat = base / (module_name + ".py")
+    name = slug.replace("-", "_")
+    flat = base / (name + ".py")
     if flat.is_file():
-        return flat.resolve(), module_name
-    return (base / module_name / "__init__.py").resolve(), module_name
+        return flat
+    return base / name / "__init__.py"
 
 
-def get_dep(slug):
-    # Mirrors the dependency-loading rule: reuse a module already loaded from
-    # the same file under the dependency's module name, else load it.
-    path, module_name = dep_path(slug)
-    existing = sys.modules.get(module_name)
+def get_or_load(slug):
+    # Mirrors the dependency-loading rule: reuse a module already held under the
+    # dependency's module name when its file is the same, so classes are shared.
+    name = slug.replace("-", "_")
+    path = module_path(slug).resolve()
+    existing = sys.modules.get(name)
     if existing is not None:
         existing_file = getattr(existing, "__file__", None)
         if existing_file is not None and Path(existing_file).resolve() == path:
             return existing
-    return load_module(str(path), module_name)
-
-
-def call_it(r, d):
-    return ledger_pipeline.record_and_detect(
-        [],
-        {},
-        ledger_dir=str(d / "led"),
-        model_name=None,
-        now="2026-12-09T11:00:00Z",
-        repo_root=str(r),
-    )
+    return load_module(str(path), name)
 
 
 def test_ac_lpipe_003(tmp_path):
@@ -63,7 +53,19 @@ def test_ac_lpipe_003(tmp_path):
     d.mkdir()
     assert not (r / "gen").exists()
 
-    first = call_it(r, d)
+    fp_records = get_or_load("fp-records")
+
+    def build():
+        return ledger_pipeline.record_and_detect(
+            [],
+            {},
+            ledger_dir=str(d / "led"),
+            model_name=None,
+            now="2026-12-09T11:00:00Z",
+            repo_root=str(r),
+        )
+
+    first = build()
 
     assert field(first, "runs_added") == 0
     assert field(first, "observations_added") == 0
@@ -73,20 +75,20 @@ def test_ac_lpipe_003(tmp_path):
     assert field(first, "open_by_kind") == {}
 
     model = field(first, "model")
-    fp_records = get_dep("fp-records")
-    assert isinstance(model, fp_records.LogicalModel)
+    logical_model_cls = fp_records.LogicalModel
+    assert isinstance(model, logical_model_cls), (
+        "model is " + repr(type(model)) + " from " + repr(getattr(type(model), "__module__", None))
+        + ", expected LogicalModel of " + repr(str(module_path("fp-records")))
+    )
 
-    second = call_it(r, d)
+    second = build()
     assert (second == first) is True
 
-    if dataclasses.is_dataclass(first):
-        altered = dataclasses.replace(first, open=1)
-    else:
-        altered = dict(first)
-        altered["open"] = 1
-    assert (first != altered) is True
+    changed = dataclasses.replace(first, open=1)
+    assert (second != changed) is True
 
-    ledger_modeler = get_dep("ledger-modeler")
-    party_resolver = get_dep("party-resolver")
+    ledger_modeler = get_or_load("ledger-modeler")
+    party_resolver = get_or_load("party-resolver")
     expected = tuple(ledger_modeler.FIXED) + tuple(party_resolver.FIXED)
+    assert isinstance(ledger_pipeline.LEDGER_TABLES, tuple)
     assert ledger_pipeline.LEDGER_TABLES == expected

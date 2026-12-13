@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:8a66dbf1cb2cd0543724999b500357654aaa9fec96bfee4ca6e0f7bd7b75f2a3
+# hotdocs-criterion: sha256:c93a96aa7976443cb88d61c7b7ab630f09e4d78614c199de5a4aeddacf91e756
 import hashlib
 import json
 from pathlib import Path
@@ -31,8 +31,12 @@ def make_fact(entity_type, entity_name):
 
 
 def read_jsonl(path):
-    lines = Path(path).read_text(encoding="utf-8").splitlines()
-    return [json.loads(line) for line in lines if line.strip()]
+    out = []
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            if line.strip():
+                out.append(json.loads(line))
+    return out
 
 
 def expected_digest(facts):
@@ -45,13 +49,9 @@ def expected_run_id(source_id, content_hash, model, prompt_version, pass_no, dig
     return hashlib.sha256(joined.encode("utf-8")).hexdigest()[:16]
 
 
-def test_ac_lpipe_001_record_and_detect(tmp_path):
-    d = tmp_path / "d"
-    d.mkdir()
-    repo_root = tmp_path / "empty_repo"
-    repo_root.mkdir()
+def test_ac_lpipe_001(tmp_path):
+    d = tmp_path
     led = d / "led"
-
     fy = make_fact("risk", "Yellow")
     fs = make_fact("decision", "Ship Friday")
     fs2 = make_fact("decision", "ship friday")
@@ -59,8 +59,7 @@ def test_ac_lpipe_001_record_and_detect(tmp_path):
     x2 = {"source_id": "s", "pass_no": 2, "prompt_version": "p", "facts": [[fs2, "m2"]]}
 
     build = ledger_pipeline.record_and_detect(
-        [x1, x2], {"s": "h"}, ledger_dir=str(led), model_name="m",
-        now="2026-12-09T11:00:00Z", repo_root=str(repo_root),
+        [x1, x2], {"s": "h"}, ledger_dir=str(led), model_name="m", now="2026-12-09T11:00:00Z"
     )
     assert field(build, "runs_added") == 2
     assert field(build, "observations_added") == 3
@@ -71,12 +70,11 @@ def test_ac_lpipe_001_record_and_detect(tmp_path):
 
     runs = read_jsonl(led / "runs.jsonl")
     assert len(runs) == 2
-    digest1 = expected_digest([[fy, "m1"], [fs, None]])
-    assert ledger_pipeline.output_digest([[fy, "m1"], [fs, None]]) == digest1
-    rid1 = expected_run_id("s", "h", "m", "p", 1, digest1)
+    digest = expected_digest([[fy, "m1"], [fs, None]])
+    assert ledger_pipeline.output_digest([[fy, "m1"], [fs, None]]) == digest
     first = runs[0]
-    assert first["run_id"] == rid1
-    assert first["output_digest"] == digest1
+    assert first["run_id"] == expected_run_id("s", "h", "m", "p", 1, digest)
+    assert first["output_digest"] == digest
     assert first["content_hash"] == "h"
     assert first["model"] == "m"
     assert first["started_at"] == "2026-12-09T11:00:00Z"
@@ -99,15 +97,14 @@ def test_ac_lpipe_001_record_and_detect(tmp_path):
     open_batches = [b for b in batches if field(b, "entity") == "open_discrepancy"]
     assert len(open_batches) == 1
     ob = open_batches[0]
+    columns = list(field(ob, "columns"))
     rows = field(ob, "rows")
     assert len(rows) == 1
-    columns = list(field(ob, "columns"))
     assert rows[0][columns.index("entity_name")] == "Yellow"
 
     # Second call: same arguments, later time.
     build2 = ledger_pipeline.record_and_detect(
-        [x1, x2], {"s": "h"}, ledger_dir=str(led), model_name="m",
-        now="2026-12-09T12:00:00Z", repo_root=str(repo_root),
+        [x1, x2], {"s": "h"}, ledger_dir=str(led), model_name="m", now="2026-12-09T12:00:00Z"
     )
     assert field(build2, "runs_added") == 0
     assert field(build2, "observations_added") == 0
@@ -116,16 +113,14 @@ def test_ac_lpipe_001_record_and_detect(tmp_path):
 
     # Third call: nothing current.
     build3 = ledger_pipeline.record_and_detect(
-        [], {}, ledger_dir=str(led), model_name=None,
-        now="2026-12-09T13:00:00Z", repo_root=str(repo_root),
+        [], {}, ledger_dir=str(led), model_name=None, now="2026-12-09T13:00:00Z"
     )
     assert field(build3, "open") == 0
     assert dict(field(build3, "open_by_kind")) == {}
-    events3 = read_jsonl(led / "audit.jsonl")
-    assert events3[-1]["action"] == "closed"
-    assert events3[-1]["at"] == "2026-12-09T13:00:00Z"
+    events = read_jsonl(led / "audit.jsonl")
+    assert events[-1]["action"] == "closed"
+    assert events[-1]["at"] == "2026-12-09T13:00:00Z"
 
-
-def test_ac_lpipe_001_output_digest():
+    # output_digest
     assert ledger_pipeline.output_digest([]) == hashlib.sha256(b"[]").hexdigest()[:16]
     assert ledger_pipeline.output_digest([["Zoë", None]]) == "4c0f3eb357951a17"

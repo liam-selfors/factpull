@@ -1,4 +1,7 @@
-# hotdocs-criterion: sha256:a0c1fd86caa1a2626952a6a1d2bcadde73f4d546e909799d1f9c8fe9c8dd86b4
+# hotdocs-criterion: sha256:9440b34a4dd3c351f3b8928cb92653b9ef64eb8250d4e6de4bb54ed8634ed08b
+import json
+from pathlib import Path
+
 import ledger_pipeline
 
 
@@ -26,76 +29,72 @@ def make_fact():
     }
 
 
-def make_extraction():
-    return {"source_id": "a", "pass_no": 1, "prompt_version": "p", "facts": [[make_fact(), None]]}
+def make_stub(log_path):
+    def stub(*args, **kwargs):
+        schema = args[2] if len(args) > 2 else kwargs.get("schema")
+        props = (schema or {}).get("properties", {}) if isinstance(schema, dict) else {}
+        texts = [a for a in args if isinstance(a, str)]
+        for key in ("prompt", "system", "user", "lines", "text"):
+            if isinstance(kwargs.get(key), str):
+                texts.append(kwargs[key])
+        record = {
+            "schema_keys": sorted(props.keys()),
+            "texts": texts,
+            "model": kwargs.get("model"),
+            "cache_dir": None if kwargs.get("cache_dir") is None else str(kwargs.get("cache_dir")),
+        }
+        with open(log_path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
+        if "checks" in props:
+            return {"checks": [{"n": 1, "verdict": "disagrees", "column": "choice", "confidence": 0.9}]}
+        if "pairs" in props:
+            return {"pairs": []}
+        if "groups" in props:
+            return {"groups": []}
+        return {}
+
+    return stub
 
 
-def make_participants():
-    return [{"participant_id": "ann@x.com", "display_name": "Ann Lee", "email": "ann@x.com", "handle": None}]
+def read_log(log_path):
+    p = Path(log_path)
+    if not p.exists():
+        return []
+    return [json.loads(line) for line in p.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-def make_entities():
-    return [{"entity_key": "1", "entity_type": "person", "name": "Jeff Ader", "participant_id": None}]
-
-
-def make_tables():
-    return [
+def inputs():
+    extraction = {"source_id": "a", "pass_no": 1, "prompt_version": "p", "facts": [[make_fact(), None]]}
+    participants = [{"participant_id": "ann@x.com", "display_name": "Ann Lee", "email": "ann@x.com", "handle": None}]
+    entities = [{"entity_key": "1", "entity_type": "person", "name": "Jeff Ader", "participant_id": None}]
+    tables = [
         {"source_id": "sources/people.csv", "entity": "people", "columns": ["name"], "rows": [["Ader, Jeff"]]},
         {"source_id": "sources/spec.csv", "entity": "spec", "columns": ["item", "choice"],
          "rows": [["case material", "rubber"]]},
     ]
+    return extraction, participants, entities, tables
 
 
-def make_stub():
-    calls = []
-
-    def _schema_of(args, kwargs):
-        if "schema" in kwargs:
-            return kwargs["schema"]
-        if len(args) > 2:
-            return args[2]
-        return None
-
-    def stub(*args, **kwargs):
-        calls.append((args, dict(kwargs)))
-        schema = _schema_of(args, kwargs)
-        props = (schema or {}).get("properties", {}) if isinstance(schema, dict) else {}
-        if "groups" in props:
-            return {"groups": []}
-        if "pairs" in props:
-            return {"pairs": []}
-        if "checks" in props:
-            return {"checks": [{"n": 1, "verdict": "disagrees", "column": "choice", "confidence": 0.9}]}
-        return {}
-
-    def checks_calls():
-        n = 0
-        for args, kwargs in calls:
-            schema = _schema_of(args, kwargs)
-            if isinstance(schema, dict) and "checks" in schema.get("properties", {}):
-                n += 1
-        return n
-
-    return stub, calls, checks_calls
-
-
-def test_ac_lpipe_006_with_tables(tmp_path):
+def test_ac_lpipe_006_cross_source_and_parties(tmp_path):
     d = tmp_path / "with_tables"
     d.mkdir()
-    stub, calls, checks_calls = make_stub()
-
+    log1 = tmp_path / "calls1.jsonl"
+    extraction, participants, entities, tables = inputs()
     result = ledger_pipeline.record_and_detect(
-        [make_extraction()], {"a": "ha"},
+        [extraction], {"a": "ha"},
         ledger_dir=str(d / "led"), model_name="m", now="2026-12-12T10:00:00Z",
-        match_model="m", call=stub, cache_dir=str(d / "llm"),
-        participants=make_participants(), entities=make_entities(), tables=make_tables(),
+        match_model="m", call=make_stub(str(log1)), cache_dir=str(d / "llm"),
+        participants=participants, entities=entities, tables=tables,
     )
 
     assert field(result, "parties") == 2
     assert field(result, "open") == 1
     assert dict(field(result, "open_by_kind")) == {"cross_source": 1}
 
-    assert checks_calls() == 1
+    calls = read_log(log1)
+    checks = [c for c in calls if "checks" in c["schema_keys"]]
+    assert len(checks) == 1
+    assert any('(said: "plastic")' in t for t in checks[0]["texts"])
 
     model = field(result, "model")
     names = [field(et, "name") for et in field(model, "entity_types")]
@@ -104,35 +103,25 @@ def test_ac_lpipe_006_with_tables(tmp_path):
     batches = field(result, "batches")
     disc = [b for b in batches if field(b, "entity") == "discrepancy"]
     assert len(disc) == 1
-    batch = disc[0]
-    columns = list(field(batch, "columns"))
-    rows = field(batch, "rows")
+    columns = list(field(disc[0], "columns"))
+    rows = field(disc[0], "rows")
     assert len(rows) == 1
     row = rows[0]
     assert row[columns.index("kind")] == "cross_source"
     assert row[columns.index("claim_key")] == "attribute|decision|case material|value"
 
-
-def test_ac_lpipe_006_without_tables(tmp_path):
-    d = tmp_path / "without_tables"
-    d.mkdir()
-    stub, calls, checks_calls = make_stub()
-
-    result = ledger_pipeline.record_and_detect(
-        [make_extraction()], {"a": "ha"},
-        ledger_dir=str(d / "led"), model_name="m", now="2026-12-12T10:00:00Z",
-        match_model="m", call=stub, cache_dir=str(d / "llm"),
-        participants=make_participants(), entities=make_entities(),
+    # Same call in a fresh directory, without tables.
+    d2 = tmp_path / "without_tables"
+    d2.mkdir()
+    log2 = tmp_path / "calls2.jsonl"
+    extraction, participants, entities, _ = inputs()
+    result2 = ledger_pipeline.record_and_detect(
+        [extraction], {"a": "ha"},
+        ledger_dir=str(d2 / "led"), model_name="m", now="2026-12-12T10:00:00Z",
+        match_model="m", call=make_stub(str(log2)), cache_dir=str(d2 / "llm"),
+        participants=participants, entities=entities,
     )
-
-    assert field(result, "parties") == 2
-    assert field(result, "open") == 0
-    assert checks_calls() == 0
-
-    batches = field(result, "batches")
-    party_batches = [b for b in batches if field(b, "entity") == "party"]
-    assert len(party_batches) == 1
-    pb = party_batches[0]
-    cols = list(field(pb, "columns"))
-    party_names = sorted(r[cols.index("name")] for r in field(pb, "rows"))
-    assert party_names == ["Ann Lee", "Jeff Ader"]
+    assert field(result2, "parties") == 2
+    assert field(result2, "open") == 0
+    calls2 = read_log(log2)
+    assert not any("checks" in c["schema_keys"] for c in calls2)

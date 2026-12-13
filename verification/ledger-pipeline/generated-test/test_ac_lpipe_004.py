@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:1e9e989e78857f079910192f3b526ee387cc9f3326380819f57718878c43d22d
+# hotdocs-criterion: sha256:85ef17a036b269510f5288e16fd76152b2193ebf568ed28d668703f2bba8971d
 import json
 from pathlib import Path
 
@@ -38,35 +38,45 @@ def make_extractions():
     ]
 
 
-def test_ac_lpipe_004_matched_claims_give_value_conflict(tmp_path):
+def make_stub(log_path):
+    def stub(prompt, lines, schema, model=None, cache_dir=None, **kwargs):
+        with open(log_path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({
+                "prompt": prompt,
+                "lines": lines,
+                "model": model,
+                "cache_dir": None if cache_dir is None else str(cache_dir),
+            }) + "\n")
+        return {"groups": [{"members": [1, 2], "confidence": 0.9}]}
+    return stub
+
+
+def test_ac_lpipe_004(tmp_path):
     d = tmp_path / "d"
     d.mkdir()
-    calls = []
-
-    def stub(*args, **kwargs):
-        calls.append((args, kwargs))
-        return {"groups": [{"members": [1, 2], "confidence": 0.9}]}
+    log_path = tmp_path / "stub_calls.log"
+    stub = make_stub(log_path)
+    led = d / "led"
+    llm = d / "llm"
 
     result = ledger_pipeline.record_and_detect(
-        make_extractions(),
-        {"a": "ha", "b": "hb"},
-        ledger_dir=str(d / "led"),
-        model_name="m",
-        now="2026-12-10T10:00:00Z",
-        match_model="m",
-        call=stub,
-        cache_dir=str(d / "llm"),
+        make_extractions(), {"a": "ha", "b": "hb"},
+        ledger_dir=str(led), model_name="m", now="2026-12-10T10:00:00Z",
+        match_model="m", call=stub, cache_dir=str(llm),
     )
 
+    # The stub was called once with model "m" and cache_dir d/"llm"
+    assert log_path.exists()
+    calls = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
     assert len(calls) == 1
-    _, kwargs = calls[0]
-    assert kwargs.get("model") == "m"
-    assert kwargs.get("cache_dir") is not None
-    assert str(kwargs.get("cache_dir")) == str(d / "llm")
+    assert calls[0]["model"] == "m"
+    assert calls[0]["cache_dir"] == str(llm)
 
+    # open 1, open_by_kind {"value_conflict": 1}
     assert field(result, "open") == 1
     assert dict(field(result, "open_by_kind")) == {"value_conflict": 1}
 
+    # The discrepancy batch's one row
     batches = field(result, "batches")
     disc = [b for b in batches if field(b, "entity") == "discrepancy"]
     assert len(disc) == 1
@@ -78,24 +88,21 @@ def test_ac_lpipe_004_matched_claims_give_value_conflict(tmp_path):
     assert row[columns.index("claim_key")] == "attribute|risk|cmp deal misallocated|amount"
     assert row[columns.index("observed_values")] == "$4 mm / $5 mm"
 
-    obs_path = d / "led" / "observations.jsonl"
-    lines = [ln for ln in obs_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
-    assert len(lines) >= 2
-    second = json.loads(lines[1])
-    assert second["claim_key"] == "attribute|decision|original value|value"
+    # observations.jsonl's second observation keeps its recorded claim key
+    obs_lines = [
+        json.loads(line)
+        for line in (led / "observations.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert len(obs_lines) >= 2
+    assert obs_lines[1]["claim_key"] == "attribute|decision|original value|value"
 
-
-def test_ac_lpipe_004_without_match_model_no_conflict(tmp_path):
-    d = tmp_path / "fresh"
-    d.mkdir()
-
-    result = ledger_pipeline.record_and_detect(
-        make_extractions(),
-        {"a": "ha", "b": "hb"},
-        ledger_dir=str(d / "led"),
-        model_name="m",
-        now="2026-12-10T10:00:00Z",
-        cache_dir=str(d / "llm"),
+    # Same call without match_model and call, in a fresh directory
+    d2 = tmp_path / "fresh"
+    d2.mkdir()
+    result2 = ledger_pipeline.record_and_detect(
+        make_extractions(), {"a": "ha", "b": "hb"},
+        ledger_dir=str(d2 / "led"), model_name="m", now="2026-12-10T10:00:00Z",
+        cache_dir=str(d2 / "llm"),
     )
-
-    assert field(result, "open") == 0
+    assert field(result2, "open") == 0
