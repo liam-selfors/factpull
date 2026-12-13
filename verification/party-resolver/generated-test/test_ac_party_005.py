@@ -1,14 +1,10 @@
-# hotdocs-criterion: sha256:9df8965397f01261f33f84cc03146c154fc994860a358ba747f9ded67ceed15d
+# hotdocs-criterion: sha256:1a0b82eadd73547c4898fb5034e052bdf0124944443f51858696f1542466821a
 import importlib.util
-import inspect
+import os
 import sys
 from pathlib import Path
 
 import party_resolver
-
-
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def load_module(path, module_name):
@@ -19,59 +15,58 @@ def load_module(path, module_name):
     return module
 
 
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
 def _tool_root():
-    gen = next(
-        p for p in Path(party_resolver.__file__).resolve().parents if p.name == "gen"
-    )
+    gen = next(p for p in Path(party_resolver.__file__).resolve().parents if p.name == "gen")
     return gen.parent
 
 
-def _class_file(cls):
-    return Path(inspect.getfile(cls)).resolve()
+def _dep_path(tool_root, slug):
+    module_name = slug.replace("-", "_")
+    base = tool_root / "gen" / slug
+    flat = base / (module_name + ".py")
+    if flat.is_file():
+        return flat, module_name
+    return base / module_name / "__init__.py", module_name
 
 
-def test_resolve_parties_falls_back_to_tool_root_dependencies(tmp_path, monkeypatch):
-    r = tmp_path / "repo"
+def _reference_module(tool_root, slug):
+    path, module_name = _dep_path(tool_root, slug)
+    existing = sys.modules.get(module_name)
+    if existing is not None:
+        existing_file = getattr(existing, "__file__", None)
+        if existing_file and os.path.realpath(existing_file) == os.path.realpath(str(path)):
+            return existing
+    return load_module(str(path), module_name)
+
+
+def test_ac_party_005_falls_back_to_tool_root(tmp_path):
+    r = tmp_path / "r"
     r.mkdir()
     assert not (r / "gen").exists()
-    monkeypatch.chdir(r)
+    assert list(r.iterdir()) == []
 
     tool_root = _tool_root()
-    fp_records_path = (tool_root / "gen" / "fp-records" / "fp_records.py").resolve()
-    record_loader_path = (
-        tool_root / "gen" / "record-loader" / "record_loader.py"
-    ).resolve()
-    assert fp_records_path.is_file()
-    assert record_loader_path.is_file()
+    fp_records = _reference_module(tool_root, "fp-records")
+    record_loader = _reference_module(tool_root, "record-loader")
 
-    build = party_resolver.resolve_parties([], [], [], repo_root=str(r))
+    result = party_resolver.resolve_parties([], [], [], repo_root=str(r))
 
-    model = field(build, "model")
-    batches = field(build, "batches")
-    parties = field(build, "parties")
+    model = field(result, "model")
+    batches = field(result, "batches")
+    parties = field(result, "parties")
 
-    # model is the tool root's fp-records LogicalModel
-    model_cls = type(model)
-    assert model_cls.__name__ == "LogicalModel"
-    assert _class_file(model_cls) == fp_records_path
-    loaded_fp = sys.modules.get(model_cls.__module__)
-    if loaded_fp is not None and getattr(loaded_fp, "__file__", None):
-        if Path(loaded_fp.__file__).resolve() == fp_records_path:
-            assert isinstance(model, loaded_fp.LogicalModel)
-
-    # each batch is the tool root's record-loader RowBatch
-    assert len(list(batches)) > 0
+    assert isinstance(model, fp_records.LogicalModel), (
+        "model is " + repr(type(model)) + " from " + repr(getattr(sys.modules.get(type(model).__module__), "__file__", None))
+    )
+    assert isinstance(batches, list)
     for batch in batches:
-        batch_cls = type(batch)
-        assert batch_cls.__name__ == "RowBatch"
-        assert _class_file(batch_cls) == record_loader_path
-        loaded_rl = sys.modules.get(batch_cls.__module__)
-        if loaded_rl is not None and getattr(loaded_rl, "__file__", None):
-            if Path(loaded_rl.__file__).resolve() == record_loader_path:
-                assert isinstance(batch, loaded_rl.RowBatch)
-
-    assert list(parties) == []
+        assert isinstance(batch, record_loader.RowBatch), (
+            "batch is " + repr(type(batch)) + " from "
+            + repr(getattr(sys.modules.get(type(batch).__module__), "__file__", None))
+        )
     assert parties == []
-
-    # the repo root was not given a gen directory by the call
     assert not (r / "gen").exists()

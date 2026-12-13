@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:a82a1beb2896c30d6cadcfe5e7967311c828e2a28a28f66a57321b12074a67c9
+# hotdocs-criterion: sha256:cdac2a80f26e4db67c040381580716e7223c8f247a24d2952dfaafa67da36b2c
 import party_resolver
 
 
@@ -13,24 +13,21 @@ ENTITIES = [
     {"entity_key": "4", "entity_type": "person", "name": "Dave Duran", "participant_id": None},
 ]
 
-RESPONSE = {
-    "groups": [
-        {"members": [2, 1], "confidence": 0.9},
-        {"members": [3, 4], "confidence": 0.95},
-        {"members": [4, 1], "confidence": 0.85},
-        {"members": [4, 9], "confidence": 0.9},
-        {"members": [2, 4], "confidence": 0.5},
-    ]
-}
-
 
 def make_stub():
     calls = []
 
     def stub(*args, **kwargs):
         calls.append((args, kwargs))
-        return {"groups": [{"members": list(g["members"]), "confidence": g["confidence"]}
-                           for g in RESPONSE["groups"]]}
+        return {
+            "groups": [
+                {"members": [2, 1], "confidence": 0.9},
+                {"members": [3, 4], "confidence": 0.95},
+                {"members": [4, 1], "confidence": 0.85},
+                {"members": [4, 9], "confidence": 0.9},
+                {"members": [2, 4], "confidence": 0.5},
+            ]
+        }
 
     return stub, calls
 
@@ -39,18 +36,18 @@ def entities():
     return [dict(e) for e in ENTITIES]
 
 
-def test_merge_call_and_grouping():
+def test_ac_party_003_model_merge_with_model():
     stub, calls = make_stub()
     build = party_resolver.resolve_parties([], entities(), [], model="m", call=stub, cache_dir="c")
 
+    assert len(calls) == 1
+    args, kwargs = calls[0]
     expected_prompt = (
         "1. person: George Wood | names: George Wood | emails: \n"
         "2. person: Woody | names: Woody | emails: \n"
         "3. organization: CMP | names: CMP | emails: \n"
         "4. person: Dave Duran | names: Dave Duran | emails: "
     )
-    assert len(calls) == 1
-    args, kwargs = calls[0]
     assert args == (party_resolver.MERGE_PROMPT, expected_prompt, party_resolver.MERGE_SCHEMA)
     assert kwargs == {"model": "m", "cache_dir": "c"}
 
@@ -62,15 +59,15 @@ def test_merge_call_and_grouping():
     assert field(parties[2], "name") == "Dave Duran"
 
 
-def test_no_model_does_not_call():
+def test_ac_party_003_no_model_no_call():
     stub, calls = make_stub()
     build = party_resolver.resolve_parties([], entities(), [], call=stub)
     assert calls == []
     assert len(field(build, "parties")) == 4
 
 
-def test_single_party_does_not_call():
+def test_ac_party_003_single_party_no_call():
     stub, calls = make_stub()
-    build = party_resolver.resolve_parties([], [dict(ENTITIES[0])], [], model="m", call=stub)
+    build = party_resolver.resolve_parties([], entities()[:1], [], model="m", call=stub)
     assert calls == []
     assert len(field(build, "parties")) == 1

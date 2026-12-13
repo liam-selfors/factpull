@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:93e92ca14a37f60d884cdac1b80b6ac080023d9ac3cddced49c97b75bb2b62e3
+# hotdocs-criterion: sha256:b81a9576a670c14a79d9186698df97056772bc43463d08822e75294913d03ff9
 import party_resolver
 
 
@@ -6,50 +6,70 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _build():
-    participant = {
+def _participant():
+    return {
         "participant_id": "louise.kitchen@enron.com",
         "display_name": "Louise Kitchen",
         "email": "louise.kitchen@enron.com",
         "handle": None,
     }
-    table = {
+
+
+def _table():
+    return {
         "source_id": "sources/people.csv",
         "entity": "people",
         "columns": ["name", "email", "company"],
         "rows": [["Kitchen, Louise", "louise.kitchen@enron.com", "Enron Corp."]],
     }
-    return party_resolver.resolve_parties([participant], [], [table], reserved=["party"])
+
+
+def _build():
+    return party_resolver.resolve_parties([_participant()], [], [_table()], reserved=["party"])
 
 
 def _entity_types(build):
     model = field(build, "model")
-    return {field(et, "name"): et for et in field(model, "entity_types")}
+    return list(field(model, "entity_types"))
 
 
-def _batches(build):
-    return {field(b, "entity"): b for b in field(build, "batches")}
+def _entity(build, name):
+    matches = [e for e in _entity_types(build) if field(e, "name") == name]
+    assert len(matches) == 1, "expected exactly one entity type named " + repr(name)
+    return matches[0]
 
 
-def _fields(et):
+def _fields(entity):
     return [
         (field(f, "name"), field(f, "type"), field(f, "nullable"))
-        for f in field(et, "fields")
+        for f in field(entity, "fields")
     ]
+
+
+def _field_named(entity, name):
+    for f in field(entity, "fields"):
+        if field(f, "name") == name:
+            return f
+    raise AssertionError("no field " + repr(name))
+
+
+def _batch(build, entity):
+    matches = [b for b in field(build, "batches") if field(b, "entity") == entity]
+    assert len(matches) == 1, "expected exactly one batch for " + repr(entity)
+    return matches[0]
 
 
 def test_entity_type_names_and_source_ids():
     build = _build()
-    model = field(build, "model")
-    names = [field(et, "name") for et in field(model, "entity_types")]
+    names = [field(e, "name") for e in _entity_types(build)]
     assert names == ["party_2", "party_member"]
-    for et in field(model, "entity_types"):
-        assert list(field(et, "source_ids")) == ["sources/people.csv"]
+    for e in _entity_types(build):
+        assert list(field(e, "source_ids")) == ["sources/people.csv"]
 
 
-def test_party_2_fields():
-    ets = _entity_types(_build())
-    party = ets["party_2"]
+def test_party_entity_fields():
+    build = _build()
+    party = _entity(build, "party_2")
     assert _fields(party) == [
         ("party_id", "string", False),
         ("kind", "string", False),
@@ -58,13 +78,12 @@ def test_party_2_fields():
         ("members", "bigint", False),
     ]
     assert list(field(party, "primary_key")) == ["party_id"]
-    kind = [f for f in field(party, "fields") if field(f, "name") == "kind"][0]
-    assert list(field(kind, "accepted_values")) == ["person", "organization"]
+    assert list(field(_field_named(party, "kind"), "accepted_values")) == ["person", "organization"]
 
 
-def test_party_member_fields():
-    ets = _entity_types(_build())
-    member = ets["party_member"]
+def test_party_member_entity_fields():
+    build = _build()
+    member = _entity(build, "party_member")
     assert _fields(member) == [
         ("member_kind", "string", False),
         ("member_ref", "string", False),
@@ -76,7 +95,7 @@ def test_party_member_fields():
     assert list(field(member, "primary_key")) == ["member_kind", "member_ref"]
 
 
-def test_relationship():
+def test_single_relationship():
     build = _build()
     rels = list(field(field(build, "model"), "relationships"))
     assert len(rels) == 1
@@ -90,24 +109,23 @@ def test_relationship():
 
 
 def test_party_batch_rows():
-    batches = _batches(_build())
-    rows = [list(r) for r in field(batches["party_2"], "rows")]
-    assert rows == [
+    build = _build()
+    batch = _batch(build, "party_2")
+    assert [list(r) for r in field(batch, "rows")] == [
         ["p3eeaae5fe1d7", "person", "Louise Kitchen", "louise.kitchen@enron.com", "2"],
         ["pb2a95d67a267", "organization", "Enron Corp.", None, "1"],
     ]
 
 
 def test_party_member_batch_rows():
-    batches = _batches(_build())
-    rows = [list(r) for r in field(batches["party_member"], "rows")]
-    assert rows == [
-        ["participant", "louise.kitchen@enron.com", "p3eeaae5fe1d7", None,
-         "Louise Kitchen", "louise.kitchen@enron.com"],
-        ["table_row", "people:1", "p3eeaae5fe1d7", "sources/people.csv",
-         "Kitchen, Louise", "louise.kitchen@enron.com"],
-        ["table_row", "people:1:org", "pb2a95d67a267", "sources/people.csv",
-         "Enron Corp.", None],
+    build = _build()
+    batch = _batch(build, "party_member")
+    assert [list(r) for r in field(batch, "rows")] == [
+        ["participant", "louise.kitchen@enron.com", "p3eeaae5fe1d7", None, "Louise Kitchen",
+         "louise.kitchen@enron.com"],
+        ["table_row", "people:1", "p3eeaae5fe1d7", "sources/people.csv", "Kitchen, Louise",
+         "louise.kitchen@enron.com"],
+        ["table_row", "people:1:org", "pb2a95d67a267", "sources/people.csv", "Enron Corp.", None],
     ]
 
 
