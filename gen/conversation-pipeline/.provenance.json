@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:2b1bce5dbfc3dfe9e6b57120e629493859d80ba1225f757bdf060f8eb7e0696b",
+  "spec_bundle_hash": "sha256:18d7873d09c38c007361342ce9b613b3ed617984791d5bf70310fa7f9ab6c66f",
   "spec_bundle_parts": {
-    "spec": "sha256:c09c59ac13ce77a1fb2226fe26487de1963ec922bac35521481cf42982ee031d",
-    "dependency_code": "sha256:07948b6b5d46682f39eb0ca27a6387bb33e18a5ba30e264870ba41334b82f43b"
+    "spec": "sha256:cad3928684f285f9bd3dcbc1c3c7215cac933f13e099f8b33dee323c38a0598a",
+    "dependency_code": "sha256:eb50bd16f2ca1adc2d6a9acbc0ac740d69755ccd9e61d21c3445f69be24cb762"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -15,10 +15,26 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 12,
+  "attempts": 15,
   "attempt_history": [
     {
       "number": 1,
+      "outcome": "verification_failed",
+      "retry_feedback": [],
+      "error_category": null,
+      "failed_requirements": [],
+      "transcript_sha256": null
+    },
+    {
+      "number": 2,
+      "outcome": "surface_failed",
+      "retry_feedback": [],
+      "error_category": null,
+      "failed_requirements": [],
+      "transcript_sha256": null
+    },
+    {
+      "number": 3,
       "outcome": "passed",
       "retry_feedback": [],
       "error_category": null,
@@ -36,8 +52,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-13T01:28:33Z",
-  "verification_run_id": "conversation-pipeline-attempt-12",
+  "generated_at": "2026-12-13T01:53:31Z",
+  "verification_run_id": "conversation-pipeline-attempt-15",
   "verification_report": {
     "component_id": "comp-conversation-pipeline",
     "criteria": [
@@ -85,7 +101,7 @@
       "R-CPIPE-004": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8,
+    "mutation_score": 0.8709677419354839,
     "mutation_error": null,
     "assets": [
       {
@@ -114,7 +130,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -122,47 +138,47 @@
     "flagged": true,
     "matches": [
       {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
         "file": "specs/components/fact-ledger/acceptance/AC-LED-003.md",
-        "line": 14,
-        "risk_tier": "low",
-        "rule_id": "Hex High Entropy String"
+        "line": 14
       },
       {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
         "file": "specs/components/ledger-pipeline/acceptance/AC-LPIPE-001.md",
-        "line": 27,
-        "risk_tier": "low",
-        "rule_id": "Hex High Entropy String"
+        "line": 27
       },
       {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
         "file": "verification/fact-ledger/generated-test/test_ac_led_003.py",
-        "line": 59,
-        "risk_tier": "low",
-        "rule_id": "Hex High Entropy String"
+        "line": 59
       },
       {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
         "file": "verification/fp-records/generated-test/test_ac_rec_005.py",
-        "line": 45,
-        "risk_tier": "low",
-        "rule_id": "Hex High Entropy String"
+        "line": 45
       },
       {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
         "file": "verification/fp-records/generated-test/test_ac_rec_007.py",
-        "line": 41,
-        "risk_tier": "low",
-        "rule_id": "Hex High Entropy String"
+        "line": 41
       },
       {
-        "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 131,
+        "rule_id": "Hex High Entropy String",
         "risk_tier": "low",
-        "rule_id": "Hex High Entropy String"
+        "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
+        "line": 126
       }
     ],
     "allowed": [],
     "unused_allowlist_entries": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "assets": [
     {
