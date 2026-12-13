@@ -50,4 +50,5 @@ None.
 
 - Initial draft (cross-source checks, Liam 2026-12-12).
 - Party rows also through person-valued columns (Liam, 2026-12-13).
+- Prompt: a claim that a recorded value is incorrect disagrees even when it repeats the value.
 - Lines carry the claim's quote; the prompt says a claim that a value is wrong disagrees (Liam, 2026-12-13).

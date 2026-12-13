@@ -125,7 +125,10 @@ Last, each finding of `cross_source` (a `cross-checker` finding dict
 `{"claim_key", "source_id", "entity", "row", "column", "value",
 "confidence"}`), in order, whose `claim_key` is a claim of this
 detection, gives one `cross_source` discrepancy, skipping one whose id
-was already given: `claim_key` its claim key, `discrepancy_id`
+was already given, and skipping an `entity` claim's finding when an
+`attribute` claim with the same subject entity claim key has a finding
+for the same `source_id`, `entity` and `row` (the attribute says the
+same with its value): `claim_key` its claim key, `discrepancy_id`
 `discrepancy_id("cross_source", claim_key + "||" + source_id + "#" +
 entity + ":" + str(row))`, `values` the sorted pair of the claim's
 label and `<entity> row <row>: <column> = <value>`, `observation_ids`

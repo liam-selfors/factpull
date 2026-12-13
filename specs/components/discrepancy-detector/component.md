@@ -54,3 +54,4 @@ None.
 - Dropped claims, contradictions, order-free tie-break (Liam, 2026-12-12).
 - One contradiction per pair of entities; none for claims matching already merged (Liam, 2026-12-12).
 - cross_source discrepancies from cross-checker findings (Liam, 2026-12-12).
+- An entity claim's cross_source is skipped when its attribute claim covers the same row (Liam, 2026-12-13).
