@@ -13,11 +13,14 @@ Then it returns "acme", "enron", "central maine power", "" and ""
 
 When column_roles(["Full Name", "email_opt_in", "Email Address", "Org"],
   [["Ann Lee", "yes", "ann@x.com", "Acme"], ["Bo Chen", "no", "", "Beta"]]) is called
-Then it returns {"email": 2, "name": 0, "first": None, "last": None, "org": 3}
+Then it returns {"email": 2, "name": 0, "first": None, "last": None, "org": 3, "people": []}
 
 When column_roles(["First Name", "Last Name", "counterparty"], [["Ann", "Lee", "X"]]) is called
-Then it returns {"email": None, "name": None, "first": 0, "last": 1, "org": 2}
+Then it returns {"email": None, "name": None, "first": 0, "last": 1, "org": 2, "people": []}
 
 When column_roles(["first_name", "surname", "e_mail"], [["Ann", "Lee", "a@x"]]) is called
-Then it returns {"email": None, "name": None, "first": None, "last": None, "org": None}
+Then it returns {"email": None, "name": None, "first": None, "last": None, "org": None, "people": []}
+
+When column_roles(["deal", "Originator", "owner", "approved_by", "name"], [["CMP", "Ader, Jeff", "x@y", None, "Ann"]]) is called
+Then it returns {"email": None, "name": 4, "first": None, "last": None, "org": None, "people": [1, 2, 3]}
 ```

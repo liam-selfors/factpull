@@ -42,9 +42,10 @@ Its rows, in table then row order, without repeats, at most `MAX_ROWS`:
   `norm` text has at least 6 characters and occurs in
   `norm(entity_name)` bounded by the start, the end or a character that
   is not a letter or digit on each side;
-- by party: when `entity_type` is `person` or `organization`, a row
-  `<entity>:<n>` (or `<entity>:<n>:org`) that is a `table_row` member of
-  a party of that kind with a member whose `norm(name)` equals
+- by party: when `entity_type` is `person` or `organization`, row `n`
+  of table `entity` when a `table_row` member whose `member_ref` is
+  `<entity>:<n>`, or `<entity>:<n>:` followed by anything, belongs to a
+  party of that kind with a member whose `norm(name)` equals
   `norm(entity_name)`.
 
 Each (claim, row) is a candidate, in claim order and then row order.

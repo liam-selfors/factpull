@@ -49,3 +49,4 @@ None.
 ## Change log
 
 - Initial draft (cross-source checks, Liam 2026-12-12).
+- Party rows also through person-valued columns (Liam, 2026-12-13).

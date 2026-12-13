@@ -49,3 +49,4 @@ None.
 ## Change log
 
 - Initial draft (entity resolution milestone, Liam 2026-12-12).
+- Person-valued columns (originator, owner, ..._by) become members (Liam, 2026-12-13).

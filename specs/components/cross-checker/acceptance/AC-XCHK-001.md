@@ -12,7 +12,7 @@ Given tables T1 {"source_id": "sources/spec.csv", "entity": "spec", "columns": [
   T2 {"source_id": "sources/deals.csv", "entity": "deals", "columns": ["deal", "originator", "value"],
     "rows": [["Central Maine Power", "Ader, Jeff", "5000000"], ["NEPOOL ICAP sale", "Ader, Jeff", "40000"]]},
   parties [{"kind": "person", "members": [{"member_kind": "entity", "member_ref": "1", "name": "Jeff Ader"},
-    {"member_kind": "table_row", "member_ref": "deals:2", "name": "Ader, Jeff"}]}],
+    {"member_kind": "table_row", "member_ref": "deals:2:originator", "name": "Ader, Jeff"}]}],
   claims (types.SimpleNamespace, subject and current_value None unless stated), in this order:
     c1 claim_key "k1", attribute decision "Case material", subject "value", current_value "plastic";
     c2 "k2", entity action_item "reallocate Central Maine Power value to Llodra";  c3 "k3", entity person "Jeff Ader";

@@ -54,7 +54,8 @@ and then, repeatedly, a last token in `inc`, `incorporated`, `corp`,
 ## Table columns
 
 `column_roles(columns, rows)` returns `{"email": i | None, "name": i |
-None, "first": i | None, "last": i | None, "org": i | None}`, column
+None, "first": i | None, "last": i | None, "org": i | None, "people":
+[i, ...]}`, column
 indexes chosen from column names normalized as: lowercase, each run of
 characters other than `a`–`z` and `0`–`9` replaced by `_`, `_` stripped
 from both ends. Each role takes the first column that fits:
@@ -68,6 +69,12 @@ from both ends. Each role takes the first column that fits:
 - `org`: the name is `company`, `company_name`, `organization`,
   `organisation`, `org`, `employer`, `account`, `account_name`,
   `counterparty` or `vendor`.
+- `people`, a list of every column, in order, that names a person
+  related to the row without being the row itself: the name is
+  `originator`, `owner`, `manager`, `assignee`, `assigned_to`, `rep`,
+  `sales_rep`, `account_manager`, `author`, `approver`, `reviewer`,
+  `lead` or `sponsor`, or ends in `_by` (such as `approved_by`), and the
+  column is none of the other roles.
 
 ## Members
 
@@ -87,7 +94,11 @@ Members, in this order, each with `kind` (`person` or `organization`),
    cell (else `first + " " + last`, else `None`) and `email` the `email`
    cell; then, when the row has a non-empty `org` cell, an
    `organization` member `table_row` with `member_ref`
-   `<entity>:<n>:org`, `name` that cell and `email` `None`.
+   `<entity>:<n>:org`, `name` that cell and `email` `None`; then, for
+   each `people` column with a non-empty cell, a `person` member
+   `table_row` with `member_ref` `<entity>:<n>:<column name>`, `name`
+   the cell and `email` `None`, or, when the cell contains `@`, `name`
+   `None` and `email` the cell.
 
 ## Linking
 
