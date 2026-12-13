@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:65264f2841b3b91c4571368ea9982d3d837d2c76400c0479adf5c5087b11b317
+# hotdocs-criterion: sha256:450d30b5390cf49b800a0419d7afdaa2c3637b24f3e3ee74aa7b17f7b52e408e
 import importlib.util
 import sys
 from pathlib import Path
@@ -18,33 +18,25 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _gen_dir():
-    return next(
-        p for p in Path(discrepancy_detector.__file__).resolve().parents if p.name == "gen"
-    )
-
-
-def _fact_ledger():
-    base = _gen_dir() / "fact-ledger"
-    flat = base / "fact_ledger.py"
-    path = flat if flat.is_file() else base / "fact_ledger" / "__init__.py"
+def _load_fact_ledger():
+    gen = next(p for p in Path(discrepancy_detector.__file__).resolve().parents if p.name == "gen")
+    base = gen / "fact-ledger"
+    path = base / "fact_ledger.py" if (base / "fact_ledger.py").is_file() else base / "fact_ledger" / "__init__.py"
     existing = sys.modules.get("fact_ledger")
     if existing is not None and getattr(existing, "__file__", None):
-        if Path(existing.__file__).resolve() == path.resolve():
-            return existing
+        try:
+            if Path(existing.__file__).resolve() == path.resolve():
+                return existing
+        except OSError:
+            pass
     return load_module(str(path), "fact_ledger")
 
 
 def _evidence(confidence):
-    return {
-        "source_id": "s",
-        "location": {"start": 0, "end": 1},
-        "quote": "q",
-        "confidence": confidence,
-    }
+    return {"source_id": "s", "location": None, "quote": "q", "confidence": confidence}
 
 
-def _attribute(name, value, confidence=0.9):
+def _attr(name, value, confidence=0.9):
     return {
         "kind": "attribute",
         "entity_type": "decision",
@@ -74,7 +66,7 @@ def _entity(entity_type, name, confidence=0.9):
     }
 
 
-def _relationship(name, relation, target_type, target_name, confidence=0.9):
+def _rel(name, relation, target_type, target_name, confidence=0.9):
     return {
         "kind": "relationship",
         "entity_type": "decision",
@@ -89,81 +81,77 @@ def _relationship(name, relation, target_type, target_name, confidence=0.9):
     }
 
 
-def _run(fl, content_hash, pass_no, started_at, digest):
-    rid = fl.run_id("s", content_hash, "m", "p", pass_no, digest)
-    return {
-        "run_id": rid,
-        "kind": "extract",
-        "source_id": "s",
-        "content_hash": content_hash,
-        "model": "m",
-        "prompt_version": "p",
-        "pass_no": pass_no,
-        "output_digest": digest,
-        "started_at": started_at,
-    }
+def test_ac_disc2_001_active_observations_claims_and_values(tmp_path):
+    fl = _load_fact_ledger()
 
+    def make_run(content_hash, pass_no, started_at):
+        rid = fl.run_id("s", content_hash, "m", "p", pass_no, "digest-" + content_hash + "-" + str(pass_no))
+        return {
+            "run_id": rid,
+            "kind": "extract",
+            "source_id": "s",
+            "content_hash": content_hash,
+            "model": "m",
+            "prompt_version": "p",
+            "pass_no": pass_no,
+            "output_digest": "digest-" + content_hash + "-" + str(pass_no),
+            "started_at": started_at,
+        }
 
-def _obs(fl, run, fact):
-    return {
-        "observation_id": fl.observation_id(run["run_id"], fact),
-        "run_id": run["run_id"],
-        "claim_key": fl.claim_key(fact),
-        "fact": fact,
-        "message_id": None,
-    }
+    r0 = make_run("h0", 1, "2026-12-01T10:00:00Z")
+    r1 = make_run("h1", 1, "2026-12-09T10:00:00Z")
+    r2 = make_run("h1", 2, "2026-12-09T10:00:01Z")
 
+    def make_obs(run, fact):
+        return {
+            "observation_id": fl.observation_id(run["run_id"], fact),
+            "run_id": run["run_id"],
+            "claim_key": fl.claim_key(fact),
+            "fact": fact,
+            "message_id": None,
+        }
 
-def test_active_observations_claims_and_values():
-    fl = _fact_ledger()
-
-    r0 = _run(fl, "h0", 1, "2026-12-01T10:00:00Z", "d0")
-    r1 = _run(fl, "h1", 1, "2026-12-09T10:00:00Z", "d1")
-    r2 = _run(fl, "h1", 2, "2026-12-09T10:00:01Z", "d2")
-
-    o0 = _obs(fl, r0, _attribute("Case thickness", "3 cm"))
-    o1 = _obs(fl, r1, _attribute("Case thickness", "2.5 cm"))
-    o2 = _obs(fl, r2, _attribute("case thickness", "2.5 cm"))
-    o3 = _obs(fl, r1, _entity("action_item", "Write report"))
-    o4 = _obs(fl, r1, _attribute("Case thickness", "2 cm"))
-    o5 = _obs(fl, r1, _relationship("Remove LCD", "supersedes", "decision", "Basic LCD"))
-    o6 = _obs(fl, r2, _relationship("Remove LCD", "supersedes", "decision", "Basic LCD"))
-    o7 = _obs(fl, r1, _entity("risk", "Yellow", 0.6))
-    o8 = _obs(fl, r2, _entity("risk", "Yellow", 0.6))
+    o0 = make_obs(r0, _attr("Case thickness", "3 cm"))
+    o1 = make_obs(r1, _attr("Case thickness", "2.5 cm"))
+    o2 = make_obs(r2, _attr("case thickness", "2.5 cm"))
+    o3 = make_obs(r1, _entity("action_item", "Write report"))
+    o4 = make_obs(r1, _attr("Case thickness", "2 cm"))
+    o5 = make_obs(r1, _rel("Remove LCD", "supersedes", "decision", "Basic LCD"))
+    o6 = make_obs(r2, _rel("Remove LCD", "supersedes", "decision", "Basic LCD"))
+    o7 = make_obs(r1, _entity("risk", "Yellow", 0.6))
+    o8 = make_obs(r2, _entity("risk", "Yellow", 0.6))
 
     ledger = fl.Ledger(
-        runs=[r1, r2, r0],
+        runs=[r0, r1, r2],
         observations=[o0, o1, o2, o3, o4, o5, o6, o7, o8],
         events=[],
     )
 
     detection = discrepancy_detector.detect(
-        ledger,
-        {"s": "h1"},
-        now="2026-12-09T11:00:00Z",
-        repo_root=str(_gen_dir().parent),
+        ledger, {"s": "h1"}, now="2026-12-09T11:00:00Z", repo_root=str(tmp_path)
     )
 
     claims = list(field(detection, "claims"))
     keys = [field(c, "claim_key") for c in claims]
     assert keys == [o1["claim_key"], o3["claim_key"], o5["claim_key"], o7["claim_key"]]
+    assert o1["claim_key"] == o2["claim_key"] == o4["claim_key"] == o0["claim_key"]
 
-    thickness = claims[0]
-    assert field(thickness, "entity_name") == "Case thickness"
-    assert field(thickness, "subject") == "value"
-    assert field(thickness, "support") == 2
-    assert field(thickness, "runs") == 2
-    assert field(thickness, "first_seen") == "2026-12-01T10:00:00Z"
-    assert field(thickness, "last_seen") == "2026-12-09T10:00:01Z"
-    assert field(thickness, "current_value") == "2.5 cm"
+    case = claims[0]
+    assert field(case, "entity_name") == "Case thickness"
+    assert field(case, "subject") == "value"
+    assert field(case, "support") == 2
+    assert field(case, "runs") == 2
+    assert field(case, "first_seen") == "2026-12-01T10:00:00Z"
+    assert field(case, "last_seen") == "2026-12-09T10:00:01Z"
+    assert field(case, "current_value") == "2.5 cm"
 
-    thickness_values = [
+    case_values = [
         (field(v, "value"), field(v, "observations"))
         for v in field(detection, "values")
         if field(v, "claim_key") == o1["claim_key"]
     ]
-    assert thickness_values == [("3 cm", 1), ("2.5 cm", 2), ("2 cm", 1)]
+    assert case_values == [("3 cm", 1), ("2.5 cm", 2), ("2 cm", 1)]
 
-    report = claims[1]
-    assert field(report, "support") == 1
-    assert field(report, "runs") == 2
+    write = claims[1]
+    assert field(write, "support") == 1
+    assert field(write, "runs") == 2

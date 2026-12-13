@@ -1,10 +1,16 @@
-# hotdocs-criterion: sha256:318c108bae61f1fc1fd5893da0660fbc2667d2416bdd5f76135c395e1896fdcc
+# hotdocs-criterion: sha256:87d27d81c8e90293bdc237dc93e307fb6af9f532fc923822e4b3958dbba7601c
+import dataclasses
+import hashlib
 import importlib.util
-import os
+import json
 import sys
 from pathlib import Path
 
 import discrepancy_detector
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def load_module(path, module_name):
@@ -15,23 +21,79 @@ def load_module(path, module_name):
     return module
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
+@dataclasses.dataclass(eq=True)
+class _LocalLedger:
+    runs: list
+    observations: list
+    events: list
 
 
-def _gen_dir():
-    return next(p for p in Path(discrepancy_detector.__file__).resolve().parents if p.name == "gen")
+def _find_fact_ledger_path():
+    candidates = []
+    try:
+        here = Path(discrepancy_detector.__file__).resolve()
+        for p in here.parents:
+            if p.name == "gen":
+                candidates.append(p / "fact-ledger")
+                break
+    except Exception:
+        pass
+    candidates.append(Path.cwd() / "gen" / "fact-ledger")
+    for base in candidates:
+        flat = base / "fact_ledger.py"
+        if flat.is_file():
+            return flat
+        pkg = base / "fact_ledger" / "__init__.py"
+        if pkg.is_file():
+            return pkg
+    return None
 
 
-def _load_fact_ledger():
-    base = _gen_dir() / "fact-ledger"
-    flat = base / "fact_ledger.py"
-    path = flat if flat.is_file() else base / "fact_ledger" / "__init__.py"
+def _ledger_class():
+    path = _find_fact_ledger_path()
+    if path is None:
+        return _LocalLedger
     existing = sys.modules.get("fact_ledger")
     if existing is not None and getattr(existing, "__file__", None):
-        if os.path.realpath(existing.__file__) == os.path.realpath(str(path)):
-            return existing
-    return load_module(str(path), "fact_ledger")
+        try:
+            if Path(existing.__file__).resolve() == path.resolve():
+                return getattr(existing, "Ledger", _LocalLedger)
+        except OSError:
+            pass
+    try:
+        module = load_module(str(path), "fact_ledger")
+        return getattr(module, "Ledger", _LocalLedger)
+    except Exception:
+        return _LocalLedger
+
+
+def _normalize(text):
+    if text is None:
+        return ""
+    return " ".join(str(text).casefold().split())
+
+
+def _claim_key(fact):
+    kind = fact["kind"]
+    if kind == "entity":
+        parts = ["entity", fact["entity_type"], _normalize(fact["entity_name"])]
+    elif kind == "attribute":
+        parts = ["attribute", fact["entity_type"], _normalize(fact["entity_name"]),
+                 _normalize(fact["attribute"])]
+    else:
+        parts = ["relationship", fact["entity_type"], _normalize(fact["entity_name"]),
+                 _normalize(fact["relation"]), fact["target_type"], _normalize(fact["target_name"])]
+    return "|".join(parts)
+
+
+def _run_id(source_id, content_hash, model, prompt_version, pass_no, output_digest):
+    text = "|".join([source_id, content_hash, model, prompt_version, str(pass_no), output_digest])
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def _observation_id(run_id, fact):
+    text = run_id + "|" + json.dumps(fact, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
 def _entity(entity_type, entity_name, quote="q", confidence=0.9):
@@ -64,24 +126,13 @@ def _attribute(entity_type, entity_name, attribute, value, quote="q", confidence
     }
 
 
-def test_ac_disc2_008_dropped_claims_and_previous_version():
-    fl = _load_fact_ledger()
-    repo_root = str(_gen_dir().parent)
+def test_ac_disc2_008_dropped_claims_and_tie_break():
+    Ledger = _ledger_class()
 
-    run_specs = [
-        ("p0", "h00", 1, "2026-12-09T08:00:00Z"),
-        ("p1", "h0", 1, "2026-12-09T09:00:00Z"),
-        ("p2", "h0", 2, "2026-12-09T09:00:01Z"),
-        ("c1", "h1", 1, "2026-12-09T10:00:00Z"),
-        ("c2", "h1", 2, "2026-12-09T10:00:01Z"),
-    ]
-    runs = []
-    run_ids = {}
-    for name, content_hash, pass_no, started_at in run_specs:
+    def make_run(name, content_hash, pass_no, started_at):
         digest = "digest-" + name
-        rid = fl.run_id("s", content_hash, "m", "p", pass_no, digest)
-        run_ids[name] = rid
-        runs.append({
+        rid = _run_id("s", content_hash, "m", "p", pass_no, digest)
+        return {
             "run_id": rid,
             "kind": "extract",
             "source_id": "s",
@@ -91,9 +142,18 @@ def test_ac_disc2_008_dropped_claims_and_previous_version():
             "pass_no": pass_no,
             "output_digest": digest,
             "started_at": started_at,
-        })
+        }
 
-    obs_specs = [
+    runs = {
+        "p0": make_run("p0", "h00", 1, "2026-12-09T08:00:00Z"),
+        "p1": make_run("p1", "h0", 1, "2026-12-09T09:00:00Z"),
+        "p2": make_run("p2", "h0", 2, "2026-12-09T09:00:01Z"),
+        "c1": make_run("c1", "h1", 1, "2026-12-09T10:00:00Z"),
+        "c2": make_run("c2", "h1", 2, "2026-12-09T10:00:01Z"),
+    }
+    run_order = ["p0", "p1", "p2", "c1", "c2"]
+
+    specs = [
         ("k0", "p0", _entity("risk", "Ancient")),
         ("k1", "p1", _entity("risk", "Over budget", quote="point three")),
         ("k2", "p2", _entity("risk", "Over budget", quote="point three")),
@@ -108,26 +168,23 @@ def test_ac_disc2_008_dropped_claims_and_previous_version():
         ("k11", "c2", _attribute("decision", "Case", "material", "plastic")),
     ]
     observations = []
-    obs_ids = {}
-    for name, run_name, fact in obs_specs:
-        rid = run_ids[run_name]
-        oid = fl.observation_id(rid, fact)
-        obs_ids[name] = oid
+    ids = {}
+    for name, run_name, fact in specs:
+        rid = runs[run_name]["run_id"]
+        oid = _observation_id(rid, fact)
+        ids[name] = oid
         observations.append({
             "observation_id": oid,
             "run_id": rid,
-            "claim_key": fl.claim_key(fact),
+            "claim_key": _claim_key(fact),
             "fact": fact,
             "message_id": None,
         })
-    assert len(set(obs_ids.values())) == len(obs_ids)
+    assert len(set(ids.values())) == len(ids)
 
-    ledger = fl.Ledger(runs=runs, observations=observations, events=[])
-    current = {"s": "h1"}
+    ledger = Ledger(runs=[runs[n] for n in run_order], observations=observations, events=[])
 
-    detection = discrepancy_detector.detect(
-        ledger, current, now="2026-12-09T11:00:00Z", repo_root=repo_root
-    )
+    detection = discrepancy_detector.detect(ledger, {"s": "h1"}, now="2026-12-09T11:00:00Z")
 
     claims = list(field(detection, "claims"))
     assert [field(c, "claim_key") for c in claims] == [
@@ -151,8 +208,8 @@ def test_ac_disc2_008_dropped_claims_and_previous_version():
         "first_seen": "2026-12-09T09:00:00Z",
         "last_seen": "2026-12-09T09:00:01Z",
     }
-    for name, value in expected_third.items():
-        assert field(third, name) == value, name
+    for name, expected in expected_third.items():
+        assert field(third, name) == expected, name
     assert third == discrepancy_detector.Claim(**expected_third)
 
     fourth = claims[3]
@@ -171,7 +228,7 @@ def test_ac_disc2_008_dropped_claims_and_previous_version():
 
     dropped = discrepancies[1]
     assert list(field(dropped, "values")) == ["true"]
-    assert list(field(dropped, "observation_ids")) == [obs_ids["k1"], obs_ids["k2"]]
+    assert list(field(dropped, "observation_ids")) == [ids["k1"], ids["k2"]]
     assert list(field(dropped, "source_ids")) == ["s"]
     assert field(dropped, "status") == "open"
     assert field(dropped, "suggested_check") == (

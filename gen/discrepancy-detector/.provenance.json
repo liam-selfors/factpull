@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:b534fcb97938f3450a22fa6380d910d6d482ff25a6cb3c9f93bdaa762173a06d",
+  "spec_bundle_hash": "sha256:e539242123723819d702d2298eabf7b32a7246918a2c044c4c8c37f719501255",
   "spec_bundle_parts": {
-    "spec": "sha256:2110deb5872bffa1f0c13a4fc04a2dfb11d96b6b46ab588d759f3c9214f31912",
+    "spec": "sha256:f789fe1795f286a4ed90bb6b62b720714596f5ac622c1280c4e03ba2bf34a490",
     "dependency_code": "sha256:29323c4380b018c7a4dc7f8831f71a332be69c15dc9d690738e43cf2bf90c965"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 8,
+  "attempts": 9,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-12T23:14:43Z",
-  "verification_run_id": "discrepancy-detector-attempt-8",
+  "generated_at": "2026-12-13T02:32:44Z",
+  "verification_run_id": "discrepancy-detector-attempt-9",
   "verification_report": {
     "component_id": "comp-discrepancy-detector",
     "criteria": [
@@ -169,7 +169,7 @@
       "R-DISC2-004": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8828828828828829,
+    "mutation_score": 0.9469026548672567,
     "mutation_error": null,
     "assets": [
       {
@@ -239,7 +239,7 @@
         "rule_id": "Hex High Entropy String",
         "risk_tier": "low",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 127
+        "line": 126
       }
     ],
     "allowed": [],
