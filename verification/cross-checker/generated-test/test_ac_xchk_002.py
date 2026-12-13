@@ -1,18 +1,14 @@
-# hotdocs-criterion: sha256:60dd67a1359732f621e7964f1e638aa67aea9c4aff2c53ecd11d67a9df29dd0e
+# hotdocs-criterion: sha256:15c868feb40ebc827977d5ad95e1b6bca2be82d8e369c09f584e8ee1955545fc
 import types
 
 import cross_checker
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
 FINDING_KEYS = ("claim_key", "source_id", "entity", "row", "column", "value", "confidence")
 
 
-def normalize(findings):
-    return [{k: field(f, k) for k in FINDING_KEYS} for f in findings]
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def make_table():
@@ -69,17 +65,16 @@ class Stub:
         return {"checks": [dict(c) for c in RESPONSE["checks"]]}
 
 
-def test_findings_returned_exactly():
+def as_dicts(findings):
+    return [{k: field(f, k) for k in FINDING_KEYS} for f in findings]
+
+
+def test_ac_xchk_002_findings():
     c1, c2 = make_claims()
     stub = Stub()
     result = cross_checker.find_cross_source([c1, c2], [make_table()], [], model="m", call=stub)
-    assert len(stub.calls) == 1
-    assert stub.calls[0]["system"] == cross_checker.CHECK_PROMPT
-    assert stub.calls[0]["schema"] == cross_checker.CHECK_SCHEMA
-    assert stub.calls[0]["model"] == "m"
-    assert list(result) == list(result)  # materialize
-    assert len(result) == 2
-    assert normalize(result) == [
+    assert isinstance(result, list)
+    assert as_dicts(result) == [
         {
             "claim_key": "k1",
             "source_id": "sources/spec.csv",
@@ -99,12 +94,15 @@ def test_findings_returned_exactly():
             "confidence": 0.7,
         },
     ]
-    for f in result:
-        if isinstance(f, dict):
-            assert set(f.keys()) == set(FINDING_KEYS)
+    assert len(stub.calls) == 1
+    call = stub.calls[0]
+    assert call["system"] == cross_checker.CHECK_PROMPT
+    assert call["schema"] == cross_checker.CHECK_SCHEMA
+    assert call["model"] == "m"
+    assert call["cache_dir"] is None
 
 
-def test_prompt_lines_with_quote():
+def test_ac_xchk_002_prompt_with_quotes():
     c1, c2 = make_claims()
     stub = Stub()
     cross_checker.find_cross_source(
@@ -112,15 +110,15 @@ def test_prompt_lines_with_quote():
     )
     assert len(stub.calls) == 1
     expected = (
-        "1. Claim: decision \"Case material\": value = plastic (said: \"We used plastic.\") "
-        "| Row 1 of spec (sources/spec.csv): item=case material; choice=rubber\n"
-        "2. Claim: decision \"power source\" "
-        "| Row 2 of spec (sources/spec.csv): item=power source; choice=battery"
+        "1. Claim: decision \"Case material\": value = plastic (said: \"We used plastic.\") | "
+        "Row 1 of spec (sources/spec.csv): item=case material; choice=rubber\n"
+        "2. Claim: decision \"power source\" | "
+        "Row 2 of spec (sources/spec.csv): item=power source; choice=battery"
     )
     assert stub.calls[0]["prompt"] == expected
 
 
-def test_no_claims_no_call():
+def test_ac_xchk_002_no_claims_no_call():
     stub = Stub()
     result = cross_checker.find_cross_source([], [make_table()], [], model="m", call=stub)
     assert list(result) == []

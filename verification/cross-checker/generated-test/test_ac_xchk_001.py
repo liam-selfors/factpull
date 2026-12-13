@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:9d0770d07ca381b794099b091d05cb7f67e5339053a3e62978c518af9b69cade
+# hotdocs-criterion: sha256:5bb5278b294759257d848beca8a1a26f3ef513cfafb304c9f1ff06ea6e8bae59
 import types
 
 import cross_checker
@@ -6,23 +6,6 @@ import cross_checker
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-class Stub:
-    def __init__(self):
-        self.calls = []
-
-    def __call__(self, system, prompt, schema, *, model, cache_dir=None):
-        self.calls.append(
-            {
-                "system": system,
-                "prompt": prompt,
-                "schema": schema,
-                "model": model,
-                "cache_dir": cache_dir,
-            }
-        )
-        return {"checks": []}
 
 
 def make_claim(claim_key, kind, entity_type, entity_name, subject=None, current_value=None):
@@ -36,25 +19,29 @@ def make_claim(claim_key, kind, entity_type, entity_name, subject=None, current_
     )
 
 
+class Stub:
+    def __init__(self):
+        self.calls = []
+
+    def __call__(self, system, prompt, schema, *, model, cache_dir=None):
+        self.calls.append(
+            {"system": system, "prompt": prompt, "schema": schema, "model": model, "cache_dir": cache_dir}
+        )
+        return {"checks": []}
+
+
 T1 = {
     "source_id": "sources/spec.csv",
     "entity": "spec",
     "columns": ["item", "choice"],
-    "rows": [
-        ["case material", "rubber"],
-        ["power source", "kinetic and battery"],
-        ["fan", "none"],
-    ],
+    "rows": [["case material", "rubber"], ["power source", "kinetic and battery"], ["fan", "none"]],
 }
 
 T2 = {
     "source_id": "sources/deals.csv",
     "entity": "deals",
     "columns": ["deal", "originator", "value"],
-    "rows": [
-        ["Central Maine Power", "Ader, Jeff", "5000000"],
-        ["NEPOOL ICAP sale", "Ader, Jeff", "40000"],
-    ],
+    "rows": [["Central Maine Power", "Ader, Jeff", "5000000"], ["NEPOOL ICAP sale", "Ader, Jeff", "40000"]],
 }
 
 PARTIES = [
@@ -82,24 +69,20 @@ def make_claims():
 
 
 def test_label_columns():
-    assert cross_checker.label_columns([["a1", None], ["b2", "x"]], 2) == [0, 1]
-    assert cross_checker.label_columns([["", None]], 2) == []
-    assert cross_checker.label_columns([["Yes"], ["yes"]], 1) == []
-    assert cross_checker.label_columns([["12", "a"]], 1) == []
+    assert list(cross_checker.label_columns([["a1", None], ["b2", "x"]], 2)) == [0, 1]
+    assert list(cross_checker.label_columns([["", None]], 2)) == []
+    assert list(cross_checker.label_columns([["Yes"], ["yes"]], 1)) == []
+    assert list(cross_checker.label_columns([["12", "a"]], 1)) == []
 
 
-def test_find_cross_source_candidates_prompt():
+def test_find_cross_source_candidates_and_prompt():
     stub = Stub()
     result = cross_checker.find_cross_source(
         make_claims(), [T1, T2], PARTIES, model="m", call=stub, cache_dir="c"
     )
     assert list(result) == []
     assert len(stub.calls) == 1
-    recorded = stub.calls[0]
-    assert recorded["system"] == cross_checker.CHECK_PROMPT
-    assert recorded["schema"] == cross_checker.CHECK_SCHEMA
-    assert recorded["model"] == "m"
-    assert recorded["cache_dir"] == "c"
+    call = stub.calls[0]
     expected = "\n".join(
         [
             '1. Claim: decision "Case material": value = plastic | Row 1 of spec (sources/spec.csv): item=case material; choice=rubber',
@@ -108,7 +91,11 @@ def test_find_cross_source_candidates_prompt():
             '4. Claim: risk "rubber" | Row 1 of spec (sources/spec.csv): item=case material; choice=rubber',
         ]
     )
-    assert recorded["prompt"] == expected
+    assert call["system"] == cross_checker.CHECK_PROMPT
+    assert call["prompt"] == expected
+    assert call["schema"] == cross_checker.CHECK_SCHEMA
+    assert call["model"] == "m"
+    assert call["cache_dir"] == "c"
 
 
 def test_find_cross_source_max_rows():
@@ -120,16 +107,22 @@ def test_find_cross_source_max_rows():
     }
     claim = make_claim("kw", "entity", "decision", "widget1 widget2 widget3 widget4 widget5 widget6")
     stub = Stub()
-    cross_checker.find_cross_source([claim], [table], [], model="m", call=stub)
+    result = cross_checker.find_cross_source([claim], [table], [], model="m", call=stub)
+    assert list(result) == []
     assert len(stub.calls) == 1
     lines = stub.calls[0]["prompt"].split("\n")
     assert len(lines) == 5
     for i, line in enumerate(lines, start=1):
-        assert line.startswith(str(i) + ". ")
-        assert line.endswith("| Row " + str(i) + " of t (s): name=widget" + str(i))
+        assert line == (
+            str(i)
+            + '. Claim: decision "widget1 widget2 widget3 widget4 widget5 widget6" | Row '
+            + str(i)
+            + " of t (s): name=widget"
+            + str(i)
+        )
 
 
-def test_find_cross_source_no_model():
+def test_find_cross_source_no_model_makes_no_call():
     stub = Stub()
     result = cross_checker.find_cross_source(make_claims(), [T1, T2], PARTIES, model=None, call=stub)
     assert list(result) == []
