@@ -8,12 +8,18 @@ import json
 import os
 import sys
 
-_MODELER_FIXED = ("extraction_run", "observation", "claim", "claim_value", "discrepancy",
-                  "discrepancy_observation", "audit_event", "open_discrepancy")
-
-LEDGER_TABLES = ("extraction_run", "observation", "claim", "claim_value", "discrepancy",
-                 "discrepancy_observation", "audit_event", "open_discrepancy",
-                 "party", "party_member")
+LEDGER_TABLES = (
+    "extraction_run",
+    "observation",
+    "claim",
+    "claim_value",
+    "discrepancy",
+    "discrepancy_observation",
+    "audit_event",
+    "open_discrepancy",
+    "party",
+    "party_member",
+)
 
 
 @dataclasses.dataclass(eq=True)
@@ -36,29 +42,29 @@ def _get(obj, name):
 
 
 def _tool_root():
-    d = os.path.dirname(os.path.abspath(__file__))
-    while True:
-        if os.path.basename(d) == "gen":
-            return os.path.dirname(d)
-        parent = os.path.dirname(d)
-        if parent == d:
-            return None
-        d = parent
+    p = os.path.dirname(os.path.abspath(__file__))
+    while os.path.basename(p) != "gen":
+        parent = os.path.dirname(p)
+        if parent == p:
+            break
+        p = parent
+    return os.path.dirname(p)
 
 
 def _load(slug, repo_root):
-    mod_name = slug.replace("-", "_")
-    base = os.path.join(repo_root, "gen", slug)
-    if not os.path.isdir(base):
-        base = os.path.join(_tool_root(), "gen", slug)
-    path = os.path.realpath(os.path.join(base, mod_name + ".py"))
-    existing = sys.modules.get(mod_name)
-    existing_file = getattr(existing, "__file__", None) if existing is not None else None
-    if existing_file and os.path.realpath(existing_file) == path:
-        return existing
-    spec = importlib.util.spec_from_file_location(mod_name, path)
+    name = slug.replace("-", "_")
+    directory = os.path.join(repo_root, "gen", slug)
+    if not os.path.isdir(directory):
+        directory = os.path.join(_tool_root(), "gen", slug)
+    path = os.path.realpath(os.path.join(directory, name + ".py"))
+    existing = sys.modules.get(name)
+    if existing is not None:
+        existing_file = getattr(existing, "__file__", None)
+        if existing_file and os.path.realpath(existing_file) == path:
+            return existing
+    spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
-    sys.modules[mod_name] = module
+    sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
 
@@ -78,7 +84,7 @@ def record_and_detect(extractions, current, *, ledger_dir, model_name, now, rese
     pr = _load("party-resolver", repo_root)
     cc = _load("cross-checker", repo_root)
 
-    call_kw = {} if call is None else {"call": call}
+    extra = {} if call is None else {"call": call}
 
     # Step 1
     before = fl.read(ledger_dir)
@@ -90,21 +96,22 @@ def record_and_detect(extractions, current, *, ledger_dir, model_name, now, rese
     observations = []
     runs_added = 0
     observations_added = 0
-    for ext in extractions:
-        source_id = ext["source_id"]
+    for extraction in extractions:
+        source_id = extraction["source_id"]
+        pass_no = extraction["pass_no"]
+        prompt_version = extraction["prompt_version"]
+        facts = extraction["facts"]
         content_hash = current[source_id]
-        facts = ext["facts"]
         digest = output_digest(facts)
-        rid = fl.run_id(source_id, content_hash, model_name, ext["prompt_version"],
-                        ext["pass_no"], digest)
+        rid = fl.run_id(source_id, content_hash, model_name, prompt_version, pass_no, digest)
         runs.append({
             "run_id": rid,
             "kind": "extract",
             "source_id": source_id,
             "content_hash": content_hash,
             "model": model_name,
-            "prompt_version": ext["prompt_version"],
-            "pass_no": ext["pass_no"],
+            "prompt_version": prompt_version,
+            "pass_no": pass_no,
             "output_digest": digest,
             "started_at": now,
         })
@@ -130,20 +137,20 @@ def record_and_detect(extractions, current, *, ledger_dir, model_name, now, rese
 
     # Step 4
     matched = cm.canonicalize(ledger, current, model=match_model, cache_dir=cache_dir,
-                              repo_root=repo_root, **call_kw)
+                              repo_root=repo_root, **extra)
     pairs = cm.find_contradictions(matched, current, model=match_model, cache_dir=cache_dir,
-                                   repo_root=repo_root, **call_kw)
+                                   repo_root=repo_root, **extra)
     detection = dd.detect(matched, current, now=now, contradictions=pairs, repo_root=repo_root)
 
     # Step 4a
-    party = pr.resolve_parties(participants, entities, tables, model=match_model,
-                               cache_dir=cache_dir,
-                               reserved=list(reserved) + list(_MODELER_FIXED),
-                               repo_root=repo_root, **call_kw)
+    party = pr.resolve_parties(list(participants), list(entities), list(tables),
+                               model=match_model, cache_dir=cache_dir,
+                               reserved=list(reserved) + list(lm.FIXED),
+                               repo_root=repo_root, **extra)
     party_list = _get(party, "parties")
-    findings = cc.find_cross_source(_get(detection, "claims"), tables, party_list,
+    findings = cc.find_cross_source(_get(detection, "claims"), list(tables), party_list,
                                     model=match_model, cache_dir=cache_dir,
-                                    repo_root=repo_root, **call_kw)
+                                    repo_root=repo_root, **extra)
     if findings:
         detection = dd.detect(matched, current, now=now, contradictions=pairs,
                               cross_source=findings, repo_root=repo_root)
@@ -151,12 +158,14 @@ def record_and_detect(extractions, current, *, ledger_dir, model_name, now, rese
     # Step 5
     new_events = list(_get(detection, "new_events"))
     fl.append(ledger_dir, [], [], new_events)
-    final_ledger = fl.Ledger(runs=list(_get(matched, "runs")),
-                             observations=list(_get(matched, "observations")),
-                             events=list(_get(matched, "events")) + new_events)
+    final_ledger = fl.Ledger(
+        runs=list(_get(matched, "runs")),
+        observations=list(_get(matched, "observations")),
+        events=list(_get(matched, "events")) + new_events,
+    )
 
     # Step 6
-    model, batches = lm.model_ledger(final_ledger, detection, reserved=reserved,
+    model, batches = lm.model_ledger(final_ledger, detection, reserved=list(reserved),
                                      repo_root=repo_root)
     party_model = _get(party, "model")
     _get(model, "entity_types").extend(_get(party_model, "entity_types"))
