@@ -1,5 +1,4 @@
-# hotdocs-criterion: sha256:4968f468bdfdabb578ea09f9224834ea15af823b249fd4cfd642a3dd7dcd678a
-import json
+# hotdocs-criterion: sha256:0bba911903c04762525e932e11ef0f2499373ad1896c2a4375044782ede09622
 import os
 import stat
 import sys
@@ -15,41 +14,30 @@ def field(value, name):
 def test_ac_xchk_003_llm_client_loaded_from_tool_root(tmp_path, monkeypatch):
     r = tmp_path / "r"
     r.mkdir()
-    assert not (r / "gen").exists()
     assert list(r.iterdir()) == []
+    assert not (r / "gen").exists()
 
-    bindir = tmp_path / "bin"
-    bindir.mkdir()
+    script_dir = tmp_path / "bin"
+    script_dir.mkdir()
     log_path = tmp_path / "calls.log"
-    script_path = bindir / "fake_claude"
+    script_path = script_dir / "fake_claude"
 
-    reply = json.dumps(
-        {
-            "type": "result",
-            "is_error": False,
-            "structured_output": {
-                "checks": [
-                    {"n": 1, "verdict": "disagrees", "column": "item", "confidence": 0.9}
-                ]
-            },
-        }
+    payload = (
+        '{"type": "result", "is_error": false, "structured_output": '
+        '{"checks": [{"n": 1, "verdict": "disagrees", "column": "item", "confidence": 0.9}]}}'
     )
-
     source = (
         "#!" + sys.executable + "\n"
         + "import sys\n"
         + "sys.stdin.read()\n"
         + "with open(" + repr(str(log_path)) + ", 'a') as f:\n"
         + "    f.write('called\\n')\n"
-        + "sys.stdout.write(" + repr(reply) + ")\n"
-        + "sys.stdout.flush()\n"
+        + "sys.stdout.write(" + repr(payload) + ")\n"
         + "sys.exit(0)\n"
     )
     script_path.write_text(source)
-    os.chmod(
-        script_path,
-        os.stat(script_path).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH,
-    )
+    mode = os.stat(script_path).st_mode
+    os.chmod(script_path, mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
     monkeypatch.setenv("FACTPULL_CLAUDE", str(script_path))
 
@@ -61,27 +49,15 @@ def test_ac_xchk_003_llm_client_loaded_from_tool_root(tmp_path, monkeypatch):
         subject=None,
         current_value="true",
     )
-    table = {
-        "source_id": "s",
-        "entity": "t",
-        "columns": ["item"],
-        "rows": [["case material"]],
-    }
+    table = {"source_id": "s", "entity": "t", "columns": ["item"], "rows": [["case material"]]}
 
-    findings = cross_checker.find_cross_source(
-        [claim], [table], [], model="m", repo_root=str(r)
-    )
+    result = cross_checker.find_cross_source([claim], [table], [], model="m", repo_root=str(r))
 
-    findings = list(findings)
-    assert len(findings) == 1
-    finding = findings[0]
+    assert len(result) == 1
+    finding = result[0]
     assert field(finding, "claim_key") == "k1"
     assert field(finding, "row") == 1
     assert field(finding, "column") == "item"
 
-    assert log_path.is_file()
-    lines = [line for line in log_path.read_text().splitlines() if line.strip()]
-    assert lines == ["called"]
-
-    # repo_root stayed without a gen directory: llm-client came from the tool root
-    assert not (r / "gen").exists()
+    assert log_path.exists()
+    assert log_path.read_text().splitlines() == ["called"]

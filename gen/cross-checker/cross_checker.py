@@ -1,7 +1,6 @@
 """Cross Checker: checks conversation claims against table rows with a model."""
 
 import importlib.util
-import os
 import re
 import sys
 from pathlib import Path
@@ -12,12 +11,14 @@ MAX_ROWS = 5
 MIN_CONFIDENCE = 0.7
 
 CHECK_PROMPT = (
-    "Each numbered line pairs a claim taken from a company's conversations with a row from one of its "
-    "tables. For each line decide whether the row is about the same thing as the claim and, if so, "
-    "whether it agrees or disagrees with the claim, allowing for different wording, units and formats. "
-    "Answer \"unrelated\" when the row is about something else or has nothing to say about the claim. "
-    "For \"agrees\" and \"disagrees\", name the column that decides it. Return every line number with "
-    "your verdict, the column (empty for \"unrelated\") and your confidence from 0 to 1."
+    "Each numbered line pairs a claim taken from a company's conversations with a row from one of "
+    "its tables. For each line decide whether the row is about the same thing as the claim and, if "
+    "so, whether it agrees or disagrees with the claim, allowing for different wording, units and "
+    "formats. Use the quoted words as well as the claim: a claim that says the row's value is wrong, "
+    "was a mistake or must change disagrees with the row. Answer \"unrelated\" when the row is about "
+    "something else or has nothing to say about the claim. For \"agrees\" and \"disagrees\", name "
+    "the column that decides it. Return every line number with your verdict, the column (empty for "
+    "\"unrelated\") and your confidence from 0 to 1."
 )
 
 CHECK_SCHEMA = {
@@ -43,166 +44,140 @@ CHECK_SCHEMA = {
 }
 
 _PARTY_TYPES = ("person", "organization")
-_WS = re.compile(r"\s+")
 
 
-def _get(obj, key):
+def _norm(t):
+    return re.sub(r"\s+", " ", (t or "").casefold()).strip()
+
+
+def _get(obj, name):
     if isinstance(obj, dict):
-        return obj.get(key)
-    return getattr(obj, key, None)
+        return obj.get(name)
+    return getattr(obj, name, None)
 
 
-def norm(t):
-    return _WS.sub(" ", t.casefold()).strip()
-
-
-def _empty(cell):
-    return cell is None or cell == ""
-
-
-def _cell(row, i):
-    return row[i] if i < len(row) else None
+def _load_dependency(repo_root, slug, module_name):
+    directory = Path(repo_root) / "gen" / slug
+    if not directory.is_dir():
+        here = Path(__file__).resolve()
+        gen_dir = next(p for p in here.parents if p.name == "gen")
+        directory = gen_dir.parent / "gen" / slug
+    path = (directory / (module_name + ".py")).resolve()
+    existing = sys.modules.get(module_name)
+    existing_file = getattr(existing, "__file__", None)
+    if existing_file and Path(existing_file).resolve() == path:
+        return existing
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 def label_columns(rows, width):
     result = []
     for i in range(width):
-        cells = [_cell(row, i) for row in rows]
-        cells = [c for c in cells if not _empty(c)]
+        cells = [c for row in rows for c in row[i:i + 1] if c]
         if not cells:
             continue
         if not all(any(ch.isalpha() for ch in c) for c in cells):
             continue
-        normed = [norm(c) for c in cells]
+        normed = [_norm(c) for c in cells]
         if len(set(normed)) != len(normed):
             continue
         result.append(i)
     return result
 
 
-def _bounded_in(needle, hay):
-    start = hay.find(needle)
-    while start != -1:
-        end = start + len(needle)
-        left_ok = start == 0 or not hay[start - 1].isalnum()
-        right_ok = end == len(hay) or not hay[end].isalnum()
-        if left_ok and right_ok:
-            return True
-        start = hay.find(needle, start + 1)
-    return False
-
-
 def _is_checked(claim):
-    kind = _get(claim, "kind")
+    kind = claim.kind
     if kind == "attribute":
         return True
-    if kind == "entity":
-        etype = _get(claim, "entity_type")
-        return etype in CHECK_TYPES or etype in _PARTY_TYPES
-    return False
+    return kind == "entity" and (claim.entity_type in CHECK_TYPES or claim.entity_type in _PARTY_TYPES)
 
 
 def _party_refs(claim, parties):
-    etype = _get(claim, "entity_type")
-    if etype not in _PARTY_TYPES:
-        return []
-    name = norm(_get(claim, "entity_name"))
     refs = []
+    if claim.entity_type not in _PARTY_TYPES:
+        return refs
+    name = _norm(claim.entity_name)
     for party in parties:
-        if _get(party, "kind") != etype:
+        if party["kind"] != claim.entity_type:
             continue
-        members = _get(party, "members")
-        if not any(norm(_get(m, "name")) == name for m in members):
+        members = party["members"]
+        if not any(_norm(m["name"]) == name for m in members):
             continue
         for m in members:
-            if _get(m, "member_kind") == "table_row":
-                refs.append(_get(m, "member_ref"))
+            if m["member_kind"] == "table_row":
+                refs.append(m["member_ref"])
     return refs
 
 
-def _claim_rows(claim, tables, label_cols, parties):
-    name = norm(_get(claim, "entity_name"))
+def _label_match(row, label_cols, name):
+    for i in label_cols:
+        for cell in row[i:i + 1]:
+            text = _norm(cell)
+            if len(text) < 6:
+                continue
+            if re.search(r"(?<![^\W_])" + re.escape(text) + r"(?![^\W_])", name):
+                return True
+    return False
+
+
+def _claim_rows(claim, tables, labels, parties):
+    name = _norm(claim.entity_name)
     refs = _party_refs(claim, parties)
     found = []
-    for ti, table in enumerate(tables):
+    for t_index, table in enumerate(tables):
         entity = table["entity"]
-        for ri, row in enumerate(table["rows"]):
-            n = ri + 1
-            by_label = False
-            for ci in label_cols[ti]:
-                cell = _cell(row, ci)
-                if _empty(cell):
-                    continue
-                text = norm(cell)
-                if len(text) >= 6 and _bounded_in(text, name):
-                    by_label = True
-                    break
-            exact = "%s:%d" % (entity, n)
-            by_party = any(r == exact or r.startswith(exact + ":") for r in refs)
+        for r_index, row in enumerate(table["rows"]):
+            n = r_index + 1
+            by_label = _label_match(row, labels[t_index], name)
+            by_party = any(
+                ref == "%s:%d" % (entity, n) or ref.startswith("%s:%d:" % (entity, n)) for ref in refs
+            )
             if by_label or by_party:
-                found.append((ti, ri))
+                found.append((t_index, r_index))
                 if len(found) >= MAX_ROWS:
                     return found
     return found
 
 
-def _line(n, claim, table, ri):
-    text = '%d. Claim: %s "%s"' % (n, _get(claim, "entity_type"), _get(claim, "entity_name"))
-    if _get(claim, "kind") == "attribute":
-        text += ": %s = %s" % (_get(claim, "subject"), _get(claim, "current_value"))
-    row = table["rows"][ri]
-    cells = []
-    for ci, col in enumerate(table["columns"]):
-        cell = _cell(row, ci)
-        if not _empty(cell):
-            cells.append("%s=%s" % (col, cell))
-    text += " | Row %d of %s (%s): %s" % (ri + 1, table["entity"], table["source_id"], "; ".join(cells))
+def _line(n, claim, table, r_index, quotes):
+    text = '%d. Claim: %s "%s"' % (n, claim.entity_type, claim.entity_name)
+    if claim.kind == "attribute":
+        text += ": %s = %s" % (claim.subject, claim.current_value)
+    if quotes and claim.claim_key in quotes:
+        text += ' (said: "%s")' % quotes[claim.claim_key]
+    row = table["rows"][r_index]
+    cells = "; ".join("%s=%s" % (col, cell) for col, cell in zip(table["columns"], row) if cell)
+    text += " | Row %d of %s (%s): %s" % (r_index + 1, table["entity"], table["source_id"], cells)
     return text
 
 
-def _tool_root():
-    for parent in Path(os.path.abspath(__file__)).parents:
-        if parent.name == "gen":
-            return parent.parent
-    return None
-
-
-def _load_dependency(slug, repo_root):
-    mod_name = slug.replace("-", "_")
-    directory = Path(repo_root) / "gen" / slug
-    if not directory.is_dir():
-        directory = _tool_root() / "gen" / slug
-    path = os.path.realpath(directory / (mod_name + ".py"))
-    existing = sys.modules.get(mod_name)
-    existing_file = getattr(existing, "__file__", None) if existing is not None else None
-    if existing_file and os.path.realpath(existing_file) == path:
-        return existing
-    spec = importlib.util.spec_from_file_location(mod_name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[mod_name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-def find_cross_source(claims, tables, parties, *, model, call=None, cache_dir=None, repo_root="."):
-    label_cols = [label_columns(t["rows"], len(t["columns"])) for t in tables]
+def find_cross_source(claims, tables, parties, *, model, call=None, cache_dir=None, quotes=None,
+                      repo_root="."):
+    labels = [label_columns(t["rows"], len(t["columns"])) for t in tables]
     candidates = []
     for claim in claims:
         if not _is_checked(claim):
             continue
-        for ti, ri in _claim_rows(claim, tables, label_cols, parties):
-            candidates.append((claim, ti, ri))
+        for t_index, r_index in _claim_rows(claim, tables, labels, parties):
+            candidates.append((claim, t_index, r_index))
     if model is None or not candidates:
         return []
     if call is None:
-        call = _load_dependency("llm-client", repo_root).call
+        call = getattr(_load_dependency(repo_root, "llm-client", "llm_client"), "call")
     findings = []
     seen = set()
     for start in range(0, len(candidates), BATCH):
         batch = candidates[start:start + BATCH]
-        lines = [_line(i + 1, c, tables[ti], ri) for i, (c, ti, ri) in enumerate(batch)]
-        result = call(CHECK_PROMPT, "\n".join(lines), CHECK_SCHEMA, model=model, cache_dir=cache_dir)
-        for check in _get(result, "checks") or []:
+        lines = "\n".join(
+            _line(i + 1, claim, tables[t_index], r_index, quotes)
+            for i, (claim, t_index, r_index) in enumerate(batch)
+        )
+        result = call(CHECK_PROMPT, lines, CHECK_SCHEMA, model=model, cache_dir=cache_dir)
+        for check in _get(result, "checks"):
             if _get(check, "verdict") != "disagrees":
                 continue
             confidence = _get(check, "confidence")
@@ -211,23 +186,22 @@ def find_cross_source(claims, tables, parties, *, model, call=None, cache_dir=No
             n = _get(check, "n")
             if not 1 <= n <= len(batch):
                 continue
-            claim, ti, ri = batch[n - 1]
-            table = tables[ti]
+            claim, t_index, r_index = batch[n - 1]
+            table = tables[t_index]
+            row = table["rows"][r_index]
             column = _get(check, "column")
-            if column not in table["columns"]:
+            value = next((cell for col, cell in zip(table["columns"], row) if col == column and cell), None)
+            if value is None:
                 continue
-            value = _cell(table["rows"][ri], table["columns"].index(column))
-            if _empty(value):
-                continue
-            key = (_get(claim, "claim_key"), table["source_id"], table["entity"], ri + 1)
+            key = (claim.claim_key, table["source_id"], table["entity"], r_index + 1)
             if key in seen:
                 continue
             seen.add(key)
             findings.append({
-                "claim_key": key[0],
+                "claim_key": claim.claim_key,
                 "source_id": table["source_id"],
                 "entity": table["entity"],
-                "row": ri + 1,
+                "row": r_index + 1,
                 "column": column,
                 "value": value,
                 "confidence": confidence,

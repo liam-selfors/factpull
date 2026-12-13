@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:7a016c39ce3bfe696d263ec7c54b6ed06d89f076ed7154576875e7fb16232f6c",
+  "spec_bundle_hash": "sha256:f8f07752ace3dd68bb04018edbbea1a2247aecd1b731e833448dbf341bc92cf7",
   "spec_bundle_parts": {
-    "spec": "sha256:f942a37caf64fe17a46c45f984589cb2fe552039c387fee338de89ce0da5240a",
+    "spec": "sha256:e792fcfa998a79dc3b36a35dae8e20d6e04a7ad05672bf5e8bcf6b63ea65b99f",
     "dependency_code": "sha256:3948a6f6726c233ed8c616b59d680a3a4bcfb08dd462df0f4c16f9ebcc93511c"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 2,
+  "attempts": 3,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-13T01:20:15Z",
-  "verification_run_id": "cross-checker-attempt-2",
+  "generated_at": "2026-12-13T01:41:30Z",
+  "verification_run_id": "cross-checker-attempt-3",
   "verification_report": {
     "component_id": "comp-cross-checker",
     "criteria": [
@@ -84,7 +84,7 @@
       "R-XCHK-003": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8985507246376812,
+    "mutation_score": 0.9180327868852459,
     "mutation_error": null,
     "assets": [
       {
