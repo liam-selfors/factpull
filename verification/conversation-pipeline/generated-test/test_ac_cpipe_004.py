@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:e87bc2fb5a73d4fa08315e80c6ed3a5a86ae89ac49154b5392fd078d9b71d648
+# hotdocs-criterion: sha256:524f8ffcbcea995454023dcb613c58c304c9d93a42588b5a5c71cb8bb010708b
 import json
 import os
 import re
@@ -17,14 +17,16 @@ FACT_ITEM = {
     "confidence": 0.9,
 }
 
+NOW = "2026-12-09T11:00:00Z"
+
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def make_source(base):
-    src_dir = base / "srcfiles" / "sources"
-    src_dir.mkdir(parents=True, exist_ok=True)
+def make_source(tmp_path):
+    src_dir = tmp_path / "srcfiles" / "sources"
+    src_dir.mkdir(parents=True)
     path = src_dir / "b.vtt"
     path.write_text(VTT_TEXT, encoding="utf-8")
     return types.SimpleNamespace(
@@ -35,34 +37,27 @@ def make_source(base):
     )
 
 
-def make_recording_stub(responses):
-    calls = []
+class RecordingStub:
+    def __init__(self, replies):
+        self.replies = replies
+        self.calls = []
 
-    def stub(*args, **kwargs):
-        if "cache_dir" in kwargs:
-            cache_dir = kwargs["cache_dir"]
-        elif len(args) > 4:
-            cache_dir = args[4]
-        else:
-            cache_dir = None
-        calls.append({"args": args, "kwargs": kwargs, "cache_dir": cache_dir})
-        index = len(calls) - 1
-        if callable(responses):
-            return responses(index)
-        return json.loads(json.dumps(responses))
-
-    return stub, calls
+    def __call__(self, *args, **kwargs):
+        self.calls.append((args, kwargs))
+        return self.replies(len(self.calls))
 
 
 def entity_type_names(model):
     return [field(et, "name") for et in field(model, "entity_types")]
 
 
-def test_two_passes_with_ledger(tmp_path):
+def test_passes_and_ledger_with_cache_dir(tmp_path):
     source = make_source(tmp_path)
     d = tmp_path / "d"
     d.mkdir()
-    stub, calls = make_recording_stub({"facts": [dict(FACT_ITEM)]})
+    assert list(d.iterdir()) == []
+
+    stub = RecordingStub(lambda n: {"facts": [dict(FACT_ITEM)]})
 
     result = conversation_pipeline.build_conversations(
         [source],
@@ -71,12 +66,12 @@ def test_two_passes_with_ledger(tmp_path):
         cache_dir=str(d / "llm"),
         passes=2,
         ledger_dir=str(d / "led"),
-        now="2026-12-09T11:00:00Z",
+        now=NOW,
     )
 
-    assert len(calls) == 2
-    assert calls[0]["cache_dir"] == str(d / "llm")
-    assert calls[1]["cache_dir"] == os.path.join(str(d / "llm"), "pass-2")
+    assert len(stub.calls) == 2
+    assert stub.calls[0][1].get("cache_dir") == str(d / "llm")
+    assert stub.calls[1][1].get("cache_dir") == os.path.join(str(d / "llm"), "pass-2")
 
     assert field(result, "facts") == 1
     ledger = field(result, "ledger")
@@ -88,30 +83,31 @@ def test_two_passes_with_ledger(tmp_path):
 
     names = entity_type_names(field(result, "model"))
     for expected in ("message", "action_item", "extraction_run", "open_discrepancy"):
-        assert expected in names
+        assert expected in names, (expected, names)
 
     runs_path = d / "led" / "runs.jsonl"
     assert runs_path.is_file()
-    lines = [ln for ln in runs_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
-    runs = [json.loads(ln) for ln in lines]
+    runs = [
+        json.loads(line)
+        for line in runs_path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
     assert len(runs) == 2
-    assert sorted(r["pass_no"] for r in runs) == [1, 2]
+    assert [r["pass_no"] for r in runs] == [1, 2]
     pv = conversation_pipeline.prompt_version()
     for r in runs:
         assert r["prompt_version"] == pv
 
 
-def test_unstable_fact_opens_discrepancy(tmp_path):
+def test_unstable_fact_and_no_ledger(tmp_path):
     source = make_source(tmp_path)
     e = tmp_path / "e"
     e.mkdir()
+    assert list(e.iterdir()) == []
 
-    def responses(index):
-        if index == 0:
-            return {"facts": [dict(FACT_ITEM)]}
-        return {"facts": []}
-
-    stub, calls = make_recording_stub(responses)
+    stub = RecordingStub(
+        lambda n: {"facts": [dict(FACT_ITEM)]} if n == 1 else {"facts": []}
+    )
 
     result = conversation_pipeline.build_conversations(
         [source],
@@ -119,7 +115,7 @@ def test_unstable_fact_opens_discrepancy(tmp_path):
         call=stub,
         passes=2,
         ledger_dir=str(e / "led"),
-        now="2026-12-09T11:00:00Z",
+        now=NOW,
     )
 
     assert field(result, "facts") == 1
@@ -128,14 +124,8 @@ def test_unstable_fact_opens_discrepancy(tmp_path):
     assert field(ledger, "open") == 1
     assert dict(field(ledger, "open_by_kind")) == {"unstable": 1}
 
-
-def test_no_ledger_dir_gives_no_ledger(tmp_path):
-    source = make_source(tmp_path)
-    stub, calls = make_recording_stub({"facts": [dict(FACT_ITEM)]})
-
-    result = conversation_pipeline.build_conversations([source], model="m", call=stub)
-
-    assert field(result, "ledger") is None
+    result2 = conversation_pipeline.build_conversations([source], model="m", call=stub)
+    assert field(result2, "ledger") is None
 
 
 def test_prompt_version_is_stable_hex():

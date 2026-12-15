@@ -1,6 +1,4 @@
-# hotdocs-criterion: sha256:b395aa59e47af0372aa800d4f2a6f0586cfc8546deae0fc0d5371ccc223a1904
-import copy
-import os
+# hotdocs-criterion: sha256:0758b823801bc5f73198a02809fcddecd01af2c4d5962b4360a54d6303ecf4ac
 import types
 
 import conversation_pipeline
@@ -10,43 +8,19 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-STUB_REPLY = {
-    "facts": [
-        {
-            "kind": "entity",
-            "entity_type": "action_item",
-            "entity_name": "Prepare plan",
-            "quote": "Fred owns the plan",
-            "confidence": 0.9,
-        },
-        {
-            "kind": "entity",
-            "entity_type": "risk",
-            "entity_name": "x",
-            "quote": "not there",
-            "confidence": 0.9,
-        },
-    ]
-}
-
-
 def test_ac_cpipe_003_dependencies_fall_back_to_tool_root(tmp_path):
-    work = tmp_path / "work"
-    (work / "sources").mkdir(parents=True)
-    r = tmp_path / "r"
-    r.mkdir()
-    assert not (r / "gen").exists()
-    assert os.listdir(str(r)) == []
+    src_dir = tmp_path / "work" / "sources"
+    src_dir.mkdir(parents=True)
 
-    vtt_path = work / "sources" / "b.vtt"
+    vtt_path = src_dir / "b.vtt"
     vtt_path.write_text(
         "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Ada>Fred owns the plan.\n",
         encoding="utf-8",
     )
-    csv_path = work / "sources" / "a.csv"
-    csv_path.write_text("id,name\n1,Ada\n", encoding="utf-8")
-    zip_path = work / "sources" / "c.zip"
-    zip_path.write_bytes(b"this is not a zip file at all\n")
+    csv_path = src_dir / "a.csv"
+    csv_path.write_text("id,name\n1,x\n", encoding="utf-8")
+    zip_path = src_dir / "c.zip"
+    zip_path.write_bytes(b"this is not a zip file at all")
 
     sources = [
         types.SimpleNamespace(source_id="sources/b.vtt", path=str(vtt_path), media_type="text/vtt"),
@@ -56,9 +30,30 @@ def test_ac_cpipe_003_dependencies_fall_back_to_tool_root(tmp_path):
 
     calls = []
 
-    def stub(system, user, schema, model=None, cache_dir=None, **kwargs):
-        calls.append({"system": system, "user": user, "schema": schema, "model": model, "cache_dir": cache_dir})
-        return copy.deepcopy(STUB_REPLY)
+    def stub(*args, **kwargs):
+        calls.append((args, kwargs))
+        return {
+            "facts": [
+                {
+                    "kind": "entity",
+                    "entity_type": "action_item",
+                    "entity_name": "Prepare plan",
+                    "quote": "Fred owns the plan",
+                    "confidence": 0.9,
+                },
+                {
+                    "kind": "entity",
+                    "entity_type": "risk",
+                    "entity_name": "x",
+                    "quote": "not there",
+                    "confidence": 0.9,
+                },
+            ]
+        }
+
+    r = tmp_path / "r"
+    r.mkdir()
+    assert not (r / "gen").exists()
 
     result = conversation_pipeline.build_conversations(
         sources, model="m", call=stub, repo_root=str(r)
@@ -66,6 +61,5 @@ def test_ac_cpipe_003_dependencies_fall_back_to_tool_root(tmp_path):
 
     assert type(result).__name__ == "ConvBuild"
     assert field(result, "facts") == 1
-    assert field(result, "ledger") is None
     assert len(calls) >= 1
-    assert all(c["model"] == "m" for c in calls)
+    assert not (r / "gen").exists()
