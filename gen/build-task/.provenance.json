@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:fcf1bac5c0da298ad7f1b1cbf669d8a8f27029ef2f9ca24dc59d9b1b164ec672",
+  "spec_bundle_hash": "sha256:477ea9cf34315cd90ecde261ea49d77117d4b945515a3b825806549d9c234f96",
   "spec_bundle_parts": {
-    "spec": "sha256:1ae0183fc3f03a87fb7feeca617ebed75ab0803078d4ad6e2d191a52c2913105",
-    "dependency_code": "sha256:f07f56e12f4241388ee742eafd962ddf8dc3f8c1a29f09019775decc911fcd04"
+    "spec": "sha256:d18132e511bcd2dc28c2a5dd0af1a4f918515146c3b97af7466b3f944b7c3e08",
+    "dependency_code": "sha256:ae3b0ba2dd52dc9b5dc7b4caa84f38a364111bf8a313077a73fc48ce60b460a2"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 18,
+  "attempts": 19,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-13T02:06:11Z",
-  "verification_run_id": "build-task-attempt-18",
+  "generated_at": "2026-12-15T17:25:38Z",
+  "verification_run_id": "build-task-attempt-19",
   "verification_report": {
     "component_id": "comp-build-task",
     "criteria": [
@@ -102,7 +102,7 @@
       "R-BUILD-003": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8888888888888888,
+    "mutation_score": 0.8372093023255814,
     "mutation_error": null,
     "assets": [
       {
@@ -112,7 +112,7 @@
         "adapter_sha256": "sha256:8362b78ab748ac18bc698e12021205d61ddea2a28505ad934a6ba26d8c3a3b73",
         "versions": {
           "python": "3.15.2",
-          "packages": "sha256:9beb9c635c396245a6f65cab1217d86e38ab741d2fc66d3dd365cebe827eebdf"
+          "packages": "sha256:5ea4dff992bf08379118a9f4382a98238dee7498b5d25528699e1d43c372b771"
         },
         "lockfile_sha256": null
       }
@@ -131,7 +131,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -139,47 +139,47 @@
     "flagged": true,
     "matches": [
       {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
         "file": "specs/components/fact-ledger/acceptance/AC-LED-003.md",
-        "line": 14,
-        "risk_tier": "low",
-        "rule_id": "Hex High Entropy String"
+        "line": 14
       },
       {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
         "file": "specs/components/ledger-pipeline/acceptance/AC-LPIPE-001.md",
-        "line": 27,
-        "risk_tier": "low",
-        "rule_id": "Hex High Entropy String"
+        "line": 27
       },
       {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
         "file": "verification/fact-ledger/generated-test/test_ac_led_003.py",
-        "line": 59,
-        "risk_tier": "low",
-        "rule_id": "Hex High Entropy String"
+        "line": 59
       },
       {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
         "file": "verification/fp-records/generated-test/test_ac_rec_005.py",
-        "line": 45,
-        "risk_tier": "low",
-        "rule_id": "Hex High Entropy String"
+        "line": 45
       },
       {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
         "file": "verification/fp-records/generated-test/test_ac_rec_007.py",
-        "line": 41,
-        "risk_tier": "low",
-        "rule_id": "Hex High Entropy String"
+        "line": 41
       },
       {
-        "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 126,
+        "rule_id": "Hex High Entropy String",
         "risk_tier": "low",
-        "rule_id": "Hex High Entropy String"
+        "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
+        "line": 126
       }
     ],
     "allowed": [],
     "unused_allowlist_entries": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "assets": [
     {
@@ -189,7 +189,7 @@
       "adapter_sha256": "sha256:8362b78ab748ac18bc698e12021205d61ddea2a28505ad934a6ba26d8c3a3b73",
       "versions": {
         "python": "3.15.2",
-        "packages": "sha256:9beb9c635c396245a6f65cab1217d86e38ab741d2fc66d3dd365cebe827eebdf"
+        "packages": "sha256:5ea4dff992bf08379118a9f4382a98238dee7498b5d25528699e1d43c372b771"
       },
       "lockfile_sha256": null
     }
