@@ -26,8 +26,9 @@ dicts. `conversation_from_dict` rebuilds nested dicts as dataclasses.
 
 Required keys: `Conversation.conversation_id`, `source_id`, `medium`;
 `Participant.participant_id`, `display_name`; `Message.message_id`,
-`conversation_id`, `sender`, `text`. Every other key may be absent and
-takes its default. `conversation_from_dict` raises
+`conversation_id`, `sender`, `text`. Every other key may be absent or `null`
+(as `to_dict` writes it) and then takes its default; a required key
+that is `null` counts as missing. `conversation_from_dict` raises
 `ConversationFormatError` whose message names the key when a required key
 is missing, when `medium` is not in `MEDIA`, or when a value has the wrong
 JSON type (strings for ids, names and text; numbers, not booleans, for the seconds;
