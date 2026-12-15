@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:a5727068a345bdf626f56939421776a4f130e0f69e4039b9e6867b269ba61dae
+# hotdocs-criterion: sha256:7d3d99981ac9a280070ed77ed3ef5ee4625000983301415a0847d15470df17b7
 import party_resolver
 
 
@@ -6,7 +6,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _build(tmp_path):
+def test_ac_party_006_people_columns_become_members_and_link(tmp_path):
     participants = [
         {
             "participant_id": "jeff.ader@enron.com",
@@ -29,33 +29,29 @@ def _build(tmp_path):
             ],
         }
     ]
-    return party_resolver.resolve_parties(participants, entities, tables, repo_root=str(tmp_path))
 
+    # A fresh repo_root with no gen/ directory: dependencies come from the tool's own copy.
+    build = party_resolver.resolve_parties(
+        participants, entities, tables, repo_root=str(tmp_path)
+    )
 
-def _members_by_ref(parties):
-    out = {}
-    for party in parties:
-        for member in field(party, "members"):
-            out[field(member, "member_ref")] = member
-    return out
-
-
-def test_ac_party_006_parties_and_member_refs(tmp_path):
-    build = _build(tmp_path)
     parties = field(build, "parties")
     assert len(parties) == 3
 
-    refs = [[field(m, "member_ref") for m in field(p, "members")] for p in parties]
-    assert refs[0] == ["jeff.ader@enron.com", "1", "orig:1:originator", "orig:1:owner"]
-    assert refs[1] == ["orig:2:originator"]
-    assert refs[2] == ["orig:2:approved_by"]
+    def refs(party):
+        return [field(m, "member_ref") for m in field(party, "members")]
 
+    assert refs(parties[0]) == [
+        "jeff.ader@enron.com",
+        "1",
+        "orig:1:originator",
+        "orig:1:owner",
+    ]
+    assert refs(parties[1]) == ["orig:2:originator"]
     assert field(parties[1], "name") == "Wood, George"
+    assert refs(parties[2]) == ["orig:2:approved_by"]
 
-
-def test_ac_party_006_table_row_member_fields(tmp_path):
-    build = _build(tmp_path)
-    members = _members_by_ref(field(build, "parties"))
+    members = {field(m, "member_ref"): m for m in field(parties[0], "members")}
 
     owner = members["orig:1:owner"]
     assert field(owner, "kind") == "person"

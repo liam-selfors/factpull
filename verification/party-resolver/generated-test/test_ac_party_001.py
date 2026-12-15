@@ -1,4 +1,6 @@
-# hotdocs-criterion: sha256:cad70864422f5ac5ddf480e07f2132004447a744afbf746f3c51ba47fa3a2c94
+# hotdocs-criterion: sha256:74bdf73722d1acbcbda73073509d4ce6e047240db1f0c1ecd1d0a351d9e6a807
+"""AC-PARTY-001: person_key, org_key and column_roles compute as the interface states."""
+
 import pytest
 
 import party_resolver
@@ -11,11 +13,13 @@ def field(value, name):
 ROLE_KEYS = ["email", "name", "first", "last", "org", "people"]
 
 
-def roles_of(result):
+def roles_as_dict(value):
     out = {}
     for key in ROLE_KEYS:
-        out[key] = field(result, key)
-    out["people"] = list(out["people"])
+        v = field(value, key)
+        if key == "people":
+            v = list(v)
+        out[key] = v
     return out
 
 
@@ -48,12 +52,12 @@ def test_org_key(name, expected):
     assert party_resolver.org_key(name) == expected
 
 
-def test_column_roles_name_email_org_with_non_email_email_column():
+def test_column_roles_email_requires_at_in_every_nonempty_cell():
     result = party_resolver.column_roles(
         ["Full Name", "email_opt_in", "Email Address", "Org"],
         [["Ann Lee", "yes", "ann@x.com", "Acme"], ["Bo Chen", "no", "", "Beta"]],
     )
-    assert roles_of(result) == {
+    assert roles_as_dict(result) == {
         "email": 2,
         "name": 0,
         "first": None,
@@ -63,11 +67,11 @@ def test_column_roles_name_email_org_with_non_email_email_column():
     }
 
 
-def test_column_roles_first_last_counterparty():
+def test_column_roles_first_last_and_counterparty():
     result = party_resolver.column_roles(
         ["First Name", "Last Name", "counterparty"], [["Ann", "Lee", "X"]]
     )
-    assert roles_of(result) == {
+    assert roles_as_dict(result) == {
         "email": None,
         "name": None,
         "first": 0,
@@ -77,11 +81,11 @@ def test_column_roles_first_last_counterparty():
     }
 
 
-def test_column_roles_first_without_last_and_e_mail_not_email():
+def test_column_roles_unmatched_names_give_none():
     result = party_resolver.column_roles(
         ["first_name", "surname", "e_mail"], [["Ann", "Lee", "a@x"]]
     )
-    assert roles_of(result) == {
+    assert roles_as_dict(result) == {
         "email": None,
         "name": None,
         "first": None,
@@ -96,7 +100,7 @@ def test_column_roles_people_columns():
         ["deal", "Originator", "owner", "approved_by", "name"],
         [["CMP", "Ader, Jeff", "x@y", None, "Ann"]],
     )
-    assert roles_of(result) == {
+    assert roles_as_dict(result) == {
         "email": None,
         "name": 4,
         "first": None,
