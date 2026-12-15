@@ -1,10 +1,14 @@
-# hotdocs-criterion: sha256:2b2644b658145a29a0a97dc15be5bb048eabde54831cf912c61eed7efc715c15
+# hotdocs-criterion: sha256:b70f99199938369075ce6f8732ff4902d1777ab7940660db5a28deec8fa0e0ba
 import importlib.util
 import sys
 import types
 from pathlib import Path
 
 import conv_modeler
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def load_module(path, module_name):
@@ -15,17 +19,12 @@ def load_module(path, module_name):
     return module
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
 def _gen_dir():
     return next(p for p in Path(conv_modeler.__file__).resolve().parents if p.name == "gen")
 
 
-def _load_fp_records():
-    gen = _gen_dir()
-    base = gen / "fp-records"
+def _fp_records():
+    base = _gen_dir() / "fp-records"
     path = base / "fp_records.py"
     if not path.is_file():
         path = base / "fp_records" / "__init__.py"
@@ -37,89 +36,74 @@ def _load_fp_records():
     return load_module(str(path), "fp_records")
 
 
-def _batch(batches, entity):
-    for b in batches:
-        if field(b, "entity") == entity:
-            return b
-    raise AssertionError("no batch for entity " + repr(entity))
+def _participant(pid, display_name, email, handle):
+    return types.SimpleNamespace(
+        participant_id=pid, display_name=display_name, email=email, handle=handle
+    )
 
 
-def _entity_type(model, name):
-    for et in field(model, "entity_types"):
-        if field(et, "name") == name:
-            return et
-    raise AssertionError("no entity type " + repr(name))
+def _conversation(cid, participants):
+    return types.SimpleNamespace(
+        conversation_id=cid,
+        source_id="s",
+        medium="email",
+        title=None,
+        started_at=None,
+        participants=participants,
+        messages=[],
+    )
 
 
-def test_ac_cmod_007():
-    fp = _load_fp_records()
+def _batch(batches, name):
+    matches = [b for b in batches if field(b, "entity") == name]
+    assert len(matches) == 1, name
+    return matches[0]
+
+
+def _rows(batch):
+    return [list(r) for r in field(batch, "rows")]
+
+
+def test_ac_cmod_007_person_linked_to_participant_and_typed_table_shape():
+    fp_records = _fp_records()
     repo_root = str(_gen_dir().parent)
 
-    c1 = types.SimpleNamespace(
-        conversation_id="c1",
-        source_id="s",
-        medium="email",
-        title=None,
-        started_at=None,
-        participants=[
-            types.SimpleNamespace(
-                participant_id="lk@x", display_name="lk@x", email="lk@x", handle=None
-            )
-        ],
-        messages=[],
-    )
-    c2 = types.SimpleNamespace(
-        conversation_id="c2",
-        source_id="s",
-        medium="email",
-        title=None,
-        started_at=None,
-        participants=[
-            types.SimpleNamespace(
-                participant_id="lk@x",
-                display_name="Louise Kitchen",
-                email=None,
-                handle="lk",
-            )
-        ],
-        messages=[],
-    )
+    c1 = _conversation("c1", [_participant("lk@x", "lk@x", "lk@x", None)])
+    c2 = _conversation("c2", [_participant("lk@x", "Louise Kitchen", None, "lk")])
 
-    fact = fp.Fact(
-        kind="entity",
-        entity_type="person",
-        entity_name="louise kitchen",
-        evidence=fp.Evidence(
-            source_id="s",
-            location=fp.Location(start=0, end=1),
-            quote="L",
-            confidence=0.9,
-        ),
-    )
+    fact = fp_records.fact_from_dict({
+        "kind": "entity",
+        "entity_type": "person",
+        "entity_name": "louise kitchen",
+        "attribute": None,
+        "value": None,
+        "value_type": None,
+        "target_type": None,
+        "target_name": None,
+        "relation": None,
+        "evidence": {
+            "source_id": "s",
+            "location": {"row": None, "column": None, "pointer": None,
+                         "start": 0, "end": 1, "page": None},
+            "quote": "L",
+            "confidence": 0.9,
+        },
+    })
     facts = [(fact, None)]
 
     model, batches = conv_modeler.model_conversations([c1, c2], facts, repo_root=repo_root)
 
-    participant = _batch(batches, "participant")
-    assert [list(r) for r in field(participant, "rows")] == [
-        ["lk@x", "Louise Kitchen", "lk@x", "lk"]
-    ]
+    assert _rows(_batch(batches, "participant")) == [["lk@x", "Louise Kitchen", "lk@x", "lk"]]
+    assert _rows(_batch(batches, "entity")) == [["1", "person", "louise kitchen", "lk@x"]]
 
-    entity = _batch(batches, "entity")
-    assert [list(r) for r in field(entity, "rows")] == [
-        ["1", "person", "louise kitchen", "lk@x"]
-    ]
-
-    person = _entity_type(model, "person")
+    persons = [e for e in field(model, "entity_types") if field(e, "name") == "person"]
+    assert len(persons) == 1
+    person = persons[0]
     fields_by_name = {field(f, "name"): f for f in field(person, "fields")}
-    assert "entity_key" in fields_by_name
-    assert "name" in fields_by_name
     assert field(fields_by_name["entity_key"], "nullable") is False
     assert field(fields_by_name["name"], "nullable") is False
     assert list(field(person, "primary_key")) == ["entity_key"]
 
-    rels = [
-        r for r in field(model, "relationships") if field(r, "name") == "person_entity_key"
-    ]
+    rels = [r for r in field(model, "relationships") if field(r, "name") == "person_entity_key"]
     assert len(rels) == 1
     assert field(rels[0], "nullable") is False

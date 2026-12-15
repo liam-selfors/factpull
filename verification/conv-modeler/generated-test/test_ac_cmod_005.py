@@ -1,5 +1,6 @@
-# hotdocs-criterion: sha256:f924d1b17e1796178a66e5170747571b6b1a6e0729648a9da15b4fde0a05bca9
+# hotdocs-criterion: sha256:9a64728376b7768fa77eed1f363654a1c17e63178a96be35fd3b89d592356945
 import types
+from pathlib import Path
 
 import conv_modeler
 
@@ -8,7 +9,27 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-NULLABLE_TRUE = {
+def _tool_root():
+    gen = next(p for p in Path(conv_modeler.__file__).resolve().parents if p.name == "gen")
+    return str(gen.parent)
+
+
+def _model():
+    c1 = types.SimpleNamespace(
+        conversation_id="c1",
+        source_id="s",
+        medium="chat",
+        title=None,
+        started_at=None,
+        participants=[],
+        messages=[],
+    )
+    result = conv_modeler.model_conversations([c1], [], repo_root=_tool_root())
+    model, _batches = result
+    return model
+
+
+EXPECTED_NULLABLE = {
     ("conversation", "title"),
     ("conversation", "started_at"),
     ("participant", "email"),
@@ -50,60 +71,41 @@ EXPECTED_PKS = {
 }
 
 
-def _run():
-    c1 = types.SimpleNamespace(
-        conversation_id="c1",
-        source_id="s",
-        medium="chat",
-        title=None,
-        started_at=None,
-        participants=[],
-        messages=[],
-    )
-    result = conv_modeler.model_conversations([c1], [])
-    model, batches = result
-    return model, batches
-
-
-def _entities_by_name(model):
-    return {field(et, "name"): et for et in field(model, "entity_types")}
-
-
 def test_ac_cmod_005_nullability():
-    model, _ = _run()
-    ets = _entities_by_name(model)
-    for name in EXPECTED_PKS:
-        assert name in ets, name
-    seen = set()
-    for et in field(model, "entity_types"):
+    model = _model()
+    entity_types = list(field(model, "entity_types"))
+    names = [field(e, "name") for e in entity_types]
+    for fixed in conv_modeler.FIXED:
+        assert fixed in names
+    seen_nullable = set()
+    for et in entity_types:
         et_name = field(et, "name")
         for f in field(et, "fields"):
             f_name = field(f, "name")
-            seen.add((et_name, f_name))
-            expected = (et_name, f_name) in NULLABLE_TRUE
-            assert field(f, "nullable") is expected, (et_name, f_name, field(f, "nullable"))
-    for pair in NULLABLE_TRUE:
-        assert pair in seen, pair
+            nullable = field(f, "nullable")
+            assert isinstance(nullable, bool), (et_name, f_name, nullable)
+            if nullable:
+                seen_nullable.add((et_name, f_name))
+    assert seen_nullable == EXPECTED_NULLABLE
 
 
 def test_ac_cmod_005_accepted_values():
-    model, _ = _run()
+    model = _model()
     for et in field(model, "entity_types"):
         et_name = field(et, "name")
         for f in field(et, "fields"):
             f_name = field(f, "name")
             av = field(f, "accepted_values")
             if (et_name, f_name) == ("conversation", "medium"):
-                assert list(av) == ["email", "chat", "meeting"]
+                assert av is not None
+                assert list(av) == ["email", "chat", "meeting", "document"]
             else:
                 assert av is None, (et_name, f_name, av)
-    ets = _entities_by_name(model)
-    assert "medium" in [field(f, "name") for f in field(ets["conversation"], "fields")]
 
 
 def test_ac_cmod_005_relationships():
-    model, _ = _run()
-    actual = [
+    model = _model()
+    rels = [
         (
             field(r, "name"),
             field(r, "from_entity"),
@@ -114,11 +116,16 @@ def test_ac_cmod_005_relationships():
         )
         for r in field(model, "relationships")
     ]
-    assert actual == EXPECTED_RELATIONSHIPS
+    assert rels == EXPECTED_RELATIONSHIPS
+    for r in rels:
+        assert isinstance(r[5], bool)
 
 
 def test_ac_cmod_005_primary_keys():
-    model, _ = _run()
-    ets = _entities_by_name(model)
-    for name, pk in EXPECTED_PKS.items():
-        assert list(field(ets[name], "primary_key")) == pk, name
+    model = _model()
+    pks = {}
+    for et in field(model, "entity_types"):
+        pks[field(et, "name")] = list(field(et, "primary_key"))
+    for name, expected in EXPECTED_PKS.items():
+        assert name in pks, name
+        assert pks[name] == expected, (name, pks[name])
