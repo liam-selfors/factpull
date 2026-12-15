@@ -48,5 +48,5 @@ None.
 
 ## Change log
 
-- Initial draft (match claims across names, Liam 2026-12-10).
-- Contradictions across types and sources (Liam, 2026-12-12).
+- Initial draft (match claims across names, 2026-12-10).
+- Contradictions across types and sources (2026-12-12).

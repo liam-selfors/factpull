@@ -4,7 +4,7 @@
 
 A recorded extraction of the three conversation samples in
 `examples/conversations/` (`enron-brazil.mbox`, `ami-ES2002d.vtt`,
-`pythondev-help.zip`), made with `claude-sonnet-5-5` in generation round 23
+`pythondev-help.zip`), made with `claude-sonnet-5-5`
 (default config: `chunk_chars = 6000`, `overlap_chars = 400`, `passes = 2`).
 
 It holds 60 cached model replies: 56 extraction calls (pass 1 at the top

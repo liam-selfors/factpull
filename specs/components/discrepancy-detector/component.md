@@ -50,8 +50,8 @@ None.
 
 - Initial draft (disagreement as data, plan doc 2026-12-09).
 - Evidence keys stated; criteria for run history, prior events and kind boundaries.
-- Echoed instability suppressed; current value ignores a resolution that was reopened (claim matching, Liam 2026-12-10).
-- Dropped claims, contradictions, order-free tie-break (Liam, 2026-12-12).
-- One contradiction per pair of entities; none for claims matching already merged (Liam, 2026-12-12).
-- cross_source discrepancies from cross-checker findings (Liam, 2026-12-12).
-- An entity claim's cross_source is skipped when its attribute claim covers the same row (Liam, 2026-12-13).
+- Echoed instability suppressed; current value ignores a resolution that was reopened (claim matching, 2026-12-10).
+- Dropped claims, contradictions, order-free tie-break (2026-12-12).
+- One contradiction per pair of entities; none for claims matching already merged (2026-12-12).
+- cross_source discrepancies from cross-checker findings (2026-12-12).
+- An entity claim's cross_source is skipped when its attribute claim covers the same row (2026-12-13).

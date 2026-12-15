@@ -18,7 +18,7 @@ Given a Ledger (fact-ledger) whose runs, all for source "s" with content_hash "h
     a10 (r1): relationship action_item "Plan" relation "informs" target person "Cyrus", with "target_key" "entity|person|cy";
     b1 (r1) and b2 (r2): attribute decision "Case" attribute "material" value "plastic" and "rubber"
   and events: opened for discrepancy_id("value_conflict", "attribute|decision|case|material") at "2026-12-09T09:00:00Z"
-    with fingerprint "plastic|rubber"; resolved for it at "2026-12-09T09:30:00Z" by "person:liam" with value "rubber" and
+    with fingerprint "plastic|rubber"; resolved for it at "2026-12-09T09:30:00Z" by "person:reviewer" with value "rubber" and
     fingerprint "plastic|rubber"; reopened for it at "2026-12-09T09:45:00Z" with fingerprint "metal|plastic"
 And current {"s": "h"}
 When detect(ledger, current, now="2026-12-09T11:00:00Z") is called

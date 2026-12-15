@@ -72,10 +72,10 @@ Components are a flat namespace; the layers below are for reading only.
 ## Change log
 
 - Initial draft.
-- Conversation layer: conv-records, email-reader, chat-reader, transcript-reader (meetings, chat and email; plan doc 2026-12-09). conv-chunker added; llm-client runs `claude -p` with the person's login (Liam, 2026-12-09) and needs no config. Source kinds stay as fp-records has them: conversations are `text` (`.eml`, `.mbox`, `.vtt`, `.srt`) or `tree` (`.zip`), told apart by media type.
+- Conversation layer: conv-records, email-reader, chat-reader, transcript-reader (meetings, chat and email; plan doc 2026-12-09). conv-chunker added; llm-client runs `claude -p` with the person's login (2026-12-09) and needs no config. Source kinds stay as fp-records has them: conversations are `text` (`.eml`, `.mbox`, `.vtt`, `.srt`) or `tree` (`.zip`), told apart by media type.
 - conv-modeler and conversation-pipeline; build reads conversation sources too.
-- Disagreement as data (Liam, 2026-12-09): fact-ledger, discrepancy-detector, ledger-modeler, ledger-pipeline; extraction passes (`[extract] passes`).
-- Claim matching across names (Liam, 2026-12-10): claim-matcher; detector stops flagging instability that only echoes an unstable entity.
-- Dropped claims, contradictions across types and sources, order-free current-value tie-break (Liam, 2026-12-12).
-- Cleanup (Liam, 2026-12-12): one contradiction per entity pair; build applies destructive plans (D4, works around dmt#25).
-- Entity resolution and cross-source checks (Liam, 2026-12-12): party-resolver, cross-checker; detector kind `cross_source`. The planned `entity-resolver` and `value-normalizer` rows are superseded by these.
+- Disagreement as data (2026-12-09): fact-ledger, discrepancy-detector, ledger-modeler, ledger-pipeline; extraction passes (`[extract] passes`).
+- Claim matching across names (2026-12-10): claim-matcher; detector stops flagging instability that only echoes an unstable entity.
+- Dropped claims, contradictions across types and sources, order-free current-value tie-break (2026-12-12).
+- Cleanup (2026-12-12): one contradiction per entity pair; build applies destructive plans (D4, works around dmt#25).
+- Entity resolution and cross-source checks (2026-12-12): party-resolver, cross-checker; detector kind `cross_source`. The planned `entity-resolver` and `value-normalizer` rows are superseded by these.

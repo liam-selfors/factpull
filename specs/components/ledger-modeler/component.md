@@ -49,5 +49,5 @@ None.
 ## Change log
 
 - Initial draft (disagreement as data, plan doc 2026-12-09).
-- Discrepancy kinds dropped and contradiction (Liam, 2026-12-12).
-- Discrepancy kind cross_source (Liam, 2026-12-12).
+- Discrepancy kinds dropped and contradiction (2026-12-12).
+- Discrepancy kind cross_source (2026-12-12).

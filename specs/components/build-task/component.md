@@ -50,5 +50,5 @@ None.
 
 - Initial draft.
 - Extraction passes, the fact ledger and the Discrepancies line (milestone 4).
-- apply runs with --allow-destructive (D4, Liam 2026-12-12).
-- Passes the tables to the conversation pipeline for parties and cross-source checks (Liam, 2026-12-12).
+- apply runs with --allow-destructive (D4, 2026-12-12).
+- Passes the tables to the conversation pipeline for parties and cross-source checks (2026-12-12).

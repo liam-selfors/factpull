@@ -21,7 +21,7 @@ Then new_events are, in order, "opened" for the value_conflict, "opened" for the
   each with actor "rule:detector", at "2026-12-09T11:00:00Z", and event_id the first 16 hex characters of
   sha256(<discrepancy_id> + "|" + <action> + "|2026-12-09T11:00:00Z"); the value_conflict's fingerprint is "2 cm|2.5 cm"
 
-Given those events added to the ledger, a "resolved" event for the value_conflict (actor "person:liam", value "2.5 cm",
+Given those events added to the ledger, a "resolved" event for the value_conflict (actor "person:reviewer", value "2.5 cm",
   fingerprint "2 cm|2.5 cm", at "2026-12-09T12:00:00Z"), and o3 removed
 When detect is called with now "2026-12-09T13:00:00Z"
 Then the value_conflict has status "resolved", the "Case thickness" claim's current_value is "2.5 cm",
