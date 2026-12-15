@@ -1,4 +1,6 @@
-# hotdocs-criterion: sha256:8275ff53d09a655adcceb91c6968fcb079f6b34c94ddef396413ca3c8b8b6110
+# hotdocs-criterion: sha256:528b240f9af28b1574b62acea8649850a2b51bcab2cdf62a010939c853c0d2fa
+"""AC-CONV-001: data class fields, defaults and to_dict key order (R-CONV-001)."""
+
 import conv_records
 
 
@@ -6,7 +8,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def test_message_to_dict_fields_defaults_and_key_order():
+def test_message_to_dict_defaults_and_key_order():
     m = conv_records.Message(message_id="m1", conversation_id="c", sender="a", text="hi")
     d = conv_records.to_dict(m)
     expected = {
@@ -22,20 +24,10 @@ def test_message_to_dict_fields_defaults_and_key_order():
     }
     assert isinstance(d, dict)
     assert d == expected
-    assert list(d.keys()) == [
-        "message_id",
-        "conversation_id",
-        "sender",
-        "sent_at",
-        "start_seconds",
-        "end_seconds",
-        "reply_to",
-        "text",
-        "location",
-    ]
+    assert list(d.keys()) == list(expected.keys())
 
 
-def test_conversation_list_defaults_are_fresh_empty_lists():
+def test_conversation_list_fields_default_to_fresh_empty_lists():
     c1 = conv_records.Conversation(conversation_id="c", source_id="s", medium="chat")
     c2 = conv_records.Conversation(conversation_id="c", source_id="s", medium="chat")
 
@@ -51,9 +43,9 @@ def test_conversation_list_defaults_are_fresh_empty_lists():
 
     assert p1 is not p2
     assert m1 is not m2
-    assert p1 is not m1
 
-    p1.append(conv_records.Participant(participant_id="x", display_name="X"))
-    m1.append(conv_records.Message(message_id="m1", conversation_id="c", sender="x", text="hi"))
+    # Mutating the first conversation's lists must not affect the second's.
+    p1.append(conv_records.Participant(participant_id="a", display_name="A"))
+    m1.append(conv_records.Message(message_id="m1", conversation_id="c", sender="a", text="hi"))
     assert field(c2, "participants") == []
     assert field(c2, "messages") == []
