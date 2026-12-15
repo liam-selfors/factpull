@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-08T22:30:26Z",
+  "generated_at": "2026-12-15T17:21:16Z",
   "verification_run_id": "table-profiler-attempt-6",
   "verification_report": {
     "component_id": "comp-table-profiler",
@@ -45,109 +45,55 @@
         "id": "AC-PROF-001",
         "covers": "R-PROF-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-PROF-002",
         "covers": "R-PROF-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-PROF-003",
         "covers": "R-PROF-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-PROF-004",
         "covers": "R-PROF-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-PROF-005",
         "covers": "R-PROF-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-PROF-006",
         "covers": "R-PROF-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-PROF-007",
         "covers": "R-PROF-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-PROF-008",
         "covers": "R-PROF-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-PROF-009",
         "covers": "R-PROF-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -167,7 +113,7 @@
         "adapter_sha256": "sha256:8362b78ab748ac18bc698e12021205d61ddea2a28505ad934a6ba26d8c3a3b73",
         "versions": {
           "python": "3.15.2",
-          "packages": "sha256:9beb9c635c396245a6f65cab1217d86e38ab741d2fc66d3dd365cebe827eebdf"
+          "packages": "sha256:5ea4dff992bf08379118a9f4382a98238dee7498b5d25528699e1d43c372b771"
         },
         "lockfile_sha256": null
       }
@@ -196,6 +142,24 @@
       {
         "rule_id": "Hex High Entropy String",
         "risk_tier": "low",
+        "file": "specs/components/fact-ledger/acceptance/AC-LED-003.md",
+        "line": 14
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "specs/components/ledger-pipeline/acceptance/AC-LPIPE-001.md",
+        "line": 27
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "verification/fact-ledger/generated-test/test_ac_led_003.py",
+        "line": 59
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
         "file": "verification/fp-records/generated-test/test_ac_rec_005.py",
         "line": 45
       },
@@ -204,6 +168,12 @@
         "risk_tier": "low",
         "file": "verification/fp-records/generated-test/test_ac_rec_007.py",
         "line": 41
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
+        "line": 126
       }
     ],
     "allowed": [],
@@ -220,7 +190,7 @@
       "adapter_sha256": "sha256:8362b78ab748ac18bc698e12021205d61ddea2a28505ad934a6ba26d8c3a3b73",
       "versions": {
         "python": "3.15.2",
-        "packages": "sha256:9beb9c635c396245a6f65cab1217d86e38ab741d2fc66d3dd365cebe827eebdf"
+        "packages": "sha256:5ea4dff992bf08379118a9f4382a98238dee7498b5d25528699e1d43c372b771"
       },
       "lockfile_sha256": null
     }
