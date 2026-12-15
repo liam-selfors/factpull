@@ -8,7 +8,7 @@ conversation_from_dict(d: dict) -> Conversation
 write_conversations(conversations: list[Conversation], path: str) -> None
 read_conversations(path: str) -> list[Conversation]
 started_at(messages: list[Message]) -> str | None
-MEDIA = ("email", "chat", "meeting")
+MEDIA = ("email", "chat", "meeting", "document")
 class ConversationFormatError(ValueError)
 ```
 

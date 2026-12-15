@@ -12,7 +12,7 @@ sealed: false
 
 ## Purpose
 
-Defines the one shape that email chains, chat threads and meeting transcripts are read into (conversations of messages between participants) and turns it to and from plain JSON, so every later stage treats the three alike.
+Defines the one shape that email chains, chat threads, meeting transcripts and documents are read into (conversations of messages between participants) and turns it to and from plain JSON, so every later stage treats them alike. A document is a conversation of medium `document` whose messages are its paragraphs and table rows.
 
 ## Scope
 
@@ -49,3 +49,4 @@ None.
 ## Change log
 
 - Initial draft.
+- Medium `document` for PDF, Word and HTML files (2026-12-15).

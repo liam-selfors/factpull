@@ -6,6 +6,6 @@
  "participants": [Participant, ...], "messages": [Message, ...]}
 ```
 
-`medium` is one of `email`, `chat`, `meeting`. `started_at` is the
+`medium` is one of `email`, `chat`, `meeting`, `document`. `started_at` is the
 earliest non-null `sent_at` of its messages, or `null`. `participants` and
 `messages` are lists of the other two types.

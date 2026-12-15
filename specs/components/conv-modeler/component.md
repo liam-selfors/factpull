@@ -49,3 +49,4 @@ None.
 ## Change log
 
 - Initial draft.
+- `conversation.medium` accepts `document` (2026-12-15).

@@ -23,7 +23,7 @@ Components are a flat namespace; the layers below are for reading only.
 | read | `database-reader` | Tables of a DuckDB, SQLite or PostgreSQL database into rows, with declared keys. | `fp-records`, `fp-config` |
 | read | `tree-reader` | JSON, JSONL and XML into trees with JSON-pointer locations. | `fp-records` |
 | read | `log-reader` | Log lines into records by configured or detected patterns; unmatched lines become text. | `fp-records`, `fp-config` |
-| read | `document-reader` | Plain text, Markdown, HTML, PDF and Word into text with page and offset locations. | `fp-records` |
+| read | `document-reader` | PDF, Word and HTML files into one conversation of medium `document` each: paragraphs and table rows as messages with page, paragraph and row locations (`D5`). | `conv-records` |
 | foundation | `conv-records` | Conversation, Message and Participant data classes for email, chat and meetings; JSON Lines files. | — |
 | read | `email-reader` | `.eml` and `.mbox` into conversations, threaded by headers or subject, with quotes and signatures removed. | `conv-records` |
 | read | `chat-reader` | Slack export zips into conversations, one per channel and day, threads kept together. | `conv-records` |
@@ -37,7 +37,7 @@ Components are a flat namespace; the layers below are for reading only.
 | extract | `value-normalizer` | Dates, timestamps, amounts with currency, quantities with units, booleans into canonical values. | `fp-records` |
 | extract | `entity-resolver` | Merges facts that name the same entity into one entity key per entity. | `fp-records`, `value-normalizer` |
 | model | `conv-modeler` | Conversations and their facts into fixed conversation, message, fact, entity and link tables plus one table per entity type, with provenance. | `fp-records`, `record-loader` |
-| model | `conversation-pipeline` | Reads, chunks, extracts (in one or more passes) and models every conversation source of a build; hands the passes to the ledger. | `email-reader`, `chat-reader`, `transcript-reader`, `conv-chunker`, `fact-extractor`, `conv-modeler`, `ledger-pipeline` |
+| model | `conversation-pipeline` | Reads, chunks, extracts (in one or more passes) and models every conversation and document source of a build; hands the passes to the ledger. | `email-reader`, `chat-reader`, `transcript-reader`, `document-reader`, `conv-chunker`, `fact-extractor`, `conv-modeler`, `ledger-pipeline` |
 | ledger | `fact-ledger` | Append-only workspace ledger of extraction runs, observations and audit events; claim keys. | — |
 | ledger | `claim-matcher` | Canonical claim keys: names that share quoted evidence across passes merge; a model call groups attribute claims about the same property of the same thing across sources; another finds claims from different sources that contradict. | `fact-ledger`, `llm-client` |
 | ledger | `discrepancy-detector` | Claims, value history, current values and the four discrepancy kinds; status from audit events. | `fact-ledger` |
@@ -79,3 +79,4 @@ Components are a flat namespace; the layers below are for reading only.
 - Dropped claims, contradictions across types and sources, order-free current-value tie-break (2026-12-12).
 - Cleanup (2026-12-12): one contradiction per entity pair; build applies destructive plans (D4, works around dmt#25).
 - Entity resolution and cross-source checks (2026-12-12): party-resolver, cross-checker; detector kind `cross_source`. The planned `entity-resolver` and `value-normalizer` rows are superseded by these.
+- Documents (2026-12-15): `document-reader` reads PDF, Word and HTML into conversations of medium `document` (`D5`); plain text and Markdown stay unread for now.

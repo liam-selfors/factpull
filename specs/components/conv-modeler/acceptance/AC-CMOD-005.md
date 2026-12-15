@@ -11,7 +11,7 @@ Then every field of every entity type is nullable false except exactly these, wh
   conversation.title, conversation.started_at, participant.email, participant.handle, message.sent_at,
   message.start_seconds, message.end_seconds, message.reply_to, message.location, fact.attribute, fact.value,
   fact.value_type, fact.relation, fact.target_type, fact.target_name, fact.message_id and entity.participant_id
-And conversation.medium has accepted_values ["email", "chat", "meeting"] and every other field has accepted_values None
+And conversation.medium has accepted_values ["email", "chat", "meeting", "document"] and every other field has accepted_values None
 And the relationships are exactly, in order, (name, from_entity, from_fields, to_entity, to_fields, nullable):
   ("conversation_participant_conversation_id", "conversation_participant", ["conversation_id"], "conversation", ["conversation_id"], False),
   ("conversation_participant_participant_id", "conversation_participant", ["participant_id"], "participant", ["participant_id"], False),

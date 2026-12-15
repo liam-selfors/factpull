@@ -1,0 +1,366 @@
+{
+ "about": "Hand-written answer key for the document samples in this folder, with the matching rules of examples/conversations/answer-key.json. Types [\"*\"] match any entity type, since documents have no fixed entity types. Written from the source text, not from Factpull's output.",
+ "expected": [
+  {
+   "id": "ami-doc-height",
+   "source": "sources/ami-final-design-report.docx",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "height"
+    ],
+    [
+     "10"
+    ]
+   ]
+  },
+  {
+   "id": "ami-doc-width",
+   "source": "sources/ami-final-design-report.docx",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "width"
+    ],
+    [
+     "3"
+    ]
+   ]
+  },
+  {
+   "id": "ami-doc-thickness-2",
+   "source": "sources/ami-final-design-report.docx",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "thick"
+    ],
+    [
+     "2 cm",
+     "2cm",
+     "2"
+    ]
+   ]
+  },
+  {
+   "id": "ami-doc-battery",
+   "source": "sources/ami-final-design-report.docx",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "battery"
+    ]
+   ]
+  },
+  {
+   "id": "ami-doc-plastic",
+   "source": "sources/ami-final-design-report.docx",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "plastic"
+    ]
+   ]
+  },
+  {
+   "id": "ami-doc-regular-chip",
+   "source": "sources/ami-final-design-report.docx",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "regular"
+    ]
+   ]
+  },
+  {
+   "id": "ami-doc-jog-volume",
+   "source": "sources/ami-final-design-report.docx",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "jog"
+    ]
+   ]
+  },
+  {
+   "id": "ami-doc-no-lcd",
+   "source": "sources/ami-final-design-report.docx",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "lcd"
+    ]
+   ]
+  },
+  {
+   "id": "ami-doc-red-power",
+   "source": "sources/ami-final-design-report.docx",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "red",
+     "stand-by",
+     "standby"
+    ]
+   ]
+  },
+  {
+   "id": "ami-doc-over-budget",
+   "source": "sources/ami-final-design-report.docx",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "budget",
+     "cost",
+     "overrun",
+     "euro"
+    ],
+    [
+     "0.3",
+     "12.8"
+    ]
+   ]
+  },
+  {
+   "id": "ami-doc-yellow",
+   "source": "sources/ami-final-design-report.docx",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "yellow"
+    ]
+   ]
+  },
+  {
+   "id": "ami-doc-report",
+   "source": "sources/ami-final-design-report.docx",
+   "types": [
+    "action_item"
+   ],
+   "all": [
+    [
+     "report",
+     "management"
+    ]
+   ]
+  },
+  {
+   "id": "levin-collapse-date",
+   "source": "sources/senate-levin-2002-05-07.pdf",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "december 2, 2001",
+     "2001-12-02"
+    ]
+   ]
+  },
+  {
+   "id": "levin-ljm",
+   "source": "sources/senate-levin-2002-05-07.pdf",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "ljm"
+    ]
+   ]
+  },
+  {
+   "id": "levin-fastow",
+   "source": "sources/senate-levin-2002-05-07.pdf",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "fastow"
+    ]
+   ]
+  },
+  {
+   "id": "levin-whitewing",
+   "source": "sources/senate-levin-2002-05-07.pdf",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "whitewing"
+    ]
+   ]
+  },
+  {
+   "id": "levin-27-billion",
+   "source": "sources/senate-levin-2002-05-07.pdf",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "27 billion",
+     "27,000,000,000",
+     "27000000000"
+    ]
+   ]
+  },
+  {
+   "id": "levin-andersen-fees",
+   "source": "sources/senate-levin-2002-05-07.pdf",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "52 million",
+     "52,000,000",
+     "52000000"
+    ]
+   ]
+  },
+  {
+   "id": "levin-raptor",
+   "source": "sources/senate-levin-2002-05-07.pdf",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "raptor"
+    ]
+   ]
+  },
+  {
+   "id": "levin-64-percent",
+   "source": "sources/senate-levin-2002-05-07.pdf",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "64"
+    ]
+   ]
+  },
+  {
+   "id": "watkins-born",
+   "source": "sources/wikipedia-sherron-watkins.html",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "1959"
+    ]
+   ]
+  },
+  {
+   "id": "watkins-tomball",
+   "source": "sources/wikipedia-sherron-watkins.html",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "tomball"
+    ]
+   ]
+  },
+  {
+   "id": "watkins-andersen-1982",
+   "source": "sources/wikipedia-sherron-watkins.html",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "1982"
+    ]
+   ]
+  },
+  {
+   "id": "watkins-alerted-lay",
+   "source": "sources/wikipedia-sherron-watkins.html",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "lay"
+    ]
+   ]
+  },
+  {
+   "id": "watkins-power-failure",
+   "source": "sources/wikipedia-sherron-watkins.html",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "power failure"
+    ]
+   ]
+  },
+  {
+   "id": "watkins-time-2002",
+   "source": "sources/wikipedia-sherron-watkins.html",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "time"
+    ]
+   ]
+  }
+ ],
+ "noise": [
+  {
+   "id": "document-participant",
+   "types": [
+    "*"
+   ],
+   "any": [
+    "document"
+   ],
+   "single_word": true
+  },
+  {
+   "id": "page-locations",
+   "types": [
+    "*"
+   ],
+   "any": [
+    "page 1",
+    "paragraph 1",
+    "table 1"
+   ]
+  }
+ ]
+}

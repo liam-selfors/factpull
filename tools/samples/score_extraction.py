@@ -5,7 +5,8 @@ HAND-AUTHORED SAMPLE TOOL, not a spec-driven component. Opens the DuckDB
 file a `factpull build` wrote (read-only), reads its `entity`, `fact`,
 `entity_link` and `message`/`conversation` tables, and checks the
 expected and noise items of an answer key (see
-examples/conversations/answer-key.json for the matching rules).
+examples/conversations/answer-key.json for the matching rules; an item
+whose types are ["*"] matches entities of any type).
 
 Usage: score_extraction.py DATABASE.duckdb ANSWER_KEY.json [--verbose]
 Prints one line per item, then
@@ -59,7 +60,7 @@ def main(argv: list[str]) -> int:
     for item in key["expected"]:
         hits = []
         for k, e in entities.items():
-            if e["type"] not in item["types"]:
+            if item["types"] != ["*"] and e["type"] not in item["types"]:
                 continue
             if item.get("source") and e["sources"] and item["source"] not in e["sources"]:
                 continue
@@ -75,7 +76,7 @@ def main(argv: list[str]) -> int:
     noise = 0
     for item in key["noise"]:
         hits = [e["name"] for e in entities.values()
-                if e["type"] in item["types"]
+                if (item["types"] == ["*"] or e["type"] in item["types"])
                 and any(re.search(r"(?<!\w)" + re.escape(a.lower()) + r"(?!\w)", e["name"].lower()) if a else True
                         for a in item["any"])
                 and (not item.get("no_participant") or e["participant"] is None)

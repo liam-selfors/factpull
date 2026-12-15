@@ -37,7 +37,7 @@ Entity types, in this order, each with `description` `None`,
 fields `nullable` false unless marked `null`:
 
 1. `conversation`: `conversation_id string` (key), `source_id string`,
-   `medium string` (`accepted_values` `["email", "chat", "meeting"]`),
+   `medium string` (`accepted_values` `["email", "chat", "meeting", "document"]`),
    `title string` null, `started_at timestamp_tz` null.
 2. `participant`: `participant_id string` (key), `display_name string`,
    `email string` null, `handle string` null.
