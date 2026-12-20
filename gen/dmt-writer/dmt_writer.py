@@ -1,116 +1,66 @@
 """dmt Writer: writes a logical model as a dmt project."""
 
 import glob
-import importlib.util
 import os
 import re
-import sys
 
 import yaml
 
 PASSWORD_ENV = "FACTPULL_PG_PASSWORD"
 
-_DEP_SLUG = "fp-records"
-_DEP_MODULE = "fp_records"
-
-_PG_URL = re.compile(
-    r"postgresql://([^:@/]+)(?::[^@/]*)?@([^:@/]+)(?::(\d+))?/([^/]+)"
+_POSTGRES_URL = re.compile(
+    r"postgresql://(?P<user>[^:@/]+)(?::[^@]*)?@(?P<host>[^:@/]+)"
+    r"(?::(?P<port>\d+))?/(?P<dbname>[^/]+)"
 )
 
 
 class WriteError(ValueError):
-    """Raised when a dmt project cannot be written."""
-
-
-def _get(obj, key):
-    if isinstance(obj, dict):
-        return obj[key]
-    return getattr(obj, key)
-
-
-def _tool_root():
-    current = os.path.dirname(os.path.realpath(__file__))
-    while True:
-        if os.path.basename(current) == "gen":
-            return os.path.dirname(current)
-        parent = os.path.dirname(current)
-        if parent == current:
-            return None
-        current = parent
-
-
-def _load_dependency(repo_root):
-    dep_dir = os.path.join(repo_root, "gen", _DEP_SLUG)
-    if not os.path.isdir(dep_dir):
-        tool_root = _tool_root()
-        if tool_root is not None:
-            dep_dir = os.path.join(tool_root, "gen", _DEP_SLUG)
-    path = os.path.realpath(os.path.join(dep_dir, _DEP_MODULE + ".py"))
-    existing = sys.modules.get(_DEP_MODULE)
-    existing_file = getattr(existing, "__file__", None)
-    if existing_file and os.path.realpath(existing_file) == path:
-        return existing
-    spec = importlib.util.spec_from_file_location(_DEP_MODULE, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[_DEP_MODULE] = module
-    spec.loader.exec_module(module)
-    return module
+    pass
 
 
 def model_document(model, schema, *, repo_root="."):
-    fp_records = _load_dependency(repo_root)
-    data = fp_records.to_dict(model)
-    entity_types = _get(data, "entity_types")
-    relationships = _get(data, "relationships")
-
-    names = [_get(et, "name") for et in entity_types]
-    foreign_keys = {name: [] for name in names}
-    for rel in relationships:
-        rel_name = _get(rel, "name")
-        from_entity = _get(rel, "from_entity")
-        to_entity = _get(rel, "to_entity")
-        for entity in (from_entity, to_entity):
-            if entity not in foreign_keys:
+    names = {entity.name for entity in model.entity_types}
+    for relationship in model.relationships:
+        for entity_name in (relationship.from_entity, relationship.to_entity):
+            if entity_name not in names:
                 raise WriteError(
-                    f"relationship {rel_name!r} refers to unknown entity type {entity!r}"
+                    "relationship %s names entity %s, which has no entity type"
+                    % (relationship.name, entity_name)
                 )
-        foreign_keys[from_entity].append(
-            {
-                "name": f"fk_{from_entity}_{rel_name}",
-                "columns": list(_get(rel, "from_fields")),
-                "references": f"ref('{to_entity}')",
-                "referenced_columns": list(_get(rel, "to_fields")),
-            }
-        )
-
     entities = []
-    for et in entity_types:
-        name = _get(et, "name")
+    for entity in model.entity_types:
         columns = []
-        for field in _get(et, "fields"):
+        for field in entity.fields:
             column = {
-                "name": _get(field, "name"),
-                "type": _get(field, "type"),
-                "nullable": _get(field, "nullable"),
-                "description": _get(field, "description") or "",
+                "name": field.name,
+                "type": field.type,
+                "nullable": field.nullable,
+                "description": field.description or "",
             }
-            accepted = _get(field, "accepted_values")
-            if accepted is not None:
-                column["accepted_values"] = list(accepted)
+            if field.accepted_values is not None:
+                column["accepted_values"] = list(field.accepted_values)
             columns.append(column)
-        entity = {
-            "name": name,
+        document = {
+            "name": entity.name,
             "schema": schema,
-            "description": _get(et, "description") or "",
+            "description": entity.description or "",
             "columns": columns,
         }
-        primary_key = list(_get(et, "primary_key"))
-        if primary_key:
-            entity["primary_key"] = primary_key
-        if foreign_keys[name]:
-            entity["foreign_keys"] = foreign_keys[name]
-        entities.append(entity)
-
+        if entity.primary_key:
+            document["primary_key"] = list(entity.primary_key)
+        foreign_keys = [
+            {
+                "name": "fk_%s_%s" % (relationship.from_entity, relationship.name),
+                "columns": list(relationship.from_fields),
+                "references": "ref('%s')" % relationship.to_entity,
+                "referenced_columns": list(relationship.to_fields),
+            }
+            for relationship in model.relationships
+            if relationship.from_entity == entity.name
+        ]
+        if foreign_keys:
+            document["foreign_keys"] = foreign_keys
+        entities.append(document)
     return {"version": 1, "entities": entities}
 
 
@@ -118,37 +68,29 @@ def profile_document(target, duckdb_path, postgres_url):
     if target == "duckdb":
         output = {"type": "duckdb", "path": duckdb_path, "schema": "main"}
     elif target == "postgres":
-        match = _PG_URL.fullmatch(postgres_url)
+        match = _POSTGRES_URL.fullmatch(postgres_url)
         if match is None:
-            raise WriteError("postgres_url does not parse as "
-                             "postgresql://user[:password]@host[:port]/dbname")
-        user, host, port, dbname = match.groups()
+            raise WriteError(
+                "postgres_url does not parse as "
+                "postgresql://user[:password]@host[:port]/dbname"
+            )
         output = {
             "type": "postgres",
-            "host": host,
-            "port": int(port) if port else 5432,
-            "user": user,
-            "password": "{{ env_var('" + PASSWORD_ENV + "', '') }}",
-            "dbname": dbname,
+            "host": match.group("host"),
+            "port": int(match.group("port") or 5432),
+            "user": match.group("user"),
+            "password": "{{ env_var('%s', '') }}" % PASSWORD_ENV,
+            "dbname": match.group("dbname"),
             "schema": "public",
         }
     else:
-        raise WriteError(f"unknown target {target!r}: expected duckdb or postgres")
+        raise WriteError("unknown target: %s" % (target,))
     return {"factpull": {"target": "dev", "outputs": {"dev": output}}}
 
 
-def _dump(doc, path):
-    text = yaml.safe_dump(
-        doc, sort_keys=False, allow_unicode=True, default_flow_style=False
-    )
-    with open(path, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(text)
-
-
 def write_project(model, project_dir, target, duckdb_path, postgres_url, *, repo_root="."):
-    profiles = profile_document(target, duckdb_path, postgres_url)
-    schema = "main" if target == "duckdb" else "public"
-    model_doc = model_document(model, schema, repo_root=repo_root)
+    profile = profile_document(target, duckdb_path, postgres_url)
+    schema = profile["factpull"]["outputs"]["dev"]["schema"]
     project = {
         "name": "factpull_model",
         "version": "1.0.0",
@@ -157,17 +99,24 @@ def write_project(model, project_dir, target, duckdb_path, postgres_url, *, repo
         "model-paths": ["models"],
         "defaults": {"schema": schema},
     }
+    document = model_document(model, schema, repo_root=repo_root)
 
     models_dir = os.path.join(project_dir, "models")
     os.makedirs(models_dir, exist_ok=True)
-    for old in sorted(glob.glob(os.path.join(glob.escape(models_dir), "factpull*.yml"))):
-        os.remove(old)
+    for stale in glob.glob(os.path.join(glob.escape(models_dir), "factpull*.yml")):
+        os.remove(stale)
 
-    paths = [
-        os.path.abspath(os.path.join(project_dir, "dmt_project.yml")),
-        os.path.abspath(os.path.join(project_dir, "profiles.yml")),
-        os.path.abspath(os.path.join(models_dir, "factpull.yml")),
-    ]
-    for doc, path in zip((project, profiles, model_doc), paths):
-        _dump(doc, path)
+    paths = []
+    for relative, doc in (
+        ("dmt_project.yml", project),
+        ("profiles.yml", profile),
+        (os.path.join("models", "factpull.yml"), document),
+    ):
+        path = os.path.abspath(os.path.join(project_dir, relative))
+        text = yaml.safe_dump(
+            doc, sort_keys=False, allow_unicode=True, default_flow_style=False
+        )
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+        paths.append(path)
     return paths
