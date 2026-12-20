@@ -15,7 +15,7 @@ Given a Ledger (fact-ledger) whose runs are, for source "s" with content_hash "h
     o4 (r1): attribute decision "Case thickness" attribute "value" value "2 cm";
     o5 (r1) and o6 (r2): relationship decision "Remove LCD" relation "supersedes" target decision "Basic LCD";
     o7 (r1) and o8 (r2): entity risk "Yellow" with confidence 0.6
-  and no events, and current {"s": "h1"}
+  and no events, and current {"s": "h1"}, with the observations recorded in the ledger in the order listed
 When detect(ledger, current, now="2026-12-09T11:00:00Z") is called
 Then new_events are, in order, "opened" for the value_conflict, "opened" for the unstable one and "accepted" for the superseded one,
   each with actor "rule:detector", at "2026-12-09T11:00:00Z", and event_id the first 16 hex characters of

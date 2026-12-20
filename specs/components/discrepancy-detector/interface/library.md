@@ -63,7 +63,9 @@ latest `started_at` of the runs of all its observations, active or not.
 A value is `canonical(normalize(str(value)))` for an attribute
 (booleans as `true`/`false`) and `"true"` otherwise. `values` has one `ClaimValue`
 per (claim, value) over all observations of the claimed keys, active or
-not, in order of first observation, counting observations. The
+not, in order of first observation, counting observations, with
+`first_seen`/`last_seen` the earliest and latest `started_at` of those
+observations' runs. The
 `current_value` is the `value` of the latest `resolved` event for the
 `value_conflict` of that claim when that discrepancy's status (see
 "Status and audit events") is `resolved`; otherwise, including after it
@@ -105,7 +107,9 @@ form the whole text matches gives the result:
 4. `<month> <year>` or `<month>, <year>`: `YYYY-MM`.
 5. A number (digits, optionally a `-` before and a `.` and digits
    after) followed, with or without one space, by a unit of letters or
-   `%`: `<number> <unit>`.
+   `%` that is not a multiplier (`k`, `m`, `mm`, `b`, `bn`, `mn`, which
+   in business text can mean thousands, millions or billions and are
+   kept as written): `<number> <unit>`.
 
 Months and days are written with two digits. A date form whose month
 or day is not a real calendar date (`datetime.date` refuses it) is not
@@ -149,7 +153,8 @@ Each dropped claim gives `dropped`, unless it is an attribute or
 relationship claim whose subject or target entity has a dropped entity
 claim. For `dropped`, `values` are the distinct values of its previous
 observations, sorted, `observation_ids` those observations' ids in
-ledger order, and `<q>` and `<s>` below come from the first of them.
+ledger order, `source_ids` their sorted distinct source ids, and `<q>`
+and `<s>` below come from the first of them.
 
 Then the pairs of `contradictions`, each a pair of claim keys `[a, b]`,
 are filtered. A pair is valid when both are claims of this detection
@@ -196,10 +201,10 @@ first active observation's quote and `<s>` its source id:
 - `value_conflict`: `Values differ: <values joined by " / ">. Check the quoted evidence and resolve to one value.`
 - `superseded`: for a relationship, `"<entity_name>" replaces "<target_name>". Confirm the earlier decision no longer holds.`;
   for an attribute, `<subject> changed to <standing value>; earlier <the other values joined by " / ">. Confirm the earlier value no longer holds.`
-- `low_support`: `One weak sighting (confidence <c>). Confirm "<q>" in <s>.`
+- `low_support`: `One weak sighting (confidence <c>). Confirm "<q>" in <s>.`, with `<c>` the observation's confidence written with `str` (`0.6`).
 - `dropped`: `Seen in every pass of the previous version of <s> but in none of the current one. Check whether "<q>" was removed or missed.`
 - `contradiction`: `These claims disagree: <first's label> / <second's label>. Check which one holds now.`
-- `cross_source`: `The conversations say <label>; <table source> row <row> has <column> = "<value>". Check which is right and correct the other.`
+- `cross_source`: `The conversations say <label>; <table source> row <row> has <column> = "<value>". Check which is right and correct the other.`, with `<table source>` the finding's `source_id`.
 
 ## Status and audit events
 
