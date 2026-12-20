@@ -18,4 +18,17 @@ Factpull is developed spec-first with [hotdocs](https://github.com/liam-selfors/
 - Component decomposition: `specs/architecture/factpull-decomposition.md`
 - Decisions: `specs/decisions/`
 
-Status: specs in progress; nothing generated yet.
+## Using it
+
+```
+pip install -e .            # add '.[audio]' to read meeting recordings
+factpull init               # factpull.toml and a sources folder
+factpull build              # read, extract, model, deploy and load
+factpull query "select * from open_discrepancy"
+factpull discrepancies      # or --json for agents
+factpull resolve ID --value VALUE --note "why"
+```
+
+Sources can be CSV and Excel tables; email (`.eml`, `.mbox`); Slack exports; meeting transcripts (`.vtt`, `.srt`); PDF, Word and HTML documents; and audio recordings (`.wav`, `.mp3`, `.m4a`, `.flac`, `.ogg`, `.opus`, `.webm`). Recordings are transcribed locally with faster-whisper. Its voice-activity filter needs onnxruntime, which has no wheels for Python 3.15 yet, so audio needs Python 3.14 or earlier.
+
+Samples with their licenses are in `examples/`.
