@@ -1,9 +1,8 @@
-"""Claim Matcher: decides which observations are about the same claim."""
+"""Claim matcher: decides which observations are about the same claim."""
 
 import importlib.util
 import os
 import sys
-from pathlib import Path
 
 ALIGN_PROMPT = (
     "Each numbered line is a claimed value of a property of some thing, with the words it comes "
@@ -69,45 +68,78 @@ CONTRA_SCHEMA = {
 
 CONTRA_TYPES = ("decision", "action_item", "commitment", "risk", "answer")
 
+JUDGE_PROMPT = (
+    "Each numbered line is one property of one thing, followed by the different values that "
+    "sources gave for it, each with the words it comes from and its source. Judge each line's "
+    "values. Answer \"same\" when they say the same thing in different words, for example "
+    "\"mostly plastic\" and \"plastic\", or \"$5 MM\" and \"5 million dollars\", and give the one "
+    "value to keep. Answer \"different\" when they are not values of one property at all, so they "
+    "should not be compared, for example a count of colours and a colour, or the height of one "
+    "part and the thickness of another. Answer \"conflict\" when they disagree about the same "
+    "property. Return one judgment per line: its number, the verdict, the value to keep for "
+    "\"same\" (otherwise an empty string), and your confidence from 0 to 1."
+)
 
-def _get(obj, name):
+JUDGE_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["judgments"],
+    "properties": {
+        "judgments": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["n", "verdict", "value", "confidence"],
+                "properties": {
+                    "n": {"type": "integer"},
+                    "verdict": {"enum": ["same", "different", "conflict"]},
+                    "value": {"type": "string"},
+                    "confidence": {"type": "number"},
+                },
+            },
+        }
+    },
+}
+
+VERDICTS = ("same", "different", "conflict")
+
+
+# ---------------------------------------------------------------- helpers
+
+def _get(obj, key, default=None):
     if isinstance(obj, dict):
-        return obj[name]
-    return getattr(obj, name)
+        return obj.get(key, default)
+    return getattr(obj, key, default)
 
 
 def _tool_root():
-    for p in Path(__file__).resolve().parents:
-        if p.name == "gen":
-            return str(p.parent)
+    p = os.path.dirname(os.path.abspath(__file__))
+    while os.path.basename(p) != "gen" and os.path.dirname(p) != p:
+        p = os.path.dirname(p)
+    return os.path.dirname(p)
 
 
 def _load(slug, repo_root):
     name = slug.replace("-", "_")
-    directory = os.path.join(repo_root, "gen", slug)
-    if not os.path.isdir(directory):
-        directory = os.path.join(_tool_root(), "gen", slug)
-    path = os.path.join(directory, name + ".py")
+    d = os.path.join(repo_root, "gen", slug)
+    if not os.path.isdir(d):
+        d = os.path.join(_tool_root(), "gen", slug)
+    path = os.path.join(d, name + ".py")
+    real = os.path.realpath(path)
     existing = sys.modules.get(name)
-    existing_file = getattr(existing, "__file__", None)
-    if existing_file and os.path.realpath(existing_file) == os.path.realpath(path):
-        return existing
+    if existing is not None:
+        f = getattr(existing, "__file__", None)
+        if f and os.path.realpath(f) == real:
+            return existing
     spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
 
 
-def same_span(a: dict, b: dict) -> bool:
-    la = a["location"]
-    lb = b["location"]
-    overlap = min(la["end"], lb["end"]) - max(la["start"], lb["start"])
-    shorter = min(la["end"] - la["start"], lb["end"] - lb["start"])
-    return overlap > 0 and 2 * overlap >= shorter
-
-
-def _fmt(value):
+def _text(value):
     if value is True:
         return "true"
     if value is False:
@@ -115,112 +147,133 @@ def _fmt(value):
     return str(value)
 
 
-def _name_of(key):
-    return key.split("|", 2)[2]
+def _batches(items):
+    return [items[i:i + BATCH] for i in range(0, len(items), BATCH)]
 
 
-def _source_and_hash(run_by_id, obs):
-    run = run_by_id[obs["run_id"]]
-    return run["source_id"], run["content_hash"]
+def _entity_key(fl, entity_type, entity_name):
+    return fl.claim_key({"kind": "entity", "entity_type": entity_type, "entity_name": entity_name})
 
+
+def _runs_by_id(ledger):
+    return {r["run_id"]: r for r in _get(ledger, "runs")}
+
+
+def _source(runs, obs):
+    return runs[obs["run_id"]]["source_id"]
+
+
+def _is_current(runs, obs, current):
+    run = runs[obs["run_id"]]
+    return run["content_hash"] == current.get(run["source_id"])
+
+
+def same_span(a, b):
+    la = a["location"]
+    lb = b["location"]
+    overlap = min(la["end"], lb["end"]) - max(la["start"], lb["start"])
+    shorter = min(la["end"] - la["start"], lb["end"] - lb["start"])
+    return overlap > 0 and 2 * overlap >= shorter
+
+
+# ---------------------------------------------------------------- canonicalize
 
 def canonicalize(ledger, current, *, model, call=None, cache_dir=None, repo_root="."):
     fl = _load("fact-ledger", repo_root)
-    runs = _get(ledger, "runs")
-    observations = _get(ledger, "observations")
+    runs_list = _get(ledger, "runs")
     events = _get(ledger, "events")
-    run_by_id = {r["run_id"]: r for r in runs}
+    observations = _get(ledger, "observations")
+    runs = _runs_by_id(ledger)
 
-    def ent_key(t, n):
-        return fl.claim_key({"kind": "entity", "entity_type": t, "entity_name": n})
-
-    # Step 1: entity aliases from shared evidence
-    entity_obs = [o for o in observations if o["fact"]["kind"] == "entity"]
-    keys = [ent_key(o["fact"]["entity_type"], o["fact"]["entity_name"]) for o in entity_obs]
+    # Step 1: entity aliases from shared evidence.
+    entity_obs = []
     counts = {}
-    first = {}
-    for i, k in enumerate(keys):
-        counts[k] = counts.get(k, 0) + 1
-        first.setdefault(k, i)
+    first_seen = {}
+    for obs in observations:
+        fact = obs["fact"]
+        if fact["kind"] != "entity":
+            continue
+        key = _entity_key(fl, fact["entity_type"], fact["entity_name"])
+        entity_obs.append((obs, key))
+        counts[key] = counts.get(key, 0) + 1
+        if key not in first_seen:
+            first_seen[key] = len(first_seen)
 
     parent = {}
 
     def find(k):
-        while parent[k] != k:
+        while parent.get(k, k) != k:
             k = parent[k]
         return k
 
-    for i in range(len(entity_obs)):
-        a = entity_obs[i]
-        fa = a["fact"]
-        for j in range(i + 1, len(entity_obs)):
-            b = entity_obs[j]
-            fb = b["fact"]
-            if (
-                fa["entity_type"] == fb["entity_type"]
-                and keys[i] != keys[j]
-                and a["run_id"] != b["run_id"]
-                and _source_and_hash(run_by_id, a) == _source_and_hash(run_by_id, b)
-                and same_span(fa["evidence"], fb["evidence"])
-            ):
-                parent.setdefault(keys[i], keys[i])
-                parent.setdefault(keys[j], keys[j])
-                ri, rj = find(keys[i]), find(keys[j])
-                if ri != rj:
-                    parent[rj] = ri
+    for i, (oa, ka) in enumerate(entity_obs):
+        ra = runs[oa["run_id"]]
+        for ob, kb in entity_obs[i + 1:]:
+            rb = runs[ob["run_id"]]
+            if (oa["fact"]["entity_type"] == ob["fact"]["entity_type"]
+                    and ka != kb
+                    and oa["run_id"] != ob["run_id"]
+                    and ra["source_id"] == rb["source_id"]
+                    and ra["content_hash"] == rb["content_hash"]
+                    and same_span(oa["fact"]["evidence"], ob["fact"]["evidence"])):
+                pa, pb = find(ka), find(kb)
+                if pa != pb:
+                    parent[pb] = pa
+                parent.setdefault(ka, ka)
+                parent.setdefault(kb, kb)
 
     groups = {}
-    for k in parent:
-        groups.setdefault(find(k), []).append(k)
-    alias = {}
+    for key in parent:
+        groups.setdefault(find(key), []).append(key)
+    canon = {}
     for members in groups.values():
-        canonical = min(members, key=lambda k: (-counts[k], first[k]))
-        for k in members:
-            alias[k] = canonical
+        head = max(members, key=lambda k: (counts[k], -first_seen[k]))
+        for m in members:
+            canon[m] = head
 
-    new_obs = []
-    for o in observations:
-        fact = o["fact"]
-        ek = ent_key(fact["entity_type"], fact["entity_name"])
-        ek = alias.get(ek, ek)
+    def canonical(entity_type, entity_name):
+        key = _entity_key(fl, entity_type, entity_name)
+        return canon.get(key, key)
+
+    def name_of(key, entity_type):
+        return key[len("entity|" + str(entity_type) + "|"):]
+
+    result = []
+    for obs in observations:
+        fact = obs["fact"]
+        subject = canonical(fact["entity_type"], fact["entity_name"])
         new_fact = dict(fact)
-        new_fact["entity_name"] = _name_of(ek)
-        tk = None
+        new_fact["entity_name"] = name_of(subject, fact["entity_type"])
+        target = None
         if fact["kind"] == "relationship":
-            tk = ent_key(fact["target_type"], fact["target_name"])
-            tk = alias.get(tk, tk)
-            new_fact["target_name"] = _name_of(tk)
-        new = dict(o)
-        new["raw_claim_key"] = o["claim_key"]
-        new["entity_key"] = ek
-        new["target_key"] = tk
+            target = canonical(fact["target_type"], fact["target_name"])
+            new_fact["target_name"] = name_of(target, fact["target_type"])
+        new = dict(obs)
+        new["raw_claim_key"] = obs["claim_key"]
+        new["entity_key"] = subject
+        new["target_key"] = target
         new["claim_key"] = fl.claim_key(new_fact)
-        new_obs.append(new)
+        result.append(new)
 
-    # Step 2: matched attribute claims
+    # Step 2: matched attribute claims.
     if model is not None:
-        firsts = {}
-        for o in new_obs:
-            if o["fact"]["kind"] != "attribute":
-                continue
-            source, chash = _source_and_hash(run_by_id, o)
-            if chash == current.get(source):
-                firsts.setdefault(o["claim_key"], (o, source))
-        candidates = list(firsts)
+        first = {}
+        for new in result:
+            if new["fact"]["kind"] == "attribute" and _is_current(runs, new, current):
+                first.setdefault(new["claim_key"], new)
+        candidates = list(first)
         if len(candidates) >= 2:
             if call is None:
                 call = _load("llm-client", repo_root).call
             remap = {}
-            for start in range(0, len(candidates), BATCH):
-                batch = candidates[start:start + BATCH]
+            for batch in _batches(candidates):
                 lines = []
                 for n, key in enumerate(batch, 1):
-                    o, source = firsts[key]
+                    o = first[key]
                     f = o["fact"]
-                    lines.append(
-                        f'{n}. {f["entity_type"]} "{f["entity_name"]}": {f["attribute"]} = '
-                        f'{_fmt(f["value"])} | "{f["evidence"]["quote"]}" | {source}'
-                    )
+                    lines.append('%d. %s "%s": %s = %s | "%s" | %s' % (
+                        n, f["entity_type"], f["entity_name"], f["attribute"],
+                        _text(f["value"]), f["evidence"]["quote"], _source(runs, o)))
                 reply = call(ALIGN_PROMPT, "\n".join(lines), ALIGN_SCHEMA,
                              model=model, cache_dir=cache_dir)
                 used = set()
@@ -234,67 +287,106 @@ def canonicalize(ledger, current, *, model, call=None, cache_dir=None, repo_root
                     if len(members) < 2:
                         continue
                     used.update(members)
-                    target = batch[min(members) - 1]
+                    head = batch[min(members) - 1]
                     for m in members:
-                        if batch[m - 1] != target:
-                            remap[batch[m - 1]] = target
-            for o in new_obs:
-                o["claim_key"] = remap.get(o["claim_key"], o["claim_key"])
+                        if batch[m - 1] != head:
+                            remap[batch[m - 1]] = head
+            for new in result:
+                new["claim_key"] = remap.get(new["claim_key"], new["claim_key"])
 
-    return fl.Ledger(runs=runs, observations=new_obs, events=events)
+    return fl.Ledger(runs=runs_list, observations=result, events=events)
 
+
+# ---------------------------------------------------------------- contradictions
 
 def find_contradictions(ledger, current, *, model, call=None, cache_dir=None, repo_root="."):
     if model is None:
         return []
-    runs = _get(ledger, "runs")
-    observations = _get(ledger, "observations")
-    run_by_id = {r["run_id"]: r for r in runs}
-
-    firsts = {}
-    for o in observations:
-        f = o["fact"]
-        if not (f["kind"] == "attribute"
-                or (f["kind"] == "entity" and f["entity_type"] in CONTRA_TYPES)):
+    runs = _runs_by_id(ledger)
+    first = {}
+    for obs in _get(ledger, "observations"):
+        fact = obs["fact"]
+        if not _is_current(runs, obs, current):
             continue
-        source, chash = _source_and_hash(run_by_id, o)
-        if chash == current.get(source):
-            firsts.setdefault(o["claim_key"], (o, source))
-    candidates = list(firsts)
+        if fact["kind"] == "attribute" or (
+                fact["kind"] == "entity" and fact["entity_type"] in CONTRA_TYPES):
+            first.setdefault(obs["claim_key"], obs)
+    candidates = list(first)
     if len(candidates) < 2:
         return []
     if call is None:
         call = _load("llm-client", repo_root).call
-
-    result = []
+    out = []
     seen = set()
-    for start in range(0, len(candidates), BATCH):
-        batch = candidates[start:start + BATCH]
+    for batch in _batches(candidates):
         lines = []
         for n, key in enumerate(batch, 1):
-            o, source = firsts[key]
+            o = first[key]
             f = o["fact"]
-            line = f'{n}. {f["entity_type"]} "{f["entity_name"]}"'
+            line = '%d. %s "%s"' % (n, f["entity_type"], f["entity_name"])
             if f["kind"] == "attribute":
-                line += f': {f["attribute"]} = {_fmt(f["value"])}'
-            line += f' | "{f["evidence"]["quote"]}" | {source}'
+                line += ": %s = %s" % (f["attribute"], _text(f["value"]))
+            line += ' | "%s" | %s' % (f["evidence"]["quote"], _source(runs, o))
             lines.append(line)
         reply = call(CONTRA_PROMPT, "\n".join(lines), CONTRA_SCHEMA,
                      model=model, cache_dir=cache_dir)
         for pair in _get(reply, "pairs"):
             a = _get(pair, "a")
             b = _get(pair, "b")
-            if (
-                _get(pair, "confidence") >= MIN_CONFIDENCE
-                and a != b
-                and 1 <= a <= len(batch)
-                and 1 <= b <= len(batch)
-                and firsts[batch[a - 1]][1] != firsts[batch[b - 1]][1]
-            ):
+            if (_get(pair, "confidence") >= MIN_CONFIDENCE and a != b
+                    and 1 <= a <= len(batch) and 1 <= b <= len(batch)):
                 ka, kb = batch[a - 1], batch[b - 1]
-                if (ka, kb) in seen:
+                if _source(runs, first[ka]) == _source(runs, first[kb]):
+                    continue
+                if (ka, kb) in seen or (kb, ka) in seen:
                     continue
                 seen.add((ka, kb))
-                seen.add((kb, ka))
-                result.append([ka, kb])
-    return result
+                out.append([ka, kb])
+    return out
+
+
+# ---------------------------------------------------------------- value judgments
+
+def judge_values(ledger, current, *, model, call=None, cache_dir=None, repo_root="."):
+    if model is None:
+        return {}
+    fl = _load("fact-ledger", repo_root)
+    runs = _runs_by_id(ledger)
+    values = {}
+    for obs in _get(ledger, "observations"):
+        fact = obs["fact"]
+        if fact["kind"] == "attribute" and _is_current(runs, obs, current):
+            per = values.setdefault(obs["claim_key"], {})
+            per.setdefault(fl.normalize(_text(fact["value"])), obs)
+    candidates = [k for k, per in values.items() if len(per) >= 2]
+    if not candidates:
+        return {}
+    if call is None:
+        call = _load("llm-client", repo_root).call
+    out = {}
+    for batch in _batches(candidates):
+        lines = []
+        for n, key in enumerate(batch, 1):
+            obs_list = list(values[key].values())
+            f = obs_list[0]["fact"]
+            line = '%d. %s "%s": %s |' % (n, f["entity_type"], f["entity_name"], f["attribute"])
+            for o in obs_list:
+                line += ' "%s" ("%s", %s);' % (
+                    _text(o["fact"]["value"]), o["fact"]["evidence"]["quote"], _source(runs, o))
+            lines.append(line)
+        reply = call(JUDGE_PROMPT, "\n".join(lines), JUDGE_SCHEMA,
+                     model=model, cache_dir=cache_dir)
+        judgments = _get(reply, "judgments")
+        if not isinstance(judgments, list):
+            judgments = []
+        named = set()
+        for j in judgments:
+            n = _get(j, "n")
+            earlier = n in named
+            named.add(n)
+            verdict = _get(j, "verdict")
+            if (not earlier and 1 <= n <= len(batch) and verdict in VERDICTS
+                    and _get(j, "confidence") >= MIN_CONFIDENCE):
+                value = (_get(j, "value") or None) if verdict == "same" else None
+                out[batch[n - 1]] = {"verdict": verdict, "value": value}
+    return out

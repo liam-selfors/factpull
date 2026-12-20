@@ -1,6 +1,5 @@
-# hotdocs-criterion: sha256:569038a09cce522dc123e030ac2930a0deff8e490751e3f9b5c750e665cc9fb8
+# hotdocs-criterion: sha256:f901660683906988dcc3deb5b6fc61a71116d1843fe3020073e1dcd27b571e5e
 import importlib.util
-import os
 import sys
 from pathlib import Path
 
@@ -19,8 +18,14 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _tool_fact_ledger():
-    gen = next(p for p in Path(claim_matcher.__file__).resolve().parents if p.name == "gen")
+def tool_gen_dir():
+    return next(
+        p for p in Path(claim_matcher.__file__).resolve().parents if p.name == "gen"
+    )
+
+
+def load_tool_fact_ledger():
+    gen = tool_gen_dir()
     base = gen / "fact-ledger"
     flat = base / "fact_ledger.py"
     path = flat if flat.is_file() else base / "fact_ledger" / "__init__.py"
@@ -33,12 +38,11 @@ def _tool_fact_ledger():
 
 
 def test_ac_cmatch_003_falls_back_to_tool_root_dependencies(tmp_path):
-    r = tmp_path / "r"
-    r.mkdir()
-    assert not (r / "gen").exists()
-    assert os.listdir(str(r)) == []
+    repo_root = tmp_path / "r"
+    repo_root.mkdir()
+    assert not (repo_root / "gen").exists()
 
-    fact_ledger = _tool_fact_ledger()
+    fact_ledger = load_tool_fact_ledger()
     Ledger = fact_ledger.Ledger
 
     run = {
@@ -78,7 +82,9 @@ def test_ac_cmatch_003_falls_back_to_tool_root_dependencies(tmp_path):
     }
     ledger = Ledger(runs=[run], observations=[observation], events=[])
 
-    result = claim_matcher.canonicalize(ledger, {"s": "h"}, model=None, repo_root=str(r))
+    result = claim_matcher.canonicalize(
+        ledger, {"s": "h"}, model=None, repo_root=str(repo_root)
+    )
 
     assert isinstance(result, Ledger)
     observations = field(result, "observations")

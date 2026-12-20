@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:3f2154f0a74a25af2e23abb2fd188ba0dbf5be9bbc3f7452118f9c7abd2adea1
+# hotdocs-criterion: sha256:6a33950b1fc7cf89a100572995fbcde074226219ae58babfb0e419ea87491d3d
 import importlib.util
 import sys
 from pathlib import Path
@@ -14,30 +14,20 @@ def load_module(path, module_name):
     return module
 
 
-def _tool_root():
+def _load_fact_ledger():
     gen = next(p for p in Path(claim_matcher.__file__).resolve().parents if p.name == "gen")
-    return gen.parent
-
-
-def _load_fact_ledger(repo_root):
-    base = Path(repo_root) / "gen" / "fact-ledger"
-    flat = base / "fact_ledger.py"
-    path = flat if flat.is_file() else base / "fact_ledger" / "__init__.py"
-    resolved = str(path.resolve())
+    base = gen / "fact-ledger"
+    path = base / "fact_ledger.py"
+    if not path.is_file():
+        path = base / "fact_ledger" / "__init__.py"
     existing = sys.modules.get("fact_ledger")
     if existing is not None and getattr(existing, "__file__", None):
-        if str(Path(existing.__file__).resolve()) == resolved:
-            return existing
-    return load_module(path, "fact_ledger")
-
-
-def _evidence(source, quote):
-    return {
-        "source_id": source,
-        "location": {"start": 0, "end": 5},
-        "quote": quote,
-        "confidence": 0.9,
-    }
+        try:
+            if Path(existing.__file__).resolve() == path.resolve():
+                return existing
+        except OSError:
+            pass
+    return load_module(str(path), "fact_ledger")
 
 
 def _entity_fact(entity_type, name, source, quote):
@@ -51,7 +41,12 @@ def _entity_fact(entity_type, name, source, quote):
         "target_type": None,
         "target_name": None,
         "relation": None,
-        "evidence": _evidence(source, quote),
+        "evidence": {
+            "source_id": source,
+            "location": {"start": 0, "end": 5},
+            "quote": quote,
+            "confidence": 0.9,
+        },
     }
 
 
@@ -66,7 +61,12 @@ def _attribute_fact(entity_type, name, attribute, value, source, quote):
         "target_type": None,
         "target_name": None,
         "relation": None,
-        "evidence": _evidence(source, quote),
+        "evidence": {
+            "source_id": source,
+            "location": {"start": 0, "end": 5},
+            "quote": quote,
+            "confidence": 0.9,
+        },
     }
 
 
@@ -84,45 +84,42 @@ def _run(run_id, source, content_hash):
     }
 
 
-def _build_ledger(fact_ledger):
-    runs = [
-        _run("ra", "a", "ha"),
-        _run("rb", "b", "hb"),
-        _run("rx", "a", "hx"),
-    ]
-    sources = {"ra": "a", "rb": "b", "rx": "a"}
+def _build_ledger(fl):
+    runs = [_run("ra", "a", "ha"), _run("rb", "b", "hb"), _run("rx", "a", "hx")]
+    run_source = {"ra": "a", "rb": "b", "rx": "a"}
     specs = [
-        ("x1", "ra", _entity_fact("action_item", "Reallocate to Llodra", sources["ra"], "reallocate to me")),
-        ("x2", "rb", _attribute_fact("decision", "Deal allocation", "owner", "Jeff Ader", sources["rb"],
-                                     "to Jeff Ader after all")),
-        ("x3", "rb", _entity_fact("person", "Jeff Ader", sources["rb"], "Jeff")),
-        ("x4", "rx", _entity_fact("risk", "Old", sources["rx"], "q")),
-        ("x5", "ra", _entity_fact("risk", "Late", sources["ra"], "late")),
-        ("x6", "rb", _entity_fact("decision", "Ship", sources["rb"], "ship")),
+        ("x1", "ra", lambda s: _entity_fact("action_item", "Reallocate to Llodra", s, "reallocate to me")),
+        ("x2", "rb", lambda s: _attribute_fact("decision", "Deal allocation", "owner", "Jeff Ader", s,
+                                               "to Jeff Ader after all")),
+        ("x3", "rb", lambda s: _entity_fact("person", "Jeff Ader", s, "Jeff")),
+        ("x4", "rx", lambda s: _entity_fact("risk", "Old", s, "q")),
+        ("x5", "ra", lambda s: _entity_fact("risk", "Late", s, "late")),
+        ("x6", "rb", lambda s: _entity_fact("decision", "Ship", s, "ship")),
     ]
     observations = []
-    for obs_id, run_id, fact in specs:
+    for obs_id, run_id, make in specs:
+        fact = make(run_source[run_id])
         observations.append({
             "observation_id": obs_id,
             "run_id": run_id,
-            "claim_key": fact_ledger.claim_key(fact),
+            "claim_key": fl.claim_key(fact),
             "fact": fact,
             "message_id": None,
         })
-    return fact_ledger.Ledger(runs=runs, observations=observations, events=[])
+    return fl.Ledger(runs=runs, observations=observations, events=[])
 
 
-def _make_stub(response):
+def _make_stub(reply):
     calls = []
 
-    def stub(*args, **kwargs):
-        calls.append((args, kwargs))
-        return response
+    def stub(system, prompt, schema, *, model, cache_dir=None, timeout=300, runner=None, environ=None):
+        calls.append({"args": (system, prompt, schema), "model": model, "cache_dir": cache_dir})
+        return reply
 
     return stub, calls
 
 
-RESPONSE = {"pairs": [
+REPLY = {"pairs": [
     {"a": 2, "b": 1, "confidence": 0.9},
     {"a": 1, "b": 2, "confidence": 0.9},
     {"a": 1, "b": 3, "confidence": 0.9},
@@ -140,41 +137,38 @@ EXPECTED_PROMPT = (
     "4. decision \"Ship\" | \"ship\" | b"
 )
 
-EXPECTED_RESULT = [
-    ["attribute|decision|deal allocation|owner", "entity|action_item|reallocate to llodra"],
-    ["entity|risk|late", "entity|decision|ship"],
-]
 
+def test_ac_cmatch_004_find_contradictions(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    fl = _load_fact_ledger()
+    ledger = _build_ledger(fl)
 
-def test_ac_cmatch_004_find_contradictions_candidates_call_and_kept_pairs():
-    repo_root = str(_tool_root())
-    fact_ledger = _load_fact_ledger(repo_root)
-    ledger = _build_ledger(fact_ledger)
-
-    stub, calls = _make_stub(RESPONSE)
+    stub, calls = _make_stub(REPLY)
     result = claim_matcher.find_contradictions(
-        ledger, {"a": "ha", "b": "hb"}, model="m1", call=stub, cache_dir="c", repo_root=repo_root
-    )
+        ledger, {"a": "ha", "b": "hb"}, model="m1", call=stub, cache_dir="c")
 
     assert len(calls) == 1
-    args, kwargs = calls[0]
-    assert args == (claim_matcher.CONTRA_PROMPT, EXPECTED_PROMPT, claim_matcher.CONTRA_SCHEMA)
-    assert args[1] == EXPECTED_PROMPT
-    assert kwargs == {"model": "m1", "cache_dir": "c"}
+    call = calls[0]
+    assert call["args"][0] == claim_matcher.CONTRA_PROMPT
+    assert call["args"][1] == EXPECTED_PROMPT
+    assert call["args"][2] == claim_matcher.CONTRA_SCHEMA
+    assert call["model"] == "m1"
+    assert call["cache_dir"] == "c"
 
-    assert [list(p) for p in result] == EXPECTED_RESULT
-    assert result == EXPECTED_RESULT
+    assert [list(p) for p in result] == [
+        ["attribute|decision|deal allocation|owner", "entity|action_item|reallocate to llodra"],
+        ["entity|risk|late", "entity|decision|ship"],
+    ]
 
 
-def test_ac_cmatch_004_find_contradictions_no_model_returns_empty_without_call():
-    repo_root = str(_tool_root())
-    fact_ledger = _load_fact_ledger(repo_root)
-    ledger = _build_ledger(fact_ledger)
+def test_ac_cmatch_004_no_model_no_call(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    fl = _load_fact_ledger()
+    ledger = _build_ledger(fl)
 
-    stub, calls = _make_stub(RESPONSE)
+    stub, calls = _make_stub(REPLY)
     result = claim_matcher.find_contradictions(
-        ledger, {"a": "ha", "b": "hb"}, model=None, call=stub, repo_root=repo_root
-    )
+        ledger, {"a": "ha", "b": "hb"}, model=None, call=stub)
 
-    assert result == []
+    assert list(result) == []
     assert calls == []
