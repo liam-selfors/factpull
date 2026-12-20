@@ -1,10 +1,10 @@
 {
-  "spec_bundle_hash": "sha256:0f1ef48a7d3cb3cbf482226c93081bf1601a87cc319ef005177049ccaebbfaa8",
+  "spec_bundle_hash": "sha256:f105fbc5fa22de6e30f072ca50b345279a7107b25ae3023f3785c3fac5525281",
   "spec_bundle_parts": {
-    "spec": "sha256:9e85fccfe0ce81eecd4c57ae1dff36c1b0b65946612ff03a31b3e701be262bdc",
-    "dependency_code": "sha256:afd86af55c93834a65dcd16d174784afa15101c9e99296e07be616ccaae65f0f"
+    "spec": "sha256:094ba65ec79aac1b66d04c9c65a4a290cf4d4bd603b817212197c75f2fbbe96f",
+    "dependency_code": "sha256:4a287cd2dab6cc5d8c53aaa127db74660ac5dbe9a1e0fe827b5e453f590c4ecc"
   },
-  "model_pin": "claude-cli:claude-fable-5-2",
+  "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
   "retry_feedback": null,
   "generation": {
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 14,
+  "attempts": 15,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-20T16:48:38Z",
-  "verification_run_id": "ledger-pipeline-attempt-14",
+  "generated_at": "2026-12-20T18:29:22Z",
+  "verification_run_id": "ledger-pipeline-attempt-15",
   "verification_report": {
     "component_id": "comp-ledger-pipeline",
     "criteria": [
@@ -45,37 +45,73 @@
         "id": "AC-LPIPE-001",
         "covers": "R-LPIPE-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LPIPE-002",
         "covers": "R-LPIPE-002",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LPIPE-003",
         "covers": "R-LPIPE-003",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LPIPE-004",
         "covers": "R-LPIPE-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LPIPE-005",
         "covers": "R-LPIPE-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LPIPE-006",
         "covers": "R-LPIPE-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       }
     ],
     "requirement_results": {
@@ -84,7 +120,7 @@
       "R-LPIPE-003": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8333333333333334,
+    "mutation_score": 0.9,
     "mutation_error": null,
     "assets": [
       {
@@ -154,7 +190,7 @@
         "rule_id": "Hex High Entropy String",
         "risk_tier": "low",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 126
+        "line": 133
       }
     ],
     "allowed": [],
