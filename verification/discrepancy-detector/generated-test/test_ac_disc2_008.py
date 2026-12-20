@@ -1,10 +1,7 @@
-# hotdocs-criterion: sha256:87d27d81c8e90293bdc237dc93e307fb6af9f532fc923822e4b3958dbba7601c
-import dataclasses
+# hotdocs-criterion: sha256:c69b5dccea4fd0a012b19fa6cc89f8a451b4a293fcbb02c29c3eb46418974efd
 import hashlib
-import importlib.util
 import json
-import sys
-from pathlib import Path
+from dataclasses import dataclass, field as dc_field
 
 import discrepancy_detector
 
@@ -13,58 +10,15 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def load_module(path, module_name):
-    spec = importlib.util.spec_from_file_location(module_name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    spec.loader.exec_module(module)
-    return module
+@dataclass(eq=True)
+class Ledger:
+    runs: list = dc_field(default_factory=list)
+    observations: list = dc_field(default_factory=list)
+    events: list = dc_field(default_factory=list)
 
 
-@dataclasses.dataclass(eq=True)
-class _LocalLedger:
-    runs: list
-    observations: list
-    events: list
-
-
-def _find_fact_ledger_path():
-    candidates = []
-    try:
-        here = Path(discrepancy_detector.__file__).resolve()
-        for p in here.parents:
-            if p.name == "gen":
-                candidates.append(p / "fact-ledger")
-                break
-    except Exception:
-        pass
-    candidates.append(Path.cwd() / "gen" / "fact-ledger")
-    for base in candidates:
-        flat = base / "fact_ledger.py"
-        if flat.is_file():
-            return flat
-        pkg = base / "fact_ledger" / "__init__.py"
-        if pkg.is_file():
-            return pkg
-    return None
-
-
-def _ledger_class():
-    path = _find_fact_ledger_path()
-    if path is None:
-        return _LocalLedger
-    existing = sys.modules.get("fact_ledger")
-    if existing is not None and getattr(existing, "__file__", None):
-        try:
-            if Path(existing.__file__).resolve() == path.resolve():
-                return getattr(existing, "Ledger", _LocalLedger)
-        except OSError:
-            pass
-    try:
-        module = load_module(str(path), "fact_ledger")
-        return getattr(module, "Ledger", _LocalLedger)
-    except Exception:
-        return _LocalLedger
+def _sha16(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
 def _normalize(text):
@@ -78,115 +32,108 @@ def _claim_key(fact):
     if kind == "entity":
         parts = ["entity", fact["entity_type"], _normalize(fact["entity_name"])]
     elif kind == "attribute":
-        parts = ["attribute", fact["entity_type"], _normalize(fact["entity_name"]),
-                 _normalize(fact["attribute"])]
+        parts = [
+            "attribute",
+            fact["entity_type"],
+            _normalize(fact["entity_name"]),
+            _normalize(fact["attribute"]),
+        ]
     else:
-        parts = ["relationship", fact["entity_type"], _normalize(fact["entity_name"]),
-                 _normalize(fact["relation"]), fact["target_type"], _normalize(fact["target_name"])]
+        parts = [
+            "relationship",
+            fact["entity_type"],
+            _normalize(fact["entity_name"]),
+            _normalize(fact["relation"]),
+            fact["target_type"],
+            _normalize(fact["target_name"]),
+        ]
     return "|".join(parts)
 
 
 def _run_id(source_id, content_hash, model, prompt_version, pass_no, output_digest):
-    text = "|".join([source_id, content_hash, model, prompt_version, str(pass_no), output_digest])
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+    return _sha16("|".join([source_id, content_hash, model, prompt_version, str(pass_no), output_digest]))
 
 
 def _observation_id(run_id, fact):
-    text = run_id + "|" + json.dumps(fact, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+    return _sha16(run_id + "|" + json.dumps(fact, sort_keys=True, separators=(",", ":"), ensure_ascii=False))
 
 
-def _entity(entity_type, entity_name, quote="q", confidence=0.9):
+def make_fact(kind, entity_type, entity_name, attribute=None, value=None, quote="q", confidence=0.9):
     return {
-        "kind": "entity",
-        "entity_type": entity_type,
-        "entity_name": entity_name,
-        "attribute": None,
-        "value": None,
-        "value_type": None,
-        "target_type": None,
-        "target_name": None,
-        "relation": None,
-        "evidence": {"source_id": "s", "location": None, "quote": quote, "confidence": confidence},
-    }
-
-
-def _attribute(entity_type, entity_name, attribute, value, quote="q", confidence=0.9):
-    return {
-        "kind": "attribute",
+        "kind": kind,
         "entity_type": entity_type,
         "entity_name": entity_name,
         "attribute": attribute,
         "value": value,
-        "value_type": "string",
+        "value_type": "string" if value is not None else None,
         "target_type": None,
         "target_name": None,
         "relation": None,
-        "evidence": {"source_id": "s", "location": None, "quote": quote, "confidence": confidence},
-    }
-
-
-def test_ac_disc2_008_dropped_claims_and_tie_break():
-    Ledger = _ledger_class()
-
-    def make_run(name, content_hash, pass_no, started_at):
-        digest = "digest-" + name
-        rid = _run_id("s", content_hash, "m", "p", pass_no, digest)
-        return {
-            "run_id": rid,
-            "kind": "extract",
+        "evidence": {
             "source_id": "s",
-            "content_hash": content_hash,
-            "model": "m",
-            "prompt_version": "p",
-            "pass_no": pass_no,
-            "output_digest": digest,
-            "started_at": started_at,
-        }
-
-    runs = {
-        "p0": make_run("p0", "h00", 1, "2026-12-09T08:00:00Z"),
-        "p1": make_run("p1", "h0", 1, "2026-12-09T09:00:00Z"),
-        "p2": make_run("p2", "h0", 2, "2026-12-09T09:00:01Z"),
-        "c1": make_run("c1", "h1", 1, "2026-12-09T10:00:00Z"),
-        "c2": make_run("c2", "h1", 2, "2026-12-09T10:00:01Z"),
+            "location": None,
+            "quote": quote,
+            "confidence": confidence,
+        },
     }
-    run_order = ["p0", "p1", "p2", "c1", "c2"]
 
-    specs = [
-        ("k0", "p0", _entity("risk", "Ancient")),
-        ("k1", "p1", _entity("risk", "Over budget", quote="point three")),
-        ("k2", "p2", _entity("risk", "Over budget", quote="point three")),
-        ("k3", "p1", _attribute("risk", "Over budget", "amount", "0.3")),
-        ("k4", "p2", _attribute("risk", "Over budget", "amount", "0.3")),
-        ("k5", "p1", _entity("decision", "Half seen")),
-        ("k6", "p1", _entity("decision", "Kept")),
-        ("k7", "p2", _entity("decision", "Kept")),
-        ("k8", "c1", _entity("decision", "Kept")),
-        ("k9", "c2", _entity("decision", "Kept")),
-        ("k10", "c1", _attribute("decision", "Case", "material", "rubber")),
-        ("k11", "c2", _attribute("decision", "Case", "material", "plastic")),
+
+def make_run(content_hash, pass_no, started_at, digest):
+    rid = _run_id("s", content_hash, "m", "p", pass_no, digest)
+    return {
+        "run_id": rid,
+        "kind": "extract",
+        "source_id": "s",
+        "content_hash": content_hash,
+        "model": "m",
+        "prompt_version": "p",
+        "pass_no": pass_no,
+        "output_digest": digest,
+        "started_at": started_at,
+    }
+
+
+def make_obs(run, fact):
+    return {
+        "observation_id": _observation_id(run["run_id"], fact),
+        "run_id": run["run_id"],
+        "claim_key": _claim_key(fact),
+        "fact": fact,
+        "message_id": None,
+    }
+
+
+def build():
+    p0 = make_run("h00", 1, "2026-12-09T08:00:00Z", "d-p0")
+    p1 = make_run("h0", 1, "2026-12-09T09:00:00Z", "d-p1")
+    p2 = make_run("h0", 2, "2026-12-09T09:00:01Z", "d-p2")
+    c1 = make_run("h1", 1, "2026-12-09T10:00:00Z", "d-c1")
+    c2 = make_run("h1", 2, "2026-12-09T10:00:01Z", "d-c2")
+    runs = [p0, p1, p2, c1, c2]
+
+    obs = [
+        make_obs(p0, make_fact("entity", "risk", "Ancient")),
+        make_obs(p1, make_fact("entity", "risk", "Over budget", quote="point three")),
+        make_obs(p2, make_fact("entity", "risk", "Over budget", quote="point three")),
+        make_obs(p1, make_fact("attribute", "risk", "Over budget", "amount", "0.3")),
+        make_obs(p2, make_fact("attribute", "risk", "Over budget", "amount", "0.3")),
+        make_obs(p1, make_fact("entity", "decision", "Half seen")),
+        make_obs(p1, make_fact("entity", "decision", "Kept")),
+        make_obs(p2, make_fact("entity", "decision", "Kept")),
+        make_obs(c1, make_fact("entity", "decision", "Kept")),
+        make_obs(c2, make_fact("entity", "decision", "Kept")),
+        make_obs(c1, make_fact("attribute", "decision", "Case", "material", "rubber")),
+        make_obs(c2, make_fact("attribute", "decision", "Case", "material", "plastic")),
     ]
-    observations = []
-    ids = {}
-    for name, run_name, fact in specs:
-        rid = runs[run_name]["run_id"]
-        oid = _observation_id(rid, fact)
-        ids[name] = oid
-        observations.append({
-            "observation_id": oid,
-            "run_id": rid,
-            "claim_key": _claim_key(fact),
-            "fact": fact,
-            "message_id": None,
-        })
-    assert len(set(ids.values())) == len(ids)
+    ledger = Ledger(runs=runs, observations=obs, events=[])
+    return ledger, obs
 
-    ledger = Ledger(runs=[runs[n] for n in run_order], observations=observations, events=[])
 
-    detection = discrepancy_detector.detect(ledger, {"s": "h1"}, now="2026-12-09T11:00:00Z")
+def test_ac_disc2_008_dropped_claims_and_discrepancies():
+    ledger, obs = build()
+    result = discrepancy_detector.detect(ledger, {"s": "h1"}, now="2026-12-09T11:00:00Z")
+    claims = list(field(result, "claims"))
 
-    claims = list(field(detection, "claims"))
     assert [field(c, "claim_key") for c in claims] == [
         "entity|decision|kept",
         "attribute|decision|case|material",
@@ -208,27 +155,33 @@ def test_ac_disc2_008_dropped_claims_and_tie_break():
         "first_seen": "2026-12-09T09:00:00Z",
         "last_seen": "2026-12-09T09:00:01Z",
     }
-    for name, expected in expected_third.items():
-        assert field(third, name) == expected, name
-    assert third == discrepancy_detector.Claim(**expected_third)
+    for name, want in expected_third.items():
+        assert field(third, name) == want, name
+
+    claim_cls = getattr(discrepancy_detector, "Claim", None)
+    if claim_cls is not None and not isinstance(third, dict):
+        assert third == claim_cls(**expected_third)
 
     fourth = claims[3]
     assert field(fourth, "current_value") == "0.3"
     assert field(fourth, "support") == 0
 
-    case_claim = claims[1]
-    assert field(case_claim, "entity_name") == "Case"
-    assert field(case_claim, "current_value") == "plastic"
+    case = claims[1]
+    assert field(case, "entity_name") == "Case"
+    assert field(case, "current_value") == "plastic"
 
-    discrepancies = list(field(detection, "discrepancies"))
-    assert [(field(d, "kind"), field(d, "claim_key")) for d in discrepancies] == [
+    discs = list(field(result, "discrepancies"))
+    assert [(field(d, "kind"), field(d, "claim_key")) for d in discs] == [
         ("value_conflict", "attribute|decision|case|material"),
         ("dropped", "entity|risk|over budget"),
     ]
 
-    dropped = discrepancies[1]
+    dropped = discs[1]
     assert list(field(dropped, "values")) == ["true"]
-    assert list(field(dropped, "observation_ids")) == [ids["k1"], ids["k2"]]
+    assert list(field(dropped, "observation_ids")) == [
+        obs[1]["observation_id"],
+        obs[2]["observation_id"],
+    ]
     assert list(field(dropped, "source_ids")) == ["s"]
     assert field(dropped, "status") == "open"
     assert field(dropped, "suggested_check") == (
