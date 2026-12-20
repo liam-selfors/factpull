@@ -18,6 +18,7 @@ Two layouts are supported:
 from __future__ import annotations
 
 import importlib.util
+import os
 import sys
 from pathlib import Path
 
@@ -41,6 +42,13 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 3
+    # build-task runs dmt from FACTPULL_DMT, else `dmt` on PATH. An install
+    # whose bin directory isn't on PATH (pipx, Homebrew, an inactive venv)
+    # has its dmt next to this interpreter, so point at that one.
+    if "FACTPULL_DMT" not in os.environ:
+        bundled = Path(sys.executable).parent / ("dmt.exe" if os.name == "nt" else "dmt")
+        if bundled.is_file():
+            os.environ["FACTPULL_DMT"] = str(bundled)
     path = root / "gen" / "factpull-cli" / "factpull_cli.py"
     spec = importlib.util.spec_from_file_location("factpull_cli", path)
     module = importlib.util.module_from_spec(spec)
