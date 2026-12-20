@@ -4,10 +4,28 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "factpull"
-version = "0.1.0"
+version = "0.1.0a1.dev0"
 description = "Pull facts from structured, semi-structured and unstructured sources into a working dmt data model."
 readme = "README.md"
 requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Liam Selfors" }]
+keywords = ["fact extraction", "data modeling", "entity resolution", "provenance", "dmt", "duckdb", "llm"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Database",
+  "Topic :: Text Processing",
+]
 dependencies = [
   "PyYAML>=6",
   "duckdb>=1.1",
@@ -21,13 +39,19 @@ dependencies = [
 [project.optional-dependencies]
 postgres = ["psycopg[binary]>=3.2"]
 audio = ["faster-whisper>=1.1"]
+dev = ["hotdocs>=0.1.0a3"]
+
+[project.urls]
+Homepage = "https://biformlabs.ai/lab/factpull/"
 
 [project.scripts]
 factpull = "factpull_entry:main"
 
 # The components under gen/ are data found by path
 # (specs/architecture/dependency-loading.md), not importable packages.
-# Only the entry module is a Python module; use an editable install.
+# Only the entry module is a Python module; setup.py copies gen/ into
+# every non-editable build as factpull/gen/, and MANIFEST.in puts it in
+# the sdist, so every install mode gets a working `factpull`.
 [tool.setuptools]
 py-modules = ["factpull_entry"]
 

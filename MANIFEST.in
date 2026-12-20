@@ -1,0 +1,7 @@
+# sdist contents: the components under gen/ are data the build copies
+# into the wheel (setup.py), so the sdist must carry them.
+include CHANGELOG.md
+include LICENSE
+graft gen
+include tools/factpull_entry.py
+global-exclude __pycache__ *.py[cod] .pytest_cache
