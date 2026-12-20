@@ -81,8 +81,9 @@ from both ends. Each role takes the first column that fits:
 Members, in this order, each with `kind` (`person` or `organization`),
 `member_kind`, `member_ref`, `source_id`, `name` and `email`:
 
-1. Each participant whose `participant_id` does not start with
-   `document:` (a document's own participant is not a person):
+1. Each participant whose `participant_id` starts with neither
+   `document:` nor `audio:` (a document's or a recording's own
+   participant is not a person):
    `person`, `participant`, its `participant_id`, `None`, its
    `display_name`, its `email`.
 2. Each entity whose `entity_type` casefolded is `person`: `person`,

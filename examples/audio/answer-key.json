@@ -1,0 +1,136 @@
+{
+ "about": "Answer key for the AMI recording excerpt, with the rules of examples/conversations/answer-key.json. Decisions made in the first 20 minutes of ES2002d, written from the manual transcript.",
+ "expected": [
+  {
+   "id": "audio-height-10",
+   "source": "sources/ami-ES2002d-first20.ogg",
+   "types": [
+    "decision"
+   ],
+   "all": [
+    [
+     "height",
+     "length",
+     "tall"
+    ],
+    [
+     "10",
+     "ten"
+    ]
+   ]
+  },
+  {
+   "id": "audio-red-power",
+   "source": "sources/ami-ES2002d-first20.ogg",
+   "types": [
+    "decision"
+   ],
+   "all": [
+    [
+     "red",
+     "button"
+    ],
+    [
+     "power",
+     "stand-by",
+     "standby"
+    ]
+   ]
+  },
+  {
+   "id": "audio-jog-volume",
+   "source": "sources/ami-ES2002d-first20.ogg",
+   "types": [
+    "decision"
+   ],
+   "all": [
+    [
+     "jog"
+    ],
+    [
+     "volume"
+    ]
+   ]
+  },
+  {
+   "id": "audio-battery",
+   "source": "sources/ami-ES2002d-first20.ogg",
+   "types": [
+    "decision"
+   ],
+   "all": [
+    [
+     "battery"
+    ]
+   ]
+  },
+  {
+   "id": "audio-no-rubber",
+   "source": "sources/ami-ES2002d-first20.ogg",
+   "types": [
+    "decision"
+   ],
+   "all": [
+    [
+     "rubber"
+    ]
+   ]
+  },
+  {
+   "id": "audio-regular-chip",
+   "source": "sources/ami-ES2002d-first20.ogg",
+   "types": [
+    "decision"
+   ],
+   "all": [
+    [
+     "regular"
+    ]
+   ]
+  },
+  {
+   "id": "audio-thickness-2.5",
+   "source": "sources/ami-ES2002d-first20.ogg",
+   "types": [
+    "decision"
+   ],
+   "all": [
+    [
+     "thick",
+     "depth",
+     "deep",
+     "tall",
+     "height"
+    ],
+    [
+     "2.5",
+     "two point five"
+    ]
+   ]
+  },
+  {
+   "id": "audio-plastic",
+   "source": "sources/ami-ES2002d-first20.ogg",
+   "types": [
+    "decision"
+   ],
+   "all": [
+    [
+     "plastic"
+    ]
+   ]
+  }
+ ],
+ "noise": [
+  {
+   "id": "audio-participant",
+   "types": [
+    "*"
+   ],
+   "any": [
+    "speaker"
+   ],
+   "single_word": true
+  }
+ ]
+}

@@ -55,3 +55,4 @@ None.
 ## Change log
 
 - Initial draft.
+- Audio files are sources of kind `audio` (2026-12-20).

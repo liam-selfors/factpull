@@ -8,7 +8,9 @@ One module file, `conversation_pipeline.py`.
 MEDIA_TYPES = {"message/rfc822": "email", "application/mbox": "email", "text/vtt": "transcript",
                "application/x-subrip": "transcript", "application/zip": "chat",
                "application/pdf": "document", "text/html": "document",
-               "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "document"}
+               "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "document",
+               "audio/wav": "audio", "audio/mpeg": "audio", "audio/mp4": "audio", "audio/flac": "audio",
+               "audio/ogg": "audio", "audio/webm": "audio"}
 is_conversation_source(source) -> bool
 build_conversations(sources: list, *, model: str | None, cache_dir: str | None = None, max_chars: int = 6000,
                     min_confidence: float = 0.5, reserved: list[str] = (), call=None, passes: int = 1,
@@ -34,7 +36,9 @@ For each conversation source, in `source_id` order (others are ignored):
 1. Read: `email` → `email-reader` `read_email(path, source_id)`;
    `transcript` → `[transcript-reader read_transcript(path, source_id)]`;
    `chat` → `chat-reader` `read_slack_export(path, source_id)`;
-   `document` → `[document-reader read_document(path, source_id)]`. When the
+   `document` → `[document-reader read_document(path, source_id)]`;
+   `audio` → `[audio-reader read_audio(path, source_id, cache_dir=cache_dir)]`
+   (transcripts are cached beside the model replies). When the
    reader raises, the source is added to `skipped` as `[source_id,
    str(error)]` and the next source is handled.
 2. Chunk: `conv-chunker` `chunk_conversations(conversations,

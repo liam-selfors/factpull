@@ -51,3 +51,4 @@ None.
 - Initial draft (entity resolution milestone, 2026-12-12).
 - Person-valued columns (originator, owner, ..._by) become members (2026-12-13).
 - A document's own participant is not a member (2026-12-15).
+- A recording's own participant is not a member either (2026-12-20).

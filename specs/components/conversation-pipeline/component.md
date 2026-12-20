@@ -3,7 +3,7 @@ id: comp-conversation-pipeline
 title: Conversation Pipeline
 status: draft
 owners: [factpull]
-depends_on: [comp-email-reader, comp-chat-reader, comp-transcript-reader, comp-document-reader, comp-conv-chunker, comp-fact-extractor, comp-conv-modeler, comp-ledger-pipeline]
+depends_on: [comp-email-reader, comp-chat-reader, comp-transcript-reader, comp-document-reader, comp-audio-reader, comp-conv-chunker, comp-fact-extractor, comp-conv-modeler, comp-ledger-pipeline]
 realizes: [P-PULL-FACTS, P-BUILD-MODEL]
 sealed: false
 ---
@@ -12,7 +12,7 @@ sealed: false
 
 ## Purpose
 
-Runs every conversation source of a build through reading, chunking, fact extraction and modeling, and hands `build` one model fragment and its row batches, so `build` treats email, chat, meetings and documents as one step.
+Runs every conversation source of a build through reading, chunking, fact extraction and modeling, and hands `build` one model fragment and its row batches, so `build` treats email, chat, meetings, recordings and documents as one step.
 
 ## Scope
 
@@ -53,3 +53,4 @@ None.
 - Claim matching uses the extraction model, call and cache.
 - Passes participants, entities and the build's tables to the ledger (2026-12-12).
 - Reads PDF, Word and HTML sources through `document-reader` (2026-12-15).
+- Reads meeting recordings through `audio-reader` (2026-12-20).

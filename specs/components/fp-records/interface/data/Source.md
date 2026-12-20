@@ -6,6 +6,6 @@
  "media_type": "text/csv", "meta": {}}
 ```
 
-`kind` is one of `table`, `tree`, `log`, `text`. `path` is absolute for a
+`kind` is one of `table`, `tree`, `log`, `text`, `audio`. `path` is absolute for a
 file and `null` for a database table. `content_hash` is 64 lowercase hex
 characters.

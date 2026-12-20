@@ -43,6 +43,12 @@ case-insensitively, and returns `(kind, media_type)`:
 | `.vtt` | `text` | `text/vtt` |
 | `.srt` | `text` | `application/x-subrip` |
 | `.zip` | `tree` | `application/zip` |
+| `.wav` | `audio` | `audio/wav` |
+| `.mp3` | `audio` | `audio/mpeg` |
+| `.m4a` | `audio` | `audio/mp4` |
+| `.flac` | `audio` | `audio/flac` |
+| `.ogg`, `.opus` | `audio` | `audio/ogg` |
+| `.webm` | `audio` | `audio/webm` |
 
 Any other extension, or none, returns `None`.
 
