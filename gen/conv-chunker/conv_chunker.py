@@ -1,35 +1,46 @@
-"""Conversation chunker: renders conversations as text and cuts it into chunks at message boundaries."""
+"""Conversation chunker: renders conversations as text and cuts it into chunks."""
 
 import importlib.util
 import os
 import sys
 
+_DEP_DIR = os.path.join("gen", "fp-records")
+_DEP_MODULE = "fp_records"
+_DEP_FILE = "fp_records.py"
+
+
+def _get(obj, name):
+    """Read a value from a dependency result that may be a dict or an object."""
+    if isinstance(obj, dict):
+        return obj[name]
+    return getattr(obj, name)
+
 
 def _tool_root():
     d = os.path.dirname(os.path.abspath(__file__))
-    while True:
-        if os.path.basename(d) == "gen":
-            return os.path.dirname(d)
+    while os.path.basename(d) != "gen":
         parent = os.path.dirname(d)
         if parent == d:
-            return None
+            break
         d = parent
+    return os.path.dirname(d)
 
 
 def _load_fp_records(repo_root):
-    d = os.path.join(repo_root, "gen", "fp-records")
-    if not os.path.isdir(d):
-        d = os.path.join(_tool_root(), "gen", "fp-records")
-    path = os.path.realpath(os.path.join(d, "fp_records.py"))
-    existing = sys.modules.get("fp_records")
-    existing_file = getattr(existing, "__file__", None) if existing is not None else None
-    if existing_file and os.path.realpath(existing_file) == path:
-        return existing
-    spec = importlib.util.spec_from_file_location("fp_records", path)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules["fp_records"] = mod
-    spec.loader.exec_module(mod)
-    return mod
+    dep_dir = os.path.join(repo_root, _DEP_DIR)
+    if not os.path.isdir(dep_dir):
+        dep_dir = os.path.join(_tool_root(), _DEP_DIR)
+    path = os.path.join(dep_dir, _DEP_FILE)
+    existing = sys.modules.get(_DEP_MODULE)
+    if existing is not None:
+        existing_file = getattr(existing, "__file__", None)
+        if existing_file and os.path.realpath(existing_file) == os.path.realpath(path):
+            return existing
+    spec = importlib.util.spec_from_file_location(_DEP_MODULE, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[_DEP_MODULE] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 def render(conversations):
@@ -40,22 +51,20 @@ def render(conversations):
         if i > 0:
             parts.append("\n")
             pos += 1
-        title = conv.title
-        if not title:
-            title = conv.conversation_id
-        header = "== " + str(title) + " (" + str(conv.medium) + ")\n"
+        header = "== %s (%s)\n" % (conv.title or conv.conversation_id, conv.medium)
         parts.append(header)
         pos += len(header)
-        names = {}
-        for p in conv.participants:
-            names.setdefault(p.participant_id, p.display_name)
+        names = {p.participant_id: p.display_name for p in conv.participants}
         for msg in conv.messages:
-            sender = msg.sender
-            name = names.get(sender, sender)
+            name = names.get(msg.sender, msg.sender)
             sent_at = msg.sent_at
-            when = "" if sent_at is None else " " + str(sent_at)
-            body = str(msg.text).replace("\n", " ")
-            line = "[" + str(msg.location) + "] " + str(name) + when + ": " + body + "\n"
+            when = "" if sent_at is None else " " + sent_at
+            line = "[%s] %s%s: %s\n" % (
+                msg.location,
+                name,
+                when,
+                msg.text.replace("\n", " "),
+            )
             parts.append(line)
             end = pos + len(line)
             spans.append((msg.message_id, pos, end))
@@ -64,30 +73,38 @@ def render(conversations):
 
 
 def chunk_conversations(conversations, *, max_chars=6000, repo_root="."):
-    if not conversations:
-        return "", []
-    source_id = conversations[0].source_id
-    for conv in conversations:
-        if conv.source_id != source_id:
-            raise ValueError("conversations have different source_id values")
-    fp = _load_fp_records(repo_root)
+    source_ids = {conv.source_id for conv in conversations}
+    if len(source_ids) > 1:
+        raise ValueError("conversations have different source ids")
+    source_id = next(iter(source_ids), None)
+    module = _load_fp_records(repo_root)
+    chunk_cls = _get(module, "Chunk")
     text, _spans = render(conversations)
     chunks = []
-    n = len(text)
-    chunk_start = 0
-    chunk_end = 0
-    pos = 0
-    while pos < n:
-        nl = text.find("\n", pos)
-        line_end = nl + 1
-        if chunk_end > chunk_start and line_end - chunk_start > max_chars:
-            chunks.append(fp.Chunk(source_id=source_id, index=len(chunks), start=chunk_start,
-                                   end=chunk_end, text=text[chunk_start:chunk_end], page=None))
-            chunk_start = chunk_end
-        chunk_end = line_end
-        pos = line_end
-    chunks.append(fp.Chunk(source_id=source_id, index=len(chunks), start=chunk_start,
-                           end=chunk_end, text=text[chunk_start:chunk_end], page=None))
+
+    def emit(start, end):
+        chunks.append(
+            chunk_cls(
+                source_id=source_id,
+                index=len(chunks),
+                start=start,
+                end=end,
+                text=text[start:end],
+                page=None,
+            )
+        )
+
+    start = 0
+    end = 0
+    total = len(text)
+    while end < total:
+        line_end = text.index("\n", end) + 1
+        if end > start and line_end - start > max_chars:
+            emit(start, end)
+            start = end
+        end = line_end
+    if end > start:
+        emit(start, end)
     return text, chunks
 
 
