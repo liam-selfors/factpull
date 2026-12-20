@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:51a47803c1a04bf61d734dd080e3dc74c3cd9385af646cef9d51378f5473d119
+# hotdocs-criterion: sha256:016f793d4b0c4be253a06a62c96c654438fdb1948451ce123680de9ae3936f92
 import tree_flattener
 
 
@@ -15,11 +15,12 @@ def as_plain(table):
     }
 
 
-def test_repeated_id_gets_generated_key_and_child_links_by_row_number():
+def test_repeated_ids_get_generated_keys():
     result = tree_flattener.flatten(
         [{"id": "1", "xs": ["a"]}, {"id": "1", "xs": ["b"]}], "d"
     )
-    assert [as_plain(t) for t in result] == [
+    tables = [as_plain(t) for t in result]
+    expected = [
         {
             "name": "d",
             "columns": ["d_id", "id"],
@@ -36,13 +37,15 @@ def test_repeated_id_gets_generated_key_and_child_links_by_row_number():
             ],
         },
     ]
+    assert tables == expected
 
 
-def test_at_id_column_used_as_key_and_child_without_records_left_out():
+def test_xml_at_id_used_as_key():
     result = tree_flattener.flatten(
         {"order": [{"@id": "A", "line": ["p"]}, {"@id": "B"}]}, "x"
     )
-    assert [as_plain(t) for t in result] == [
+    tables = [as_plain(t) for t in result]
+    expected = [
         {
             "name": "x",
             "columns": ["@id"],
@@ -56,24 +59,4 @@ def test_at_id_column_used_as_key_and_child_without_records_left_out():
             "pointers": [["/order/0/line/0", "/order/0", "/order/0/line/0"]],
         },
     ]
-
-
-def test_results_equal_flattable_instances():
-    result = tree_flattener.flatten(
-        [{"id": "1", "xs": ["a"]}, {"id": "1", "xs": ["b"]}], "d"
-    )
-    expected = [
-        tree_flattener.FlatTable(
-            name="d",
-            columns=["d_id", "id"],
-            rows=[["1", "1"], ["2", "1"]],
-            pointers=[["/0", "/0/id"], ["/1", "/1/id"]],
-        ),
-        tree_flattener.FlatTable(
-            name="d.xs",
-            columns=["d.xs_id", "d_id", "value"],
-            rows=[["1", "1", "a"], ["2", "2", "b"]],
-            pointers=[["/0/xs/0", "/0", "/0/xs/0"], ["/1/xs/0", "/1", "/1/xs/0"]],
-        ),
-    ]
-    assert list(result) == expected
+    assert tables == expected

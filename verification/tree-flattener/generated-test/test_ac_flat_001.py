@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:1df4fade7bc9f71dbd1bd09657715caea6f3eb9216ae32ef148bd495f5ae5d9b
+# hotdocs-criterion: sha256:ddf5fad8e8cdf543fc44702442d82f98a11e8187a3c3a203b99084e38a556498
 import copy
 
 import tree_flattener
@@ -42,49 +42,31 @@ EXPECTED = [
 ]
 
 
-def as_plain(table):
-    return {
-        "name": field(table, "name"),
-        "columns": [c for c in field(table, "columns")],
-        "rows": [list(r) for r in field(table, "rows")],
-        "pointers": [list(p) for p in field(table, "pointers")],
-    }
+def _plain(value):
+    return [list(row) for row in value]
 
 
 def test_flatten_builds_columns_cells_and_pointers():
     tree = make_tree()
-    original = copy.deepcopy(tree)
+    before = copy.deepcopy(tree)
 
     result = tree_flattener.flatten(tree, "orders")
 
-    tables = list(result)
-    assert len(tables) == 3
-    actual = [as_plain(t) for t in tables]
-    for got, want in zip(actual, EXPECTED):
-        assert got["name"] == want["name"]
-        assert got["columns"] == want["columns"]
-        assert got["rows"] == want["rows"]
-        assert got["pointers"] == want["pointers"]
-    assert actual == EXPECTED
+    assert isinstance(result, list)
+    assert len(result) == 3
+
+    for actual, expected in zip(result, EXPECTED):
+        assert field(actual, "name") == expected["name"]
+        assert list(field(actual, "columns")) == expected["columns"]
+        assert _plain(field(actual, "rows")) == expected["rows"]
+        assert _plain(field(actual, "pointers")) == expected["pointers"]
+
+    assert tree == before
 
 
 def test_flatten_returns_flattable_instances_equal_to_expected():
     tree = make_tree()
     result = tree_flattener.flatten(tree, "orders")
-    expected = [
-        tree_flattener.FlatTable(
-            name=e["name"], columns=e["columns"], rows=e["rows"], pointers=e["pointers"]
-        )
-        for e in EXPECTED
-    ]
-    assert list(result) == expected
-
-
-def test_flatten_leaves_tree_unchanged():
-    tree = make_tree()
-    original = copy.deepcopy(tree)
-
-    tree_flattener.flatten(tree, "orders")
-
-    assert tree == original
+    expected = [tree_flattener.FlatTable(**e) for e in EXPECTED]
+    assert result == expected
     assert tree == make_tree()

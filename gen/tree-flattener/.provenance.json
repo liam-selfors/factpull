@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:d52f5135fe42416fa0b1e0642d974f6dd157ffb30c229f8541b7b7534fe74977",
+  "spec_bundle_hash": "sha256:30439353e2c79783079dc57d9d9e53ef34e18c69a57e051fa9411f0b34115408",
   "spec_bundle_parts": {
-    "spec": "sha256:d52f5135fe42416fa0b1e0642d974f6dd157ffb30c229f8541b7b7534fe74977",
+    "spec": "sha256:30439353e2c79783079dc57d9d9e53ef34e18c69a57e051fa9411f0b34115408",
     "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-20T22:35:59Z",
+  "generated_at": "2026-12-20T22:51:26Z",
   "verification_run_id": "tree-flattener-attempt-1",
   "verification_report": {
     "component_id": "comp-tree-flattener",
@@ -125,7 +125,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
