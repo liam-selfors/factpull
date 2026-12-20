@@ -1,10 +1,10 @@
 {
-  "spec_bundle_hash": "sha256:e551b8306a1660f1676107d9ed7db8018702e82042147d1c0f392804baf6fcfa",
+  "spec_bundle_hash": "sha256:9d0323713511c75d01e5acc2e9d85850d76757349e0f3552a79291794c1f9647",
   "spec_bundle_parts": {
-    "spec": "sha256:17a88d4ea74039a3d3588e1e6855fc9868b32d138fb1c812df7cdce0902c731c",
-    "dependency_code": "sha256:4eef37f33153f65b412a8baae5dfc25abd0e7ab4aed7d98138730b1efbbd00fd"
+    "spec": "sha256:561ee99dcfc0faf2702b5e38a95aefec56ed811df480d6ff7f4b950d7f7912ef",
+    "dependency_code": "sha256:28ab67b38fc18dd3d4f3c87d23b94681f9db5eb381008546c5ca2a21bb14204c"
   },
-  "model_pin": "claude-cli:claude-opus-5-5",
+  "model_pin": "claude-cli:claude-fable-5-2",
   "prompt_version": "v12",
   "retry_feedback": null,
   "generation": {
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 9,
+  "attempts": 10,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-15T17:11:10Z",
-  "verification_run_id": "ledger-modeler-attempt-9",
+  "generated_at": "2026-12-20T16:46:40Z",
+  "verification_run_id": "ledger-modeler-attempt-10",
   "verification_report": {
     "component_id": "comp-ledger-modeler",
     "criteria": [
@@ -78,7 +78,7 @@
       "R-LMOD-003": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.967032967032967,
+    "mutation_score": 0.967391304347826,
     "mutation_error": null,
     "assets": [
       {
@@ -88,7 +88,7 @@
         "adapter_sha256": "sha256:8362b78ab748ac18bc698e12021205d61ddea2a28505ad934a6ba26d8c3a3b73",
         "versions": {
           "python": "3.15.2",
-          "packages": "sha256:5ea4dff992bf08379118a9f4382a98238dee7498b5d25528699e1d43c372b771"
+          "packages": "sha256:dade9a8422312eb4ac5cae772eb1419d367d4e6c3c38f0f838e8967a5335f295"
         },
         "lockfile_sha256": null
       }
@@ -107,7 +107,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -142,7 +142,7 @@
         "rule_id": "Hex High Entropy String",
         "risk_tier": "low",
         "file": "verification/fp-records/generated-test/test_ac_rec_007.py",
-        "line": 41
+        "line": 54
       },
       {
         "rule_id": "Hex High Entropy String",
@@ -165,7 +165,7 @@
       "adapter_sha256": "sha256:8362b78ab748ac18bc698e12021205d61ddea2a28505ad934a6ba26d8c3a3b73",
       "versions": {
         "python": "3.15.2",
-        "packages": "sha256:5ea4dff992bf08379118a9f4382a98238dee7498b5d25528699e1d43c372b771"
+        "packages": "sha256:dade9a8422312eb4ac5cae772eb1419d367d4e6c3c38f0f838e8967a5335f295"
       },
       "lockfile_sha256": null
     }
