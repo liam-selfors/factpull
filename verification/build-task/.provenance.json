@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:0bac3300b2bcbc00b81d230044b5d5f3fa1ea0297a99cf1d61f1c59a7237a697",
+  "spec_bundle_hash": "sha256:b3c5e5edbeead8c079c325eba75cc1c87d6cfd3a00814e577af5e70b1e9d4c27",
   "spec_bundle_parts": {
     "spec": "sha256:19ac996fd6f3f75b444126804754622e296f888fb1a9e98c2b6306db28a1c9a1",
-    "dependency_code": "sha256:f610bfad76fb250f7d2ab380afbd6732c9d11b216434a5889646e9045e16ed68"
+    "dependency_code": "sha256:50152d264e75021beaf0f242578c46b76a8159d382102f09669c29d3b1176f13"
   },
   "model_pin": "claude-cli:claude-fable-5-2",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-20T17:27:40Z",
+  "generated_at": "2026-12-20T18:36:18Z",
   "verification_run_id": "build-task-attempt-20",
   "verification_report": {
     "component_id": "comp-build-task",
@@ -131,7 +131,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
@@ -172,7 +172,7 @@
         "rule_id": "Hex High Entropy String",
         "risk_tier": "low",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 126
+        "line": 133
       }
     ],
     "allowed": [],
