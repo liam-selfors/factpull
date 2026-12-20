@@ -15,7 +15,7 @@ dependencies = [
   "pypdf>=5",
   "python-docx>=1.1",
   "beautifulsoup4>=4.12",
-  "dmt-modeling @ git+https://github.com/liam-selfors/dmt",
+  "biform-dmt==0.1.0a1",
 ]
 
 [project.optional-dependencies]
