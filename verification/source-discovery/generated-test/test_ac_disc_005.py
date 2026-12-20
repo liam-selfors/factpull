@@ -1,47 +1,56 @@
-# hotdocs-criterion: sha256:c981d769759e9b69460c10bb2dcc634e9029e4933d9fd05812bcda3ae8cbd491
+# hotdocs-criterion: sha256:bf8b74dc70869b553b5457e882a7df915f23e31913ee3503d5da60eebfa156db
+"""AC-DISC-005: compare classifies sources as new, changed, unchanged and removed."""
+
 import json
-import os
 
 import source_discovery
+
+
+HASH_A = "1" * 64
+HASH_B = "2" * 64
+HASH_C = "3" * 64
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def make_sources(tmp_path):
-    specs = [("a.csv", "1" * 64), ("b.csv", "2" * 64), ("c.csv", "3" * 64)]
-    sources = []
-    for source_id, content_hash in specs:
-        sources.append(
-            source_discovery.Source(
-                source_id=source_id,
-                kind="table",
-                path=str(tmp_path / source_id),
-                content_hash=content_hash,
-                media_type="text/csv",
-                meta={},
-            )
-        )
-    return sources
+def make_source(source_id, content_hash):
+    return source_discovery.Source(
+        source_id=source_id,
+        kind="table",
+        path="/work/acme/" + source_id,
+        content_hash=content_hash,
+        media_type="text/csv",
+        meta={},
+    )
+
+
+def make_sources():
+    return [
+        make_source("a.csv", HASH_A),
+        make_source("b.csv", HASH_B),
+        make_source("c.csv", HASH_C),
+    ]
 
 
 def write_state(path, mapping):
     text = json.dumps(mapping, indent=2, sort_keys=True) + "\n"
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(text)
+    path.write_bytes(text.encode("utf-8"))
 
 
 def test_compare_classifies_new_changed_unchanged_removed(tmp_path):
-    sources = make_sources(tmp_path)
-    state_path = tmp_path / "state" / "scan.json"
-    state_path.parent.mkdir(parents=True)
+    state_path = tmp_path / "state.json"
     write_state(
-        str(state_path),
-        {"a.csv": "1" * 64, "b.csv": "9" * 64, "old.csv": "4" * 64},
+        state_path,
+        {
+            "a.csv": HASH_A,
+            "b.csv": "9" * 64,
+            "old.csv": "4" * 64,
+        },
     )
 
-    result = source_discovery.compare(sources, str(state_path))
+    result = source_discovery.compare(make_sources(), str(state_path))
 
     assert list(field(result, "new")) == ["c.csv"]
     assert list(field(result, "changed")) == ["b.csv"]
@@ -49,12 +58,31 @@ def test_compare_classifies_new_changed_unchanged_removed(tmp_path):
     assert list(field(result, "removed")) == ["old.csv"]
 
 
-def test_compare_missing_state_file_marks_all_new(tmp_path):
-    sources = make_sources(tmp_path)
-    state_path = tmp_path / "does-not-exist" / "scan.json"
-    assert not os.path.exists(str(state_path))
+def test_compare_result_is_independent_of_source_order(tmp_path):
+    state_path = tmp_path / "state.json"
+    write_state(
+        state_path,
+        {
+            "a.csv": HASH_A,
+            "b.csv": "9" * 64,
+            "old.csv": "4" * 64,
+        },
+    )
 
-    result = source_discovery.compare(sources, str(state_path))
+    result = source_discovery.compare(list(reversed(make_sources())), str(state_path))
+
+    assert list(field(result, "new")) == ["c.csv"]
+    assert list(field(result, "changed")) == ["b.csv"]
+    assert list(field(result, "unchanged")) == ["a.csv"]
+    assert list(field(result, "removed")) == ["old.csv"]
+
+
+def test_compare_with_missing_state_file_reports_all_new(tmp_path):
+    state_path = tmp_path / "missing" / "state.json"
+    assert not state_path.exists()
+
+    # Sources passed in reverse order: the result lists must still be sorted.
+    result = source_discovery.compare(list(reversed(make_sources())), str(state_path))
 
     assert list(field(result, "new")) == ["a.csv", "b.csv", "c.csv"]
     assert list(field(result, "changed")) == []

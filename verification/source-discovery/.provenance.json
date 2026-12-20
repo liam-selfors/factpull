@@ -1,10 +1,10 @@
 {
-  "spec_bundle_hash": "sha256:95d07d541543db34c4539a619c120f386d2e9010671abf6b39631f963aadf7f1",
+  "spec_bundle_hash": "sha256:c20bfc68fca777d7231775293f2f4e80f983d733c9c8a6ad0d3e91e52d977c96",
   "spec_bundle_parts": {
-    "spec": "sha256:dde00b32b6433e099dd64eeecd0dbbc5382c132e5dda654f23cd7ef0d49d7d85",
+    "spec": "sha256:1048c56b2b2cac81e76d3e870d29f3da9ff673f3d0d7c7f02e5cd88fedf7bcdd",
     "dependency_code": "sha256:5214cafbcfb46bbeb23ec61d87e2d4d88357165f8d6f24ea35b25f54bf78a2f0"
   },
-  "model_pin": "claude-cli:claude-opus-5-5",
+  "model_pin": "claude-cli:claude-fable-5-2",
   "prompt_version": "v12",
   "retry_feedback": null,
   "generation": {
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 4,
+  "attempts": 7,
   "attempt_history": [
     {
       "number": 1,
@@ -27,6 +27,14 @@
     },
     {
       "number": 2,
+      "outcome": "verification_failed",
+      "retry_feedback": [],
+      "error_category": null,
+      "failed_requirements": [],
+      "transcript_sha256": null
+    },
+    {
+      "number": 3,
       "outcome": "passed",
       "retry_feedback": [],
       "error_category": null,
@@ -44,8 +52,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-15T17:20:37Z",
-  "verification_run_id": "source-discovery-attempt-4",
+  "generated_at": "2026-12-20T17:10:46Z",
+  "verification_run_id": "source-discovery-attempt-7",
   "verification_report": {
     "component_id": "comp-source-discovery",
     "criteria": [
@@ -93,7 +101,7 @@
       "R-DISC-004": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8235294117647058,
+    "mutation_score": 0.8125,
     "mutation_error": null,
     "assets": [
       {
@@ -103,7 +111,7 @@
         "adapter_sha256": "sha256:8362b78ab748ac18bc698e12021205d61ddea2a28505ad934a6ba26d8c3a3b73",
         "versions": {
           "python": "3.15.2",
-          "packages": "sha256:5ea4dff992bf08379118a9f4382a98238dee7498b5d25528699e1d43c372b771"
+          "packages": "sha256:dade9a8422312eb4ac5cae772eb1419d367d4e6c3c38f0f838e8967a5335f295"
         },
         "lockfile_sha256": null
       }
@@ -122,7 +130,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -157,7 +165,7 @@
         "rule_id": "Hex High Entropy String",
         "risk_tier": "low",
         "file": "verification/fp-records/generated-test/test_ac_rec_007.py",
-        "line": 41
+        "line": 54
       },
       {
         "rule_id": "Hex High Entropy String",
@@ -180,7 +188,7 @@
       "adapter_sha256": "sha256:8362b78ab748ac18bc698e12021205d61ddea2a28505ad934a6ba26d8c3a3b73",
       "versions": {
         "python": "3.15.2",
-        "packages": "sha256:5ea4dff992bf08379118a9f4382a98238dee7498b5d25528699e1d43c372b771"
+        "packages": "sha256:dade9a8422312eb4ac5cae772eb1419d367d4e6c3c38f0f838e8967a5335f295"
       },
       "lockfile_sha256": null
     }

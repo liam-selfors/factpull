@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:2c9710194ff8db64a289ee182f83595b32f7e624a9cc967cce134d4f858f93a4
+# hotdocs-criterion: sha256:2d66b94c22b82ccae63e8d03353be505ed4a81864fe1eeb2796a53bb78450a1c
 import json
 import os
 
@@ -9,35 +9,40 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def make_source(source_id, content_hash, base_dir):
-    return source_discovery.Source(
-        source_id=source_id,
-        kind="table",
-        path=os.path.join(str(base_dir), source_id),
-        content_hash=content_hash,
-        media_type="text/csv",
-        meta={},
-    )
+def make_sources():
+    return [
+        source_discovery.Source(
+            source_id="b.csv",
+            kind="table",
+            content_hash="2" * 64,
+        ),
+        source_discovery.Source(
+            source_id="a.csv",
+            kind="table",
+            content_hash="1" * 64,
+        ),
+    ]
 
 
 def test_ac_disc_006_save_state_then_compare_reports_unchanged(tmp_path):
-    hash_a = "1" * 64
-    hash_b = "2" * 64
-    sources = [
-        make_source("b.csv", hash_b, tmp_path),
-        make_source("a.csv", hash_a, tmp_path),
-    ]
-
     run_dir = tmp_path / "run"
+    state_path = os.path.join(str(tmp_path), "run", "state.json")
     assert not run_dir.exists()
-    state_path = str(run_dir / "state.json")
 
-    source_discovery.save_state(sources, state_path)
+    sources = make_sources()
+
+    result_of_save = source_discovery.save_state(sources, state_path)
+    assert result_of_save is None
 
     assert os.path.isfile(state_path)
-    with open(state_path, "rb") as f:
-        text = f.read().decode("utf-8")
-    expected = json.dumps({"a.csv": hash_a, "b.csv": hash_b}, indent=2, sort_keys=True) + "\n"
+    with open(state_path, "rb") as handle:
+        raw = handle.read()
+    text = raw.decode("utf-8")
+
+    expected = (
+        json.dumps({"a.csv": "1" * 64, "b.csv": "2" * 64}, indent=2, sort_keys=True)
+        + "\n"
+    )
     assert text == expected
 
     result = source_discovery.compare(sources, state_path)

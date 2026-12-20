@@ -1,6 +1,8 @@
-# hotdocs-criterion: sha256:389d5040cee3bd8dd5644403f8ca175f22dc66d211744eed69958a179ec4f33c
-import hashlib
-from pathlib import Path
+# hotdocs-criterion: sha256:9b417371a7ae34429026f5af664df51f0983b4bedc9cb208d233c69a821f274b
+"""AC-DISC-003: overlapping paths yield no duplicates, and a file outside the
+workspace gets its absolute path with "/" separators as its source id."""
+
+import os
 
 import source_discovery
 
@@ -9,39 +11,37 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def test_ac_disc_003_overlapping_paths_and_outside_file(tmp_path, tmp_path_factory):
-    w = (tmp_path / "workspace").resolve()
-    sources_dir = w / "sources"
-    sources_dir.mkdir(parents=True)
-    (w / "factpull.toml").write_text("", encoding="utf-8")
-    a = sources_dir / "a.csv"
-    a_bytes = b"id,name\n1,Acme\n"
-    a.write_bytes(a_bytes)
+def test_ac_disc_003_overlap_deduplicated_and_outside_file_has_absolute_id(tmp_path_factory):
+    # Resolve symlinks so "absolute path" is unambiguous (e.g. /var -> /private/var).
+    w = os.path.realpath(str(tmp_path_factory.mktemp("workspace")))
+    o = os.path.realpath(str(tmp_path_factory.mktemp("outside")))
 
-    o = tmp_path_factory.mktemp("outside").resolve()
-    assert w not in o.parents and o != w
-    b = o / "b.txt"
-    b_bytes = b"hello outside\n"
-    b.write_bytes(b_bytes)
+    # Given a workspace w with w/sources/a.csv
+    with open(os.path.join(w, "factpull.toml"), "wb") as f:
+        f.write(b"")
+    sources_dir = os.path.join(w, "sources")
+    os.makedirs(sources_dir)
+    a_path = os.path.join(sources_dir, "a.csv")
+    with open(a_path, "wb") as f:
+        f.write(b"id,name\n1,alpha\n")
 
-    result = source_discovery.discover(
-        [str(sources_dir), str(a), str(b)],
-        [],
-        str(w),
-    )
+    # and a second temporary directory o, outside w, holding o/b.txt
+    b_path = os.path.join(o, "b.txt")
+    with open(b_path, "wb") as f:
+        f.write(b"hello outside\n")
 
-    result = list(result)
-    assert len(result) == 2
+    # Sanity: o really is outside w.
+    assert not (o + os.sep).startswith(w + os.sep)
+    assert not (w + os.sep).startswith(o + os.sep)
 
+    # When
+    result = source_discovery.discover([sources_dir, a_path, b_path], [], w)
+
+    # Then
+    expected_outside_id = os.path.abspath(b_path).replace(os.sep, "/")
     ids = [field(s, "source_id") for s in result]
-    expected_outside_id = b.as_posix()
 
-    assert ids.count("sources/a.csv") == 1
-    assert ids.count(expected_outside_id) == 1
-    assert sorted(ids) == ids
-    assert set(ids) == {"sources/a.csv", expected_outside_id}
-
-    by_id = {field(s, "source_id"): s for s in result}
-    assert "\\" not in expected_outside_id
-    assert field(by_id["sources/a.csv"], "content_hash") == hashlib.sha256(a_bytes).hexdigest()
-    assert field(by_id[expected_outside_id], "content_hash") == hashlib.sha256(b_bytes).hexdigest()
+    assert len(result) == 2, ids
+    assert ids.count("sources/a.csv") == 1, ids
+    assert ids.count(expected_outside_id) == 1, ids
+    assert sorted(ids) == sorted(["sources/a.csv", expected_outside_id])

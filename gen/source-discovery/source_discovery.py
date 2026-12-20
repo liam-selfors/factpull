@@ -1,16 +1,16 @@
-"""Source discovery: turn configured paths into sorted file sources and
-compare them with the previous run's state."""
+"""Source discovery: lists file sources and compares them with the previous run."""
 
-import dataclasses
 import fnmatch
 import hashlib
 import importlib.util
 import json
 import os
 import sys
+from dataclasses import dataclass
 
 _DEP_SLUG = "fp-records"
 _DEP_MODULE = "fp_records"
+_BLOCK_SIZE = 1024 * 1024
 
 _KINDS = {
     ".csv": ("table", "text/csv"),
@@ -39,61 +39,58 @@ _KINDS = {
     ".vtt": ("text", "text/vtt"),
     ".srt": ("text", "application/x-subrip"),
     ".zip": ("tree", "application/zip"),
+    ".wav": ("audio", "audio/wav"),
+    ".mp3": ("audio", "audio/mpeg"),
+    ".m4a": ("audio", "audio/mp4"),
+    ".flac": ("audio", "audio/flac"),
+    ".ogg": ("audio", "audio/ogg"),
+    ".opus": ("audio", "audio/ogg"),
+    ".webm": ("audio", "audio/webm"),
 }
-
-_BLOCK = 1024 * 1024
 
 
 class DiscoveryError(Exception):
     pass
 
 
-@dataclasses.dataclass(eq=True)
+@dataclass(eq=True)
 class ScanResult:
-    new: list = dataclasses.field(default_factory=list)
-    changed: list = dataclasses.field(default_factory=list)
-    unchanged: list = dataclasses.field(default_factory=list)
-    removed: list = dataclasses.field(default_factory=list)
-
-
-def _get(obj, key):
-    if isinstance(obj, dict):
-        return obj[key]
-    return getattr(obj, key)
+    new: list
+    changed: list
+    unchanged: list
+    removed: list
 
 
 def _tool_root():
     d = os.path.dirname(os.path.abspath(__file__))
-    while True:
-        if os.path.basename(d) == "gen":
-            return os.path.dirname(d)
-        parent = os.path.dirname(d)
-        if parent == d:
-            return None
-        d = parent
+    while os.path.basename(d) not in ("gen", ""):
+        d = os.path.dirname(d)
+    return os.path.dirname(d)
 
 
-def _load_dep(repo_root):
-    dep_dir = os.path.join(os.path.abspath(repo_root), "gen", _DEP_SLUG)
+def _load_records(repo_root):
+    dep_dir = os.path.join(repo_root, "gen", _DEP_SLUG)
     if not os.path.isdir(dep_dir):
         dep_dir = os.path.join(_tool_root(), "gen", _DEP_SLUG)
-    dep_file = os.path.join(dep_dir, _DEP_MODULE + ".py")
-    existing = sys.modules.get(_DEP_MODULE)
-    existing_file = getattr(existing, "__file__", None)
-    if existing_file and os.path.realpath(existing_file) == os.path.realpath(dep_file):
-        return existing
-    spec = importlib.util.spec_from_file_location(_DEP_MODULE, dep_file)
+    dep_path = os.path.join(dep_dir, _DEP_MODULE + ".py")
+    module = sys.modules.get(_DEP_MODULE)
+    loaded_file = getattr(module, "__file__", None)
+    if loaded_file and os.path.realpath(loaded_file) == os.path.realpath(dep_path):
+        return module
+    spec = importlib.util.spec_from_file_location(_DEP_MODULE, dep_path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[_DEP_MODULE] = module
     spec.loader.exec_module(module)
     return module
 
 
-def _source_class(repo_root):
-    return _get(_load_dep(repo_root), "Source")
+def _get(obj, name):
+    if isinstance(obj, dict):
+        return obj[name]
+    return getattr(obj, name)
 
 
-Source = _source_class(os.getcwd())
+Source = _load_records(".").Source
 
 
 def detect_kind(path):
@@ -102,22 +99,18 @@ def detect_kind(path):
 
 
 def _hash_file(path):
-    h = hashlib.sha256()
+    digest = hashlib.sha256()
     with open(path, "rb") as f:
-        for block in iter(lambda: f.read(_BLOCK), b""):
-            h.update(block)
-    return h.hexdigest()
+        while True:
+            block = f.read(_BLOCK_SIZE)
+            if not block:
+                break
+            digest.update(block)
+    return digest.hexdigest()
 
 
-def _source_id(abs_path, workspace_abs):
-    rel = os.path.relpath(abs_path, workspace_abs)
-    if os.path.commonpath([abs_path, workspace_abs]) == workspace_abs:
-        return rel.replace(os.sep, "/")
-    return abs_path.replace(os.sep, "/")
-
-
-def _iter_files(path):
-    if os.path.isfile(path):
+def _files_under(path):
+    if not os.path.isdir(path):
         yield path
         return
     for dirpath, dirnames, filenames in os.walk(path):
@@ -127,65 +120,69 @@ def _iter_files(path):
 
 
 def discover(paths, exclude, workspace, *, repo_root="."):
-    source_cls = _source_class(repo_root)
-    workspace_abs = os.path.abspath(workspace)
+    source_cls = _load_records(repo_root).Source
+    workspace_prefix = os.path.join(os.path.abspath(workspace), "")
     found = {}
     for entry in paths:
         if not os.path.exists(entry):
-            raise DiscoveryError(f"source path does not exist: {entry}")
-        for file_path in _iter_files(entry):
+            raise DiscoveryError("source path does not exist: " + entry)
+        for file_path in _files_under(entry):
             if os.path.basename(file_path).startswith("."):
-                continue
-            if not os.path.isfile(file_path):
                 continue
             detected = detect_kind(file_path)
             if detected is None:
                 continue
+            if not os.path.isfile(file_path):
+                continue
             abs_path = os.path.abspath(file_path)
-            sid = _source_id(abs_path, workspace_abs)
-            if any(fnmatch.fnmatchcase(sid, pat) for pat in exclude):
+            if abs_path.startswith(workspace_prefix):
+                source_id = abs_path[len(workspace_prefix):]
+            else:
+                source_id = abs_path
+            source_id = source_id.replace(os.sep, "/")
+            if source_id in found:
                 continue
-            if sid in found:
+            if any(fnmatch.fnmatchcase(source_id, pattern) for pattern in exclude):
                 continue
-            kind, media_type = detected
-            found[sid] = source_cls(
-                source_id=sid,
-                kind=kind,
+            found[source_id] = source_cls(
+                source_id=source_id,
+                kind=detected[0],
                 path=abs_path,
                 content_hash=_hash_file(abs_path),
-                media_type=media_type,
+                media_type=detected[1],
                 meta={},
             )
-    return [found[sid] for sid in sorted(found)]
+    return [found[source_id] for source_id in sorted(found)]
 
 
 def compare(sources, state_path):
-    recorded = {}
+    state = {}
     if os.path.exists(state_path):
         with open(state_path, "r", encoding="utf-8") as f:
-            recorded = json.load(f)
-    result = ScanResult()
+            state = json.load(f)
+    result = ScanResult(new=[], changed=[], unchanged=[], removed=[])
     seen = set()
-    for src in sources:
-        sid = _get(src, "source_id")
-        seen.add(sid)
-        if sid not in recorded:
-            result.new.append(sid)
-        elif recorded[sid] != _get(src, "content_hash"):
-            result.changed.append(sid)
+    for source in sources:
+        source_id = _get(source, "source_id")
+        seen.add(source_id)
+        if source_id not in state:
+            result.new.append(source_id)
+        elif state[source_id] != _get(source, "content_hash"):
+            result.changed.append(source_id)
         else:
-            result.unchanged.append(sid)
-    result.removed = [sid for sid in recorded if sid not in seen]
+            result.unchanged.append(source_id)
     result.new.sort()
     result.changed.sort()
     result.unchanged.sort()
-    result.removed.sort()
+    result.removed = sorted(source_id for source_id in state if source_id not in seen)
     return result
 
 
 def save_state(sources, state_path):
-    data = {_get(s, "source_id"): _get(s, "content_hash") for s in sources}
-    text = json.dumps(data, indent=2, sort_keys=True) + "\n"
+    state = {
+        _get(source, "source_id"): _get(source, "content_hash") for source in sources
+    }
+    text = json.dumps(state, indent=2, sort_keys=True) + "\n"
     os.makedirs(os.path.dirname(os.path.abspath(state_path)), exist_ok=True)
     with open(state_path, "wb") as f:
         f.write(text.encode("utf-8"))
