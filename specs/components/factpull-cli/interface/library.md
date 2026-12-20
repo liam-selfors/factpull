@@ -5,7 +5,7 @@ One module file, `factpull_cli.py`.
 ```
 main(argv: list[str], *, tool_root: str | None = None) -> int
 verbs() -> list[tuple[str, str, str]]
-VERSION = "0.1.0"
+VERSION = "0.1.0a1"
 ```
 
 `verbs()` returns `(verb, component slug, description)` tuples in this
@@ -32,7 +32,7 @@ passing `argv` unchanged, verb included.
 
 ## Usage, version and errors
 
-- `--version` or `-V`: print `factpull 0.1.0`, return 0.
+- `--version` or `-V`: print `factpull 0.1.0a1`, return 0.
 - no arguments, `help`, `--help` or `-h`: print `usage: factpull <verb> [args]`
   then one line per verb, `  <verb padded to 8> <description>`, return 0.
 - any other first argument: print `factpull: unknown verb <x>` and then
