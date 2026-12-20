@@ -55,3 +55,4 @@ None.
 - One contradiction per pair of entities; none for claims matching already merged (2026-12-12).
 - cross_source discrepancies from cross-checker findings (2026-12-12).
 - An entity claim's cross_source is skipped when its attribute claim covers the same row (2026-12-13).
+- Values compare by canonical spelling (dates, number and unit); each run's standing value is its last, and a replaced decision's values and contradictions no longer count; a value that changed becomes an accepted superseded discrepancy (2026-12-20).

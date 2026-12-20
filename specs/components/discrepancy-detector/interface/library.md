@@ -8,6 +8,8 @@ One module file, `discrepancy_detector.py`.
 detect(ledger, current: dict[str, str], *, now: str, contradictions: list = (), cross_source: list = (),
        repo_root: str = ".") -> Detection
 discrepancy_id(kind: str, claim_key: str) -> str
+canonical(text: str) -> str
+MONTHS: dict[str, int]
 KINDS = ("unstable", "value_conflict", "superseded", "low_support", "dropped", "contradiction", "cross_source")
 ```
 
@@ -17,7 +19,9 @@ KINDS = ("unstable", "value_conflict", "superseded", "low_support", "dropped", "
 root, the parent of the `gen` directory holding
 `discrepancy_detector.py`). An observation's `fact` is a dict in the `fp-records` `to_dict` form;
 its `evidence` is `{"source_id", "location", "quote", "confidence"}`,
-of which the detector reads only `quote` and `confidence`. An
+of which the detector reads only `quote`, `confidence` and `location`'s
+`start` (a `location` or `start` that is absent or `null` counts as
+`-1`). An
 observation's source id is its run's `source_id`. `current` maps each source id now in the
 workspace to its content hash. `now` is a UTC time `YYYY-MM-DDTHH:MM:SSZ`.
 `Detection`, `Claim`, `ClaimValue`, `Discrepancy` are dataclasses
@@ -56,16 +60,57 @@ spelling), `subject`, `target_name` from that observation's fact;
 `support` the number of distinct active runs that observed it; `runs` the
 number of its group runs; `first_seen`/`last_seen` the earliest and
 latest `started_at` of the runs of all its observations, active or not.
-A value is `normalize(str(value))` for an attribute (booleans as
-`true`/`false`) and `"true"` otherwise. `values` has one `ClaimValue`
+A value is `canonical(normalize(str(value)))` for an attribute
+(booleans as `true`/`false`) and `"true"` otherwise. `values` has one `ClaimValue`
 per (claim, value) over all observations of the claimed keys, active or
 not, in order of first observation, counting observations. The
 `current_value` is the `value` of the latest `resolved` event for the
 `value_conflict` of that claim when that discrepancy's status (see
 "Status and audit events") is `resolved`; otherwise, including after it
-is reopened, the value with most active observations, ties going to the
-smallest value (Python string order), so the choice does not depend on
-the order observations were recorded in.
+is reopened, the standing value (below) given by most active runs, ties
+going to the smallest value (Python string order), so the choice does
+not depend on the order observations were recorded in.
+
+## Retired entities and standing values
+
+An entity claim key is retired when it is the target entity claim key
+of an active observation of a relationship claim whose subject is
+`supersedes`: a later decision in its source replaced it.
+
+A claim's standing values: each active run with an active observation
+of the claim whose subject entity claim key is not retired gives one,
+the value of that run's such observation with the largest evidence
+`start`, ties going to the one later in the ledger. When no run gives
+one (every observation's subject is retired), each active run with an
+active observation of the claim gives the value of its observation
+with the largest `start` instead. So within one source the last thing
+said counts, and what a replaced decision said does not.
+
+## Canonical values
+
+`canonical(text)` rewrites a whole value that is a date, or a number
+with a unit, into one spelling, so equal values written differently
+compare equal. `text` is already normalized (casefolded, single spaces).
+`MONTHS` maps `january` to `december` to 1 to 12, and also `jan`,
+`feb`, `mar`, `apr`, `jun`, `jul`, `aug`, `sep`, `sept`, `oct`, `nov`
+and `dec`. A month word may end with `.`; a day may end with `st`,
+`nd`, `rd` or `th`; a year has exactly four digits. In order, the first
+form the whole text matches gives the result:
+
+1. `YYYY-M-D` or `YYYY/M/D` (month and day of one or two digits):
+   `YYYY-MM-DD`.
+2. `YYYY-M`: `YYYY-MM`.
+3. `<month> <day>, <year>`, `<month> <day> <year>`, `<day> <month>
+   <year>` or `<day> <month>, <year>`: `YYYY-MM-DD`.
+4. `<month> <year>` or `<month>, <year>`: `YYYY-MM`.
+5. A number (digits, optionally a `-` before and a `.` and digits
+   after) followed, with or without one space, by a unit of letters or
+   `%`: `<number> <unit>`.
+
+Months and days are written with two digits. A date form whose month
+or day is not a real calendar date (`datetime.date` refuses it) is not
+a match, and the next form is tried. Text that matches no form is
+returned unchanged.
 
 ## Dropped claims
 
@@ -92,8 +137,11 @@ In claim order, each claim that is not dropped gives, in this order:
   target entity, has an entity claim that meets the unstable condition:
   such a claim only echoes its entity's instability.
 - `value_conflict` when it is an attribute claim with at least two
-  distinct values among its active observations.
-- `superseded` when it is a relationship claim with subject `supersedes`.
+  distinct standing values.
+- `superseded` when it is a relationship claim with subject
+  `supersedes`, or an attribute claim with at least two distinct values
+  among its active observations but one standing value (the value
+  changed later in a source, or belonged to a replaced decision).
 - `low_support` when it does not meet the unstable condition, has exactly one active
   observation, and that observation's confidence is below `0.7`.
 
@@ -108,7 +156,8 @@ are filtered. A pair is valid when both are claims of this detection
 and they differ. A valid pair is dropped when one side's claim has an
 active observation whose subject entity claim key is the other side's
 subject entity claim key (matching already made them one claim, and any
-disagreement shows as a `value_conflict`). The rest are grouped by the
+disagreement shows as a `value_conflict`), and when either side's
+subject entity claim key is retired. The rest are grouped by the
 unordered pair of their two subject entity claim keys; each group keeps
 one pair: the one with the most `attribute` sides, ties going to the
 one given first, and a pair given before in either order counts once.
@@ -145,7 +194,8 @@ first active observation's quote and `<s>` its source id:
 
 - `unstable`: `Seen in <support> of <runs> passes. Re-read "<q>" in <s> and confirm or reject: <entity_type> "<entity_name>".`
 - `value_conflict`: `Values differ: <values joined by " / ">. Check the quoted evidence and resolve to one value.`
-- `superseded`: `"<entity_name>" replaces "<target_name>". Confirm the earlier decision no longer holds.`
+- `superseded`: for a relationship, `"<entity_name>" replaces "<target_name>". Confirm the earlier decision no longer holds.`;
+  for an attribute, `<subject> changed to <standing value>; earlier <the other values joined by " / ">. Confirm the earlier value no longer holds.`
 - `low_support`: `One weak sighting (confidence <c>). Confirm "<q>" in <s>.`
 - `dropped`: `Seen in every pass of the previous version of <s> but in none of the current one. Check whether "<q>" was removed or missed.`
 - `contradiction`: `These claims disagree: <first's label> / <second's label>. Check which one holds now.`

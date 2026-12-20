@@ -19,7 +19,9 @@ Given a Ledger (fact-ledger) whose runs are, for source "s" with content_hash "h
 When detect(ledger, current, now="2026-12-09T11:00:00Z") is called
 Then its claims are, in order, the claims of o1, o3, o5 and o7
 And the "Case thickness" claim has entity_name "Case thickness", subject "value", support 2, runs 2,
-  first_seen "2026-12-01T10:00:00Z", last_seen "2026-12-09T10:00:01Z" and current_value "2.5 cm"
+  first_seen "2026-12-01T10:00:00Z", last_seen "2026-12-09T10:00:01Z" and current_value "2 cm"
+  (pass 1's standing value is o4's "2 cm", later in the ledger than o1 at the same start; pass 2's is "2.5 cm";
+  the tie goes to the smaller string)
 And its ClaimValues are, in order, ("3 cm", observations 1), ("2.5 cm", 2) and ("2 cm", 1)
 And the "Write report" claim has support 1 and runs 2
 ```
