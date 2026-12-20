@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:cf20c5bba24a4749629ff52cccc370f75cd29e5a30a392ff8460184e16d7404a
+# hotdocs-criterion: sha256:1070e73abe35fbe26ea68632849cc3b90cbbc901854326f1bace7a793710d718
 import os
 import stat
 import sys
@@ -9,31 +9,33 @@ import build_task
 
 
 def _write_fake_dmt(tmp_path, log_path):
-    script_path = tmp_path / "fake_dmt.py"
+    script_path = tmp_path / "fake_dmt"
     source = (
         "#!" + sys.executable + "\n"
         + "import sys\n"
+        + "args = sys.argv[1:]\n"
         + "with open(" + repr(str(log_path)) + ", 'a', encoding='utf-8') as f:\n"
-        + "    f.write(' '.join(sys.argv[1:]) + '\\n')\n"
-        + "if sys.argv[1:2] == ['test']:\n"
+        + "    f.write(' '.join(args) + '\\n')\n"
+        + "if args and args[0] == 'test':\n"
         + "    print(" + repr("Tests: 1 passed, 0 failed, 0 errored") + ")\n"
         + "sys.exit(0)\n"
     )
     script_path.write_text(source, encoding="utf-8")
-    mode = os.stat(script_path).st_mode
-    os.chmod(script_path, mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    mode = os.stat(str(script_path)).st_mode
+    os.chmod(str(script_path), mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     return script_path
 
 
-def test_ac_build_009_dmt_commands_run_in_order_with_arguments(tmp_path, monkeypatch):
-    w = tmp_path / "w"
-    w.mkdir()
+def test_build_runs_dmt_commands_in_order(tmp_path, monkeypatch):
+    workspace = tmp_path / "w"
+    workspace.mkdir()
     duckdb_path = tmp_path / "factpull.duckdb"
-    (w / "factpull.toml").write_text(
-        "[output]\n" + "duckdb_path = " + repr(str(duckdb_path)).replace("'", '"') + "\n",
-        encoding="utf-8",
-    )
-    sources = w / "sources"
+    toml_text = "[output]\n" + "duckdb_path = " + repr(str(duckdb_path)).replace("'", '"') + "\n"
+    # Use a TOML literal string to avoid escaping issues with backslashes.
+    toml_text = "[output]\n" + "duckdb_path = '" + str(duckdb_path) + "'\n"
+    (workspace / "factpull.toml").write_text(toml_text, encoding="utf-8")
+
+    sources = workspace / "sources"
     sources.mkdir()
     (sources / "t.csv").write_text("id\n1\n", encoding="utf-8")
 
@@ -44,10 +46,10 @@ def test_ac_build_009_dmt_commands_run_in_order_with_arguments(tmp_path, monkeyp
         con.close()
 
     log_path = tmp_path / "dmt.log"
-    fake_dmt = _write_fake_dmt(tmp_path, log_path)
-    monkeypatch.setenv(build_task.DMT_ENV, str(fake_dmt))
+    script_path = _write_fake_dmt(tmp_path, log_path)
+    monkeypatch.setenv("FACTPULL_DMT", str(script_path))
 
-    result = build_task.main(["build", "--workspace", str(w)])
+    result = build_task.main(["build", "--workspace", str(workspace)])
 
     assert result == 0
     assert log_path.is_file()

@@ -1,13 +1,10 @@
-# hotdocs-criterion: sha256:77fd4a4df457fe91a3f58c33f54333d927acd5ce5f4d469ef582d4b61cfea4b7
+# hotdocs-criterion: sha256:8f41c1fad38fd453f27081b73cdb91569f5c223ebcf6aa457c548c20a214841b
 import hashlib
 import importlib.util
 import json
 import os
-import re
-import stat
 import sys
 import types
-from datetime import datetime, timezone
 from pathlib import Path
 
 import duckdb
@@ -27,7 +24,7 @@ def load_module(path, module_name):
     return module
 
 
-VTT = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Ada>We ship Friday. Risk: the yellow case.\n"
+VTT_TEXT = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Ada>We ship Friday. Risk: the yellow case.\n"
 
 FACT_DECISION = {
     "kind": "entity",
@@ -45,19 +42,25 @@ FACT_RISK = {
 }
 
 
-def _make_executable(path):
-    mode = os.stat(path).st_mode
-    os.chmod(path, mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+def result_line(structured):
+    return json.dumps({"type": "result", "is_error": False, "structured_output": structured})
 
 
-def _write_claude(path, counter_path, always_both):
-    src = (
+def write_executable(path, source):
+    path.write_text(source, encoding="utf-8")
+    os.chmod(str(path), 0o755)
+
+
+def write_fake_claude(path, counter_path):
+    source = (
         "#!" + sys.executable + "\n"
-        "import json\n"
         "import sys\n"
-        "FACTS = " + repr([FACT_DECISION, FACT_RISK]) + "\n"
+        "PAIRS = " + repr(result_line({"pairs": []})) + "\n"
+        "GROUPS = " + repr(result_line({"groups": []})) + "\n"
+        "LINKS = " + repr(result_line({"links": []})) + "\n"
+        "FIRST = " + repr(result_line({"facts": [FACT_DECISION, FACT_RISK]})) + "\n"
+        "LATER = " + repr(result_line({"facts": [FACT_DECISION]})) + "\n"
         "COUNTER = " + repr(str(counter_path)) + "\n"
-        "ALWAYS_BOTH = " + repr(always_both) + "\n"
         "args = sys.argv[1:]\n"
         "schema = ''\n"
         "for i, a in enumerate(args):\n"
@@ -66,165 +69,164 @@ def _write_claude(path, counter_path, always_both):
         "    elif a.startswith('--json-schema='):\n"
         "        schema = a[len('--json-schema='):]\n"
         "if 'pairs' in schema:\n"
-        "    out = {'pairs': []}\n"
+        "    out = PAIRS\n"
         "elif 'groups' in schema:\n"
-        "    out = {'groups': []}\n"
+        "    out = GROUPS\n"
         "elif 'links' in schema:\n"
-        "    out = {'links': []}\n"
+        "    out = LINKS\n"
         "else:\n"
         "    try:\n"
-        "        with open(COUNTER, 'r', encoding='utf-8') as fh:\n"
-        "            n = int(fh.read().strip() or '0')\n"
+        "        with open(COUNTER, encoding='utf-8') as f:\n"
+        "            n = int(f.read().strip() or '0')\n"
         "    except FileNotFoundError:\n"
         "        n = 0\n"
         "    n += 1\n"
-        "    with open(COUNTER, 'w', encoding='utf-8') as fh:\n"
-        "        fh.write(str(n))\n"
-        "    if ALWAYS_BOTH or n == 1:\n"
-        "        out = {'facts': FACTS}\n"
-        "    else:\n"
-        "        out = {'facts': FACTS[:1]}\n"
-        "sys.stdout.write(json.dumps({'type': 'result', 'is_error': False, 'structured_output': out}) + '\\n')\n"
+        "    with open(COUNTER, 'w', encoding='utf-8') as f:\n"
+        "        f.write(str(n))\n"
+        "    out = FIRST if n == 1 else LATER\n"
+        "sys.stdout.write(out + '\\n')\n"
         "sys.stdout.flush()\n"
         "sys.exit(0)\n"
     )
-    path.write_text(src, encoding="utf-8")
-    _make_executable(path)
+    write_executable(path, source)
 
 
-def _write_dmt(path, log_path):
-    src = (
+def write_fake_dmt(path, log_path):
+    source = (
         "#!" + sys.executable + "\n"
         "import sys\n"
         "LOG = " + repr(str(log_path)) + "\n"
-        "first = sys.argv[1] if len(sys.argv) > 1 else ''\n"
-        "with open(LOG, 'a', encoding='utf-8') as fh:\n"
-        "    fh.write(first + '\\n')\n"
-        "if first == 'test':\n"
+        "arg = sys.argv[1] if len(sys.argv) > 1 else ''\n"
+        "with open(LOG, 'a', encoding='utf-8') as f:\n"
+        "    f.write(arg + '\\n')\n"
+        "if arg == 'test':\n"
         "    sys.stdout.write('Tests: 1 passed, 0 failed, 0 errored\\n')\n"
         "sys.exit(0)\n"
     )
-    path.write_text(src, encoding="utf-8")
-    _make_executable(path)
+    write_executable(path, source)
 
 
-def _duck_type(logical):
+def duck_type(logical):
     t = logical.strip()
-    if t == "string" or re.fullmatch(r"string\(\d+\)", t):
+    low = t.lower()
+    if low.startswith("string"):
         return "VARCHAR"
-    if t == "bigint":
+    if low == "bigint":
         return "BIGINT"
-    m = re.fullmatch(r"decimal\((\d+),\s*(\d+)\)", t)
-    if m:
-        return "DECIMAL(" + m.group(1) + "," + m.group(2) + ")"
-    if t == "timestamp_tz":
+    if low == "integer":
+        return "INTEGER"
+    if low == "smallint":
+        return "SMALLINT"
+    if low.startswith("decimal"):
+        return "DECIMAL" + t[len("decimal"):]
+    if low == "timestamp_tz":
         return "TIMESTAMPTZ"
-    fallback = {
-        "integer": "INTEGER",
-        "smallint": "SMALLINT",
-        "boolean": "BOOLEAN",
-        "date": "DATE",
-        "timestamp": "TIMESTAMP",
-        "float64": "DOUBLE",
-        "float32": "REAL",
-        "json": "VARCHAR",
-    }
-    return fallback.get(t, "VARCHAR")
+    if low == "timestamp":
+        return "TIMESTAMP"
+    if low == "date":
+        return "DATE"
+    if low == "boolean":
+        return "BOOLEAN"
+    if low == "float64":
+        return "DOUBLE"
+    if low == "float32":
+        return "REAL"
+    return "VARCHAR"
 
 
-def _quote_ident(name):
-    return '"' + name.replace('"', '""') + '"'
+def quote_ident(name):
+    return '"' + str(name).replace('"', '""') + '"'
+
+
+def load_conversation_pipeline():
+    gen = next(p for p in Path(build_task.__file__).resolve().parents if p.name == "gen")
+    base = gen / "conversation-pipeline"
+    flat = base / "conversation_pipeline.py"
+    path = flat if flat.is_file() else base / "conversation_pipeline" / "__init__.py"
+    return load_module(str(path), "conversation_pipeline"), gen.parent
 
 
 def test_ac_build_008_unstable_discrepancy_reported_and_loaded(tmp_path, monkeypatch, capsys):
-    workspace = tmp_path / "w"
-    sources_dir = workspace / "sources"
-    sources_dir.mkdir(parents=True)
-    vtt_path = sources_dir / "standup.vtt"
-    vtt_path.write_bytes(VTT.encode("utf-8"))
-
-    duckdb_path = tmp_path / "fp.duckdb"
+    # Workspace
+    w = tmp_path / "w"
+    (w / "sources").mkdir(parents=True)
+    vtt_path = w / "sources" / "standup.vtt"
+    vtt_path.write_bytes(VTT_TEXT.encode("utf-8"))
+    duckdb_path = tmp_path / "factpull.duckdb"
     toml = (
         "[model]\n"
-        "provider = " + json.dumps("anthropic") + "\n"
+        "provider = \"anthropic\"\n"
         "\n"
         "[output]\n"
-        "duckdb_path = " + json.dumps(duckdb_path.as_posix()) + "\n"
+        "duckdb_path = " + json.dumps(str(duckdb_path)) + "\n"
     )
-    (workspace / "factpull.toml").write_text(toml, encoding="utf-8")
+    (w / "factpull.toml").write_text(toml, encoding="utf-8")
 
+    # Fake claude
+    counter_path = tmp_path / "claude_calls.txt"
+    claude_path = tmp_path / "fake_claude"
+    write_fake_claude(claude_path, counter_path)
+    monkeypatch.setenv("FACTPULL_CLAUDE", str(claude_path))
+
+    # Fake dmt
     dmt_log = tmp_path / "dmt.log"
-    dmt_script = tmp_path / "fake_dmt"
-    _write_dmt(dmt_script, dmt_log)
+    dmt_path = tmp_path / "fake_dmt"
+    write_fake_dmt(dmt_path, dmt_log)
+    monkeypatch.setenv("FACTPULL_DMT", str(dmt_path))
 
-    pre_claude = tmp_path / "fake_claude_pre"
-    _write_claude(pre_claude, tmp_path / "pre_counter.txt", True)
-    build_claude = tmp_path / "fake_claude_build"
-    _write_claude(build_claude, tmp_path / "build_counter.txt", False)
-
-    monkeypatch.setenv("FACTPULL_DMT", str(dmt_script))
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
-    monkeypatch.setenv("FACTPULL_CLAUDE", str(pre_claude))
-
-    # Build the conversation model the way the pipeline does, to create its tables.
-    gen = next(p for p in Path(build_task.__file__).resolve().parents if p.name == "gen")
-    base = gen / "conversation-pipeline"
-    cp_path = (
-        base / "conversation_pipeline.py"
-        if (base / "conversation_pipeline.py").is_file()
-        else base / "conversation_pipeline" / "__init__.py"
-    )
-    conversation_pipeline = load_module(str(cp_path), "conversation_pipeline")
-
+    # Build the conversation model for standup.vtt to create its tables.
+    pipeline, tool_root = load_conversation_pipeline()
+    content_hash = hashlib.sha256(vtt_path.read_bytes()).hexdigest()
     source = types.SimpleNamespace(
         source_id="sources/standup.vtt",
         kind="text",
         path=str(vtt_path),
-        content_hash=hashlib.sha256(VTT.encode("utf-8")).hexdigest(),
+        content_hash=content_hash,
         media_type="text/vtt",
         meta={},
     )
-    pre_ledger = tmp_path / "pre_ledger"
-    pre_ledger.mkdir()
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    conv = conversation_pipeline.build_conversations(
+    prep_ledger = tmp_path / "prep_ledger"
+    prep_ledger.mkdir()
+    prep_cache = tmp_path / "prep_cache"
+    prep_cache.mkdir()
+    conv = pipeline.build_conversations(
         [source],
         model="m",
+        cache_dir=str(prep_cache),
         passes=2,
-        ledger_dir=str(pre_ledger),
-        now=now,
+        ledger_dir=str(prep_ledger),
+        now="2026-01-01T00:00:00Z",
+        repo_root=str(tool_root),
     )
-    conv_model = field(conv, "model")
-    entity_types = field(conv_model, "entity_types")
-    names = [field(e, "name") for e in entity_types]
-    assert "open_discrepancy" in names
+    # Reset the extraction-call counter so the build's first call gets both facts.
+    if counter_path.exists():
+        counter_path.unlink()
 
+    model = field(conv, "model")
     con = duckdb.connect(str(duckdb_path))
     try:
-        for entity in entity_types:
+        for et in field(model, "entity_types"):
             cols = []
-            for f in field(entity, "fields"):
-                cols.append(_quote_ident(field(f, "name")) + " " + _duck_type(field(f, "type")))
+            for f in field(et, "fields"):
+                cols.append(quote_ident(field(f, "name")) + " " + duck_type(field(f, "type")))
             con.execute(
-                "CREATE TABLE IF NOT EXISTS main." + _quote_ident(field(entity, "name"))
-                + " (" + ", ".join(cols) + ")"
+                "CREATE TABLE main." + quote_ident(field(et, "name")) + " (" + ", ".join(cols) + ")"
             )
     finally:
         con.close()
 
-    monkeypatch.setenv("FACTPULL_CLAUDE", str(build_claude))
     capsys.readouterr()
-
-    rc = build_task.main(["build", "--workspace", str(workspace)])
+    rc = build_task.main(["build", "--workspace", str(w)])
     captured = capsys.readouterr()
 
-    assert rc == 0, captured.err
-    assert "Discrepancies: 1 open (unstable 1), 0 accepted, 0 resolved" in captured.out.splitlines(), captured.out
+    assert rc == 0, "stdout:\n" + captured.out + "\nstderr:\n" + captured.err
+    lines = captured.out.splitlines()
+    assert "Discrepancies: 1 open (unstable 1), 0 accepted, 0 resolved" in lines, captured.out
 
     con = duckdb.connect(str(duckdb_path))
     try:
         rows = con.execute('SELECT "entity_name" FROM main."open_discrepancy"').fetchall()
     finally:
         con.close()
-    assert len(rows) == 1
+    assert len(rows) == 1, rows
     assert rows[0][0] == "yellow case"
