@@ -6,8 +6,32 @@ import sys
 
 STATE_FILE = ".factpull/state.json"
 
-_INIT_USAGE = "factpull: usage: factpull init [DIR]\n"
-_SCAN_USAGE = "factpull: usage: factpull scan [--workspace DIR]\n"
+
+def _tool_root():
+    current = os.path.dirname(os.path.abspath(__file__))
+    while os.path.basename(current) != "gen":
+        parent = os.path.dirname(current)
+        if parent == current:
+            break
+        current = parent
+    return os.path.dirname(current)
+
+
+def _load(slug, repo_root):
+    name = slug.replace("-", "_")
+    base = os.path.join(repo_root, "gen", slug)
+    if not os.path.isdir(base):
+        base = os.path.join(_tool_root(), "gen", slug)
+    path = os.path.join(base, name + ".py")
+    existing = sys.modules.get(name)
+    existing_file = getattr(existing, "__file__", None)
+    if existing_file and os.path.realpath(existing_file) == os.path.realpath(path):
+        return existing
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 def _get(obj, name):
@@ -16,107 +40,77 @@ def _get(obj, name):
     return getattr(obj, name)
 
 
-def _tool_root():
-    d = os.path.dirname(os.path.abspath(__file__))
-    while os.path.basename(d) != "gen":
-        parent = os.path.dirname(d)
-        if parent == d:
-            break
-        d = parent
-    return os.path.dirname(d)
-
-
-def _load(slug, repo_root):
-    module_name = slug.replace("-", "_")
-    base = os.path.join(repo_root, "gen", slug)
-    if not os.path.isdir(base):
-        base = os.path.join(_tool_root(), "gen", slug)
-    path = os.path.join(base, module_name + ".py")
-    existing = sys.modules.get(module_name)
-    existing_file = getattr(existing, "__file__", None)
-    if existing_file and os.path.realpath(existing_file) == os.path.realpath(path):
-        return existing
-    spec = importlib.util.spec_from_file_location(module_name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
 def _init(args, repo_root):
     if len(args) > 1 or (args and args[0].startswith("-")):
-        sys.stderr.write(_INIT_USAGE)
+        print("factpull: usage: factpull init [DIR]", file=sys.stderr)
         return 3
     directory = args[0] if args else "."
-    fp_config = _load("fp-config", repo_root)
-    target = os.path.join(directory, "factpull.toml")
-    if os.path.exists(target):
-        sys.stderr.write(
-            "factpull: factpull.toml already exists in %s\n" % directory
+    os.makedirs(directory, exist_ok=True)
+    config_path = os.path.join(directory, "factpull.toml")
+    if os.path.exists(config_path):
+        print(
+            "factpull: factpull.toml already exists in %s" % directory,
+            file=sys.stderr,
         )
         return 3
-    os.makedirs(directory, exist_ok=True)
-    with open(target, "w", encoding="utf-8") as f:
-        f.write(fp_config.default_config_text())
+    fp_config = _load("fp-config", repo_root)
+    with open(config_path, "w", encoding="utf-8") as handle:
+        handle.write(fp_config.default_config_text())
     os.makedirs(os.path.join(directory, "sources"), exist_ok=True)
     print("Created %s/factpull.toml" % directory)
     return 0
 
 
 def _scan(args, repo_root):
-    if args and not (len(args) == 2 and args[0] == "--workspace"):
-        sys.stderr.write(_SCAN_USAGE)
+    if not args:
+        start = "."
+    elif len(args) == 2 and args[0] == "--workspace":
+        start = args[1]
+    else:
+        print("factpull: usage: factpull scan [--workspace DIR]", file=sys.stderr)
         return 3
-    start = args[1] if args else "."
     fp_config = _load("fp-config", repo_root)
     source_discovery = _load("source-discovery", repo_root)
     try:
         workspace = fp_config.find_workspace(start)
         config = fp_config.load_config(workspace)
-        sources_cfg = _get(config, "sources")
+        sources_config = _get(config, "sources")
         sources = source_discovery.discover(
-            _get(sources_cfg, "paths"),
-            _get(sources_cfg, "exclude"),
+            _get(sources_config, "paths"),
+            _get(sources_config, "exclude"),
             workspace,
             repo_root=repo_root,
         )
         result = source_discovery.compare(
             sources, os.path.join(workspace, STATE_FILE)
         )
-    except (fp_config.ConfigError, source_discovery.DiscoveryError) as e:
-        sys.stderr.write("factpull: %s\n" % str(e))
+    except (fp_config.ConfigError, source_discovery.DiscoveryError) as error:
+        print("factpull: %s" % error, file=sys.stderr)
         return 3
-
-    new = list(_get(result, "new"))
-    changed = list(_get(result, "changed"))
-    unchanged = list(_get(result, "unchanged"))
-    removed = list(_get(result, "removed"))
-    new_set = set(new)
-    changed_set = set(changed)
-
-    lines = []
-    for source in sorted(sources, key=lambda s: _get(s, "source_id")):
-        sid = _get(source, "source_id")
-        if sid in new_set:
-            status = "new"
-        elif sid in changed_set:
-            status = "changed"
-        else:
-            status = "unchanged"
-        lines.append("%s %s %s" % (status, _get(source, "kind"), sid))
-    for sid in removed:
-        lines.append("removed - %s" % sid)
-    lines.append(
+    new = _get(result, "new")
+    changed = _get(result, "changed")
+    unchanged = _get(result, "unchanged")
+    removed = _get(result, "removed")
+    status = {}
+    for source_id in new:
+        status[source_id] = "new"
+    for source_id in changed:
+        status[source_id] = "changed"
+    for source_id in unchanged:
+        status[source_id] = "unchanged"
+    for source in sorted(sources, key=lambda item: _get(item, "source_id")):
+        source_id = _get(source, "source_id")
+        print("%s %s %s" % (status[source_id], _get(source, "kind"), source_id))
+    for source_id in removed:
+        print("removed - %s" % source_id)
+    print(
         "%d new, %d changed, %d unchanged, %d removed"
         % (len(new), len(changed), len(unchanged), len(removed))
     )
-    for line in lines:
-        print(line)
     return 0
 
 
 def main(argv, *, repo_root="."):
-    verb = argv[0] if argv else ""
-    if verb == "init":
-        return _init(list(argv[1:]), repo_root)
-    return _scan(list(argv[1:]), repo_root)
+    if argv[0] == "init":
+        return _init(argv[1:], repo_root)
+    return _scan(argv[1:], repo_root)
