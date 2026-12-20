@@ -34,7 +34,8 @@ record's pointer.
 1. **Records.** A record that is not a `dict` is treated as
    `{"value": record}`, and its `value` cell's pointer is the record's
    own pointer.
-2. **List paths.** Walk each record depth-first in key order, going into
+2. **List paths.** Walk each record depth-first in each `dict`'s insertion order (never
+   sorted), going into
    `dict` values. A *path* is the list of keys from the record to a value.
    A path is a *list path* when its value is a `list` in any record of
    the table.
@@ -52,7 +53,9 @@ record's pointer.
 4. **Child tables.** Each list path, in order of first appearance, gives a
    child table named `<table name>.<path keys joined with .>`, whose
    records are the elements of that path in each row, in row order then
-   element order, element `j` at pointer `<path pointer>/<j>`. A child
+   element order, an element of a `list` at pointer `<path pointer>/<j>`
+   (`j` its 0-based index) and a single value at the path's own pointer,
+   as step 3 states. A child
    table without records is left out.
 5. **Key.** A table *needs a key* when it is a child table or has a child
    table. Its *id column* is its first column named `id` or `@id` whose
