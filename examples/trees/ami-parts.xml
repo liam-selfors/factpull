@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<parts project="remote control">
+  <part id="P1" category="case">
+    <name>case</name>
+    <material>rubber</material>
+    <supplier country="IT">Real Reaction parts</supplier>
+  </part>
+  <part id="P2" category="power">
+    <name>power source</name>
+    <material>kinetic and battery</material>
+    <supplier country="IT">Real Reaction parts</supplier>
+    <supplier country="DE">Batteries plus</supplier>
+  </part>
+  <part id="P3" category="input">
+    <name>buttons</name>
+    <material>rubber</material>
+  </part>
+</parts>

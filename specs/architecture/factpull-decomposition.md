@@ -21,7 +21,7 @@ Components are a flat namespace; the layers below are for reading only.
 | read | `source-discovery` | Walks source paths into file Sources (source id, kind, content hash) and compares them with the last run's state: new, changed, unchanged, removed. Database tables are listed by `database-reader`. | `fp-records` |
 | read | `tabular-reader` | CSV, TSV and Excel sheets into a header plus rows of text cells. | — |
 | read | `database-reader` | Tables of a DuckDB, SQLite or PostgreSQL database into rows, with declared keys. | `fp-records`, `fp-config` |
-| read | `tree-reader` | JSON, JSONL and XML into trees with JSON-pointer locations. | `fp-records` |
+| read | `tree-reader` | JSON, JSON Lines and XML files into one JSON-shaped tree each, numbers kept as literal text; XML entity declarations refused. | — |
 | read | `log-reader` | Log lines into records by configured or detected patterns; unmatched lines become text. | `fp-records`, `fp-config` |
 | read | `document-reader` | PDF, Word and HTML files into one conversation of medium `document` each: paragraphs and table rows as messages with page, paragraph and row locations (`D5`). | `conv-records` |
 | foundation | `conv-records` | Conversation, Message and Participant data classes for email, chat and meetings; JSON Lines files. | — |
@@ -32,7 +32,7 @@ Components are a flat namespace; the layers below are for reading only.
 | read | `conv-chunker` | Conversations rendered as one text, a line per message, cut into chunks at message boundaries. | `fp-records` |
 | read | `chunker` | Text into overlapping chunks at paragraph boundaries. | `fp-records` |
 | extract | `table-profiler` | Rows into column profiles: inferred logical type, nulls, distinct counts, a primary key, inclusion dependencies between tables. | — |
-| extract | `tree-flattener` | Trees into parent and child tables with generated keys, then profiled like tables. | `fp-records`, `table-profiler` |
+| extract | `tree-flattener` | A tree into a top table and one child table per nested list, with key and link columns the profiler recognizes and a JSON pointer per cell. | — |
 | extract | `llm-client` | One model call through the `claude` command with a JSON Schema and a structured reply; on-disk response cache. | — |
 | extract | `fact-extractor` | Chunks into facts through `llm-client`; span verification (`D3`). | `fp-records`, `llm-client` |
 | extract | `value-normalizer` | Dates, timestamps, amounts with currency, quantities with units, booleans into canonical values. | `fp-records` |
@@ -52,7 +52,7 @@ Components are a flat namespace; the layers below are for reading only.
 | model | `dmt-runner` | Runs `dmt compile`, `plan`, `apply` and `test` in the output project; parses results (`D1`). | `fp-config` |
 | model | `record-loader` | Inserts entity rows and the provenance table into the target after `dmt apply`. | `fp-records`, `fp-config` |
 | tasks | `scan-task` | `init` and `scan` verbs. | `fp-config`, `source-discovery` |
-| tasks | `build-task` | `build` verb: the whole pipeline, tables and conversations. | `fp-config`, `source-discovery`, `tabular-reader`, `table-profiler`, `table-modeler`, `dmt-writer`, `dmt-runner`, `record-loader`, `conversation-pipeline` |
+| tasks | `build-task` | `build` verb: the whole pipeline, tables and conversations. | `fp-config`, `source-discovery`, `tabular-reader`, `tree-reader`, `tree-flattener`, `table-profiler`, `table-modeler`, `dmt-writer`, `dmt-runner`, `record-loader`, `conversation-pipeline` |
 | tasks | `query-task` | `query` verb. | `fp-config` |
 | tasks | `discrepancy-task` | `discrepancies` and `resolve` verbs: discrepancies with evidence as text or JSON; decisions as ledger audit events. | `fp-config`, `fact-ledger` |
 | entry | `factpull-cli` | The `factpull` command: routes verbs to task `main`s by path. | — |

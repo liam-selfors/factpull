@@ -20,14 +20,21 @@ dependency is reached through dependency loading with `repo_root`. The
 2. Sources: `source-discovery` `discover(config.sources.paths,
    config.sources.exclude, workspace)`. Table sources are those of kind
    `table`; conversation sources are those for which
-   `conversation-pipeline` `is_conversation_source` is true; every other
-   source is skipped. Steps 3 to 5 run only when there is a table
-   source.
-3. Tables: `tabular-reader` `read_table(path)` for `.csv` and `.tsv`; for
-   `.xlsx`, `read_table(path, sheet)` for each name of `list_sheets(path)`.
+   `conversation-pipeline` `is_conversation_source` is true; tree sources
+   are the other sources of kind `tree` whose file name's last extension,
+   compared case-insensitively, is `.json`, `.jsonl`, `.ndjson` or
+   `.xml`; every other source is skipped. Steps 3 to 5 run only when
+   there is a table or tree source.
+3. Tables: for a table source, `tabular-reader` `read_table(path)` for
+   `.csv` and `.tsv`; for `.xlsx`, `read_table(path, sheet)` for each
+   name of `list_sheets(path)`. For a tree source, `tree-flattener`
+   `flatten(tree-reader read_tree(path), <file name without its last
+   extension>)`; each `FlatTable` is a table with its `name`, `columns`
+   and `rows`, and its `pointers` give its provenance locations. Sources
+   are read in source-id order, a source's tables in the order its
+   reader returns them; this is the *table order*.
 4. Profiles: `table-profiler` `profile_table(table.name, source.source_id,
-   table.columns, table.rows)` per table, in source-id order then sheet
-   order. When a profile's name repeats an earlier one, `_2`, `_3`, … is
+   table.columns, table.rows)` per table, in table order. When a profile's name repeats an earlier one, `_2`, `_3`, … is
    appended to it. Then `find_relationships(profiles, rows_by_table)` with
    each table's rows under its profile's name.
 5. Model: `table-modeler` `build_model(profiles, inclusions)`.
@@ -71,15 +78,17 @@ is one `ProvenanceRow`: `entity` the entity name; `entity_key` the row's
 primary key values joined by `|`; `field` the field name; `source_id` the
 table's source id; `location` `row <n>, column <source_name>` (`n`
 1-based), with ` of sheet <sheet>` appended for Excel; `quote` the cell
-text; `confidence` `1.0`.
+text; `confidence` `1.0`. For a table from a tree source, `location` is
+`pointer <p>`, `<p>` the cell's pointer in the `FlatTable`
+(`pointer /data/0/items/1/sku`).
 
 ## Output
 
 stdout, one line each, in this order:
 
 - `Read <t> table(s) from <s> source(s); skipped <k> source(s) of other kinds`,
-  where `<s>` counts table sources and `<k>` sources that are neither
-  table nor conversation sources
+  where `<t>` counts the tables of step 3, `<s>` table and tree sources,
+  and `<k>` sources that are neither table, tree nor conversation sources
 - `Read <c> conversation(s) with <m> message(s) from <n> source(s); <f> fact(s) kept, <r> rejected`,
   only when there is a conversation source, with the pipeline's counts;
   when `<r>` is not 0, followed by ` (<reason> <n>, ...)` from
@@ -107,8 +116,8 @@ not `ok`, a load fails, or dmt's tests fail: print `factpull: dmt <cmd>
 failed (exit <code>)` and each of its diagnostics as `  <path>:<line>:
 <severity> <code>: <message>` to stderr (for a load failure,
 `factpull: load failed: <message>`), and stop. 3 for a configuration,
-discovery or table-reading error, `dmt` not found, or a bad argument:
-print `factpull: <message>` to stderr. When no table or conversation source exists, print
+discovery, table-reading or tree-reading (`TreeReadError`) error, `dmt` not found, or a bad argument:
+print `factpull: <message>` to stderr. When no table, tree or conversation source exists, print
 `factpull: no table or conversation sources found` to stderr and return
 1. A model call that fails (`llm-client` `LlmError`) prints
 `factpull: model call failed (<category>): <message>` to stderr and

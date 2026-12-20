@@ -1,3 +1,3 @@
 # R-BUILD-001
 
-**R-BUILD-001** — `main(["build", ...])` MUST run the interface's "Steps" 1 to 10 in order with the arguments stated, handle table and conversation sources as steps 2 and 5a state, skip every other source, and save the state of every discovered source after a successful run.
+**R-BUILD-001** — `main(["build", ...])` MUST run the interface's "Steps" 1 to 10 in order with the arguments stated, handle table, tree and conversation sources as steps 2, 3 and 5a state, skip every other source, and save the state of every discovered source after a successful run.

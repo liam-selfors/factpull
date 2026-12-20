@@ -1,0 +1,26 @@
+{
+  "exported": "2001-03-30",
+  "deals": [
+    {
+      "id": "D-101",
+      "name": "Central Maine Power",
+      "counterparty": {"name": "Central Maine Power Company", "region": "NEPOOL"},
+      "originator": "Ader, Jeff",
+      "value_usd": 5000000,
+      "contacts": [
+        {"name": "Kitchen, Louise", "role": "approver"},
+        {"name": "Llodra, John", "role": "desk"}
+      ],
+      "tags": ["power", "new england"]
+    },
+    {
+      "id": "D-102",
+      "name": "NEPOOL ICAP sale",
+      "counterparty": {"name": "New England Power Company", "region": "NEPOOL"},
+      "originator": "Ader, Jeff",
+      "value_usd": 40000,
+      "contacts": {"name": "Llodra, John", "role": "desk"},
+      "tags": ["capacity"]
+    }
+  ]
+}
