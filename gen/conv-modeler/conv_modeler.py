@@ -5,14 +5,7 @@ import os
 import re
 import sys
 
-FIXED = ("conversation", "participant", "conversation_participant", "message",
-         "fact", "entity", "entity_link")
-
-
-def _get(obj, name):
-    if isinstance(obj, dict):
-        return obj[name]
-    return getattr(obj, name)
+FIXED = ("conversation", "participant", "conversation_participant", "message", "fact", "entity", "entity_link")
 
 
 def _tool_root():
@@ -22,23 +15,22 @@ def _tool_root():
             return os.path.dirname(d)
         parent = os.path.dirname(d)
         if parent == d:
-            return d
+            return None
         d = parent
 
 
-def _load(slug, modname, repo_root):
-    base = os.path.join(repo_root, "gen", slug)
-    if not os.path.isdir(base):
-        base = os.path.join(_tool_root(), "gen", slug)
-    path = os.path.realpath(os.path.join(base, modname + ".py"))
-    existing = sys.modules.get(modname)
-    if existing is not None:
-        existing_file = getattr(existing, "__file__", None)
-        if existing_file and os.path.realpath(existing_file) == path:
-            return existing
-    spec = importlib.util.spec_from_file_location(modname, path)
+def _load(slug, repo_root):
+    name = slug.replace("-", "_")
+    d = os.path.join(repo_root, "gen", slug)
+    if not os.path.isdir(d):
+        d = os.path.join(_tool_root(), "gen", slug)
+    path = os.path.realpath(os.path.join(d, name + ".py"))
+    mod = sys.modules.get(name)
+    if mod is not None and os.path.realpath(getattr(mod, "__file__", None) or "") == path:
+        return mod
+    spec = importlib.util.spec_from_file_location(name, path)
     mod = importlib.util.module_from_spec(spec)
-    sys.modules[modname] = mod
+    sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
 
@@ -48,7 +40,7 @@ def table_name(text):
     if not s:
         return "unnamed"
     if s[0].isdigit():
-        return "t_" + s
+        s = "t_" + s
     return s
 
 
@@ -60,297 +52,266 @@ def _cell(v):
     return str(v)
 
 
+_FIXED_TYPES = [
+    ("conversation", ["conversation_id"], [
+        ("conversation_id", "string", False, None),
+        ("source_id", "string", False, None),
+        ("medium", "string", False, ["email", "chat", "meeting", "document"]),
+        ("title", "string", True, None),
+        ("started_at", "timestamp_tz", True, None),
+    ]),
+    ("participant", ["participant_id"], [
+        ("participant_id", "string", False, None),
+        ("display_name", "string", False, None),
+        ("email", "string", True, None),
+        ("handle", "string", True, None),
+    ]),
+    ("conversation_participant", ["conversation_id", "participant_id"], [
+        ("conversation_id", "string", False, None),
+        ("participant_id", "string", False, None),
+    ]),
+    ("message", ["message_id"], [
+        ("message_id", "string", False, None),
+        ("conversation_id", "string", False, None),
+        ("sender", "string", False, None),
+        ("sent_at", "timestamp_tz", True, None),
+        ("start_seconds", "decimal(12,3)", True, None),
+        ("end_seconds", "decimal(12,3)", True, None),
+        ("reply_to", "string", True, None),
+        ("location", "string", True, None),
+        ("text", "string", False, None),
+    ]),
+    ("fact", ["fact_id"], [
+        ("fact_id", "string", False, None),
+        ("kind", "string", False, None),
+        ("entity_type", "string", False, None),
+        ("entity_name", "string", False, None),
+        ("attribute", "string", True, None),
+        ("value", "string", True, None),
+        ("value_type", "string", True, None),
+        ("relation", "string", True, None),
+        ("target_type", "string", True, None),
+        ("target_name", "string", True, None),
+        ("source_id", "string", False, None),
+        ("message_id", "string", True, None),
+        ("quote", "string", False, None),
+        ("confidence", "decimal(4,3)", False, None),
+    ]),
+    ("entity", ["entity_key"], [
+        ("entity_key", "bigint", False, None),
+        ("entity_type", "string", False, None),
+        ("name", "string", False, None),
+        ("participant_id", "string", True, None),
+    ]),
+    ("entity_link", ["from_entity_key", "relation", "to_entity_key"], [
+        ("from_entity_key", "bigint", False, None),
+        ("relation", "string", False, None),
+        ("to_entity_key", "bigint", False, None),
+    ]),
+]
+
+_FIXED_RELS = [
+    ("conversation_participant", "conversation_id", "conversation", "conversation_id", False),
+    ("conversation_participant", "participant_id", "participant", "participant_id", False),
+    ("message", "conversation_id", "conversation", "conversation_id", False),
+    ("message", "sender", "participant", "participant_id", False),
+    ("fact", "message_id", "message", "message_id", True),
+    ("entity", "participant_id", "participant", "participant_id", True),
+    ("entity_link", "from_entity_key", "entity", "entity_key", False),
+    ("entity_link", "to_entity_key", "entity", "entity_key", False),
+]
+
+
 def _unique(base, taken):
-    candidate = base
-    n = 2
-    while candidate in taken:
-        candidate = "%s_%d" % (base, n)
-        n += 1
-    return candidate
+    name = base
+    i = 2
+    while name in taken:
+        name = "%s_%d" % (base, i)
+        i += 1
+    taken.add(name)
+    return name
 
 
 def model_conversations(conversations, facts, *, reserved=(), repo_root="."):
-    fpr = _load("fp-records", "fp_records", repo_root)
-    rl = _load("record-loader", "record_loader", repo_root)
-    Field = fpr.Field
-    EntityType = fpr.EntityType
-    Relationship = fpr.Relationship
+    fp = _load("fp-records", repo_root)
+    rl = _load("record-loader", repo_root)
 
-    source_ids = sorted({getattr(c, "source_id") for c in conversations})
+    source_ids = sorted({c.source_id for c in conversations})
 
-    def F(name, typ, null=False, accepted=None):
-        return Field(name=name, type=typ, nullable=null, accepted_values=accepted)
-
-    fixed_specs = [
-        ("conversation", ["conversation_id"], [
-            F("conversation_id", "string"),
-            F("source_id", "string"),
-            F("medium", "string", accepted=["email", "chat", "meeting", "document"]),
-            F("title", "string", True),
-            F("started_at", "timestamp_tz", True),
-        ]),
-        ("participant", ["participant_id"], [
-            F("participant_id", "string"),
-            F("display_name", "string"),
-            F("email", "string", True),
-            F("handle", "string", True),
-        ]),
-        ("conversation_participant", ["conversation_id", "participant_id"], [
-            F("conversation_id", "string"),
-            F("participant_id", "string"),
-        ]),
-        ("message", ["message_id"], [
-            F("message_id", "string"),
-            F("conversation_id", "string"),
-            F("sender", "string"),
-            F("sent_at", "timestamp_tz", True),
-            F("start_seconds", "decimal(12,3)", True),
-            F("end_seconds", "decimal(12,3)", True),
-            F("reply_to", "string", True),
-            F("location", "string", True),
-            F("text", "string"),
-        ]),
-        ("fact", ["fact_id"], [
-            F("fact_id", "string"),
-            F("kind", "string"),
-            F("entity_type", "string"),
-            F("entity_name", "string"),
-            F("attribute", "string", True),
-            F("value", "string", True),
-            F("value_type", "string", True),
-            F("relation", "string", True),
-            F("target_type", "string", True),
-            F("target_name", "string", True),
-            F("source_id", "string"),
-            F("message_id", "string", True),
-            F("quote", "string"),
-            F("confidence", "decimal(4,3)"),
-        ]),
-        ("entity", ["entity_key"], [
-            F("entity_key", "bigint"),
-            F("entity_type", "string"),
-            F("name", "string"),
-            F("participant_id", "string", True),
-        ]),
-        ("entity_link", ["from_entity_key", "relation", "to_entity_key"], [
-            F("from_entity_key", "bigint"),
-            F("relation", "string"),
-            F("to_entity_key", "bigint"),
-        ]),
-    ]
-    entity_types = [
-        EntityType(name=name, description=None, primary_key=list(pk),
-                   fields=fields, source_ids=list(source_ids))
-        for name, pk, fields in fixed_specs
-    ]
-
-    def R(from_entity, from_field, to_entity, to_field, nullable):
-        return Relationship(name="%s_%s" % (from_entity, from_field),
-                            from_entity=from_entity, from_fields=[from_field],
-                            to_entity=to_entity, to_fields=[to_field],
-                            nullable=nullable)
-
-    relationships = [
-        R("conversation_participant", "conversation_id", "conversation", "conversation_id", False),
-        R("conversation_participant", "participant_id", "participant", "participant_id", False),
-        R("message", "conversation_id", "conversation", "conversation_id", False),
-        R("message", "sender", "participant", "participant_id", False),
-        R("fact", "message_id", "message", "message_id", True),
-        R("entity", "participant_id", "participant", "participant_id", True),
-        R("entity_link", "from_entity_key", "entity", "entity_key", False),
-        R("entity_link", "to_entity_key", "entity", "entity_key", False),
-    ]
-
-    # --- conversation, participant, conversation_participant, message rows ---
+    # conversation, participant, conversation_participant, message rows
     conv_rows = []
     part_order = []
-    part_info = {}
-    pair_rows = []
-    pair_seen = set()
+    part_occ = {}
+    cp_rows = []
     msg_rows = []
-    msg_location = {}
+    msg_by_id = {}
 
     def meet(pid, display, email, handle):
-        if pid not in part_info:
+        if pid not in part_occ:
             part_order.append(pid)
-            part_info[pid] = {"displays": [], "email": None, "handle": None}
-        info = part_info[pid]
-        info["displays"].append(display)
-        if info["email"] is None:
-            info["email"] = email
-        if info["handle"] is None:
-            info["handle"] = handle
-
-    def pair(cid, pid):
-        if (cid, pid) not in pair_seen:
-            pair_seen.add((cid, pid))
-            pair_rows.append([_cell(cid), _cell(pid)])
+            part_occ[pid] = []
+        part_occ[pid].append((display, email, handle))
 
     for c in conversations:
-        cid = getattr(c, "conversation_id")
-        conv_rows.append([_cell(cid), _cell(getattr(c, "source_id")),
-                          _cell(getattr(c, "medium")), _cell(getattr(c, "title")),
-                          _cell(getattr(c, "started_at"))])
-        members = set()
-        for p in getattr(c, "participants"):
-            pid = getattr(p, "participant_id")
-            members.add(pid)
-            meet(pid, getattr(p, "display_name"), getattr(p, "email"), getattr(p, "handle"))
-            pair(cid, pid)
-        for m in getattr(c, "messages"):
-            mid = getattr(m, "message_id")
-            sender = getattr(m, "sender")
-            if sender not in members:
-                if sender not in part_info:
-                    meet(sender, sender, None, None)
-                pair(cid, sender)
-            loc = getattr(m, "location")
-            msg_location[mid] = loc
-            msg_rows.append([_cell(mid), _cell(cid), _cell(sender),
-                             _cell(getattr(m, "sent_at")),
-                             _cell(getattr(m, "start_seconds")),
-                             _cell(getattr(m, "end_seconds")),
-                             _cell(getattr(m, "reply_to")),
-                             _cell(loc), _cell(getattr(m, "text"))])
+        conv_rows.append([_cell(c.conversation_id), _cell(c.source_id), _cell(c.medium),
+                          _cell(c.title), _cell(c.started_at)])
+        pairs = []
+        for p in c.participants:
+            meet(p.participant_id, p.display_name, p.email, p.handle)
+            if p.participant_id not in pairs:
+                pairs.append(p.participant_id)
+        own = set(pairs)
+        for m in c.messages:
+            msg_rows.append([_cell(m.message_id), _cell(c.conversation_id), _cell(m.sender),
+                             _cell(m.sent_at), _cell(m.start_seconds), _cell(m.end_seconds),
+                             _cell(m.reply_to), _cell(m.location), _cell(m.text)])
+            if m.message_id not in msg_by_id:
+                msg_by_id[m.message_id] = m
+            if m.sender not in own:
+                if m.sender not in part_occ:
+                    meet(m.sender, m.sender, None, None)
+                if m.sender not in pairs:
+                    pairs.append(m.sender)
+        for pid in pairs:
+            cp_rows.append([_cell(c.conversation_id), _cell(pid)])
 
     part_rows = []
     for pid in part_order:
-        info = part_info[pid]
-        display = info["displays"][0]
-        for d in info["displays"]:
-            if d != pid and d != info["email"]:
-                display = d
-                break
-        part_rows.append([_cell(pid), _cell(display), _cell(info["email"]),
-                          _cell(info["handle"])])
+        occ = part_occ[pid]
+        email = next((o[1] for o in occ if o[1] is not None), None)
+        handle = next((o[2] for o in occ if o[2] is not None), None)
+        display = next((o[0] for o in occ if o[0] != pid and o[0] != email), occ[0][0])
+        part_rows.append([_cell(pid), _cell(display), _cell(email), _cell(handle)])
 
-    # --- fact rows ---
+    # fact rows
     fact_rows = []
-    fact_seen = set()
+    seen_ids = set()
     for f, mid in facts:
-        fid = fpr.fact_id(f)
-        if fid in fact_seen:
+        fid = fp.fact_id(f)
+        if fid in seen_ids:
             continue
-        fact_seen.add(fid)
-        ev = _get(f, "evidence")
-        fact_rows.append([
-            _cell(fid), _cell(_get(f, "kind")), _cell(_get(f, "entity_type")),
-            _cell(_get(f, "entity_name")), _cell(_get(f, "attribute")),
-            _cell(_get(f, "value")), _cell(_get(f, "value_type")),
-            _cell(_get(f, "relation")), _cell(_get(f, "target_type")),
-            _cell(_get(f, "target_name")), _cell(_get(ev, "source_id")),
-            _cell(mid), _cell(_get(ev, "quote")), _cell(_get(ev, "confidence")),
-        ])
+        seen_ids.add(fid)
+        ev = f.evidence
+        fact_rows.append([fid, _cell(f.kind), _cell(f.entity_type), _cell(f.entity_name),
+                          _cell(f.attribute), _cell(f.value), _cell(f.value_type),
+                          _cell(f.relation), _cell(f.target_type), _cell(f.target_name),
+                          _cell(ev.source_id), _cell(mid), _cell(ev.quote), _cell(ev.confidence)])
 
-    # --- entities and links ---
-    entity_keys = {}
-    entities = []  # (key, etype, name, first_fact, first_mid)
+    # entities
+    keys = {}
+    entities = []  # (key, type, name, first fact, message_id)
 
-    def entity(etype, name, f, mid):
+    def entity_key(etype, name, f, mid):
         ident = (etype, name.casefold())
-        if ident not in entity_keys:
-            key = len(entities) + 1
-            entity_keys[ident] = key
-            entities.append((key, etype, name, f, mid))
-        return entity_keys[ident]
+        if ident not in keys:
+            keys[ident] = len(entities) + 1
+            entities.append((keys[ident], etype, name, f, mid))
+        return keys[ident]
 
     link_rows = []
-    link_seen = set()
+    seen_links = set()
     for f, mid in facts:
-        from_key = entity(_get(f, "entity_type"), _get(f, "entity_name"), f, mid)
-        if _get(f, "kind") == "relationship":
-            to_key = entity(_get(f, "target_type"), _get(f, "target_name"), f, mid)
-            link = (from_key, _get(f, "relation"), to_key)
-            if link not in link_seen:
-                link_seen.add(link)
-                link_rows.append([_cell(from_key), _cell(link[1]), _cell(to_key)])
+        k = entity_key(f.entity_type, f.entity_name, f, mid)
+        if f.kind == "relationship":
+            t = entity_key(f.target_type, f.target_name, f, mid)
+            link = (k, f.relation, t)
+            if link not in seen_links:
+                seen_links.add(link)
+                link_rows.append([str(k), _cell(f.relation), str(t)])
+
+    display_names = {}
+    for row in part_rows:
+        display_names.setdefault(row[1].casefold(), []).append(row[0])
 
     entity_rows = []
-    for key, etype, name, _f, _mid in entities:
+    for k, etype, name, _f, _m in entities:
         pid = None
         if etype == "person":
-            matches = [r[0] for r in part_rows if r[1].casefold() == name.casefold()]
+            matches = display_names.get(name.casefold(), [])
             if len(matches) == 1:
                 pid = matches[0]
-        entity_rows.append([_cell(key), _cell(etype), _cell(name), pid])
+        entity_rows.append([str(k), _cell(etype), _cell(name), pid])
 
-    batches = [
-        rl.RowBatch(entity=et.name,
-                    columns=[_get(fl, "name") for fl in et.fields],
-                    types=[_get(fl, "type") for fl in et.fields],
-                    rows=rows, provenance=[])
-        for et, rows in zip(entity_types, [conv_rows, part_rows, pair_rows, msg_rows,
-                                           fact_rows, entity_rows, link_rows])
+    # logical model: fixed part
+    entity_types = []
+    for name, pk, fields in _FIXED_TYPES:
+        entity_types.append(fp.EntityType(
+            name=name, description=None, primary_key=list(pk),
+            fields=[fp.Field(name=fn, type=ft, nullable=fnull, description=None,
+                             accepted_values=list(acc) if acc is not None else None)
+                    for fn, ft, fnull, acc in fields],
+            source_ids=list(source_ids)))
+    relationships = [
+        fp.Relationship(name="%s_%s" % (fe, ff), from_entity=fe, from_fields=[ff],
+                        to_entity=te, to_fields=[tf], nullable=nl)
+        for fe, ff, te, tf, nl in _FIXED_RELS
     ]
 
-    # --- typed tables ---
-    def provenance_location(f, mid):
-        if mid in msg_location:
-            return msg_location[mid]
-        loc = _get(_get(f, "evidence"), "location")
-        return "chars %s-%s" % (_get(loc, "start"), _get(loc, "end"))
+    def location_of(f, mid):
+        m = msg_by_id.get(mid)
+        if m is not None:
+            return m.location
+        loc = f.evidence.location
+        return "chars %s-%s" % (loc.start, loc.end)
 
     def prov(table, key, field, f, mid):
-        ev = _get(f, "evidence")
+        ev = f.evidence
         return rl.ProvenanceRow(entity=table, entity_key=str(key), field=field,
-                                source_id=_get(ev, "source_id"),
-                                location=provenance_location(f, mid),
-                                quote=_get(ev, "quote"),
-                                confidence=_get(ev, "confidence"))
+                                source_id=ev.source_id, location=location_of(f, mid),
+                                quote=ev.quote, confidence=ev.confidence)
 
+    batches = []
+    fixed_rows = [conv_rows, part_rows, cp_rows, msg_rows, fact_rows, entity_rows, link_rows]
+    for et, rows in zip(entity_types, fixed_rows):
+        batches.append(rl.RowBatch(entity=et.name, columns=[fl.name for fl in et.fields],
+                                   types=[fl.type for fl in et.fields], rows=rows, provenance=[]))
+
+    # typed tables
     type_order = []
-    for _key, etype, _name, _f, _mid in entities:
+    for _k, etype, _n, _f, _m in entities:
         if etype not in type_order:
             type_order.append(etype)
 
     taken = set(FIXED) | set(reserved)
     for etype in type_order:
-        table = _unique(table_name(etype), taken)
-        taken.add(table)
-
-        attrs = []
-        for f, _mid in facts:
-            attr = _get(f, "attribute")
-            if _get(f, "entity_type") == etype and attr is not None and attr not in attrs:
-                attrs.append(attr)
-        field_names = ["entity_key", "name"]
-        for attr in attrs:
-            field_names.append(_unique(table_name(attr), set(field_names)))
-
-        fields = [Field(name="entity_key", type="bigint", nullable=False),
-                  Field(name="name", type="string", nullable=False)]
-        fields += [Field(name=n, type="string", nullable=True) for n in field_names[2:]]
-        entity_types.append(EntityType(name=table, description=None,
-                                       primary_key=["entity_key"], fields=fields))
-        relationships.append(Relationship(name="%s_entity_key" % table, from_entity=table,
-                                          from_fields=["entity_key"], to_entity="entity",
-                                          to_fields=["entity_key"], nullable=False))
-
+        tname = _unique(table_name(etype), taken)
+        field_names = {"entity_key", "name"}
+        attrs = []  # (attribute, field name)
+        values = {}  # (key, attribute) -> (fact, mid)
+        for f, mid in facts:
+            if f.entity_type == etype and f.kind == "attribute":
+                if f.attribute not in [a for a, _ in attrs]:
+                    attrs.append((f.attribute, _unique(table_name(f.attribute), field_names)))
+                k = keys[(etype, f.entity_name.casefold())]
+                values.setdefault((k, f.attribute), (f, mid))
+        fields = [fp.Field(name="entity_key", type="bigint", nullable=False, description=None,
+                           accepted_values=None),
+                  fp.Field(name="name", type="string", nullable=False, description=None,
+                           accepted_values=None)]
+        fields += [fp.Field(name=fn, type="string", nullable=True, description=None,
+                            accepted_values=None) for _a, fn in attrs]
+        entity_types.append(fp.EntityType(name=tname, description=None,
+                                          primary_key=["entity_key"], fields=fields))
+        relationships.append(fp.Relationship(
+            name="%s_entity_key" % tname, from_entity=tname, from_fields=["entity_key"],
+            to_entity="entity", to_fields=["entity_key"], nullable=False))
         rows = []
         provenance = []
-        for key, et, name, first_f, first_mid in entities:
-            if et != etype:
+        for k, et2, name, f0, m0 in entities:
+            if et2 != etype:
                 continue
-            row = [_cell(key), _cell(name)]
-            provenance.append(prov(table, key, "name", first_f, first_mid))
-            folded = name.casefold()
-            for attr, fname in zip(attrs, field_names[2:]):
-                source = None
-                for f, mid in facts:
-                    if (_get(f, "entity_type") == etype
-                            and _get(f, "entity_name").casefold() == folded
-                            and _get(f, "attribute") == attr):
-                        source = (f, mid)
-                        break
-                value = None if source is None else _cell(_get(source[0], "value"))
-                row.append(value)
-                if value is not None:
-                    provenance.append(prov(table, key, fname, source[0], source[1]))
+            row = [str(k), name]
+            provenance.append(prov(tname, k, "name", f0, m0))
+            for attr, fn in attrs:
+                got = values.get((k, attr))
+                v = _cell(got[0].value) if got is not None else None
+                row.append(v)
+                if v is not None:
+                    provenance.append(prov(tname, k, fn, got[0], got[1]))
             rows.append(row)
+        batches.append(rl.RowBatch(entity=tname, columns=[fl.name for fl in fields],
+                                   types=[fl.type for fl in fields], rows=rows,
+                                   provenance=provenance))
 
-        batches.append(rl.RowBatch(entity=table, columns=list(field_names),
-                                   types=[_get(fl, "type") for fl in fields],
-                                   rows=rows, provenance=provenance))
-
-    model = fpr.LogicalModel(entity_types=entity_types, relationships=relationships)
+    model = fp.LogicalModel(entity_types=entity_types, relationships=relationships)
     return model, batches

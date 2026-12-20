@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:93cabc190602c92fbc41b765c81cabdd275678e6dadb4633143c7714bfa55d44",
+  "spec_bundle_hash": "sha256:c7c2bfdf7d06d4c0ab616e99ab7ff3da0378aa08cb662fbd99581281ebb690ec",
   "spec_bundle_parts": {
-    "spec": "sha256:3f33eba966d6c1c1896f562e225fa657b441bbcd7c883678b966a1205d0ab618",
-    "dependency_code": "sha256:4eef37f33153f65b412a8baae5dfc25abd0e7ab4aed7d98138730b1efbbd00fd"
+    "spec": "sha256:5baa2ead31bed771c819fcfaba50e4383e4c91457567547d1e45bd6f4d41a9c0",
+    "dependency_code": "sha256:28ab67b38fc18dd3d4f3c87d23b94681f9db5eb381008546c5ca2a21bb14204c"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 6,
+  "attempts": 7,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-15T16:59:11Z",
-  "verification_run_id": "conv-modeler-attempt-6",
+  "generated_at": "2026-12-20T16:24:15Z",
+  "verification_run_id": "conv-modeler-attempt-7",
   "verification_report": {
     "component_id": "comp-conv-modeler",
     "criteria": [
@@ -45,85 +45,43 @@
         "id": "AC-CMOD-001",
         "covers": "R-CMOD-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-CMOD-002",
         "covers": "R-CMOD-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-CMOD-003",
         "covers": "R-CMOD-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-CMOD-004",
         "covers": "R-CMOD-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-CMOD-005",
         "covers": "R-CMOD-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-CMOD-006",
         "covers": "R-CMOD-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-CMOD-007",
         "covers": "R-CMOD-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -133,7 +91,7 @@
       "R-CMOD-004": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.972972972972973,
+    "mutation_score": 0.9791666666666666,
     "mutation_error": null,
     "assets": [
       {
@@ -143,7 +101,7 @@
         "adapter_sha256": "sha256:8362b78ab748ac18bc698e12021205d61ddea2a28505ad934a6ba26d8c3a3b73",
         "versions": {
           "python": "3.15.2",
-          "packages": "sha256:5ea4dff992bf08379118a9f4382a98238dee7498b5d25528699e1d43c372b771"
+          "packages": "sha256:dade9a8422312eb4ac5cae772eb1419d367d4e6c3c38f0f838e8967a5335f295"
         },
         "lockfile_sha256": null
       }
@@ -197,7 +155,7 @@
         "rule_id": "Hex High Entropy String",
         "risk_tier": "low",
         "file": "verification/fp-records/generated-test/test_ac_rec_007.py",
-        "line": 41
+        "line": 54
       },
       {
         "rule_id": "Hex High Entropy String",
@@ -220,7 +178,7 @@
       "adapter_sha256": "sha256:8362b78ab748ac18bc698e12021205d61ddea2a28505ad934a6ba26d8c3a3b73",
       "versions": {
         "python": "3.15.2",
-        "packages": "sha256:5ea4dff992bf08379118a9f4382a98238dee7498b5d25528699e1d43c372b771"
+        "packages": "sha256:dade9a8422312eb4ac5cae772eb1419d367d4e6c3c38f0f838e8967a5335f295"
       },
       "lockfile_sha256": null
     }
