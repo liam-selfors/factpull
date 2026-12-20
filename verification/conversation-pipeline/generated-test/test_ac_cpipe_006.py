@@ -1,5 +1,4 @@
-# hotdocs-criterion: sha256:9d9022b8d8e8c44b47713951206116b7513a0ee8e98ded8d1ff988592c9eeab3
-import json
+# hotdocs-criterion: sha256:1ae2c925303851439584a7d47a4b23be546d08954fc48fc3c8574cc5b923526c
 import types
 
 import conversation_pipeline
@@ -9,32 +8,26 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _schema_from(args, kwargs):
-    if "schema" in kwargs and isinstance(kwargs["schema"], dict):
-        return kwargs["schema"]
-    if len(args) >= 3 and isinstance(args[2], dict):
-        return args[2]
-    for a in list(args) + list(kwargs.values()):
-        if isinstance(a, dict) and "properties" in a:
-            return a
+VTT_TEXT = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Ada Lovelace>The case material is plastic.\n"
+
+
+def _find_schema(args, kwargs):
+    candidates = list(args) + list(kwargs.values())
+    for value in candidates:
+        if isinstance(value, dict) and isinstance(value.get("properties"), dict):
+            return value
     return {}
 
 
 def test_ac_cpipe_006_ledger_parties_and_cross_source(tmp_path):
-    src_dir = tmp_path / "src"
-    src_dir.mkdir()
+    src_dir = tmp_path / "src" / "sources"
+    src_dir.mkdir(parents=True)
     vtt_path = src_dir / "b.vtt"
-    vtt_path.write_bytes(
-        "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Ada Lovelace>The case material is plastic.\n".encode("utf-8")
-    )
+    vtt_path.write_bytes(VTT_TEXT.encode("utf-8"))
 
     d = tmp_path / "d"
     d.mkdir()
-
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-
-    log_path = tmp_path / "calls.log"
+    assert list(d.iterdir()) == []
 
     source = types.SimpleNamespace(
         source_id="sources/b.vtt",
@@ -50,18 +43,18 @@ def test_ac_cpipe_006_ledger_parties_and_cross_source(tmp_path):
         "rows": [["case material", "rubber"]],
     }
 
+    recorded = []
+
     def stub(*args, **kwargs):
-        schema = _schema_from(args, kwargs)
-        props = schema.get("properties", {}) if isinstance(schema, dict) else {}
-        with open(str(log_path), "a", encoding="utf-8") as fh:
-            fh.write(json.dumps({"props": sorted(props), "kwargs": sorted(kwargs)}) + "\n")
-        if "groups" in props:
+        recorded.append((args, kwargs))
+        properties = _find_schema(args, kwargs).get("properties", {})
+        if "groups" in properties:
             return {"groups": []}
-        if "pairs" in props:
+        if "pairs" in properties:
             return {"pairs": []}
-        if "links" in props:
+        if "links" in properties:
             return {"links": []}
-        if "checks" in props:
+        if "checks" in properties:
             return {"checks": [{"n": 1, "verdict": "disagrees", "column": "choice", "confidence": 0.9}]}
         return {
             "facts": [
@@ -82,10 +75,9 @@ def test_ac_cpipe_006_ledger_parties_and_cross_source(tmp_path):
         ledger_dir=str(d / "led"),
         now="2026-12-12T10:00:00Z",
         tables=[table],
-        repo_root=str(repo_root),
     )
 
-    assert log_path.exists(), "the stub call was never used"
+    assert recorded, "the stub call was never invoked"
 
     ledger = field(result, "ledger")
     assert ledger is not None
@@ -94,6 +86,6 @@ def test_ac_cpipe_006_ledger_parties_and_cross_source(tmp_path):
     assert dict(field(ledger, "open_by_kind")) == {"cross_source": 1}
 
     model = field(result, "model")
-    names = [field(e, "name") for e in field(model, "entity_types")]
+    names = [field(entity_type, "name") for entity_type in field(model, "entity_types")]
     assert "party" in names
     assert "party_member" in names

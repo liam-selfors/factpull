@@ -1,16 +1,11 @@
-# hotdocs-criterion: sha256:d7b2c796d5b018f6e6d6bd597ac49373107250122cdca7b00a468701bd0cfb05
+# hotdocs-criterion: sha256:9cb477d5c67c6ac991d1ce7f23b56980fc634cdd7093fd315c23cbdf0eaa26db
+import copy
 import types
 
 import conversation_pipeline
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-VTT_TEXT = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Ada>Fred owns the plan.\n"
-
-STUB_REPLY = {
+REPLY = {
     "facts": [
         {
             "kind": "entity",
@@ -30,55 +25,75 @@ STUB_REPLY = {
 }
 
 
-def test_ac_cpipe_001_build_conversations_reads_skips_extracts_and_models(tmp_path, monkeypatch):
-    sources_dir = tmp_path / "sources"
-    sources_dir.mkdir()
-    vtt_path = sources_dir / "b.vtt"
-    vtt_path.write_text(VTT_TEXT, encoding="utf-8")
-    csv_path = sources_dir / "a.csv"
-    csv_path.write_text("id,name\n1,Ada\n", encoding="utf-8")
-    zip_path = sources_dir / "c.zip"
-    zip_path.write_bytes(b"this is definitely not a zip archive\n")
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
-    b = types.SimpleNamespace(source_id="sources/b.vtt", path=str(vtt_path), media_type="text/vtt")
-    a = types.SimpleNamespace(source_id="sources/a.csv", path=str(csv_path), media_type="text/csv")
-    c = types.SimpleNamespace(source_id="sources/c.zip", path=str(zip_path), media_type="application/zip")
-    sources = [b, a, c]
+
+def make_sources(root):
+    folder = root / "sources"
+    folder.mkdir()
+
+    vtt = folder / "b.vtt"
+    vtt.write_bytes(
+        "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Ada>Fred owns the plan.\n".encode("utf-8")
+    )
+
+    csv = folder / "a.csv"
+    csv.write_bytes(b"a,b\n1,2\n")
+
+    bad_zip = folder / "c.zip"
+    bad_zip.write_bytes(b"this is not a zip file at all")
+
+    return [
+        types.SimpleNamespace(source_id="sources/b.vtt", path=str(vtt), media_type="text/vtt"),
+        types.SimpleNamespace(source_id="sources/a.csv", path=str(csv), media_type="text/csv"),
+        types.SimpleNamespace(source_id="sources/c.zip", path=str(bad_zip), media_type="application/zip"),
+    ]
+
+
+def test_ac_cpipe_001_build_conversations_reads_skips_extracts_and_models(tmp_path, monkeypatch):
+    sources = make_sources(tmp_path)
+    monkeypatch.chdir(tmp_path)
 
     calls = []
 
-    def stub(system, user, schema, *, model=None, cache_dir=None):
-        calls.append({"system": system, "user": user, "schema": schema, "model": model, "cache_dir": cache_dir})
-        return {"facts": [dict(item) for item in STUB_REPLY["facts"]]}
+    def stub(system, user, schema, **kwargs):
+        calls.append((system, user, schema, dict(kwargs)))
+        return copy.deepcopy(REPLY)
 
-    # repo_root defaults to "."; run from an empty directory so dependencies
-    # come from the tool's own copies.
-    monkeypatch.chdir(tmp_path)
+    by_id = {s.source_id: s for s in sources}
 
-    assert conversation_pipeline.is_conversation_source(b) is True
-    assert conversation_pipeline.is_conversation_source(c) is True
-    assert conversation_pipeline.is_conversation_source(a) is False
+    # is_conversation_source is true for b.vtt and c.zip and false for a.csv
+    assert conversation_pipeline.is_conversation_source(by_id["sources/b.vtt"]) is True
+    assert conversation_pipeline.is_conversation_source(by_id["sources/c.zip"]) is True
+    assert conversation_pipeline.is_conversation_source(by_id["sources/a.csv"]) is False
 
-    result = conversation_pipeline.build_conversations(sources, model="m", call=stub)
+    build = conversation_pipeline.build_conversations(sources, model="m", call=stub)
 
-    skipped = [list(entry) for entry in field(result, "skipped")]
+    # skipped is [["sources/c.zip", <a message containing "not a Slack export">]]
+    skipped = [list(entry) for entry in field(build, "skipped")]
     assert len(skipped) == 1
+    assert len(skipped[0]) == 2
     assert skipped[0][0] == "sources/c.zip"
+    assert isinstance(skipped[0][1], str)
     assert "not a Slack export" in skipped[0][1]
 
+    # the stub was called once (link_supersedes makes no call with fewer than two decisions)
     assert len(calls) == 1
 
-    batches = field(result, "batches")
-    fact_batches = [batch for batch in batches if field(batch, "entity") == "fact"]
+    # the "fact" batch has one row whose message_id is "sources/b.vtt#1"
+    fact_batches = [b for b in field(build, "batches") if field(b, "entity") == "fact"]
     assert len(fact_batches) == 1
     fact_batch = fact_batches[0]
-    columns = list(field(fact_batch, "columns"))
     rows = list(field(fact_batch, "rows"))
     assert len(rows) == 1
+    columns = list(field(fact_batch, "columns"))
+    assert "message_id" in columns
     assert rows[0][columns.index("message_id")] == "sources/b.vtt#1"
 
-    model = field(result, "model")
-    names = [field(et, "name") for et in field(model, "entity_types")]
+    # the model's entity type names include "conversation", "message" and "action_item"
+    model = field(build, "model")
+    names = [field(entity_type, "name") for entity_type in field(model, "entity_types")]
     assert "conversation" in names
     assert "message" in names
     assert "action_item" in names
