@@ -49,3 +49,4 @@ None.
 ## Change log
 
 - Initial draft (2026-12-20).
+- `resolve` takes its ID before or after the options (2026-12-20).

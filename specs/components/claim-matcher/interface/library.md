@@ -9,6 +9,8 @@ canonicalize(ledger, current: dict[str, str], *, model: str | None, call=None, c
              repo_root: str = ".") -> Ledger
 find_contradictions(ledger, current: dict[str, str], *, model: str | None, call=None,
                     cache_dir: str | None = None, repo_root: str = ".") -> list[list[str]]
+judge_values(ledger, current: dict[str, str], *, model: str | None, call=None,
+             cache_dir: str | None = None, repo_root: str = ".") -> dict[str, dict]
 same_span(a: dict, b: dict) -> bool
 ALIGN_PROMPT: str
 ALIGN_SCHEMA: dict
@@ -17,6 +19,9 @@ MIN_CONFIDENCE = 0.7
 CONTRA_PROMPT: str
 CONTRA_SCHEMA: dict
 CONTRA_TYPES = ("decision", "action_item", "commitment", "risk", "answer")
+JUDGE_PROMPT: str
+JUDGE_SCHEMA: dict
+VERDICTS = ("same", "different", "conflict")
 ```
 
 `ledger` and the result are `fact-ledger` `Ledger`s; `claim_key` and
@@ -145,4 +150,50 @@ order. `LlmError` is not caught.
 
 ```text
 Each numbered line is a claim taken from a conversation: a decision, action item, commitment, risk, answer or property value, with the words it comes from and its source. Find pairs of lines from different sources that cannot both be true now, because one reverses, corrects or replaces what the other says about the same thing, for example a different owner, amount, date or outcome. Ignore pairs that only add detail or that concern different things. Return each pair as its two line numbers with your confidence from 0 to 1.
+```
+
+## Value judgments
+
+`judge_values` takes a ledger whose observations already carry canonical
+claim keys (the result of `canonicalize`) and asks the model, for each
+attribute claim whose sources give different values, whether those
+values really disagree. It returns `{}` when `model` is `None`. The
+candidates are the distinct `claim_key`s of `attribute`-kind
+observations whose content hash equals `current[source]` that have at
+least two distinct values among those observations, a value compared as
+`normalize(str(value))` (booleans as `true`/`false`), in order of first
+such observation; with none it returns `{}` without a call. They are
+sent in batches of at most `BATCH`, in order, each as one call
+`call(JUDGE_PROMPT, <lines>, JUDGE_SCHEMA, model=model,
+cache_dir=cache_dir)`. `<lines>` holds, for the `n`-th candidate of the
+batch (from 1), `<n>. <entity_type> "<entity_name>": <attribute> |`
+from its first such observation, followed by, for each distinct value
+in order of first observation, ` "<value>" ("<quote>", <source>);`
+with the value as written by that first observation (`str`, booleans
+as `true`/`false`) and that observation's quote and source; the lines
+are joined by `\n`.
+
+A reply without a `judgments` list counts as an empty list. A judgment
+`{"n", "verdict", "value", "confidence"}` is used when `n` lies between
+1 and the batch size, `verdict` is in `VERDICTS`, `confidence >=
+MIN_CONFIDENCE`, and no earlier judgment of the batch named the same
+`n`. The result maps the `n`-th candidate's claim key to
+`{"verdict": <verdict>, "value": <value>}`, where `value` is the
+judgment's `value` for `same` (`None` when it is empty) and `None`
+otherwise. `LlmError` is not caught.
+
+`JUDGE_SCHEMA` is exactly:
+
+```json
+{"type": "object", "additionalProperties": false, "required": ["judgments"],
+ "properties": {"judgments": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+   "required": ["n", "verdict", "value", "confidence"],
+   "properties": {"n": {"type": "integer"}, "verdict": {"enum": ["same", "different", "conflict"]},
+                  "value": {"type": "string"}, "confidence": {"type": "number"}}}}}}
+```
+
+`JUDGE_PROMPT` is exactly the text of this block:
+
+```text
+Each numbered line is one property of one thing, followed by the different values that sources gave for it, each with the words it comes from and its source. Judge each line's values. Answer "same" when they say the same thing in different words, for example "mostly plastic" and "plastic", or "$5 MM" and "5 million dollars", and give the one value to keep. Answer "different" when they are not values of one property at all, so they should not be compared, for example a count of colours and a colour, or the height of one part and the thickness of another. Answer "conflict" when they disagree about the same property. Return one judgment per line: its number, the verdict, the value to keep for "same" (otherwise an empty string), and your confidence from 0 to 1.
 ```

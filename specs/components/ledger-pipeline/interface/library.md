@@ -53,9 +53,11 @@ ensure_ascii=False)`.
    model=match_model, cache_dir=cache_dir)`, passing `call=call` only
    when `call` is not `None`; then `pairs = claim-matcher
    find_contradictions(matched, current, model=match_model,
+   cache_dir=cache_dir)` and `judgments = claim-matcher
+   judge_values(matched, current, model=match_model,
    cache_dir=cache_dir)` (again passing `call` only when given); then
    `detection = discrepancy-detector detect(matched, current, now=now,
-   contradictions=pairs)`. The ledger files keep the
+   contradictions=pairs, judgments=judgments)`. The ledger files keep the
    observations as recorded; matching is redone on every build.
 4a. `party = party-resolver resolve_parties(participants, entities,
    tables, model=match_model, cache_dir=cache_dir,
@@ -67,7 +69,7 @@ ensure_ascii=False)`.
    such observation in ledger order>)` (both passing
    `call` only when given). When `findings` is not empty, `detection`
    is replaced by `detect(matched, current, now=now,
-   contradictions=pairs, cross_source=findings)`.
+   contradictions=pairs, cross_source=findings, judgments=judgments)`.
 5. `append(ledger_dir, [], [], detection.new_events)`; the ledger used
    from here on is `matched` with `detection.new_events` added to the
    end of its events.

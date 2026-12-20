@@ -53,3 +53,4 @@ None.
 - Contradictions found and passed to detection (2026-12-12).
 - Parties and cross-source checks (2026-12-12).
 - Claim quotes passed to the cross-check (2026-12-13).
+- Passes `claim-matcher` value judgments to the detector (2026-12-20).

@@ -6,7 +6,7 @@ One module file, `discrepancy_detector.py`.
 
 ```
 detect(ledger, current: dict[str, str], *, now: str, contradictions: list = (), cross_source: list = (),
-       repo_root: str = ".") -> Detection
+       judgments: dict | None = None, repo_root: str = ".") -> Detection
 discrepancy_id(kind: str, claim_key: str) -> str
 canonical(text: str) -> str
 MONTHS: dict[str, int]
@@ -69,7 +69,9 @@ observations' runs. The
 `current_value` is the `value` of the latest `resolved` event for the
 `value_conflict` of that claim when that discrepancy's status (see
 "Status and audit events") is `resolved`; otherwise, including after it
-is reopened, the standing value (below) given by most active runs, ties
+is reopened, and when `judgments` holds the claim key with verdict
+`same` and a `value` that is not `None`, `canonical(normalize(value))`;
+otherwise, the standing value (below) given by most active runs, ties
 going to the smallest value (Python string order), so the choice does
 not depend on the order observations were recorded in.
 
@@ -141,7 +143,10 @@ In claim order, each claim that is not dropped gives, in this order:
   target entity, has an entity claim that meets the unstable condition:
   such a claim only echoes its entity's instability.
 - `value_conflict` when it is an attribute claim with at least two
-  distinct standing values.
+  distinct standing values, unless `judgments` (a `claim-matcher`
+  `judge_values` result; `None` counts as `{}`) holds its claim key with
+  verdict `same` or `different`: the values say the same thing in other
+  words, or are not values of one property, so they do not conflict.
 - `superseded` when it is a relationship claim with subject
   `supersedes`, or an attribute claim with at least two distinct values
   among its active observations but one standing value (the value

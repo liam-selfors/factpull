@@ -22,13 +22,14 @@ dependency loading with `repo_root`. The ledger directory is
 
 - `["discrepancies"]` followed, in any order, by `--json`, `--all`,
   `--kind KIND` and `--workspace DIR`.
-- `["resolve", ID]` followed, in any order, by exactly one of
-  `--value VALUE`, `--accept` and `--reopen`, and optionally `--note
-  NOTE`, `--actor ACTOR` and `--workspace DIR`.
+- `["resolve"]` followed, in any order, by `ID` (the one argument that
+  is neither an option nor an option's value), exactly one of `--value
+  VALUE`, `--accept` and `--reopen`, and optionally `--note NOTE`,
+  `--actor ACTOR` and `--workspace DIR`.
 
 Arguments are checked before anything else is read. An unknown option,
-an option missing its value, an option given twice, an extra argument,
-a missing `ID` or an `ID` starting with `-`, or for `resolve` not exactly
+an option missing its value, an option given twice, a second argument
+that is not an option, a missing `ID`, or for `resolve` not exactly
 one of `--value`, `--accept` and `--reopen`, prints exactly the verb's
 usage line to stderr, prints nothing to stdout, and returns 3:
 

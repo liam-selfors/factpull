@@ -31,6 +31,9 @@ When main(["resolve", "d2", "--accept", "--actor", "agent:checker", "--workspace
 Then it returns 0 and the last ledger event has action "accepted", actor "agent:checker", note None, value None
   and fingerprint "true|x"
 
+When main(["resolve", "--workspace", w, "--reopen", "d2"], now="2026-12-20T14:00:00Z") is called (ID after the options)
+Then it returns 0 and the last ledger event is for "d2" with action "reopened"
+
 When main(["resolve", "d9", "--reopen", "--workspace", w]) is called
 Then it returns 1, stderr is "factpull: no discrepancy d9\n", and the ledger has no new event
 ```

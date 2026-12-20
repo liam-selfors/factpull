@@ -50,3 +50,4 @@ None.
 
 - Initial draft (match claims across names, 2026-12-10).
 - Contradictions across types and sources (2026-12-12).
+- `judge_values`: the model judges whether differing values of one claim are the same in other words, not comparable, or a real conflict (2026-12-20).
