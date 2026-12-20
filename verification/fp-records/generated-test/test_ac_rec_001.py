@@ -1,9 +1,4 @@
-# hotdocs-criterion: sha256:e7156ad9ac73bb6570a07b41e181ff5f783cdc31eda51458885e8630aa3f017f
-"""AC-REC-001: an attribute Fact round-trips through to_dict / fact_from_dict.
-
-Covers: R-REC-001
-"""
-
+# hotdocs-criterion: sha256:da0e6c8e403e2a930dae2e1ad582c4b18150dcae0ac63de8064189222e6fe5b9
 import json
 
 import fp_records
@@ -13,7 +8,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _make_fact():
+def make_fact():
     location = fp_records.Location(start=0, end=15)
     evidence = fp_records.Evidence(
         source_id="sources/memo.md",
@@ -33,7 +28,7 @@ def _make_fact():
 
 
 def test_ac_rec_001_attribute_fact_round_trips():
-    f = _make_fact()
+    f = make_fact()
 
     d = fp_records.to_dict(f)
     result = fp_records.fact_from_dict(d)
@@ -41,28 +36,26 @@ def test_ac_rec_001_attribute_fact_round_trips():
     # The result equals the original fact.
     assert result == f
 
-    # Its evidence is rebuilt as an Evidence instance.
+    # Its evidence is an Evidence instance, and its location a Location instance.
     evidence = field(result, "evidence")
     assert isinstance(evidence, fp_records.Evidence)
-
-    # Its location is rebuilt as a Location instance.
     location = field(evidence, "location")
     assert isinstance(location, fp_records.Location)
 
-    # json.dumps(to_dict(f)) succeeds.
+    # Nested values survived the round trip.
+    assert field(result, "kind") == "attribute"
+    assert field(result, "entity_type") == "person"
+    assert field(result, "entity_name") == "Jane Doe"
+    assert field(result, "attribute") == "job_title"
+    assert field(result, "value") == "CFO"
+    assert field(result, "value_type") == "string"
+    assert field(evidence, "source_id") == "sources/memo.md"
+    assert field(evidence, "quote") == "Jane Doe as CFO"
+    assert field(evidence, "confidence") == 0.9
+    assert field(location, "start") == 0
+    assert field(location, "end") == 15
+
+    # to_dict(f) is JSON-serialisable.
     text = json.dumps(fp_records.to_dict(f))
     assert isinstance(text, str)
     assert json.loads(text) == fp_records.to_dict(f)
-
-
-def test_ac_rec_001_round_trip_does_not_alias_input():
-    f = _make_fact()
-    result = fp_records.fact_from_dict(fp_records.to_dict(f))
-
-    assert result == f
-    assert isinstance(field(result, "evidence"), fp_records.Evidence)
-    assert isinstance(
-        field(field(result, "evidence"), "location"), fp_records.Location
-    )
-    # Plain JSON types throughout the dict form.
-    json.dumps(fp_records.to_dict(result))

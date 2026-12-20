@@ -1,5 +1,5 @@
-# hotdocs-criterion: sha256:e399f97c26ccf91b0665dde85f3dcb1e205bbd2b084d08367f4dd48e6d304998
-import json
+# hotdocs-criterion: sha256:3352aaff3d25846edf257894efbab17756b03f7d3e0d14addf1833d0f42d3d51
+"""AC-REC-002: model_from_dict(to_dict(m)) equals m and rebuilds relationships as Relationship."""
 
 import fp_records
 
@@ -11,47 +11,17 @@ def field(value, name):
 def build_model():
     customer = fp_records.EntityType(
         name="customer",
-        description="A customer.",
         primary_key=["customer_id"],
         fields=[
-            fp_records.Field(
-                name="customer_id",
-                type="bigint",
-                nullable=False,
-                description="",
-                accepted_values=None,
-            ),
-            fp_records.Field(
-                name="email",
-                type="string(320)",
-                nullable=True,
-                description="",
-                accepted_values=None,
-            ),
+            fp_records.Field(name="customer_id", type="bigint", nullable=False),
+            fp_records.Field(name="email", type="string(320)"),
         ],
-        source_ids=["sources/customers.csv"],
     )
     orders = fp_records.EntityType(
         name="orders",
-        description="An order.",
-        primary_key=["order_id"],
         fields=[
-            fp_records.Field(
-                name="order_id",
-                type="bigint",
-                nullable=False,
-                description="",
-                accepted_values=None,
-            ),
-            fp_records.Field(
-                name="customer_id",
-                type="bigint",
-                nullable=False,
-                description="",
-                accepted_values=None,
-            ),
+            fp_records.Field(name="customer_id", type="bigint", nullable=False),
         ],
-        source_ids=["sources/orders.csv"],
     )
     rel = fp_records.Relationship(
         name="orders_customer",
@@ -59,7 +29,6 @@ def build_model():
         from_fields=["customer_id"],
         to_entity="customer",
         to_fields=["customer_id"],
-        nullable=False,
     )
     return fp_records.LogicalModel(
         entity_types=[customer, orders],
@@ -70,19 +39,26 @@ def build_model():
 def test_ac_rec_002_logical_model_round_trip():
     m = build_model()
 
-    d = fp_records.to_dict(m)
-    assert isinstance(d, dict)
-    # Plain JSON types: survives a JSON round trip unchanged.
-    assert json.loads(json.dumps(d)) == d
-
-    result = fp_records.model_from_dict(d)
+    result = fp_records.model_from_dict(fp_records.to_dict(m))
 
     assert result == m
+    assert isinstance(result, fp_records.LogicalModel)
+
     relationships = field(result, "relationships")
     assert len(relationships) == 1
-    assert isinstance(relationships[0], fp_records.Relationship)
-    assert field(relationships[0], "name") == "orders_customer"
-    assert field(relationships[0], "from_entity") == "orders"
-    assert field(relationships[0], "from_fields") == ["customer_id"]
-    assert field(relationships[0], "to_entity") == "customer"
-    assert field(relationships[0], "to_fields") == ["customer_id"]
+    rel = relationships[0]
+    assert isinstance(rel, fp_records.Relationship)
+    assert field(rel, "name") == "orders_customer"
+    assert field(rel, "from_entity") == "orders"
+    assert field(rel, "from_fields") == ["customer_id"]
+    assert field(rel, "to_entity") == "customer"
+    assert field(rel, "to_fields") == ["customer_id"]
+
+    entity_types = field(result, "entity_types")
+    assert all(isinstance(et, fp_records.EntityType) for et in entity_types)
+    customer = entity_types[0]
+    assert field(customer, "primary_key") == ["customer_id"]
+    customer_fields = field(customer, "fields")
+    assert all(isinstance(f, fp_records.Field) for f in customer_fields)
+    assert field(customer_fields[0], "nullable") is False
+    assert field(customer_fields[1], "type") == "string(320)"

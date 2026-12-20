@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:10d27968869c38e644df716ea4043d8fdd7863461a8a59305ad4e730f340040e",
+  "spec_bundle_hash": "sha256:4369cde8795e176a01139dbc9f58cdc25293decd0c1083aa18343ff82a5607be",
   "spec_bundle_parts": {
-    "spec": "sha256:10d27968869c38e644df716ea4043d8fdd7863461a8a59305ad4e730f340040e",
+    "spec": "sha256:4369cde8795e176a01139dbc9f58cdc25293decd0c1083aa18343ff82a5607be",
     "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
@@ -52,7 +52,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-20T15:55:53Z",
+  "generated_at": "2026-12-20T16:21:25Z",
   "verification_run_id": "fp-records-attempt-7",
   "verification_report": {
     "component_id": "comp-fp-records",
@@ -61,61 +61,121 @@
         "id": "AC-REC-001",
         "covers": "R-REC-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-REC-002",
         "covers": "R-REC-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-REC-003",
         "covers": "R-REC-002",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-REC-004",
         "covers": "R-REC-003",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-REC-005",
         "covers": "R-REC-004",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-REC-006",
         "covers": "R-REC-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-REC-007",
         "covers": "R-REC-002",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-REC-008",
         "covers": "R-REC-003",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-REC-009",
         "covers": "R-REC-004",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-REC-010",
         "covers": "R-REC-005",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       }
     ],
     "requirement_results": {
@@ -126,7 +186,7 @@
       "R-REC-005": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8524590163934426,
+    "mutation_score": 0.8688524590163934,
     "mutation_error": null,
     "assets": [
       {
@@ -190,7 +250,7 @@
         "rule_id": "Hex High Entropy String",
         "risk_tier": "low",
         "file": "verification/fp-records/generated-test/test_ac_rec_007.py",
-        "line": 41
+        "line": 54
       },
       {
         "rule_id": "Hex High Entropy String",

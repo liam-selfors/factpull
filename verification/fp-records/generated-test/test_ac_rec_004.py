@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:5e558856db3d8fd644b5486dac62362ff9dde07960e47e2feed97fd688890d66
+# hotdocs-criterion: sha256:75a467120fe5d449b68fff3717651faac66291c04129f4f5b92e7a340b5842c2
 import os
 
 import fp_records
@@ -8,28 +8,24 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _location(start, end):
-    return {
-        "row": None,
-        "column": None,
-        "pointer": None,
-        "start": start,
-        "end": end,
-        "page": None,
-    }
-
-
-def _evidence(quote, start, confidence):
+def _evidence(quote, start, end, confidence):
     return {
         "source_id": "sources/memo.md",
-        "location": _location(start, start + len(quote)),
+        "location": {
+            "row": None,
+            "column": None,
+            "pointer": None,
+            "start": start,
+            "end": end,
+            "page": None,
+        },
         "quote": quote,
         "confidence": confidence,
     }
 
 
 def _make_facts():
-    entity = {
+    d1 = {
         "kind": "entity",
         "entity_type": "company",
         "entity_name": "Acme Corp",
@@ -39,9 +35,9 @@ def _make_facts():
         "target_type": None,
         "target_name": None,
         "relation": None,
-        "evidence": _evidence("Acme Corp", 0, 0.92),
+        "evidence": _evidence("Acme Corp", 0, 9, 0.92),
     }
-    attribute = {
+    d2 = {
         "kind": "attribute",
         "entity_type": "person",
         "entity_name": "Jane Doe",
@@ -51,9 +47,9 @@ def _make_facts():
         "target_type": None,
         "target_name": None,
         "relation": None,
-        "evidence": _evidence("Jane Doe as CFO", 16, 0.9),
+        "evidence": _evidence("Jane Doe as CFO", 16, 31, 0.9),
     }
-    relationship = {
+    d3 = {
         "kind": "relationship",
         "entity_type": "person",
         "entity_name": "Jane Doe",
@@ -62,35 +58,39 @@ def _make_facts():
         "value_type": None,
         "target_type": "company",
         "target_name": "Acme Corp",
-        "relation": "employed_by",
-        "evidence": _evidence("Acme Corp hired Jane Doe", 0, 0.8),
+        "relation": "works_for",
+        "evidence": _evidence("Acme Corp hired Jane Doe", 0, 24, 0.75),
     }
-    return [
-        fp_records.fact_from_dict(entity),
-        fp_records.fact_from_dict(attribute),
-        fp_records.fact_from_dict(relationship),
-    ]
+    return [fp_records.fact_from_dict(d) for d in (d1, d2, d3)]
 
 
-def test_ac_rec_004_write_then_read_creates_parent_and_preserves_order(tmp_path):
+def test_ac_rec_004_write_creates_parents_and_read_preserves_order(tmp_path):
     facts = _make_facts()
     out_dir = tmp_path / "out"
     assert not out_dir.exists()
     path = str(out_dir / "facts.jsonl")
 
     fp_records.write_facts(facts, path)
-
     assert os.path.isfile(path)
-    with open(path, "r", encoding="utf-8", newline="") as fh:
-        content = fh.read()
-    non_blank = [line for line in content.split("\n") if line.strip() != ""]
+
+    with open(path, "rb") as fh:
+        text = fh.read().decode("utf-8")
+    non_blank = [line for line in text.split("\n") if line.strip() != ""]
     assert len(non_blank) == 3
 
     result = fp_records.read_facts(path)
-
+    assert isinstance(result, list)
     assert len(result) == 3
     assert result == facts
-    assert [field(f, "kind") for f in result] == ["entity", "attribute", "relationship"]
-    assert [field(f, "entity_name") for f in result] == ["Acme Corp", "Jane Doe", "Jane Doe"]
-    for got, want in zip(result, facts):
-        assert fp_records.to_dict(got) == fp_records.to_dict(want)
+
+    expected_names = [
+        ("entity", "Acme Corp"),
+        ("attribute", "Jane Doe"),
+        ("relationship", "Jane Doe"),
+    ]
+    got_names = [
+        (field(f, "kind"), field(f, "entity_name")) for f in result
+    ]
+    assert got_names == expected_names
+    assert field(result[1], "value") == "CFO"
+    assert field(result[2], "relation") == "works_for"

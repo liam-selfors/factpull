@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:465ae18bf49c079405271524c449b32770446e4f35f8701161074a0a3607e686
+# hotdocs-criterion: sha256:adc41b1a67c72fc8dab7122fdc4cdecb49b2eb37b107ad97bd584258d02e1231
 import json
 
 import pytest
@@ -14,19 +14,19 @@ def _evidence_dict():
             "column": None,
             "pointer": None,
             "start": 0,
-            "end": 9,
+            "end": 8,
             "page": None,
         },
-        "quote": "Acme Corp",
-        "confidence": 0.92,
+        "quote": "Jane Doe",
+        "confidence": 0.9,
     }
 
 
-def _entity_fact_dict():
+def _entity_fact_dict(kind):
     return {
-        "kind": "entity",
-        "entity_type": "company",
-        "entity_name": "Acme Corp",
+        "kind": kind,
+        "entity_type": "person",
+        "entity_name": "Jane Doe",
         "attribute": None,
         "value": None,
         "value_type": None,
@@ -48,18 +48,11 @@ def _source_dict():
     }
 
 
-def test_read_facts_rejects_bad_kind_on_line_2(tmp_path):
-    good = _entity_fact_dict()
-    bad = _entity_fact_dict()
-    bad["kind"] = "opinion"
+def test_read_facts_rejects_out_of_set_kind_on_line_2(tmp_path):
     path = tmp_path / "facts.jsonl"
-    content = (
-        json.dumps(good, ensure_ascii=False)
-        + "\n"
-        + json.dumps(bad, ensure_ascii=False)
-        + "\n"
-    )
-    path.write_text(content, encoding="utf-8")
+    line1 = json.dumps(_entity_fact_dict("entity"), ensure_ascii=False)
+    line2 = json.dumps(_entity_fact_dict("opinion"), ensure_ascii=False)
+    path.write_text(line1 + "\n" + line2 + "\n", encoding="utf-8")
 
     with pytest.raises(fp_records.RecordFormatError) as excinfo:
         fp_records.read_facts(str(path))
@@ -73,8 +66,12 @@ def test_record_format_error_is_value_error():
     assert issubclass(fp_records.RecordFormatError, ValueError)
 
 
-def test_source_from_dict_missing_content_hash():
-    d = _source_dict()
+def test_source_from_dict_missing_content_hash_raises():
+    full = _source_dict()
+    # Sanity: the complete dict is accepted.
+    fp_records.source_from_dict(dict(full))
+
+    d = dict(full)
     del d["content_hash"]
 
     with pytest.raises(fp_records.RecordFormatError) as excinfo:

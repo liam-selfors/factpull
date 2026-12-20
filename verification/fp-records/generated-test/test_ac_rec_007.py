@@ -1,4 +1,7 @@
-# hotdocs-criterion: sha256:f253cdcb25f7212c77296dd0add3a7d6f5100fc36de47b2f1c50e864bc0f73d0
+# hotdocs-criterion: sha256:ecd89fa1359dbcda65d78a9800ddbc9ce97dddd98a14b94c07727f7898009a47
+"""AC-REC-007: fact_id hashes to_dict(f) minus evidence.confidence, without mutating f."""
+
+import copy
 import hashlib
 import json
 
@@ -9,7 +12,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def make_fact():
+def _make_fact():
     location = fp_records.Location(start=0, end=9)
     evidence = fp_records.Evidence(
         source_id="sources/memo.md",
@@ -25,11 +28,21 @@ def make_fact():
     )
 
 
-def test_ac_rec_007_fact_id_hashes_dict_without_confidence():
-    f = make_fact()
+def test_fact_id_hashes_dict_without_confidence_and_does_not_mutate():
+    f = _make_fact()
+    before = copy.deepcopy(f)
 
     result = fp_records.fact_id(f)
 
+    # f and everything reachable from it is unchanged
+    assert f == before
+    assert field(field(f, "evidence"), "confidence") == 0.7
+
+    # to_dict(f) still carries the confidence afterwards
+    after = fp_records.to_dict(f)
+    assert after["evidence"]["confidence"] == 0.7
+
+    # Expected id computed from a fresh to_dict with confidence removed
     d = fp_records.to_dict(f)
     del d["evidence"]["confidence"]
     text = json.dumps(d, sort_keys=True, separators=(",", ":"))
@@ -41,17 +54,5 @@ def test_ac_rec_007_fact_id_hashes_dict_without_confidence():
     assert all(c in "0123456789abcdef" for c in result)
     assert result == expected
 
-    # fact_id must not have modified f or anything reachable from it.
-    after = fp_records.to_dict(f)
-    assert after["evidence"]["confidence"] == 0.7
-    assert field(field(f, "evidence"), "confidence") == 0.7
-
-
-def test_ac_rec_007_fact_id_ignores_confidence():
-    f = make_fact()
-    g = make_fact()
-    g.evidence.confidence = 0.2
-
-    assert fp_records.fact_id(f) == fp_records.fact_id(g)
-    assert field(field(f, "evidence"), "confidence") == 0.7
-    assert field(field(g, "evidence"), "confidence") == 0.2
+    # Still unchanged after the expected-value computation too
+    assert fp_records.to_dict(f)["evidence"]["confidence"] == 0.7

@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:5895e04ee7ecc86900f421a5b8f4333d4db09dd87218351949f05ee5c211edc3
+# hotdocs-criterion: sha256:66737d90f85032e61464ef0b6c71aa55282844a73d2331974c9a6f436b5febb8
 import fp_records
 
 
@@ -36,6 +36,7 @@ def test_entity_type_other_lists_not_shared():
     field(x, "fields").append(fp_records.Field(name="id", type="bigint"))
     assert field(y, "primary_key") == []
     assert field(y, "fields") == []
+    assert field(y, "description") is None
 
 
 def test_field_defaults():
@@ -57,12 +58,8 @@ def test_logical_model_defaults():
     m = fp_records.LogicalModel()
     assert field(m, "entity_types") == []
     assert field(m, "relationships") == []
-
-
-def test_logical_model_lists_not_shared():
-    a = fp_records.LogicalModel()
-    b = fp_records.LogicalModel()
-    field(a, "entity_types").append(fp_records.EntityType(name="a"))
-    field(a, "relationships").append("r")
-    assert field(b, "entity_types") == []
-    assert field(b, "relationships") == []
+    n = fp_records.LogicalModel()
+    field(m, "entity_types").append(fp_records.EntityType(name="a"))
+    field(m, "relationships").append("r")
+    assert field(n, "entity_types") == []
+    assert field(n, "relationships") == []
