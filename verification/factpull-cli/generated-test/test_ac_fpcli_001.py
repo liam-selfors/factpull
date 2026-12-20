@@ -1,54 +1,85 @@
-# hotdocs-criterion: sha256:4401a5ea2bfbc9cf1f69f5a99b16c778fd1845a5eae906318a20f9010448e588
-import ast
-from pathlib import Path
+# hotdocs-criterion: sha256:1eb308f96198de086a6df7bbaf160a1d9601ce0943d708097b5b4f76a0c37721
+import json
+import os
 
 import factpull_cli
 
 
-def _write_fakes(root, log_path):
-    build_dir = root / "gen" / "build-task"
-    build_dir.mkdir(parents=True)
-    build_src = (
+def _write_fake_components(root, log_path):
+    build_dir = os.path.join(root, "gen", "build-task")
+    scan_dir = os.path.join(root, "gen", "scan-task")
+    os.makedirs(build_dir)
+    os.makedirs(scan_dir)
+
+    build_source = (
+        "import json\n"
+        "\n"
+        "LOG_PATH = " + repr(log_path) + "\n"
+        "\n"
+        "\n"
         "def main(argv, *, repo_root=None):\n"
-        "    with open(" + repr(str(log_path)) + ", 'a', encoding='utf-8') as fh:\n"
-        "        fh.write(repr((list(argv), str(repo_root))) + '\\n')\n"
+        "    entry = {\n"
+        "        'argv': list(argv),\n"
+        "        'argv_is_list': isinstance(argv, list),\n"
+        "        'repo_root': str(repo_root),\n"
+        "    }\n"
+        "    with open(LOG_PATH, 'a', encoding='utf-8') as handle:\n"
+        "        handle.write(json.dumps(entry) + '\\n')\n"
         "    return 7\n"
     )
-    (build_dir / "build_task.py").write_text(build_src, encoding="utf-8")
+    with open(os.path.join(build_dir, "build_task.py"), "w", encoding="utf-8") as handle:
+        handle.write(build_source)
 
-    scan_dir = root / "gen" / "scan-task"
-    scan_dir.mkdir(parents=True)
-    scan_src = (
+    scan_source = (
         "def main(argv, *, repo_root=None):\n"
         "    return None\n"
     )
-    (scan_dir / "scan_task.py").write_text(scan_src, encoding="utf-8")
+    with open(os.path.join(scan_dir, "scan_task.py"), "w", encoding="utf-8") as handle:
+        handle.write(scan_source)
 
 
-def test_ac_fpcli_001_routes_verbs_and_lists_table(tmp_path):
-    root = tmp_path / "toolroot"
-    root.mkdir()
-    log_path = tmp_path / "calls.log"
-    _write_fakes(root, log_path)
+def _read_log(log_path):
+    if not os.path.exists(log_path):
+        return []
+    with open(log_path, encoding="utf-8") as handle:
+        return [json.loads(line) for line in handle if line.strip()]
 
-    build_result = factpull_cli.main(["build", "--workspace", "w"], tool_root=str(root))
-    scan_result = factpull_cli.main(["scan"], tool_root=str(root))
 
+def test_main_routes_verbs_and_verbs_returns_table(tmp_path):
+    root_path = tmp_path / "tool_root"
+    root_path.mkdir()
+    root = str(root_path)
+    log_path = str(tmp_path / "build_calls.log")
+    _write_fake_components(root, log_path)
+
+    build_result = factpull_cli.main(["build", "--workspace", "w"], tool_root=root)
+    scan_result = factpull_cli.main(["scan"], tool_root=root)
+
+    # The component's result comes back as an int, None as 0.
     assert build_result == 7
     assert isinstance(build_result, int)
     assert scan_result == 0
     assert isinstance(scan_result, int)
 
-    assert log_path.is_file(), "fake build_task.main was never called"
-    lines = [ln for ln in log_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
-    assert len(lines) == 1
-    recorded_argv, recorded_root = ast.literal_eval(lines[0])
-    assert recorded_argv == ["build", "--workspace", "w"]
-    assert Path(recorded_root).resolve() == root.resolve()
+    # The recorded call was (["build", "--workspace", "w"], root).
+    calls = _read_log(log_path)
+    assert len(calls) == 1
+    assert calls[0]["argv"] == ["build", "--workspace", "w"]
+    assert calls[0]["argv_is_list"] is True
+    assert calls[0]["repo_root"] == root
 
+    # verbs() returns the table's six rows in order.
     rows = factpull_cli.verbs()
-    assert len(rows) == 4
+    assert len(rows) == 6
     for row in rows:
-        assert isinstance(row, tuple)
         assert len(row) == 3
-    assert [row[0] for row in rows] == ["init", "scan", "build", "query"]
+    assert [row[0] for row in rows] == [
+        "init",
+        "scan",
+        "build",
+        "query",
+        "discrepancies",
+        "resolve",
+    ]
+    assert rows[-2][1] == "discrepancy-task"
+    assert rows[-1][1] == "discrepancy-task"
