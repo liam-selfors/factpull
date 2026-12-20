@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:74bdf73722d1acbcbda73073509d4ce6e047240db1f0c1ecd1d0a351d9e6a807
+# hotdocs-criterion: sha256:2ee6d95a0a2aaa519306a476a073f93019dba2fdad7552eaf3804dda7ecea6d4
 """AC-PARTY-001: person_key, org_key and column_roles compute as the interface states."""
 
 import pytest
@@ -10,17 +10,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-ROLE_KEYS = ["email", "name", "first", "last", "org", "people"]
-
-
-def roles_as_dict(value):
-    out = {}
-    for key in ROLE_KEYS:
-        v = field(value, key)
-        if key == "people":
-            v = list(v)
-        out[key] = v
-    return out
+ROLE_KEYS = ("email", "name", "first", "last", "org", "people")
 
 
 @pytest.mark.parametrize(
@@ -52,47 +42,45 @@ def test_org_key(name, expected):
     assert party_resolver.org_key(name) == expected
 
 
-def test_column_roles_email_requires_at_in_every_nonempty_cell():
+def _check_roles(result, expected):
+    for key in ROLE_KEYS:
+        got = field(result, key)
+        if key == "people":
+            got = list(got)
+        assert got == expected[key], key
+    if isinstance(result, dict):
+        assert set(result.keys()) == set(ROLE_KEYS)
+
+
+def test_column_roles_email_name_org():
     result = party_resolver.column_roles(
         ["Full Name", "email_opt_in", "Email Address", "Org"],
         [["Ann Lee", "yes", "ann@x.com", "Acme"], ["Bo Chen", "no", "", "Beta"]],
     )
-    assert roles_as_dict(result) == {
-        "email": 2,
-        "name": 0,
-        "first": None,
-        "last": None,
-        "org": 3,
-        "people": [],
-    }
+    _check_roles(
+        result,
+        {"email": 2, "name": 0, "first": None, "last": None, "org": 3, "people": []},
+    )
 
 
-def test_column_roles_first_last_and_counterparty():
+def test_column_roles_first_last_counterparty():
     result = party_resolver.column_roles(
         ["First Name", "Last Name", "counterparty"], [["Ann", "Lee", "X"]]
     )
-    assert roles_as_dict(result) == {
-        "email": None,
-        "name": None,
-        "first": 0,
-        "last": 1,
-        "org": 2,
-        "people": [],
-    }
+    _check_roles(
+        result,
+        {"email": None, "name": None, "first": 0, "last": 1, "org": 2, "people": []},
+    )
 
 
-def test_column_roles_unmatched_names_give_none():
+def test_column_roles_unmatched_names():
     result = party_resolver.column_roles(
         ["first_name", "surname", "e_mail"], [["Ann", "Lee", "a@x"]]
     )
-    assert roles_as_dict(result) == {
-        "email": None,
-        "name": None,
-        "first": None,
-        "last": None,
-        "org": None,
-        "people": [],
-    }
+    _check_roles(
+        result,
+        {"email": None, "name": None, "first": None, "last": None, "org": None, "people": []},
+    )
 
 
 def test_column_roles_people_columns():
@@ -100,11 +88,7 @@ def test_column_roles_people_columns():
         ["deal", "Originator", "owner", "approved_by", "name"],
         [["CMP", "Ader, Jeff", "x@y", None, "Ann"]],
     )
-    assert roles_as_dict(result) == {
-        "email": None,
-        "name": 4,
-        "first": None,
-        "last": None,
-        "org": None,
-        "people": [1, 2, 3],
-    }
+    _check_roles(
+        result,
+        {"email": None, "name": 4, "first": None, "last": None, "org": None, "people": [1, 2, 3]},
+    )
