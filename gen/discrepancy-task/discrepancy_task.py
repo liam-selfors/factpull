@@ -18,17 +18,9 @@ STATUS_BY_ACTION = {
     "closed": "closed",
 }
 
-_USAGE_DISCREPANCIES = (
-    "factpull: usage: factpull discrepancies [--json] [--all] [--kind KIND] [--workspace DIR]\n"
-)
-_USAGE_RESOLVE = (
-    "factpull: usage: factpull resolve ID (--value VALUE | --accept | --reopen) "
-    "[--note NOTE] [--actor ACTOR] [--workspace DIR]\n"
-)
-
-_KIND_ORDER = {
-    kind: index
-    for index, kind in enumerate(
+KIND_ORDER = {
+    k: i
+    for i, k in enumerate(
         (
             "unstable",
             "value_conflict",
@@ -41,22 +33,35 @@ _KIND_ORDER = {
     )
 }
 
-_EVIDENCE_KEYS = ("observation_id", "source_id", "message_id", "location", "quote", "confidence")
+USAGE = {
+    "discrepancies": "factpull: usage: factpull discrepancies [--json] [--all] [--kind KIND] [--workspace DIR]\n",
+    "resolve": "factpull: usage: factpull resolve ID (--value VALUE | --accept | --reopen) [--note NOTE] [--actor ACTOR] [--workspace DIR]\n",
+}
+
+FLAGS = {
+    "discrepancies": (("--json", "--all"), ("--kind", "--workspace")),
+    "resolve": (("--accept", "--reopen"), ("--value", "--note", "--actor", "--workspace")),
+}
 
 
-def event_id(discrepancy_id, action, at):
-    text = discrepancy_id + "|" + action + "|" + at
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+class _Fail(Exception):
+    def __init__(self, message, code):
+        super().__init__(message)
+        self.message = message
+        self.code = code
+
+
+def _get(obj, key):
+    if isinstance(obj, dict):
+        return obj[key]
+    return getattr(obj, key)
 
 
 def _tool_root():
-    directory = os.path.dirname(os.path.abspath(__file__))
-    while os.path.basename(directory) != "gen":
-        parent = os.path.dirname(directory)
-        if parent == directory:
-            return directory
-        directory = parent
-    return os.path.dirname(directory)
+    cur = os.path.dirname(os.path.abspath(__file__))
+    while os.path.basename(cur) != "gen" and os.path.dirname(cur) != cur:
+        cur = os.path.dirname(cur)
+    return os.path.dirname(cur)
 
 
 def _load(slug, repo_root):
@@ -66,8 +71,9 @@ def _load(slug, repo_root):
         directory = os.path.join(_tool_root(), "gen", slug)
     path = os.path.join(directory, name + ".py")
     existing = sys.modules.get(name)
-    existing_file = getattr(existing, "__file__", None)
-    if existing_file and os.path.realpath(existing_file) == os.path.realpath(path):
+    if existing is not None and os.path.realpath(
+        getattr(existing, "__file__", None) or ""
+    ) == os.path.realpath(path):
         return existing
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
@@ -76,185 +82,198 @@ def _load(slug, repo_root):
     return module
 
 
-def _get(obj, name):
-    if isinstance(obj, dict):
-        return obj[name]
-    return getattr(obj, name)
+def event_id(discrepancy_id, action, at):
+    text = discrepancy_id + "|" + action + "|" + at
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
 def _parse(args, flags, valued):
     opts = {}
+    pos = []
     i = 0
     while i < len(args):
         arg = args[i]
-        if arg in opts:
-            return None
-        if arg in flags:
-            opts[arg] = True
-            i += 1
-        elif arg in valued and i + 1 < len(args):
-            opts[arg] = args[i + 1]
-            i += 2
+        if arg.startswith("-"):
+            if arg in opts or (arg not in flags and arg not in valued):
+                return None
+            if arg in valued:
+                if i + 1 >= len(args):
+                    return None
+                opts[arg] = args[i + 1]
+                i += 2
+            else:
+                opts[arg] = True
+                i += 1
         else:
-            return None
-    return opts
+            pos.append(arg)
+            i += 1
+    return opts, pos
 
 
-def _fail(message, code):
-    sys.stderr.write("factpull: " + message + "\n")
-    return code
+def _clean(exc):
+    return re.sub(r"\s*\n\s*", " ", str(exc)).strip()
 
 
-def _rows(con, sql):
-    cursor = con.execute(sql)
-    columns = [column[0] for column in cursor.description]
-    return [dict(zip(columns, row)) for row in cursor.fetchall()]
+def _rows(con, sql, params=()):
+    cur = con.execute(sql, params)
+    names = [d[0] for d in cur.description]
+    return [dict(zip(names, row)) for row in cur.fetchall()]
 
 
-def _list(con, events, opts):
-    claims = {row["claim_key"]: row for row in _rows(con, "SELECT * FROM main.claim")}
-    status_by_id = {}
-    for event in events:
-        status_by_id[_get(event, "discrepancy_id")] = STATUS_BY_ACTION[_get(event, "action")]
+def _open_db(fp_config, opts):
+    try:
+        workspace = fp_config.find_workspace(opts.get("--workspace", os.getcwd()))
+        config = fp_config.load_config(workspace)
+    except fp_config.ConfigError as exc:
+        raise _Fail(str(exc), 3)
+    output = _get(config, "output")
+    if _get(output, "target") != "duckdb":
+        raise _Fail("discrepancies supports only the duckdb target", 3)
+    path = _get(output, "duckdb_path")
+    if not os.path.isfile(path):
+        raise _Fail("no database at %s; run factpull build first" % path, 1)
+    return workspace, path
 
-    listed = []
-    for own in _rows(con, "SELECT * FROM main.discrepancy"):
-        row = {**claims.get(own["claim_key"], {}), **own}
-        row["status"] = status_by_id.get(row["discrepancy_id"], row["status"])
-        if "--all" not in opts and row["status"] != "open":
-            continue
-        if "--kind" in opts and row["kind"] != opts["--kind"]:
-            continue
-        listed.append(row)
-    listed.sort(key=lambda r: (_KIND_ORDER.get(r["kind"], len(_KIND_ORDER)), r["discrepancy_id"]))
+
+def _check_table(con, path):
+    found = con.execute(
+        "SELECT count(*) FROM information_schema.tables "
+        "WHERE table_schema = 'main' AND table_name = 'discrepancy'"
+    ).fetchone()[0]
+    if not found:
+        raise _Fail(
+            "no discrepancies in %s; build with conversation or document sources first" % path,
+            1,
+        )
+
+
+def _list(con, path, events, opts):
+    _check_table(con, path)
+    nd = len(con.execute("SELECT * FROM main.discrepancy LIMIT 0").description)
+    cur = con.execute(
+        "SELECT d.*, c.* FROM main.discrepancy d "
+        "JOIN main.claim c ON c.claim_key = d.claim_key"
+    )
+    names = [d[0] for d in cur.description]
+    records = []
+    for row in cur.fetchall():
+        rec = dict(zip(names[nd:], row[nd:]))
+        rec.update(zip(names[:nd], row[:nd]))
+        records.append(rec)
 
     evidence = {}
-    for item in _rows(
+    for ev in _rows(
         con,
-        "SELECT x.discrepancy_id AS discrepancy_id, o.observation_id AS observation_id, "
-        "o.source_id AS source_id, o.message_id AS message_id, o.location AS location, "
-        "o.quote AS quote, o.confidence AS confidence "
+        "SELECT x.discrepancy_id AS did, o.observation_id, o.source_id, o.message_id, "
+        "o.location, o.quote, o.confidence "
         "FROM main.discrepancy_observation x "
         "JOIN main.observation o ON o.observation_id = x.observation_id "
-        "ORDER BY o.observation_id",
+        "ORDER BY x.discrepancy_id, o.observation_id",
     ):
-        entry = {key: item[key] for key in _EVIDENCE_KEYS}
-        entry["confidence"] = float(entry["confidence"])
-        evidence.setdefault(item["discrepancy_id"], []).append(entry)
+        evidence.setdefault(ev.pop("did"), []).append(
+            {
+                "observation_id": ev["observation_id"],
+                "source_id": ev["source_id"],
+                "message_id": ev["message_id"],
+                "location": ev["location"],
+                "quote": ev["quote"],
+                "confidence": float(ev["confidence"]),
+            }
+        )
 
+    latest = {}
+    for event in events:
+        latest[_get(event, "discrepancy_id")] = _get(event, "action")
+
+    listed = []
+    for rec in records:
+        did = rec["discrepancy_id"]
+        rec["status"] = STATUS_BY_ACTION[latest[did]] if did in latest else rec["status"]
+        if "--all" not in opts and rec["status"] != "open":
+            continue
+        if "--kind" in opts and rec["kind"] != opts["--kind"]:
+            continue
+        rec["evidence"] = evidence.get(did, [])
+        listed.append(rec)
+    listed.sort(key=lambda r: (KIND_ORDER[r["kind"]], r["discrepancy_id"]))
+    return listed
+
+
+def _print_list(listed, opts):
     if "--json" in opts:
         items = []
-        for row in listed:
-            opened_at = row.get("opened_at")
+        for r in listed:
+            opened = r["opened_at"]
             items.append(
                 {
-                    "discrepancy_id": row["discrepancy_id"],
-                    "kind": row["kind"],
-                    "status": row["status"],
-                    "claim_key": row["claim_key"],
-                    "entity_type": row.get("entity_type"),
-                    "entity_name": row.get("entity_name"),
-                    "subject": row.get("subject"),
-                    "target_name": row.get("target_name"),
-                    "current_value": row.get("current_value"),
-                    "values": row["observed_values"].split(" / "),
-                    "source_ids": row["source_ids"].split(", "),
-                    "suggested_check": row.get("suggested_check"),
-                    "opened_at": None if opened_at is None else opened_at.isoformat(),
-                    "support": int(row["support"]),
-                    "runs": int(row["runs"]),
-                    "evidence": evidence.get(row["discrepancy_id"], []),
+                    "discrepancy_id": r["discrepancy_id"],
+                    "kind": r["kind"],
+                    "status": r["status"],
+                    "claim_key": r["claim_key"],
+                    "entity_type": r["entity_type"],
+                    "entity_name": r["entity_name"],
+                    "subject": r["subject"],
+                    "target_name": r["target_name"],
+                    "current_value": r["current_value"],
+                    "values": r["observed_values"].split(" / "),
+                    "source_ids": r["source_ids"].split(", "),
+                    "suggested_check": r["suggested_check"],
+                    "opened_at": opened.isoformat() if opened is not None else None,
+                    "support": int(r["support"]),
+                    "runs": int(r["runs"]),
+                    "evidence": r["evidence"],
                 }
             )
         sys.stdout.write(json.dumps(items, ensure_ascii=False, indent=2) + "\n")
-        return 0
-
+        return
     lines = []
-    for row in listed:
+    for r in listed:
         first = '%s  %s  %s  %s "%s"' % (
-            row["discrepancy_id"],
-            row["kind"],
-            row["status"],
-            row.get("entity_type"),
-            row.get("entity_name"),
+            r["discrepancy_id"],
+            r["kind"],
+            r["status"],
+            r["entity_type"],
+            r["entity_name"],
         )
-        if row.get("subject") is not None:
-            first += " %s" % row["subject"]
+        if r["subject"] is not None:
+            first += " %s" % r["subject"]
         lines.append(first)
-        lines.append("  values: %s" % row["observed_values"])
-        lines.append("  check: %s" % row.get("suggested_check"))
-        for item in evidence.get(row["discrepancy_id"], []):
-            if item["message_id"] is not None:
-                where = "message %s" % item["message_id"]
-            else:
-                where = item["location"]
-            lines.append('  evidence: %s [%s]: "%s"' % (item["source_id"], where, item["quote"]))
-    count = len(listed)
-    last = "1 discrepancy" if count == 1 else "%d discrepancies" % count
+        lines.append("  values: %s" % r["observed_values"])
+        lines.append("  check: %s" % r["suggested_check"])
+        for ev in r["evidence"]:
+            where = "message %s" % ev["message_id"] if ev["message_id"] else ev["location"]
+            lines.append('  evidence: %s [%s]: "%s"' % (ev["source_id"], where, ev["quote"]))
+    n = len(listed)
+    last = "%d %s" % (n, "discrepancy" if n == 1 else "discrepancies")
     if "--all" in opts:
         last += " (all statuses)"
     lines.append(last)
     sys.stdout.write("\n".join(lines) + "\n")
-    return 0
 
 
-def main(argv, *, repo_root=".", now=None):
-    verb = argv[0]
-    if verb == "resolve":
-        usage = _USAGE_RESOLVE
-        if len(argv) < 2 or argv[1].startswith("-"):
-            opts = None
-        else:
-            opts = _parse(
-                argv[2:],
-                ("--accept", "--reopen"),
-                ("--value", "--note", "--actor", "--workspace"),
-            )
-            if opts is not None and (
-                sum(1 for name in ("--value", "--accept", "--reopen") if name in opts) != 1
-            ):
-                opts = None
-    else:
-        usage = _USAGE_DISCREPANCIES
-        opts = _parse(argv[1:], ("--json", "--all"), ("--kind", "--workspace"))
-    if opts is None:
-        sys.stderr.write(usage)
-        return 3
-
-    fp_config = _load("fp-config", repo_root)
-    fact_ledger = _load("fact-ledger", repo_root)
-
-    try:
-        workspace = fp_config.find_workspace(opts.get("--workspace", os.getcwd()))
-        config = fp_config.load_config(workspace)
-    except fp_config.ConfigError as error:
-        return _fail(str(error), 3)
-
-    output = _get(config, "output")
-    if _get(output, "target") != "duckdb":
-        return _fail("discrepancies supports only the duckdb target", 3)
-    path = _get(output, "duckdb_path")
-    if not os.path.isfile(path):
-        return _fail("no database at %s; run factpull build first" % path, 1)
-
+def _discrepancies(opts, fp_config, fact_ledger):
+    workspace, path = _open_db(fp_config, opts)
     ledger_dir = os.path.join(workspace, ".factpull", "ledger")
     try:
         con = duckdb.connect(path, read_only=True)
         try:
-            found = con.execute(
-                "SELECT 1 FROM information_schema.tables "
-                "WHERE table_schema = 'main' AND table_name = 'discrepancy'"
-            ).fetchone()
-            if found is None:
-                return _fail(
-                    "no discrepancies in %s; build with conversation or document sources first"
-                    % path,
-                    1,
-                )
-            if verb != "resolve":
-                events = _get(fact_ledger.read(ledger_dir), "events")
-                return _list(con, events, opts)
-            ident = argv[1]
+            events = _get(fact_ledger.read(ledger_dir), "events")
+            listed = _list(con, path, events, opts)
+        finally:
+            con.close()
+    except (duckdb.Error, fact_ledger.LedgerError) as exc:
+        raise _Fail(_clean(exc), 1)
+    _print_list(listed, opts)
+    return 0
+
+
+def _resolve(opts, ident, now, fp_config, fact_ledger):
+    workspace, path = _open_db(fp_config, opts)
+    ledger_dir = os.path.join(workspace, ".factpull", "ledger")
+    try:
+        con = duckdb.connect(path, read_only=True)
+        try:
+            _check_table(con, path)
             row = con.execute(
                 "SELECT observed_values FROM main.discrepancy WHERE discrepancy_id = ?",
                 [ident],
@@ -262,37 +281,58 @@ def main(argv, *, repo_root=".", now=None):
         finally:
             con.close()
         if row is None:
-            return _fail("no discrepancy %s" % ident, 1)
-
+            raise _Fail("no discrepancy %s" % ident, 1)
         fingerprint = "|".join(row[0].split(" / "))
         for event in _get(fact_ledger.read(ledger_dir), "events"):
-            if (
-                _get(event, "discrepancy_id") == ident
-                and _get(event, "fingerprint") is not None
-            ):
+            if _get(event, "discrepancy_id") == ident and _get(event, "fingerprint") is not None:
                 fingerprint = _get(event, "fingerprint")
-
         if "--value" in opts:
-            action = "resolved"
+            action, value = "resolved", opts["--value"]
         elif "--accept" in opts:
-            action = "accepted"
+            action, value = "accepted", None
         else:
-            action = "reopened"
-        if now is None:
-            now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            action, value = "reopened", None
+        at = now if now is not None else datetime.datetime.now(
+            datetime.timezone.utc
+        ).strftime("%Y-%m-%dT%H:%M:%SZ")
         event = {
-            "event_id": event_id(ident, action, now),
-            "at": now,
+            "event_id": event_id(ident, action, at),
+            "at": at,
             "discrepancy_id": ident,
             "action": action,
             "actor": opts.get("--actor", "person:cli"),
             "note": opts.get("--note"),
-            "value": opts.get("--value"),
+            "value": value,
             "fingerprint": fingerprint,
         }
         fact_ledger.append(ledger_dir, [], [], [event])
-    except (duckdb.Error, fact_ledger.LedgerError) as error:
-        return _fail(re.sub(r"\s*\n\s*", " ", str(error)).strip(), 1)
-
+    except (duckdb.Error, fact_ledger.LedgerError) as exc:
+        raise _Fail(_clean(exc), 1)
     sys.stdout.write("Recorded %s for %s. The next build applies it.\n" % (action, ident))
     return 0
+
+
+def main(argv, *, repo_root=".", now=None):
+    verb = "resolve" if argv[0] == "resolve" else "discrepancies"
+    flags, valued = FLAGS[verb]
+    parsed = _parse(argv[1:], flags, valued)
+    ok = parsed is not None
+    if ok:
+        opts, pos = parsed
+        if verb == "resolve":
+            chosen = sum(1 for k in ("--value", "--accept", "--reopen") if k in opts)
+            ok = len(pos) == 1 and chosen == 1
+        else:
+            ok = not pos
+    if not ok:
+        sys.stderr.write(USAGE[verb])
+        return 3
+    fp_config = _load("fp-config", repo_root)
+    fact_ledger = _load("fact-ledger", repo_root)
+    try:
+        if verb == "resolve":
+            return _resolve(opts, pos[0], now, fp_config, fact_ledger)
+        return _discrepancies(opts, fp_config, fact_ledger)
+    except _Fail as fail:
+        sys.stderr.write("factpull: %s\n" % fail.message)
+        return fail.code

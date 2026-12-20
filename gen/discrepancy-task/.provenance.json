@@ -1,10 +1,10 @@
 {
-  "spec_bundle_hash": "sha256:0bf2839918536d8fc5fb05b5847f5b1526f5949c0f50d4f301b81f33946cd28a",
+  "spec_bundle_hash": "sha256:5d3cf778efefa37b03b1375e24f46f0cf5ba58c0b7110ba44d2cd83c3cf7c11b",
   "spec_bundle_parts": {
-    "spec": "sha256:02577f660c26ff1735d39e19132f24d43800e4f82827b36540150249aadc381b",
+    "spec": "sha256:bb8fea282dec0357b19f4785db769db554bbdb65b3ae2e1130ed0d63cf61a3c3",
     "dependency_code": "sha256:b66980616fdfb54e4d26865764575efa054b3d6f6f9238eabe51a79eb1380b33"
   },
-  "model_pin": "claude-cli:claude-fable-5-2",
+  "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
   "retry_feedback": null,
   "generation": {
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 1,
+  "attempts": 4,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-20T17:05:39Z",
-  "verification_run_id": "discrepancy-task-attempt-1",
+  "generated_at": "2026-12-20T22:05:20Z",
+  "verification_run_id": "discrepancy-task-attempt-4",
   "verification_report": {
     "component_id": "comp-discrepancy-task",
     "criteria": [
@@ -47,7 +47,7 @@
         "kind": "generated-test",
         "result": "pass",
         "test_authoring": {
-          "model": "claude-cli:claude-fable-5-2",
+          "model": "claude-cli:claude-opus-5-5",
           "seed": 0,
           "prompt_version": "v1",
           "cache_hit": false
@@ -59,7 +59,7 @@
         "kind": "generated-test",
         "result": "pass",
         "test_authoring": {
-          "model": "claude-cli:claude-fable-5-2",
+          "model": "claude-cli:claude-opus-5-5",
           "seed": 0,
           "prompt_version": "v1",
           "cache_hit": false
@@ -71,7 +71,7 @@
         "kind": "generated-test",
         "result": "pass",
         "test_authoring": {
-          "model": "claude-cli:claude-fable-5-2",
+          "model": "claude-cli:claude-opus-5-5",
           "seed": 0,
           "prompt_version": "v1",
           "cache_hit": false
@@ -83,7 +83,7 @@
         "kind": "generated-test",
         "result": "pass",
         "test_authoring": {
-          "model": "claude-cli:claude-fable-5-2",
+          "model": "claude-cli:claude-opus-5-5",
           "seed": 0,
           "prompt_version": "v1",
           "cache_hit": false
@@ -96,7 +96,7 @@
       "R-DTASK-003": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8769230769230769,
+    "mutation_score": 0.8529411764705882,
     "mutation_error": null,
     "assets": [
       {
@@ -166,7 +166,7 @@
         "rule_id": "Hex High Entropy String",
         "risk_tier": "low",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 126
+        "line": 133
       }
     ],
     "allowed": [],
