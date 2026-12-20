@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:538cb83c127c75e748d9f5a0e23ec0b1ad965bb1f2c46a5aec660ee8d3ea9cf4",
+  "spec_bundle_hash": "sha256:acabed0f6f9077c3efdbd171c171addd35ac1556e300cea9e19e8987da72b753",
   "spec_bundle_parts": {
-    "spec": "sha256:174163951948a6be7011cda063b6570dcfc4c214a4661695f390c8233d5dd43f",
+    "spec": "sha256:ae94b6d852b45ab34e95293f8c71a767f61aeb231bb23428a48973df55ca68ea",
     "dependency_code": "sha256:29323c4380b018c7a4dc7f8831f71a332be69c15dc9d690738e43cf2bf90c965"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 13,
+  "attempts": 14,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-20T16:17:48Z",
-  "verification_run_id": "discrepancy-detector-attempt-13",
+  "generated_at": "2026-12-20T18:15:47Z",
+  "verification_run_id": "discrepancy-detector-attempt-14",
   "verification_report": {
     "component_id": "comp-discrepancy-detector",
     "criteria": [
@@ -184,6 +184,18 @@
           "prompt_version": "v1",
           "cache_hit": false
         }
+      },
+      {
+        "id": "AC-DISC2-013",
+        "covers": "R-DISC2-005",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       }
     ],
     "requirement_results": {
@@ -194,7 +206,7 @@
       "R-DISC2-005": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.9517241379310345,
+    "mutation_score": 0.92,
     "mutation_error": null,
     "assets": [
       {
@@ -258,7 +270,7 @@
         "rule_id": "Hex High Entropy String",
         "risk_tier": "low",
         "file": "verification/fp-records/generated-test/test_ac_rec_007.py",
-        "line": 41
+        "line": 54
       },
       {
         "rule_id": "Hex High Entropy String",

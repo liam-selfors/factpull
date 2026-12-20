@@ -1,8 +1,11 @@
-# hotdocs-criterion: sha256:d809117b2b930f856833cf84e1da6cd294a00d35e6c25b5e988658e9b0fe38a7
-import importlib.util
-import sys
+# hotdocs-criterion: sha256:e91993e0fdf633126ea84a9c006ec0aa8bb75b4ef9798aa331c34f580c44334a
+"""AC-DISC2-002: detect finds value_conflict, unstable and superseded with the
+stated ids, values, sources and suggested checks, and no low_support for a
+claim with two observations or one that is unstable."""
 
-import pytest
+import hashlib
+import json
+from dataclasses import dataclass, field as dc_field
 
 import discrepancy_detector
 
@@ -11,110 +14,80 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def load_module(path, module_name):
-    spec = importlib.util.spec_from_file_location(module_name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    spec.loader.exec_module(module)
-    return module
+@dataclass(eq=True)
+class Ledger:
+    runs: list = dc_field(default_factory=list)
+    observations: list = dc_field(default_factory=list)
+    events: list = dc_field(default_factory=list)
 
 
-FAKE_FACT_LEDGER = (
-    "import dataclasses\n"
-    "import hashlib\n"
-    "import json\n"
-    "\n"
-    "FILES = ('runs.jsonl', 'observations.jsonl', 'audit.jsonl')\n"
-    "\n"
-    "\n"
-    "class LedgerError(Exception):\n"
-    "    pass\n"
-    "\n"
-    "\n"
-    "@dataclasses.dataclass(eq=True)\n"
-    "class Ledger:\n"
-    "    runs: list\n"
-    "    observations: list\n"
-    "    events: list\n"
-    "\n"
-    "\n"
-    "def normalize(text):\n"
-    "    if text is None:\n"
-    "        return ''\n"
-    "    return ' '.join(str(text).casefold().split())\n"
-    "\n"
-    "\n"
-    "def claim_key(fact):\n"
-    "    kind = fact['kind']\n"
-    "    if kind == 'entity':\n"
-    "        parts = ['entity', fact['entity_type'], normalize(fact['entity_name'])]\n"
-    "    elif kind == 'attribute':\n"
-    "        parts = ['attribute', fact['entity_type'], normalize(fact['entity_name']),\n"
-    "                 normalize(fact['attribute'])]\n"
-    "    else:\n"
-    "        parts = ['relationship', fact['entity_type'], normalize(fact['entity_name']),\n"
-    "                 normalize(fact['relation']), fact['target_type'], normalize(fact['target_name'])]\n"
-    "    return '|'.join(parts)\n"
-    "\n"
-    "\n"
-    "def run_id(source_id, content_hash, model, prompt_version, pass_no, output_digest):\n"
-    "    joined = '|'.join([source_id, content_hash, model, prompt_version, str(pass_no), output_digest])\n"
-    "    return hashlib.sha256(joined.encode('utf-8')).hexdigest()[:16]\n"
-    "\n"
-    "\n"
-    "def observation_id(run_id, fact):\n"
-    "    body = json.dumps(fact, sort_keys=True, separators=(',', ':'), ensure_ascii=False)\n"
-    "    return hashlib.sha256((run_id + '|' + body).encode('utf-8')).hexdigest()[:16]\n"
-    "\n"
-    "\n"
-    "def append(ledger_dir, runs, observations, events):\n"
-    "    return None\n"
-    "\n"
-    "\n"
-    "def read(ledger_dir):\n"
-    "    return Ledger(runs=[], observations=[], events=[])\n"
-)
+def _normalize(text):
+    if text is None:
+        return ""
+    return " ".join(str(text).casefold().split())
 
 
-@pytest.fixture
-def env(tmp_path):
-    saved = sys.modules.get("fact_ledger")
-    base = tmp_path / "gen" / "fact-ledger"
-    base.mkdir(parents=True)
-    path = base / "fact_ledger.py"
-    path.write_text(FAKE_FACT_LEDGER, encoding="utf-8")
-    fl = load_module(str(path), "fact_ledger")
-    yield fl, str(tmp_path)
-    if saved is not None:
-        sys.modules["fact_ledger"] = saved
+def _claim_key(fact):
+    kind = fact["kind"]
+    if kind == "entity":
+        parts = ["entity", fact["entity_type"], _normalize(fact["entity_name"])]
+    elif kind == "attribute":
+        parts = [
+            "attribute",
+            fact["entity_type"],
+            _normalize(fact["entity_name"]),
+            _normalize(fact["attribute"]),
+        ]
     else:
-        sys.modules.pop("fact_ledger", None)
+        parts = [
+            "relationship",
+            fact["entity_type"],
+            _normalize(fact["entity_name"]),
+            _normalize(fact["relation"]),
+            fact["target_type"],
+            _normalize(fact["target_name"]),
+        ]
+    return "|".join(parts)
 
 
-def run(run_id, content_hash, pass_no, started_at):
+def _sha16(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def _run_id(source_id, content_hash, model, prompt_version, pass_no, output_digest):
+    return _sha16(
+        "|".join([source_id, content_hash, model, prompt_version, str(pass_no), output_digest])
+    )
+
+
+def _observation_id(run_id, fact):
+    return _sha16(
+        run_id
+        + "|"
+        + json.dumps(fact, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    )
+
+
+def _evidence(confidence=0.9):
+    return {"source_id": "s", "location": None, "quote": "q", "confidence": confidence}
+
+
+def _attr(name, value):
     return {
-        "run_id": run_id,
-        "kind": "extract",
-        "source_id": "s",
-        "content_hash": content_hash,
-        "model": "m",
-        "prompt_version": "p",
-        "pass_no": pass_no,
-        "output_digest": "d-" + run_id,
-        "started_at": started_at,
+        "kind": "attribute",
+        "entity_type": "decision",
+        "entity_name": name,
+        "attribute": "value",
+        "value": value,
+        "value_type": "string",
+        "target_type": None,
+        "target_name": None,
+        "relation": None,
+        "evidence": _evidence(),
     }
 
 
-def evidence(start, confidence):
-    return {
-        "source_id": "s",
-        "location": {"start": start, "end": start + 1},
-        "quote": "q",
-        "confidence": confidence,
-    }
-
-
-def entity_fact(entity_type, name, start, confidence=0.9):
+def _entity(entity_type, name, confidence=0.9):
     return {
         "kind": "entity",
         "entity_type": entity_type,
@@ -125,29 +98,14 @@ def entity_fact(entity_type, name, start, confidence=0.9):
         "target_type": None,
         "target_name": None,
         "relation": None,
-        "evidence": evidence(start, confidence),
+        "evidence": _evidence(confidence),
     }
 
 
-def attribute_fact(entity_type, name, attribute, value, start, confidence=0.9):
-    return {
-        "kind": "attribute",
-        "entity_type": entity_type,
-        "entity_name": name,
-        "attribute": attribute,
-        "value": value,
-        "value_type": "string",
-        "target_type": None,
-        "target_name": None,
-        "relation": None,
-        "evidence": evidence(start, confidence),
-    }
-
-
-def relationship_fact(entity_type, name, relation, target_type, target_name, start, confidence=0.9):
+def _rel(name, relation, target_type, target_name):
     return {
         "kind": "relationship",
-        "entity_type": entity_type,
+        "entity_type": "decision",
         "entity_name": name,
         "attribute": None,
         "value": None,
@@ -155,74 +113,97 @@ def relationship_fact(entity_type, name, relation, target_type, target_name, sta
         "target_type": target_type,
         "target_name": target_name,
         "relation": relation,
-        "evidence": evidence(start, confidence),
+        "evidence": _evidence(),
     }
 
 
-def build_ledger(fl, include_o8=True):
-    def obs(obs_id, run_id, fact):
-        return {
-            "observation_id": obs_id,
-            "run_id": run_id,
-            "claim_key": fl.claim_key(fact),
-            "fact": fact,
-            "message_id": None,
-        }
-
-    observations = [
-        obs("o0", "r0", attribute_fact("decision", "Case thickness", "value", "3 cm", 0)),
-        obs("o1", "r1", attribute_fact("decision", "Case thickness", "value", "2.5 cm", 10)),
-        obs("o2", "r2", attribute_fact("decision", "case thickness", "value", "2.5 cm", 20)),
-        obs("o3", "r1", entity_fact("action_item", "Write report", 30)),
-        obs("o4", "r1", attribute_fact("decision", "Case thickness", "value", "2 cm", 40)),
-        obs("o5", "r1", relationship_fact("decision", "Remove LCD", "supersedes", "decision", "Basic LCD", 50)),
-        obs("o6", "r2", relationship_fact("decision", "Remove LCD", "supersedes", "decision", "Basic LCD", 60)),
-        obs("o7", "r1", entity_fact("risk", "Yellow", 70, 0.6)),
-    ]
-    if include_o8:
-        observations.append(obs("o8", "r2", entity_fact("risk", "Yellow", 80, 0.6)))
-    runs = [
-        run("r0", "h0", 1, "2026-12-01T10:00:00Z"),
-        run("r1", "h1", 1, "2026-12-09T10:00:00Z"),
-        run("r2", "h1", 2, "2026-12-09T10:00:01Z"),
-    ]
-    return fl.Ledger(runs=runs, observations=observations, events=[])
+def _run(content_hash, pass_no, started_at, digest):
+    rid = _run_id("s", content_hash, "m", "p", pass_no, digest)
+    return {
+        "run_id": rid,
+        "kind": "extract",
+        "source_id": "s",
+        "content_hash": content_hash,
+        "model": "m",
+        "prompt_version": "p",
+        "pass_no": pass_no,
+        "output_digest": digest,
+        "started_at": started_at,
+    }
 
 
-def keys(fl):
-    ct = fl.claim_key({"kind": "attribute", "entity_type": "decision",
-                       "entity_name": "Case thickness", "attribute": "value"})
-    wr = fl.claim_key({"kind": "entity", "entity_type": "action_item", "entity_name": "Write report"})
-    rl = fl.claim_key({"kind": "relationship", "entity_type": "decision", "entity_name": "Remove LCD",
-                       "relation": "supersedes", "target_type": "decision", "target_name": "Basic LCD"})
-    yellow = fl.claim_key({"kind": "entity", "entity_type": "risk", "entity_name": "Yellow"})
-    return ct, wr, rl, yellow
+def _obs(run, fact):
+    return {
+        "observation_id": _observation_id(run["run_id"], fact),
+        "run_id": run["run_id"],
+        "claim_key": _claim_key(fact),
+        "fact": fact,
+        "message_id": None,
+    }
 
 
-def detect(ledger, repo_root):
+def _build(include_o8=True):
+    r1 = _run("h1", 1, "2026-12-09T10:00:00Z", "d1")
+    r2 = _run("h1", 2, "2026-12-09T10:00:01Z", "d2")
+    r0 = _run("h0", 1, "2026-12-01T10:00:00Z", "d0")
+    o = {}
+    o["o0"] = _obs(r0, _attr("Case thickness", "3 cm"))
+    o["o1"] = _obs(r1, _attr("Case thickness", "2.5 cm"))
+    o["o2"] = _obs(r2, _attr("case thickness", "2.5 cm"))
+    o["o3"] = _obs(r1, _entity("action_item", "Write report"))
+    o["o4"] = _obs(r1, _attr("Case thickness", "2 cm"))
+    o["o5"] = _obs(r1, _rel("Remove LCD", "supersedes", "decision", "Basic LCD"))
+    o["o6"] = _obs(r2, _rel("Remove LCD", "supersedes", "decision", "Basic LCD"))
+    o["o7"] = _obs(r1, _entity("risk", "Yellow", 0.6))
+    o["o8"] = _obs(r2, _entity("risk", "Yellow", 0.6))
+    order = ["o0", "o1", "o2", "o3", "o4", "o5", "o6", "o7", "o8"]
+    if not include_o8:
+        order.remove("o8")
+    ledger = Ledger(
+        runs=[r0, r1, r2],
+        observations=[o[k] for k in order],
+        events=[],
+    )
+    return ledger, o
+
+
+def _detect(ledger, repo_root):
     return discrepancy_detector.detect(
         ledger, {"s": "h1"}, now="2026-12-09T11:00:00Z", repo_root=repo_root
     )
 
 
-def test_discrepancy_kinds_values_and_checks(env):
-    fl, repo_root = env
-    ct_key, wr_key, rl_key, yellow_key = keys(fl)
-    result = detect(build_ledger(fl), repo_root)
+def test_ac_disc2_002_kinds_values_and_checks(tmp_path):
+    ledger, o = _build()
+    result = _detect(ledger, str(tmp_path))
     discs = list(field(result, "discrepancies"))
 
-    summary = [(field(d, "kind"), field(d, "status"), field(d, "claim_key")) for d in discs]
-    assert summary == [
-        ("value_conflict", "open", ct_key),
-        ("unstable", "open", wr_key),
-        ("superseded", "accepted", rl_key),
+    case_key = o["o1"]["claim_key"]
+    report_key = o["o3"]["claim_key"]
+    lcd_key = o["o5"]["claim_key"]
+    yellow_key = o["o7"]["claim_key"]
+    assert o["o2"]["claim_key"] == case_key
+
+    got = [
+        (field(d, "kind"), field(d, "status"), field(d, "claim_key")) for d in discs
+    ]
+    assert got == [
+        ("value_conflict", "open", case_key),
+        ("unstable", "open", report_key),
+        ("superseded", "accepted", lcd_key),
     ]
 
     vc = discs[0]
     assert list(field(vc, "values")) == ["2 cm", "2.5 cm"]
-    assert list(field(vc, "observation_ids")) == ["o1", "o2", "o4"]
+    assert list(field(vc, "observation_ids")) == [
+        o["o1"]["observation_id"],
+        o["o2"]["observation_id"],
+        o["o4"]["observation_id"],
+    ]
     assert list(field(vc, "source_ids")) == ["s"]
-    assert field(vc, "discrepancy_id") == discrepancy_detector.discrepancy_id("value_conflict", ct_key)
+    assert field(vc, "discrepancy_id") == discrepancy_detector.discrepancy_id(
+        "value_conflict", case_key
+    )
     assert field(vc, "suggested_check") == (
         "Values differ: 2 cm / 2.5 cm. Check the quoted evidence and resolve to one value."
     )
@@ -235,11 +216,13 @@ def test_discrepancy_kinds_values_and_checks(env):
     assert all(field(d, "claim_key") != yellow_key for d in discs)
 
 
-def test_yellow_without_o8_is_unstable_not_low_support(env):
-    fl, repo_root = env
-    _, _, _, yellow_key = keys(fl)
-    result = detect(build_ledger(fl, include_o8=False), repo_root)
+def test_ac_disc2_002_without_o8_no_low_support_for_yellow(tmp_path):
+    ledger, o = _build(include_o8=False)
+    result = _detect(ledger, str(tmp_path))
     discs = list(field(result, "discrepancies"))
+    yellow_key = o["o7"]["claim_key"]
+
     yellow = [d for d in discs if field(d, "claim_key") == yellow_key]
     assert not any(field(d, "kind") == "low_support" for d in yellow)
-    assert any(field(d, "kind") == "unstable" for d in yellow)
+    assert not any(field(d, "kind") == "low_support" for d in discs)
+    assert [field(d, "kind") for d in yellow] == ["unstable"]
