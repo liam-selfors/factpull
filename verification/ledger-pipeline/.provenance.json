@@ -1,10 +1,10 @@
 {
-  "spec_bundle_hash": "sha256:754fa0fc31bc833ad62db9bdf14b91d6f44dfd8dccd05408be5fb5cd9330f200",
+  "spec_bundle_hash": "sha256:0f1ef48a7d3cb3cbf482226c93081bf1601a87cc319ef005177049ccaebbfaa8",
   "spec_bundle_parts": {
-    "spec": "sha256:2b847ded636a4b88bd9b383dce21e94912269a37b886c276ee71cc11dcc86cb0",
-    "dependency_code": "sha256:8d80eb0b9fc2e306f8f54b4b76ad0bc87fc31696460e418b414928d6d098a388"
+    "spec": "sha256:9e85fccfe0ce81eecd4c57ae1dff36c1b0b65946612ff03a31b3e701be262bdc",
+    "dependency_code": "sha256:afd86af55c93834a65dcd16d174784afa15101c9e99296e07be616ccaae65f0f"
   },
-  "model_pin": "claude-cli:claude-opus-5-5",
+  "model_pin": "claude-cli:claude-fable-5-2",
   "prompt_version": "v12",
   "retry_feedback": null,
   "generation": {
@@ -15,18 +15,10 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 13,
+  "attempts": 14,
   "attempt_history": [
     {
       "number": 1,
-      "outcome": "verification_failed",
-      "retry_feedback": [],
-      "error_category": null,
-      "failed_requirements": [],
-      "transcript_sha256": null
-    },
-    {
-      "number": 2,
       "outcome": "passed",
       "retry_feedback": [],
       "error_category": null,
@@ -44,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-15T17:13:35Z",
-  "verification_run_id": "ledger-pipeline-attempt-13",
+  "generated_at": "2026-12-20T16:48:38Z",
+  "verification_run_id": "ledger-pipeline-attempt-14",
   "verification_report": {
     "component_id": "comp-ledger-pipeline",
     "criteria": [
@@ -92,7 +84,7 @@
       "R-LPIPE-003": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.9166666666666666,
+    "mutation_score": 0.8333333333333334,
     "mutation_error": null,
     "assets": [
       {
@@ -102,7 +94,7 @@
         "adapter_sha256": "sha256:8362b78ab748ac18bc698e12021205d61ddea2a28505ad934a6ba26d8c3a3b73",
         "versions": {
           "python": "3.15.2",
-          "packages": "sha256:5ea4dff992bf08379118a9f4382a98238dee7498b5d25528699e1d43c372b771"
+          "packages": "sha256:dade9a8422312eb4ac5cae772eb1419d367d4e6c3c38f0f838e8967a5335f295"
         },
         "lockfile_sha256": null
       }
@@ -156,7 +148,7 @@
         "rule_id": "Hex High Entropy String",
         "risk_tier": "low",
         "file": "verification/fp-records/generated-test/test_ac_rec_007.py",
-        "line": 41
+        "line": 54
       },
       {
         "rule_id": "Hex High Entropy String",
@@ -179,7 +171,7 @@
       "adapter_sha256": "sha256:8362b78ab748ac18bc698e12021205d61ddea2a28505ad934a6ba26d8c3a3b73",
       "versions": {
         "python": "3.15.2",
-        "packages": "sha256:5ea4dff992bf08379118a9f4382a98238dee7498b5d25528699e1d43c372b771"
+        "packages": "sha256:dade9a8422312eb4ac5cae772eb1419d367d4e6c3c38f0f838e8967a5335f295"
       },
       "lockfile_sha256": null
     }
