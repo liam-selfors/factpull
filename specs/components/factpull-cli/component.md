@@ -49,3 +49,4 @@ None.
 ## Change log
 
 - Initial draft.
+- Verbs `discrepancies` and `resolve` (2026-12-20).

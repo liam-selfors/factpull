@@ -1,0 +1,51 @@
+---
+id: comp-discrepancy-task
+title: Discrepancy Task
+status: draft
+owners: [factpull]
+depends_on: [comp-fp-config, comp-fact-ledger]
+realizes: [P-PULL-FACTS]
+sealed: false
+---
+
+# Discrepancy Task
+
+## Purpose
+
+The `discrepancies` and `resolve` verbs: list the discrepancies of the last build with their claims, values, suggested checks and quoted evidence, as text for a person or JSON for an agent, and record a decision about one (a resolved value, an acceptance or a reopening) as an audit event in the fact ledger.
+
+## Scope
+
+**In scope:** reading the built DuckDB database read-only, reading and appending to the workspace's fact ledger, status as of the latest audit event. **Out of scope:** re-running detection (the next `build` applies a decision to current values and may reopen it), the Postgres target.
+
+## Definitions
+
+No deltas from `specs/glossary.md`.
+
+## Behavior
+
+See `requirements/`.
+
+## Interfaces
+
+See `interface/`.
+
+## Data
+
+None.
+
+## Acceptance criteria
+
+See `acceptance/`.
+
+## Non-functional constraints
+
+See `constraints.md`.
+
+## Open questions
+
+None.
+
+## Change log
+
+- Initial draft (2026-12-20).

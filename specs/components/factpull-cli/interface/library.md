@@ -17,6 +17,8 @@ order:
 | scan | scan-task | List sources and what changed since the last build |
 | build | build-task | Read sources, build the model, deploy and load it |
 | query | query-task | Run a SQL query against the built database |
+| discrepancies | discrepancy-task | List open discrepancies with their evidence |
+| resolve | discrepancy-task | Record a decision about a discrepancy |
 
 `tool_root` defaults to the parent of the nearest directory named `gen`
 above this module's own file.
