@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "factpull"
-version = "0.1.0a1.dev0"
+version = "0.1.0a1"
 description = "Pull facts from structured, semi-structured and unstructured sources into a working dmt data model."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -43,6 +43,9 @@ dev = ["hotdocs>=0.1.0a3"]
 
 [project.urls]
 Homepage = "https://biformlabs.ai/lab/factpull/"
+Source = "https://github.com/liam-selfors/factpull"
+Issues = "https://github.com/liam-selfors/factpull/issues"
+Changelog = "https://github.com/liam-selfors/factpull/blob/main/CHANGELOG.md"
 
 [project.scripts]
 factpull = "factpull_entry:main"
