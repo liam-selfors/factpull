@@ -1,0 +1,10 @@
+2001-03-29 17:02:11,004 INFO deal D-101 Central Maine Power created by jader value_usd=5000000
+2001-03-29 17:05:40,512 INFO deal D-102 NEPOOL ICAP sale created by jader value_usd=40000
+2001-03-30 09:14:02,120 WARN deal D-101 awaiting approval from lkitchen
+2001-03-30 09:15:00,003 ERROR pricing failed for D-101
+Traceback (most recent call last):
+  File "pricer.py", line 88, in quote
+    curve = load_curve("NEPOOL")
+KeyError: 'NEPOOL'
+2001-03-30 09:20:31,877 INFO deal D-101 approved by lkitchen
+2001-03-30 09:21:02,450 INFO deal D-101 value_usd changed 5000000 -> 4000000 by jader

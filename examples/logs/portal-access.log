@@ -1,0 +1,4 @@
+10.0.0.5 - lkitchen [30/Mar/2001:09:19:58 -0600] "GET /deals/D-101 HTTP/1.1" 200 5120 "-" "Mozilla/4.0"
+10.0.0.5 - lkitchen [30/Mar/2001:09:20:30 -0600] "POST /deals/D-101/approve HTTP/1.1" 302 - "/deals/D-101" "Mozilla/4.0"
+10.0.0.9 - jader [30/Mar/2001:09:21:01 -0600] "POST /deals/D-101/value HTTP/1.1" 302 - "/deals/D-101" "Mozilla/4.0"
+10.0.0.9 - - [30/Mar/2001:09:22:15 -0600] "GET /health HTTP/1.1" 200 2 "-" "curl/7.9"

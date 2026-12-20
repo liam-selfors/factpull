@@ -3,7 +3,7 @@ id: comp-build-task
 title: Build Task
 status: draft
 owners: [factpull]
-depends_on: [comp-fp-config, comp-source-discovery, comp-tabular-reader, comp-tree-reader, comp-tree-flattener, comp-table-profiler, comp-table-modeler, comp-dmt-writer, comp-dmt-runner, comp-record-loader, comp-conversation-pipeline]
+depends_on: [comp-fp-config, comp-source-discovery, comp-tabular-reader, comp-tree-reader, comp-tree-flattener, comp-log-reader, comp-table-profiler, comp-table-modeler, comp-dmt-writer, comp-dmt-runner, comp-record-loader, comp-conversation-pipeline]
 realizes: [P-BUILD-MODEL]
 sealed: false
 ---
@@ -12,11 +12,11 @@ sealed: false
 
 ## Purpose
 
-The `factpull build` verb: reads every table, JSON and XML source in a workspace, builds the model, writes it as a dmt project, has dmt compile, plan and apply it, loads the rows and their provenance, and has dmt test them. Conversations and documents go through the conversation pipeline; log sources are reported as skipped.
+The `factpull build` verb: reads every table, JSON, XML and log source in a workspace, builds the model, writes it as a dmt project, has dmt compile, plan and apply it, loads the rows and their provenance, and has dmt test them. Conversations and documents go through the conversation pipeline.
 
 ## Scope
 
-**In scope:** the pipeline order, the rows and provenance it loads, its output and exit codes. **Out of scope:** log sources and plain text that is not a conversation or document (later versions).
+**In scope:** the pipeline order, the rows and provenance it loads, its output and exit codes. **Out of scope:** plain text that is not a conversation or document (a later version).
 
 ## Definitions
 
@@ -53,3 +53,4 @@ None.
 - apply runs with --allow-destructive (D4, 2026-12-12).
 - Passes the tables to the conversation pipeline for parties and cross-source checks (2026-12-12).
 - JSON, JSON Lines and XML sources load as tables through tree-reader and tree-flattener, with JSON-pointer provenance (2026-12-20).
+- Log sources load as tables through log-reader and tree-flattener, located by line (2026-12-20).
