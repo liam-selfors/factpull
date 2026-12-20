@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:d251484666789ee0dc46cc49fa146bf0bbf21ed1a454346d5b8d483b872df8d6",
+  "spec_bundle_hash": "sha256:342e25e9cd1d7d0eaa1714b4ae5330a544acad6f0e197af9227055d1f462ed54",
   "spec_bundle_parts": {
-    "spec": "sha256:89f10a424358cb60356adb51f57a300b1776bca0b1c6bff0dc18367f08b3e510",
+    "spec": "sha256:1e56d023d78802ae6ba565b46f1ab94f775ca31295d43d95f321c63e18d08837",
     "dependency_code": "sha256:5214cafbcfb46bbeb23ec61d87e2d4d88357165f8d6f24ea35b25f54bf78a2f0"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 6,
+  "attempts": 7,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-15T16:43:11Z",
-  "verification_run_id": "record-loader-attempt-6",
+  "generated_at": "2026-12-20T16:22:21Z",
+  "verification_run_id": "record-loader-attempt-7",
   "verification_report": {
     "component_id": "comp-record-loader",
     "criteria": [
@@ -84,7 +84,7 @@
       "R-LOAD-003": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8333333333333334,
+    "mutation_score": 0.9130434782608695,
     "mutation_error": null,
     "assets": [
       {
@@ -94,7 +94,7 @@
         "adapter_sha256": "sha256:8362b78ab748ac18bc698e12021205d61ddea2a28505ad934a6ba26d8c3a3b73",
         "versions": {
           "python": "3.15.2",
-          "packages": "sha256:5ea4dff992bf08379118a9f4382a98238dee7498b5d25528699e1d43c372b771"
+          "packages": "sha256:dade9a8422312eb4ac5cae772eb1419d367d4e6c3c38f0f838e8967a5335f295"
         },
         "lockfile_sha256": null
       }
@@ -113,7 +113,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -148,7 +148,7 @@
         "rule_id": "Hex High Entropy String",
         "risk_tier": "low",
         "file": "verification/fp-records/generated-test/test_ac_rec_007.py",
-        "line": 41
+        "line": 54
       },
       {
         "rule_id": "Hex High Entropy String",
@@ -171,7 +171,7 @@
       "adapter_sha256": "sha256:8362b78ab748ac18bc698e12021205d61ddea2a28505ad934a6ba26d8c3a3b73",
       "versions": {
         "python": "3.15.2",
-        "packages": "sha256:5ea4dff992bf08379118a9f4382a98238dee7498b5d25528699e1d43c372b771"
+        "packages": "sha256:dade9a8422312eb4ac5cae772eb1419d367d4e6c3c38f0f838e8967a5335f295"
       },
       "lockfile_sha256": null
     }
