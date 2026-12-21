@@ -12,6 +12,11 @@ find_relationships(profiles: list[TableProfile], rows_by_table: dict[str, list[l
 
 `TableProfile`, `ColumnProfile` and `Inclusion` are dataclasses
 (`eq=True`) with the fields of their data documents, built by keyword.
+`TableProfile` also has a last field `full_name: str`, declared
+`field(default="", compare=False)`: the table name normalized without
+`normalize_name`'s final `shorten_name` step. `""` means the same as
+`name`. A table's *full name* F is `full_name`, or `name` when that is
+`""`.
 
 ## Names
 
@@ -57,8 +62,9 @@ stripped) and returns the first rule that every one of them satisfies:
 
 ## Profiles and keys
 
-`profile_table` normalizes the table name and each column name (by
-position), then de-duplicates column names by appending `_2`, `_3`, … to
+`profile_table` normalizes the table name (setting `name` to the
+result and `full_name` to the result before its final `shorten_name`
+step) and each column name (by position), then de-duplicates column names by appending `_2`, `_3`, … to
 later repeats, each result passed through `shorten_name` (and the
 next number tried if that collides). Each column's `source_name` is its header text exactly as given in
 `columns`, before normalization and de-duplication. For each column it
@@ -69,7 +75,9 @@ it has no `None`, at least one row, and no repeated value, and its type
 is `integer`, `bigint` or `string(n)`.
 
 The primary key is the first of these that exists: a key candidate named
-`id`; a key candidate named `<table>_id`, or `<table without a trailing s>_id`;
+`id`; a key candidate named `shorten_name(F + "_id")`, or
+`shorten_name(<F without a trailing s> + "_id")`, F the table's full
+name;
 the first key candidate in column order whose name ends in `_id` or is
 `code` or `key`. Otherwise it is `[]` (schema inference adds a surrogate
 key).
@@ -86,7 +94,8 @@ other table P whose primary key is one column K:
 - C's type and K's type are both in {`integer`, `bigint`} or both
   `string(n)`.
 
-Of the P that pass for one C: keep the one whose name, or name without a
-trailing `s`, followed by `_id`, equals C's name; else, if exactly one P
+Of the P that pass for one C: keep the one for which
+`shorten_name(F + "_id")` or `shorten_name(<F without a trailing s> +
+"_id")` equals C's name, F being P's full name; else, if exactly one P
 passes, keep it; else keep none. Results are sorted by
 (`from_table`, `from_column`).
