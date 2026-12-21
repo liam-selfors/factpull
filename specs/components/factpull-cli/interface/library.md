@@ -22,6 +22,7 @@ order:
 | report | report-task | Decisions this week and open action items |
 | review | report-task | List claims stated with low confidence |
 | history | report-task | Show every value an entity's claims have had |
+| eval | eval-task | Score extraction and disagreements against answer keys |
 
 `tool_root` defaults to the parent of the nearest directory named `gen`
 above this module's own file.

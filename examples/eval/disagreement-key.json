@@ -1,0 +1,35 @@
+{
+  "about": "Hand-written key of the disagreements in the samples, for factpull eval. An expected item is a real disagreement: a flag of one of its kinds matches it when every keyword group has an alternative in the flag's text (its claim's entity type, name, subject, target and current value, and its observed values, lowercased) and the flag's sources include every listed source, or when its id is listed under ids. A false alarm is a flag known not to be a disagreement, such as two wordings of one value. Written from the source text and the sample notes, not from Factpull's output.",
+  "expected": [
+    {"id": "enron-cmp-sheet", "cases": ["conversations"], "kinds": ["cross_source"],
+     "all": [["central maine", "cmp"]], "sources": ["sources/enron-originations.csv"],
+     "note": "John Llodra's email says the $5 MM Central Maine Power value belongs to him and George Wood; the originations sheet puts it under Jeff Ader."},
+    {"id": "ami-case-sheet", "cases": ["conversations"], "kinds": ["cross_source"],
+     "all": [["rubber", "plastic"]], "sources": ["sources/ami-design-spec.csv"],
+     "note": "The design sheet says the case is rubber; the meeting settles on plastic."},
+    {"id": "ami-report-thickness", "cases": ["documents"], "kinds": ["value_conflict", "contradiction", "superseded"],
+     "all": [["thick", "depth", "deep"]], "sources": ["sources/ami-final-design-report.docx", "sources/ami-ES2002d.vtt"],
+     "note": "The design report says 2 cm thick; the meeting says 2.5 cm."},
+    {"id": "ami-thickness-changed", "cases": ["conversations", "documents"], "kinds": ["superseded", "value_conflict", "contradiction"],
+     "all": [["thick", "tall", "height", "depth", "high"]], "sources": ["sources/ami-ES2002d.vtt"],
+     "note": "In the meeting, about two centimetres becomes two point five."},
+    {"id": "ami-lcd-dropped", "cases": ["conversations", "documents"], "kinds": ["superseded", "contradiction"],
+     "all": [["lcd", "l_c_d"]],
+     "note": "The LCD panel is taken away to save cost."},
+    {"id": "ami-chip-regular", "cases": ["conversations", "documents"], "kinds": ["superseded", "contradiction", "value_conflict"],
+     "all": [["chip"]],
+     "note": "The advanced chip goes away, to be replaced with a regular chip."},
+    {"id": "ami-rubber-buttons", "cases": ["conversations", "documents"], "kinds": ["superseded", "contradiction", "value_conflict"],
+     "all": [["rubber"]], "sources": ["sources/ami-ES2002d.vtt"],
+     "note": "The recap has rubber buttons; later 'we're gonna have to skip the rubber'."},
+    {"id": "ami-cost-corrected", "cases": ["conversations", "documents"], "kinds": ["superseded", "value_conflict", "contradiction"],
+     "all": [["2.3", "two point three", "4.3", "four point three"]],
+     "note": "The project manager says two point three euro, then corrects it to four point three."}
+  ],
+  "false_alarms": [
+    {"id": "battery-wording", "kinds": ["value_conflict", "contradiction"], "all": [["battery only"]],
+     "note": "'battery only' and 'battery' say the same thing."},
+    {"id": "budget-unit-wording", "kinds": ["value_conflict"], "all": [["0.3"], ["euro"]],
+     "note": "'0.3' and '0.3 Euro' are one amount written with and without its unit."}
+  ]
+}
