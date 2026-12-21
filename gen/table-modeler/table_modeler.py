@@ -12,79 +12,77 @@ def _get(obj, key):
 
 
 def _tool_root():
-    d = os.path.dirname(os.path.abspath(__file__))
-    while os.path.basename(d) != "gen":
-        parent = os.path.dirname(d)
-        if parent == d:
+    current = os.path.dirname(os.path.abspath(__file__))
+    while os.path.basename(current) != "gen":
+        parent = os.path.dirname(current)
+        if parent == current:
             break
-        d = parent
-    return os.path.dirname(d)
+        current = parent
+    return os.path.dirname(current)
 
 
-def _load(slug, repo_root):
-    module_name = slug.replace("-", "_")
-    dep_dir = os.path.join(repo_root, "gen", slug)
-    if not os.path.isdir(dep_dir):
-        dep_dir = os.path.join(_tool_root(), "gen", slug)
-    path = os.path.join(dep_dir, module_name + ".py")
-    real = os.path.realpath(path)
-    existing = sys.modules.get(module_name)
+def _load(slug, module, repo_root):
+    directory = os.path.join(repo_root, "gen", slug)
+    if not os.path.isdir(directory):
+        directory = os.path.join(_tool_root(), "gen", slug)
+    path = os.path.join(directory, module + ".py")
+    existing = sys.modules.get(module)
     existing_file = getattr(existing, "__file__", None)
-    if existing_file and os.path.realpath(existing_file) == real:
+    if existing_file and os.path.realpath(existing_file) == os.path.realpath(path):
         return existing
-    spec = importlib.util.spec_from_file_location(module_name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    spec.loader.exec_module(module)
-    return module
+    spec = importlib.util.spec_from_file_location(module, path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[module] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _records(repo_root):
+    return _load("fp-records", "fp_records", repo_root)
+
+
+def _profiler(repo_root):
+    return _load("table-profiler", "table_profiler", repo_root)
 
 
 def surrogate_key_name(entity, *, repo_root="."):
-    tp = _load("table-profiler", repo_root)
+    tp = _profiler(repo_root)
     return tp.shorten_name(entity + "_key")
 
 
-def _surrogate_name(entity, column_names, tp):
-    name = tp.shorten_name(entity + "_key")
-    n = 2
-    while name in column_names:
-        name = tp.shorten_name("%s_key_%d" % (entity, n))
-        n += 1
-    return name
-
-
 def build_model(profiles, inclusions, *, repo_root="."):
-    rec = _load("fp-records", repo_root)
-    tp = _load("table-profiler", repo_root)
+    fr = _records(repo_root)
+    tp = _profiler(repo_root)
 
     entity_types = []
-    nullability = {}
+    fields_by_entity = {}
     for profile in profiles:
         entity = _get(profile, "name")
         source_id = _get(profile, "source_id")
         primary_key = list(_get(profile, "primary_key"))
-        columns = _get(profile, "columns")
-
         fields = []
-        for column in columns:
-            col_name = _get(column, "name")
+        for column in _get(profile, "columns"):
+            name = _get(column, "name")
+            nullable = False if name in primary_key else _get(column, "nullable")
             fields.append(
-                rec.Field(
-                    name=col_name,
+                fr.Field(
+                    name=name,
                     type=_get(column, "type"),
-                    nullable=False if col_name in primary_key else _get(column, "nullable"),
+                    nullable=nullable,
                     description='From column "%s".' % _get(column, "source_name"),
                     accepted_values=None,
                 )
             )
-
         if not primary_key:
-            key_name = _surrogate_name(
-                entity, {_get(c, "name") for c in columns}, tp
-            )
+            taken = {f.name for f in fields}
+            key_name = surrogate_key_name(entity, repo_root=repo_root)
+            n = 2
+            while key_name in taken:
+                key_name = tp.shorten_name("%s_key_%d" % (entity, n))
+                n += 1
             fields.insert(
                 0,
-                rec.Field(
+                fr.Field(
                     name=key_name,
                     type="bigint",
                     nullable=False,
@@ -93,12 +91,8 @@ def build_model(profiles, inclusions, *, repo_root="."):
                 ),
             )
             primary_key = [key_name]
-
-        for f in fields:
-            nullability[(entity, f.name)] = f.nullable
-
         entity_types.append(
-            rec.EntityType(
+            fr.EntityType(
                 name=entity,
                 description="Rows of %s." % source_id,
                 primary_key=primary_key,
@@ -106,25 +100,25 @@ def build_model(profiles, inclusions, *, repo_root="."):
                 source_ids=[source_id],
             )
         )
+        fields_by_entity[entity] = {f.name: f for f in fields}
 
-    entity_names = {e.name for e in entity_types}
     relationships = []
-    for inc in inclusions:
-        from_table = _get(inc, "from_table")
-        to_table = _get(inc, "to_table")
-        if from_table not in entity_names or to_table not in entity_names:
+    for inclusion in inclusions:
+        from_table = _get(inclusion, "from_table")
+        to_table = _get(inclusion, "to_table")
+        if from_table not in fields_by_entity or to_table not in fields_by_entity:
             continue
-        from_column = _get(inc, "from_column")
-        to_column = _get(inc, "to_column")
+        from_column = _get(inclusion, "from_column")
+        to_column = _get(inclusion, "to_column")
         relationships.append(
-            rec.Relationship(
+            fr.Relationship(
                 name="%s_%s" % (from_table, from_column),
                 from_entity=from_table,
                 from_fields=[from_column],
                 to_entity=to_table,
                 to_fields=[to_column],
-                nullable=nullability.get((from_table, from_column)),
+                nullable=fields_by_entity[from_table][from_column].nullable,
             )
         )
 
-    return rec.LogicalModel(entity_types=entity_types, relationships=relationships)
+    return fr.LogicalModel(entity_types=entity_types, relationships=relationships)
