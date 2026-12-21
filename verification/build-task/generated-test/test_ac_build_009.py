@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:02283ee8f8ce0c451f730a6704cd6ba25b658d7f50158d68a62fc21d212c3a39
+# hotdocs-criterion: sha256:981ad57aa8d49fde2d7142a03062c71ca70ad217ce554315fdf4305f25f21e7b
 import os
 import stat
 import sys
@@ -13,41 +13,40 @@ def _write_fake_dmt(tmp_path, log_path):
     source = (
         "#!" + sys.executable + "\n"
         "import sys\n"
+        "args = sys.argv[1:]\n"
         "with open(" + repr(str(log_path)) + ", 'a', encoding='utf-8') as f:\n"
-        "    f.write(' '.join(sys.argv[1:]) + '\\n')\n"
-        "if sys.argv[1:2] == ['test']:\n"
-        "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
+        "    f.write(' '.join(args) + '\\n')\n"
+        "if args and args[0] == 'test':\n"
+        "    print(" + repr("Tests: 1 passed, 0 failed, 0 errored") + ")\n"
         "sys.exit(0)\n"
     )
     script.write_text(source, encoding="utf-8")
-    script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    mode = os.stat(script).st_mode
+    os.chmod(script, mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     return script
 
 
 def test_build_runs_dmt_commands_in_order(tmp_path, monkeypatch):
-    workspace = tmp_path / "w"
-    workspace.mkdir()
-    sources = workspace / "sources"
+    w = tmp_path / "w"
+    w.mkdir()
+    (w / "factpull.toml").write_text("", encoding="utf-8")
+    sources = w / "sources"
     sources.mkdir()
     (sources / "t.csv").write_text("id\n1\n", encoding="utf-8")
 
-    duckdb_path = tmp_path / "out.duckdb"
-    toml_text = "[output]\nduckdb_path = " + repr(str(duckdb_path)) + "\n"
-    (workspace / "factpull.toml").write_text(toml_text, encoding="utf-8")
-
+    duckdb_path = w / "factpull.duckdb"
     con = duckdb.connect(str(duckdb_path))
     try:
-        con.execute('CREATE TABLE main."t" ("id" BIGINT)')
+        con.execute("CREATE TABLE t (id BIGINT)")
     finally:
         con.close()
 
     log_path = tmp_path / "dmt.log"
-    fake = _write_fake_dmt(tmp_path, log_path)
-    monkeypatch.setenv(build_task.DMT_ENV, str(fake))
+    dmt = _write_fake_dmt(tmp_path, log_path)
+    monkeypatch.setenv(build_task.DMT_ENV, str(dmt))
 
-    result = build_task.main(["build", "--workspace", str(workspace)])
+    rc = build_task.main(["build", "--workspace", str(w)])
 
-    assert result == 0
-    assert log_path.exists()
+    assert rc == 0
     lines = log_path.read_text(encoding="utf-8").splitlines()
     assert lines == ["compile", "plan", "apply --allow-destructive", "test"]

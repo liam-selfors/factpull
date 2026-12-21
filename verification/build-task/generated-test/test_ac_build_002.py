@@ -1,20 +1,16 @@
-# hotdocs-criterion: sha256:c1e5404b04df80bc1f6f9ee346dcb0822dd68aa1c606a668d674cf0794a314a4
+# hotdocs-criterion: sha256:c9847feffddd95cbea5398c9394280727e821c41414a4a70d04d7212fd8c9be0
 import os
 import stat
 import sys
 
-import pytest
+import duckdb
 
 import build_task
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
 def _write_fake_dmt(tmp_path):
-    log_path = tmp_path / "dmt_calls.log"
-    script_path = tmp_path / "fake_dmt"
+    log_path = tmp_path / "dmt.log"
+    script_path = tmp_path / "fake_dmt.py"
     source = (
         "#!" + sys.executable + "\n"
         "import sys\n"
@@ -30,19 +26,16 @@ def _write_fake_dmt(tmp_path):
     return script_path, log_path
 
 
-def test_ac_build_002_rows_and_provenance_loaded(tmp_path, monkeypatch):
-    duckdb = pytest.importorskip("duckdb")
-
+def test_ac_build_002_rows_and_provenance(tmp_path, monkeypatch):
     workspace = tmp_path / "ws"
-    sources_dir = workspace / "sources"
-    sources_dir.mkdir(parents=True)
-    with open(sources_dir / "events.csv", "w", encoding="utf-8", newline="") as f:
-        f.write("what,who\nopen,Ada\nclose,\n")
+    sources = workspace / "sources"
+    sources.mkdir(parents=True)
+    (sources / "events.csv").write_bytes(b"what,who\nopen,Ada\nclose,\n")
 
     db_path = tmp_path / "out.duckdb"
     toml_text = (
         "[model]\n"
-        "provider = " + repr("none") + "\n"
+        "provider = \"none\"\n"
         "\n"
         "[output]\n"
         "duckdb_path = " + repr(str(db_path)) + "\n"
@@ -65,7 +58,7 @@ def test_ac_build_002_rows_and_provenance_loaded(tmp_path, monkeypatch):
 
     con = duckdb.connect(str(db_path))
     try:
-        rows = con.execute(
+        events = con.execute(
             'SELECT events_key, what, who FROM main.events ORDER BY events_key'
         ).fetchall()
         prov = con.execute(
@@ -75,7 +68,7 @@ def test_ac_build_002_rows_and_provenance_loaded(tmp_path, monkeypatch):
     finally:
         con.close()
 
-    assert rows == [(1, "open", "Ada"), (2, "close", None)]
+    assert events == [(1, "open", "Ada"), (2, "close", None)]
 
     assert len(prov) == 3
     expected = (
@@ -87,5 +80,5 @@ def test_ac_build_002_rows_and_provenance_loaded(tmp_path, monkeypatch):
         "Ada",
         1.0,
     )
-    matching = [tuple(r) for r in prov if tuple(r) == expected]
+    matching = [row for row in prov if tuple(row) == expected]
     assert len(matching) == 1, prov

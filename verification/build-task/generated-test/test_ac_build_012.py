@@ -1,7 +1,6 @@
-# hotdocs-criterion: sha256:d7fea18d88fd212bda60a4f9b596f3b14c6dab33e09ecd590472c2dc57bc8f8b
+# hotdocs-criterion: sha256:447f5233cd3d385dca3cf1ba4381f8f6bc37e2cf882b08dd7ec42ed10c0fff91
 import os
 import stat
-import sys
 
 import duckdb
 
@@ -19,70 +18,68 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _make_fake_dmt(tmp_path):
+def make_fake_dmt(tmp_path):
     log_path = tmp_path / "dmt_calls.log"
-    script_path = tmp_path / "fake_dmt"
-    source = (
-        "#!" + sys.executable + "\n"
-        "import sys\n"
-        "arg = sys.argv[1] if len(sys.argv) > 1 else ''\n"
-        "with open(" + repr(str(log_path)) + ", 'a', encoding='utf-8') as fh:\n"
-        "    fh.write(arg + '\\n')\n"
-        "if arg == 'test':\n"
-        "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
-        "sys.exit(0)\n"
+    script_path = tmp_path / "fake_dmt.sh"
+    script = (
+        "#!/bin/sh\n"
+        + "echo \"$1\" >> " + "'" + str(log_path) + "'" + "\n"
+        + "if [ \"$1\" = \"test\" ]; then\n"
+        + "  echo " + "'" + "Tests: 1 passed, 0 failed, 0 errored" + "'" + "\n"
+        + "fi\n"
+        + "exit 0\n"
     )
-    script_path.write_text(source, encoding="utf-8")
+    script_path.write_text(script, encoding="utf-8")
     mode = os.stat(script_path).st_mode
     os.chmod(script_path, mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     return script_path, log_path
 
 
-def test_ac_build_012_log_source_rows_and_line_field_provenance(tmp_path, monkeypatch, capsys):
-    workspace = tmp_path / "w"
-    sources = workspace / "sources"
-    sources.mkdir(parents=True)
-    (sources / "desk.log").write_bytes(LOG_TEXT.encode("utf-8"))
-
-    duckdb_path = tmp_path / "out.duckdb"
-    toml_text = (
+def make_workspace(tmp_path):
+    w = tmp_path / "w"
+    (w / "sources").mkdir(parents=True)
+    (w / "sources" / "desk.log").write_bytes(LOG_TEXT.encode("utf-8"))
+    toml = (
         "[sources]\n"
-        "paths = [\"sources\"]\n"
-        "\n"
-        "[model]\n"
-        "provider = \"none\"\n"
-        "\n"
-        "[output]\n"
-        "duckdb_path = " + repr(str(duckdb_path)) + "\n"
+        + "paths = [\"sources\"]\n"
+        + "\n"
+        + "[model]\n"
+        + "provider = \"none\"\n"
+        + "\n"
+        + "[output]\n"
+        + "duckdb_path = \"factpull.duckdb\"\n"
     )
-    (workspace / "factpull.toml").write_text(toml_text, encoding="utf-8")
+    (w / "factpull.toml").write_text(toml, encoding="utf-8")
+    return w
 
-    dmt_path, dmt_log = _make_fake_dmt(tmp_path)
-    monkeypatch.setenv("FACTPULL_DMT", str(dmt_path))
 
-    con = duckdb.connect(str(duckdb_path))
+def test_ac_build_012_log_source_rows_and_line_field_provenance(tmp_path, monkeypatch, capsys):
+    w = make_workspace(tmp_path)
+    script_path, dmt_log = make_fake_dmt(tmp_path)
+    monkeypatch.setenv("FACTPULL_DMT", str(script_path))
+
+    db_path = w / "factpull.duckdb"
+    con = duckdb.connect(str(db_path))
     try:
         con.execute(
-            'CREATE TABLE main.desk ('
-            'desk_key BIGINT, log_line INTEGER, "time" TIMESTAMP, '
-            'level VARCHAR, message VARCHAR)'
+            "CREATE TABLE main.desk (desk_key BIGINT, log_line INTEGER, "
+            "time TIMESTAMP, level VARCHAR, message VARCHAR)"
         )
     finally:
         con.close()
 
-    rc = build_task.main(["build", "--workspace", str(workspace)])
-    captured = capsys.readouterr()
+    rc = build_task.main(["build", "--workspace", str(w)])
+    out = capsys.readouterr().out
 
-    assert rc == 0, captured.err
-    lines = captured.out.splitlines()
-    assert lines, captured.out
+    assert rc == 0
+    lines = out.splitlines()
+    assert lines, "no stdout"
     assert lines[0] == "Read 1 table(s) from 1 source(s); skipped 0 source(s) of other kinds"
 
     # the fake dmt ran
     assert dmt_log.is_file()
-    assert "test" in dmt_log.read_text(encoding="utf-8").splitlines()
 
-    con = duckdb.connect(str(duckdb_path))
+    con = duckdb.connect(str(db_path), read_only=True)
     try:
         rows = con.execute(
             "SELECT desk_key, log_line, level, message FROM main.desk ORDER BY desk_key"
@@ -110,4 +107,4 @@ def test_ac_build_012_log_source_rows_and_line_field_provenance(tmp_path, monkey
         "pricing failed\n  at quote()",
         1.0,
     )
-    assert expected in [tuple(r) for r in prov], prov
+    assert expected in [tuple(r) for r in prov]

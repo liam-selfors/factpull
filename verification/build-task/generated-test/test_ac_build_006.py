@@ -1,20 +1,14 @@
-# hotdocs-criterion: sha256:d885c49cb86fa5aa31754ef8ac01f7426426080239e760f6c327eeb60742e709
+# hotdocs-criterion: sha256:1f7e472613be53e74c8f83453c8568d83a32eb55e4779b5fe02e3eea4a5a2fe4
 import hashlib
 import importlib.util
 import os
-import stat
 import sys
 import types
-from datetime import datetime, timezone
 from pathlib import Path
 
 import duckdb
 
 import build_task
-
-
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def load_module(path, module_name):
@@ -25,54 +19,45 @@ def load_module(path, module_name):
     return module
 
 
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
 def _gen_dir():
     return next(p for p in Path(build_task.__file__).resolve().parents if p.name == "gen")
 
 
-def _dep_root(slug):
-    cwd = Path.cwd()
-    if (cwd / "gen" / slug).is_dir():
-        return cwd
-    return _gen_dir().parent
-
-
-def _load_dep(slug):
+def _load_dependency(slug):
+    gen = _gen_dir()
     module_name = slug.replace("-", "_")
-    base = _dep_root(slug) / "gen" / slug
+    base = gen / slug
     path = base / (module_name + ".py")
     if not path.is_file():
         path = base / module_name / "__init__.py"
-    existing = sys.modules.get(module_name)
-    if existing is not None and getattr(existing, "__file__", None):
-        try:
-            if Path(existing.__file__).resolve() == path.resolve():
-                return existing
-        except OSError:
-            pass
     return load_module(str(path), module_name)
 
 
 def _duck_type(logical):
-    t = logical.strip().lower()
-    base = t.split("(")[0]
+    t = logical.strip()
+    base = t.split("(")[0].strip().lower()
     if base == "string":
         return "VARCHAR"
     if base == "bigint":
         return "BIGINT"
+    if base == "decimal":
+        return "DECIMAL" + t[len("decimal"):]
+    if base == "timestamp_tz":
+        return "TIMESTAMPTZ"
     if base == "integer":
         return "INTEGER"
     if base == "smallint":
         return "SMALLINT"
-    if base == "decimal":
-        return "DECIMAL" + t[len("decimal"):].upper()
-    if base == "timestamp_tz":
-        return "TIMESTAMPTZ"
-    if base == "timestamp":
-        return "TIMESTAMP"
-    if base == "date":
-        return "DATE"
     if base == "boolean":
         return "BOOLEAN"
+    if base == "date":
+        return "DATE"
+    if base == "timestamp":
+        return "TIMESTAMP"
     if base == "float64":
         return "DOUBLE"
     if base == "float32":
@@ -84,116 +69,99 @@ def _quote(name):
     return '"' + name.replace('"', '""') + '"'
 
 
-def test_ac_build_006_tables_and_conversation(tmp_path, monkeypatch, capsys):
-    ws = tmp_path / "ws"
-    src = ws / "sources"
-    (src / "sub1").mkdir(parents=True)
-    (src / "sub2").mkdir(parents=True)
-    (src / "t.csv").write_bytes(b"id\n1\n")
-    (src / "sub1" / "t.csv").write_bytes(b"id\n2\n")
-    (src / "sub2" / "t.csv").write_bytes(b"id\n3\n")
+def test_ac_build_006(tmp_path, monkeypatch, capsys):
+    w = tmp_path / "ws"
+    sources = w / "sources"
+    (sources / "sub1").mkdir(parents=True)
+    (sources / "sub2").mkdir(parents=True)
+    (sources / "t.csv").write_bytes(b"id\n1\n")
+    (sources / "sub1" / "t.csv").write_bytes(b"id\n2\n")
+    (sources / "sub2" / "t.csv").write_bytes(b"id\n3\n")
     vtt_bytes = b"WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Ada>We ship Friday.\n"
-    (src / "standup.vtt").write_bytes(vtt_bytes)
+    vtt_path = sources / "standup.vtt"
+    vtt_path.write_bytes(vtt_bytes)
 
-    db_path = tmp_path / "factpull.duckdb"
-    toml = (
+    duckdb_path = tmp_path / "out.duckdb"
+    toml_text = (
         "[model]\n"
-        "provider = \"none\"\n"
-        "\n"
-        "[output]\n"
-        "duckdb_path = " + repr(str(db_path)) + "\n"
+        + "provider = \"none\"\n"
+        + "\n"
+        + "[output]\n"
+        + "duckdb_path = " + repr(str(duckdb_path)) + "\n"
     )
-    (ws / "factpull.toml").write_text(toml, encoding="utf-8")
+    (w / "factpull.toml").write_text(toml_text, encoding="utf-8")
 
+    # Fake dmt.
     log_path = tmp_path / "dmt.log"
+    dmt_path = tmp_path / "fake_dmt"
     script = (
         "#!" + sys.executable + "\n"
-        "import sys\n"
-        "arg = sys.argv[1] if len(sys.argv) > 1 else ''\n"
-        "with open(" + repr(str(log_path)) + ", 'a') as f:\n"
-        "    f.write(arg + '\\n')\n"
-        "if arg == 'test':\n"
-        "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
-        "sys.exit(0)\n"
+        + "import sys\n"
+        + "with open(" + repr(str(log_path)) + ", 'a') as f:\n"
+        + "    f.write(sys.argv[1] + '\\n')\n"
+        + "if sys.argv[1] == " + repr("test") + ":\n"
+        + "    print(" + repr("Tests: 1 passed, 0 failed, 0 errored") + ")\n"
+        + "sys.exit(0)\n"
     )
-    dmt_path = tmp_path / "fake_dmt"
     dmt_path.write_text(script, encoding="utf-8")
-    os.chmod(dmt_path, os.stat(dmt_path).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    os.chmod(str(dmt_path), 0o755)
     monkeypatch.setenv("FACTPULL_DMT", str(dmt_path))
 
-    # Build the conversation model the way the build would, to create its tables.
-    cp = _load_dep("conversation-pipeline")
-    vtt_source = types.SimpleNamespace(
+    # Conversation model from the real conversation-pipeline.
+    conv = _load_dependency("conversation-pipeline")
+    source = types.SimpleNamespace(
         source_id="sources/standup.vtt",
         kind="text",
-        path=str(src / "standup.vtt"),
+        path=str(vtt_path),
         content_hash=hashlib.sha256(vtt_bytes).hexdigest(),
         media_type="text/vtt",
         meta={},
     )
-    ledger_dir = tmp_path / "fresh_ledger"
+    ledger_dir = tmp_path / "fresh-ledger"
     ledger_dir.mkdir()
-    cache_dir = tmp_path / "fresh_cache"
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    tables = [
-        {"source_id": "sources/sub1/t.csv", "entity": "t", "columns": ["id"], "rows": [["2"]]},
-        {"source_id": "sources/sub2/t.csv", "entity": "t_2", "columns": ["id"], "rows": [["3"]]},
-        {"source_id": "sources/t.csv", "entity": "t_3", "columns": ["id"], "rows": [["1"]]},
-    ]
-    conv = cp.build_conversations(
-        [vtt_source],
+    built = conv.build_conversations(
+        [source],
         model=None,
-        cache_dir=str(cache_dir),
-        max_chars=6000,
-        min_confidence=0.5,
         reserved=["t", "t_2", "t_3"],
-        passes=2,
         ledger_dir=str(ledger_dir),
-        now=now,
-        tables=tables,
-        repo_root=str(_dep_root("conversation-pipeline")),
+        now="2026-01-01T00:00:00Z",
+        repo_root=str(_gen_dir().parent),
     )
-    conv_model = field(conv, "model")
-    entity_types = list(field(conv_model, "entity_types"))
-    entity_names = [field(et, "name") for et in entity_types]
-    assert "message" in entity_names
+    conv_model = field(built, "model")
 
-    message_fields = []
-    con = duckdb.connect(str(db_path))
+    con = duckdb.connect(str(duckdb_path))
     try:
         for name in ("t", "t_2", "t_3"):
-            con.execute("CREATE TABLE main." + _quote(name) + " (id BIGINT)")
-        for et in entity_types:
-            name = field(et, "name")
+            con.execute("CREATE TABLE main." + _quote(name) + " (" + _quote("id") + " BIGINT)")
+        for entity in field(conv_model, "entity_types"):
             cols = []
-            for f in field(et, "fields"):
-                fname = field(f, "name")
-                if name == "message":
-                    message_fields.append(fname)
-                cols.append(_quote(fname) + " " + _duck_type(field(f, "type")))
-            con.execute("CREATE TABLE main." + _quote(name) + " (" + ", ".join(cols) + ")")
+            for f in field(entity, "fields"):
+                cols.append(_quote(field(f, "name")) + " " + _duck_type(field(f, "type")))
+            con.execute(
+                "CREATE TABLE IF NOT EXISTS main." + _quote(field(entity, "name"))
+                + " (" + ", ".join(cols) + ")"
+            )
     finally:
         con.close()
-    assert "text" in message_fields
 
-    rc = build_task.main(["build", "--workspace", str(ws)])
-    captured = capsys.readouterr()
+    capsys.readouterr()
+    rc = build_task.main(["build", "--workspace", str(w)])
+    out = capsys.readouterr().out
 
-    assert rc == 0, captured.err
-    lines = captured.out.splitlines()
-    assert len(lines) >= 4, captured.out
-    assert lines[0].startswith("Read 3 table(s) from 3 source(s)"), captured.out
-    assert lines[1].startswith("Read 1 conversation(s) with 1 message(s)"), captured.out
-    assert lines[2].startswith("Discrepancies: 0 open, 0 accepted, 0 resolved"), captured.out
-    assert lines[3].startswith("Model: 20 entities, "), captured.out
+    assert rc == 0, out
+    lines = out.splitlines()
+    assert len(lines) >= 4, out
+    assert lines[0].startswith("Read 3 table(s) from 3 source(s)"), out
+    assert lines[1].startswith("Read 1 conversation(s) with 1 message(s)"), out
+    assert lines[2].startswith("Discrepancies: 0 open, 0 accepted, 0 resolved"), out
+    assert lines[3].startswith("Model: 20 entities, "), out
 
-    con = duckdb.connect(str(db_path))
+    con = duckdb.connect(str(duckdb_path))
     try:
         for name in ("t", "t_2", "t_3"):
             count = con.execute("SELECT count(*) FROM main." + _quote(name)).fetchone()[0]
             assert count == 1, name
         rows = con.execute("SELECT " + _quote("text") + " FROM main." + _quote("message")).fetchall()
+        assert rows == [("We ship Friday.",)]
     finally:
         con.close()
-    assert len(rows) == 1
-    assert rows[0][0] == "We ship Friday."
