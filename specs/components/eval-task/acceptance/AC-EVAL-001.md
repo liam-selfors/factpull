@@ -16,18 +16,21 @@ Then each returns 3, prints nothing to stdout, prints exactly
 When main(["eval", "--cases", "missing.json"]) is called
 Then it returns 3 and stderr is "factpull: cannot read cases file missing.json\n"
 
+When main(["eval"]) is called
+Then it returns 3 and stderr is "factpull: cannot read cases file examples/eval/cases.json\n"
+
 Given t also holds bad.json {"cases": [{"id": "C!", "sources": ["a.vtt"], "extraction_keys": []}]}
 When main(["eval", "--cases", "bad.json"]) is called
 Then it returns 3 and stderr is "factpull: cannot read cases file bad.json\n"
 
-When main(["eval", "--case", "nope"]) is called
+When main(["eval", "--cases", "cases.json", "--case", "nope"]) is called
 Then it returns 3 and stderr is "factpull: no case nope\n"
 
-When main(["eval", "--cache", "nodir"]) is called
+When main(["eval", "--cases", "cases.json", "--cache", "nodir"]) is called
 Then it returns 3 and stderr is "factpull: no cache directory nodir\n"
 
 Given ek.json is removed
-When main(["eval"]) is called
+When main(["eval", "--cases", "cases.json"]) is called
 Then it returns 3, stderr is "factpull: c: no file <t>/ek.json\n" with <t> the absolute path of t, build was not called,
   and no eval-results directory exists in t
 
