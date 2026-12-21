@@ -60,3 +60,4 @@ None.
 
 - Initial draft.
 - Names over 63 characters are shortened with a hash suffix (2026-12-21).
+- shorten_name exposed; applied after de-duplication suffixes too (2026-12-21).

@@ -53,3 +53,4 @@ None.
 ## Change log
 
 - Initial draft.
+- Surrogate key names pass through shorten_name (2026-12-21).

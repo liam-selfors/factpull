@@ -4,6 +4,7 @@ One module file, `table_profiler.py`.
 
 ```
 normalize_name(text: str, position: int) -> str
+shorten_name(name: str) -> str
 infer_type(values: list[str | None]) -> str
 profile_table(name: str, source_id: str, columns: list[str], rows: list[list[str | None]]) -> TableProfile
 find_relationships(profiles: list[TableProfile], rows_by_table: dict[str, list[list[str | None]]]) -> list[Inclusion]
@@ -20,9 +21,14 @@ following uppercase letter (`OrderID` becomes `Order_ID`); lowercase;
 replace each run of characters other than `a`–`z` and `0`–`9` with one
 `_`; strip leading and trailing `_`; prefix `c_` if the result starts with
 a digit; if the result is empty, return `column_<position>` (position is
-1-based). A result longer than 63 characters (PostgreSQL's identifier
-limit) becomes its first 54 characters, `_`, and the first 8 lowercase
-hex characters of the SHA-256 of the whole result. Table names use the same function with position 1, then
+1-based); finally apply `shorten_name`.
+
+`shorten_name(name)`: a name of at most 63 characters (PostgreSQL's
+identifier limit) is returned unchanged; a longer one becomes its first
+54 characters, `_`, and the first 8 lowercase hex characters of the
+SHA-256 of the whole name. Every name Factpull derives by adding a
+suffix (`_2`, `_key`, `_id`, …) to a normalized name passes through
+`shorten_name` again after the suffix is added. Table names use the same function with position 1, then
 `table` instead of `column_1` when empty.
 
 ## Types
@@ -53,7 +59,8 @@ stripped) and returns the first rule that every one of them satisfies:
 
 `profile_table` normalizes the table name and each column name (by
 position), then de-duplicates column names by appending `_2`, `_3`, … to
-later repeats. Each column's `source_name` is its header text exactly as given in
+later repeats, each result passed through `shorten_name` (and the
+next number tried if that collides). Each column's `source_name` is its header text exactly as given in
 `columns`, before normalization and de-duplication. For each column it
 records the inferred type, whether any
 value is `None`, the null count, the distinct non-null count and the

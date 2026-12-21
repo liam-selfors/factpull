@@ -23,8 +23,9 @@ through dependency loading with `repo_root`.
   `False` for a primary key column; `description` is
   `From column "<source_name>".`; `accepted_values` `None`.
 - `primary_key` is the profile's `primary_key`. When that is empty, a
-  field named `surrogate_key_name(entity)` (`<entity>_key`, or
-  `<entity>_key_2`, `_3`, … when a column already has that name) of type
+  field named `surrogate_key_name(entity)` (`table-profiler`
+  `shorten_name("<entity>_key")`, or `shorten_name` of `<entity>_key_2`,
+  `_3`, … when a column already has that name) of type
   `bigint`, not nullable, description `Row number in the source, from 1.`,
   is inserted first, and it is the primary key.
 - Relationships appear in the order of `inclusions`, one per inclusion

@@ -59,7 +59,8 @@ dependency is reached through dependency loading with `repo_root`. The
    reader returns them; this is the *table order*.
 4. Profiles: `table-profiler` `profile_table(table.name, source.source_id,
    table.columns, table.rows)` per table, in table order. When a profile's name repeats an earlier one, `_2`, `_3`, … is
-   appended to it. Then `find_relationships(profiles, rows_by_table)` with
+   appended to it and the result passed through `table-profiler`
+   `shorten_name`. Then `find_relationships(profiles, rows_by_table)` with
    each table's rows under its profile's name.
 5. Model: `table-modeler` `build_model(profiles, inclusions)`.
 5a. Conversations, only when there is a conversation source:
