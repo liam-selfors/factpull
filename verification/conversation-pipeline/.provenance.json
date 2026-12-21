@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:d2ceaae0c64b42b6f472c55eadc7143a8ece35cb6c4c2272f39f313c57813714",
+  "spec_bundle_hash": "sha256:5c8e3c96c96489c64281c30662d1b75ff1fa8ba8710824379941d19969c0a15a",
   "spec_bundle_parts": {
     "spec": "sha256:8a3a2cb2373471d6d3da7d5b562953576a976fb19d1689121a4f6cddd857c7a0",
-    "dependency_code": "sha256:d13fd6af31d97b4e40a3b3e85f6841357a127ccf78d47d1415793c79734778ae"
+    "dependency_code": "sha256:2173ff83265e7710638953cb51af229b49e34956fd5457901b86fb24afedc152"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-21T02:48:46Z",
+  "generated_at": "2026-12-21T03:24:09Z",
   "verification_run_id": "conversation-pipeline-attempt-21",
   "verification_report": {
     "component_id": "comp-conversation-pipeline",
