@@ -33,7 +33,7 @@ dependencies = [
   "pypdf>=5",
   "python-docx>=1.1",
   "beautifulsoup4>=4.12",
-  "biform-dmt==0.1.0a2",
+  "biform-dmt[postgres]==0.1.0a4",
 ]
 
 [project.optional-dependencies]
