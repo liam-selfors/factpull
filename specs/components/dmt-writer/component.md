@@ -18,6 +18,12 @@ Writes a logical model as a dmt project, the model file, `dmt_project.yml` and `
 
 Follows `D1`.
 
+The password is escaped inside the template because dmt parses
+`profiles.yml` after rendering it. Without that, a password holding a
+quote, a backslash or a line break would break the file or change value.
+Jinja's `tojson` is not enough: it writes characters outside the basic
+plane as surrogate pairs, which YAML does not join.
+
 ## Scope
 
 **In scope:** the three files, their exact content, the DuckDB and PostgreSQL profiles. **Out of scope:** running dmt (dmt-runner); loading rows (record-loader).
@@ -54,3 +60,4 @@ None.
 
 - Initial draft.
 - Foreign key names over 63 characters are shortened with a hash suffix (2026-12-21).
+- `profiles.yml` for PostgreSQL survives being rendered before it is parsed, with any password (2026-12-21).

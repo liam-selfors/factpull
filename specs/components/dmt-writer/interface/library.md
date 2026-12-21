@@ -47,8 +47,14 @@ order.
 - `target` `postgres`: from `postgres_url`
   (`postgresql://user[:password]@host[:port]/dbname`):
   `{"type": "postgres", "host": host, "port": port or 5432, "user": user,
-  "password": "{{ env_var('FACTPULL_PG_PASSWORD', '') }}", "dbname": dbname,
-  "schema": "public"}`. The password in the URL is never copied.
+  "password": <password template>, "dbname": dbname, "schema": "public"}`.
+  The password in the URL is never copied.
+
+The *password template* is this text, exactly (backslashes included):
+
+```
+{{ env_var('FACTPULL_PG_PASSWORD', '').encode('unicode_escape').decode().replace('\x22', '\x5cx22') }}
+```
 
 ## Files
 
@@ -59,12 +65,24 @@ allow_unicode=True, default_flow_style=False)` in UTF-8:
 - `dmt_project.yml`: `{"name": "factpull_model", "version": "1.0.0",
   "config-version": 1, "profile": "factpull", "model-paths": ["models"],
   "defaults": {"schema": <schema>}}`;
-- `profiles.yml`: `profile_document(...)`;
+- `profiles.yml`: `profile_document(...)`; for `postgres`, the password
+  line is not `safe_dump`'s but exactly
+  `      password: "<password template>"` (six spaces, the template
+  unchanged between double quotes), in the same place;
 - `models/factpull.yml`: `model_document(model, <schema>)`;
 
 where `<schema>` is `main` for `duckdb` and `public` for `postgres`. It
 returns the three absolute paths in that order. Any other file already in
 `project_dir/models` named `factpull*.yml` is deleted first.
+
+dmt renders `profiles.yml` as a Jinja template first and parses the
+result as YAML second. The template therefore turns the password into the
+inside of a double-quoted YAML string: `unicode_escape` writes
+backslashes, line breaks, control and non-ASCII characters as escapes
+that YAML also has, and `replace` writes `"` as `\x22`. For every
+password in the environment variable, rendering and then parsing the file
+gives that password unchanged, as a string; the empty string when the
+variable is not set.
 
 ## Errors
 

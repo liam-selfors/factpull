@@ -50,3 +50,26 @@ Given a workspace that "factpull build" has built from customers.csv
 When "factpull query 'select count(*) from customers'" runs
 Then it prints 3
 ```
+
+### CS-MODEL-003
+Covers: P-BUILD-MODEL
+Kind: generated-test
+
+```gherkin
+Given the real dmt command, the file "dmt" in the folder of the running
+  Python interpreter (os.path.dirname(sys.executable), links not resolved),
+  named by FACTPULL_DMT; when it is missing the test fails, it is not
+  skipped, and no fake dmt is written
+  And a workspace with customers.csv (customer_id, name), the model
+  provider "none", the target "postgres" and a postgres_url whose host is
+  127.0.0.1, whose port is one the test bound and closed again, so nothing
+  listens there, and whose password, percent-encoded in the URL, holds an
+  apostrophe, a double quote, a backslash, "#", ":" and "{{ x }}"
+When "factpull build" runs
+Then it exits 1, its stderr has "factpull: dmt plan failed" and not
+  "dmt compile failed": the real dmt accepted the project and stopped only
+  at the connection
+  And running that dmt with the one argument "compile" in model/, once with
+  FACTPULL_PG_PASSWORD set to the password and once without the variable,
+  exits 0 both times
+```
