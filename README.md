@@ -21,7 +21,7 @@ Factpull is developed spec-first with [hotdocs](https://github.com/liam-selfors/
 ## Using it
 
 ```
-pip install --pre factpull  # or: brew install liam-selfors/hotdocs/factpull
+pip install --pre factpull  # or: brew install liam-selfors/factpull/factpull
                             # add 'factpull[audio]' to read meeting recordings
 factpull init               # factpull.toml and a sources folder
 factpull build              # read, extract, model, deploy and load
