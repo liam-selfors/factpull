@@ -1,9 +1,4 @@
-# hotdocs-criterion: sha256:6365d7755326b8fd9f7225c4786edecba5ade7424e0d44ece602e04346d8340c
-"""AC-PROF-002: infer_type returns the logical type of the first matching rule.
-
-Covers: R-PROF-002
-"""
-
+# hotdocs-criterion: sha256:14e43b3b7fbb918cb8a2916528c2292b3ea1488def122bab858e9a5baedc0176
 import pytest
 
 import table_profiler
@@ -26,34 +21,14 @@ CASES = [
 ]
 
 
-def _case_id(case):
-    values, expected = case
-    text = repr(values)
-    if len(text) > 60:
-        text = text[:57] + "..."
-    return text + " -> " + expected
-
-
 @pytest.mark.parametrize(
-    "values,expected",
+    "values, expected",
     CASES,
-    ids=[_case_id(c) for c in CASES],
+    ids=[str(i) for i in range(len(CASES))],
 )
-def test_infer_type_returns_expected_type(values, expected):
-    original = list(values)
+def test_infer_type_returns_first_matching_rule(values, expected):
     result = table_profiler.infer_type(list(values))
     assert result == expected, (
-        "infer_type(" + repr(original) + ") returned " + repr(result)
+        "infer_type(" + repr(values)[:120] + ") returned " + repr(result)
         + ", expected " + repr(expected)
     )
-
-
-def test_infer_type_all_cases_together():
-    results = {}
-    for values, expected in CASES:
-        results[_case_id((values, expected))] = (
-            table_profiler.infer_type(list(values)),
-            expected,
-        )
-    mismatches = {k: v for k, v in results.items() if v[0] != v[1]}
-    assert not mismatches, "mismatched cases: " + repr(mismatches)
