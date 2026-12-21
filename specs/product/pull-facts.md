@@ -53,9 +53,15 @@ Covers: P-PULL-FACTS
 Kind: generated-test
 
 ```gherkin
-Given one source naming "ACME Corporation" and another naming "Acme Corp"
-  as the same company
+Given a workspace whose config sets the model provider to "none" and whose
+  sources folder holds three real files: "customers.csv" with a "company"
+  column naming "ACME Corporation", "accounts.csv" with a "company_name"
+  column naming "Acme Corp", and "note.vtt", a WebVTT transcript with one
+  cue that mentions neither company
+  And no reader, pipeline or party component is replaced by a fake
 When "factpull build" runs
-Then the company table holds one row for them, and the provenance table
-  links that row to both sources
+Then it exits 0 and the "party" table holds exactly one "organization" row
+  for the two names, with 2 members
+  And the "party_member" table links that row's "party_id" to one table row
+  of "sources/customers.csv" and one of "sources/accounts.csv"
 ```
