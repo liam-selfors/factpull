@@ -16,7 +16,10 @@ _VERBS = [
     ("report", "report-task", "Decisions this week and open action items"),
     ("review", "report-task", "List claims stated with low confidence"),
     ("history", "report-task", "Show every value an entity's claims have had"),
+    ("eval", "eval-task", "Score extraction and disagreements against answer keys"),
 ]
+
+_USAGE = "usage: factpull <verb> [args]"
 
 
 def verbs():
@@ -30,22 +33,11 @@ def _default_tool_root():
     return os.path.dirname(path)
 
 
-def _usage_line():
-    return "usage: factpull <verb> [args]"
-
-
-def _print_usage():
-    print(_usage_line())
-    for verb, _slug, description in _VERBS:
-        print(f"  {verb:<8} {description}")
-
-
 def _load(slug, tool_root):
     module_name = slug.replace("-", "_")
-    directory = os.path.join(tool_root, "gen", slug)
-    path = os.path.join(directory, module_name + ".py")
+    path = os.path.join(tool_root, "gen", slug, module_name + ".py")
     if not os.path.isfile(path):
-        raise ImportError(f"no module {module_name} in {tool_root}/gen/{slug}")
+        raise FileNotFoundError(f"no module {module_name} in {tool_root}/gen/{slug}")
     spec = importlib.util.spec_from_file_location(module_name, path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[module_name] = module
@@ -54,20 +46,23 @@ def _load(slug, tool_root):
 
 
 def main(argv, *, tool_root=None):
-    if tool_root is None:
-        tool_root = _default_tool_root()
+    argv = list(argv)
     if not argv or argv[0] in ("help", "--help", "-h"):
-        _print_usage()
+        print(_USAGE)
+        for verb, _slug, description in _VERBS:
+            print(f"  {verb:<8} {description}")
         return 0
     first = argv[0]
     if first in ("--version", "-V"):
         print(f"factpull {VERSION}")
         return 0
-    routes = {verb: slug for verb, slug, _desc in _VERBS}
+    routes = {verb: slug for verb, slug, _description in _VERBS}
     if first not in routes:
         print(f"factpull: unknown verb {first}", file=sys.stderr)
-        print(_usage_line(), file=sys.stderr)
+        print(_USAGE, file=sys.stderr)
         return 3
+    if tool_root is None:
+        tool_root = _default_tool_root()
     slug = routes[first]
     try:
         module = _load(slug, tool_root)

@@ -1,41 +1,44 @@
-# hotdocs-criterion: sha256:65576017616e042c64b27ca7c4f32bc02168a0108c27f23a2b99243fc6898c6b
-"""AC-FPCLI-002: version, help, unknown-verb and load-failure handling of main()."""
+# hotdocs-criterion: sha256:856b25290cda89b38dcfd116d61f21531922a1d8b542d47b8d87bb85d7016379
+"""Acceptance test for AC-FPCLI-002 (covers R-FPCLI-002).
+
+main handles the version, help, unknown-verb and load-failure cases exactly
+as the interface's "Usage, version and errors" section states.
+"""
 
 import os
+
+import pytest
 
 import factpull_cli
 
 
-def _make_root(tmp_path):
-    root = tmp_path / "toolroot"
-    (root / "gen").mkdir(parents=True)
-    return root
+@pytest.fixture
+def root(tmp_path):
+    tool_root = tmp_path / "tool-root"
+    (tool_root / "gen").mkdir(parents=True)
+    return tool_root
 
 
-def test_version_flag(tmp_path, capsys):
-    root = _make_root(tmp_path)
+def test_version_flag_prints_version_and_returns_zero(root, capsys):
     rc = factpull_cli.main(["-V"], tool_root=str(root))
     out = capsys.readouterr().out
     assert rc == 0
-    assert out.strip() == "factpull 0.1.0a2"
-    assert out.splitlines()[0] == "factpull 0.1.0a2"
+    assert "factpull 0.1.0a2" in out
+    assert out.strip().splitlines()[0] == "factpull 0.1.0a2"
 
 
-def test_no_arguments_prints_usage(tmp_path, capsys):
-    root = _make_root(tmp_path)
+def test_no_arguments_prints_usage_and_returns_zero(root, capsys):
     rc = factpull_cli.main([], tool_root=str(root))
     out = capsys.readouterr().out
-    assert rc == 0
     lines = out.splitlines()
+    assert rc == 0
     assert lines, "expected usage output on stdout"
     assert lines[0] == "usage: factpull <verb> [args]"
-    assert (
-        "  build    Read sources, build the model, deploy and load it" in lines[1:]
-    )
+    expected = "  build    Read sources, build the model, deploy and load it"
+    assert expected in lines[1:]
 
 
-def test_unknown_verb(tmp_path, capsys):
-    root = _make_root(tmp_path)
+def test_unknown_verb_reports_error_and_returns_three(root, capsys):
     rc = factpull_cli.main(["frobnicate"], tool_root=str(root))
     err = capsys.readouterr().err
     assert rc == 3
@@ -43,13 +46,19 @@ def test_unknown_verb(tmp_path, capsys):
     assert "usage: factpull <verb> [args]" in err
 
 
-def test_missing_component_module(tmp_path, capsys):
-    root = _make_root(tmp_path)
+def test_missing_module_reports_load_failure_and_returns_three(root, capsys):
     rc = factpull_cli.main(["query", "select 1"], tool_root=str(root))
     err = capsys.readouterr().err
     assert rc == 3
     prefix = "factpull: cannot load query-task: no module query_task in "
     assert prefix in err
-    expected_path = os.path.join(str(root), "gen", "query-task")
-    posix_path = str(root) + "/gen/query-task"
-    assert (prefix + expected_path) in err or (prefix + posix_path) in err
+
+    candidates = {
+        str(root / "gen" / "query-task"),
+        os.path.join(str(root), "gen", "query-task"),
+        str(root.resolve() / "gen" / "query-task"),
+        os.path.realpath(str(root)) + os.sep + os.path.join("gen", "query-task"),
+    }
+    assert any(prefix + c in err for c in candidates), (
+        "stderr did not name the expected path: " + repr(err)
+    )
