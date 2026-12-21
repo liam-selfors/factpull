@@ -18,7 +18,8 @@ built by keyword with fields in the order of `interface/data/RowBatch.md`:
 `RowBatch(entity: str, columns: list[str], types: list[str], rows:
 list[list[str | None]], provenance: list[ProvenanceRow])` and
 `ProvenanceRow(entity: str, entity_key: str, field: str, source_id: str,
-location: str, quote: str, confidence: float)`. `ProvenanceRow` is
+location: str, quote: str, confidence: float)`. `RowBatch.provenance` is
+annotated `Iterable[ProvenanceRow]`. `ProvenanceRow` is
 declared with `slots=True`, since a build holds one per loaded cell. `load` returns the number of rows
 inserted per entity, plus the key `factpull_provenance`.
 
@@ -58,7 +59,11 @@ rows (converted cells) to a CSV file in a temporary directory created by
 runs `COPY <table> (<columns>) FROM '<file>' (FORMAT csv, HEADER false,
 DELIMITER ',', QUOTE '"', ESCAPE '"', NULL '', ALLOW_QUOTED_NULLS false,
 AUTO_DETECT false, NEW_LINE '\n', MAX_LINE_SIZE 100000000)`
-inside the transaction. The file is written as UTF-8 with rows ended by `\n`; a cell that cannot
+inside the transaction. Rows are converted and written to the file one
+at a time, and each batch's `provenance` is iterated exactly once and
+written as it goes, so `load` never holds all converted rows of a table,
+or all provenance rows, at once. The provenance count returned is the
+number of rows iterated. The file is written as UTF-8 with rows ended by `\n`; a cell that cannot
 be encoded (such as an unpaired surrogate) raises `LoadError`. In that
 file a `None` cell is written as nothing
 and every other cell as its text inside double quotes, with each `"`

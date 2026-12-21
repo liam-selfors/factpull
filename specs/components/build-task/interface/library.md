@@ -77,7 +77,9 @@ An entity's `RowBatch` has the entity's field names as `columns`, their
 types as `types`, and one row per table row: the table's cells in column
 order, preceded by the 1-based row number as text when the model gave the
 entity a surrogate key. For each non-`None` cell of a table column there
-is one `ProvenanceRow`: `entity` the entity name; `entity_key` the row's
+is one `ProvenanceRow`, made lazily: the batch's `provenance` is a
+generator that yields them in row order, then column order, so the build
+never holds one object per cell. Each `ProvenanceRow` has `entity` the entity name; `entity_key` the row's
 primary key values joined by `|`; `field` the field name; `source_id` the
 table's source id; `location` `row <n>, column <source_name>` (`n`
 1-based), with ` of sheet <sheet>` appended for Excel; `quote` the cell

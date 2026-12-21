@@ -10,4 +10,6 @@
 ```
 
 `types[i]` is the logical type of `columns[i]`; every row has
-`len(columns)` cells.
+`len(columns)` cells. `provenance` may be a `list` or any iterable that
+can be iterated once, such as a generator, so a caller need not hold one
+`ProvenanceRow` per cell in memory.

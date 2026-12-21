@@ -54,3 +54,4 @@ None.
 
 - Initial draft.
 - DuckDB loads in bulk through COPY from a temporary CSV file; `ProvenanceRow` uses slots (2026-12-21).
+- Provenance may be a one-pass iterable; rows and provenance are streamed to the COPY file (2026-12-21).
