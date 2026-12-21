@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:d47f89d749c8e4be9299fedac9c61207a9a6aa859e540ba0d9bc7cdd1e66e82c",
+  "spec_bundle_hash": "sha256:f559c685d25b88ea7c9186a906de5850386181e02a45aeb6b3779cb18bb67e12",
   "spec_bundle_parts": {
-    "spec": "sha256:28a3c9143489afe8ee6c5c3c1fdecaff53ba8ffa7aeea091e54ce6fead805624",
-    "dependency_code": "sha256:a1a20f97751c35477a8c03086f8e7d44717a1d54a378c2b8eb136180150b12c2"
+    "spec": "sha256:af1369d80c9ac909bd4f50aba75e6da02bf199bef940fa8a36f94c542ac5c749",
+    "dependency_code": "sha256:4f5bca11c8ff04374d27faaa0cf137ca02cfdd53eea98ea1aee00bdea4745320"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 6,
+  "attempts": 7,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-21T02:46:32Z",
-  "verification_run_id": "party-resolver-attempt-6",
+  "generated_at": "2026-12-21T03:21:41Z",
+  "verification_run_id": "party-resolver-attempt-7",
   "verification_report": {
     "component_id": "comp-party-resolver",
     "criteria": [
@@ -91,7 +91,7 @@
       "R-PARTY-004": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8617886178861789,
+    "mutation_score": 0.8839285714285714,
     "mutation_error": null,
     "assets": [
       {
