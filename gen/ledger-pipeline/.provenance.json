@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:f105fbc5fa22de6e30f072ca50b345279a7107b25ae3023f3785c3fac5525281",
+  "spec_bundle_hash": "sha256:f3dc827e4239296317d2d685962b54ed6eb7a8cd77a18ac268f002044d27a8f3",
   "spec_bundle_parts": {
     "spec": "sha256:094ba65ec79aac1b66d04c9c65a4a290cf4d4bd603b817212197c75f2fbbe96f",
-    "dependency_code": "sha256:4a287cd2dab6cc5d8c53aaa127db74660ac5dbe9a1e0fe827b5e453f590c4ecc"
+    "dependency_code": "sha256:9b9743cc0d888963c28b722a4fe1e508ab3c737958e5c6e1a058d530e7bae964"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-20T18:29:22Z",
+  "generated_at": "2026-12-21T01:24:11Z",
   "verification_run_id": "ledger-pipeline-attempt-15",
   "verification_report": {
     "component_id": "comp-ledger-pipeline",
@@ -45,73 +45,37 @@
         "id": "AC-LPIPE-001",
         "covers": "R-LPIPE-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-LPIPE-002",
         "covers": "R-LPIPE-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-LPIPE-003",
         "covers": "R-LPIPE-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-LPIPE-004",
         "covers": "R-LPIPE-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-LPIPE-005",
         "covers": "R-LPIPE-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-LPIPE-006",
         "covers": "R-LPIPE-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -149,7 +113,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
