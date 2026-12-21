@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "factpull"
-version = "0.1.0a1"
+version = "0.1.0a2"
 description = "Pull facts from structured, semi-structured and unstructured sources into a working dmt data model."
 readme = "README.md"
 requires-python = ">=3.11"
