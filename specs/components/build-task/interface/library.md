@@ -9,7 +9,8 @@ main(argv: list[str], *, repo_root: str = ".") -> int
 DMT_ENV = "FACTPULL_DMT"
 ```
 
-`argv` is `["build"]` optionally followed by `--workspace DIR`. Every
+`argv` is `["build"]` optionally followed by `--workspace DIR` and
+`--force`, in any order. Every
 dependency is reached through dependency loading with `repo_root`. The
 `dmt` command run is `os.environ["FACTPULL_DMT"]` when set, else `dmt`.
 
@@ -26,6 +27,18 @@ dependency is reached through dependency loading with `repo_root`. The
    `.xml`; log sources are those of kind `log`; every other source is
    skipped. Steps 3 to 5 run only when there is a table, tree or log
    source.
+2a. Up to date: unless `--force` was given, the build stops here, prints
+   `Nothing changed since the last build` to stdout and returns 0, when
+   all of these hold: `<workspace>/.factpull/state.json` and
+   `<workspace>/.factpull/build.json` exist; `source-discovery`
+   `compare(sources, <state.json>)` has empty `new`, `changed` and
+   `removed`; `build.json`'s `config_sha256` equals the lowercase hex
+   SHA-256 of `<workspace>/factpull.toml`'s bytes; its `factpull` equals
+   the current *factpull version*; and, when `config.output.target` is
+   `duckdb`, the file `config.output.duckdb_path` exists. The factpull
+   version is `importlib.metadata.version("factpull")`, or `unknown`
+   when that raises `PackageNotFoundError`. A `build.json` that is not a
+   JSON object with those two string keys counts as missing.
 3. Tables: for a table source, `tabular-reader` `read_table(path)` for
    `.csv` and `.tsv`; for `.xlsx`, `read_table(path, sheet)` for each
    name of `list_sheets(path)`. For a tree source, `tree-flattener`
@@ -69,7 +82,10 @@ dependency is reached through dependency loading with `repo_root`. The
    followed by the conversation pipeline's batches.
 9. Test: `run_dmt(project_dir, ["test"])`.
 10. State: `source-discovery` `save_state(sources, <workspace>/.factpull/state.json)`
-    with every discovered source.
+    with every discovered source, then write `<workspace>/.factpull/build.json`
+    as `json.dumps({"config_sha256": ..., "factpull": ...}, indent=2,
+    sort_keys=True) + "\n"`. Neither is written when an earlier step
+    fails, so a failed build is never treated as up to date.
 
 ## Rows and provenance
 

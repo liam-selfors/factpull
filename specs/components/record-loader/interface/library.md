@@ -57,23 +57,25 @@ rows in bulk, not with parameterized `INSERT` statements: it writes the
 rows (converted cells) to a CSV file in a temporary directory created by
 `tempfile.TemporaryDirectory()` and removed before `load` returns, then
 runs `COPY <table> (<columns>) FROM '<file>' (FORMAT csv, HEADER false,
-DELIMITER ',', QUOTE '"', ESCAPE '"', NULL '', ALLOW_QUOTED_NULLS false,
+DELIMITER ',', QUOTE '"', ESCAPE '"', NULL '\N', ALLOW_QUOTED_NULLS false,
 AUTO_DETECT false, NEW_LINE '\n', MAX_LINE_SIZE 100000000)`
 inside the transaction. Rows are converted and written to the file one
 at a time, and each batch's `provenance` is iterated exactly once and
 written as it goes, so `load` never holds all converted rows of a table,
 or all provenance rows, at once. The provenance count returned is the
-number of rows iterated. The file is written as UTF-8 with rows ended by `\n`; a cell that cannot
+number of rows iterated. An exception raised while iterating
+`provenance` rolls the transaction back and is raised as `LoadError`
+whose message contains the exception's message. The file is written as UTF-8 with rows ended by `\n`; a cell that cannot
 be encoded (such as an unpaired surrogate) raises `LoadError`. In that
-file a `None` cell is written as nothing
+file a `None` cell is written as `\N` without quotes
 and every other cell as its text inside double quotes, with each `"`
 doubled; a cell's text is `true` or `false` for a `bool`, `isoformat()`
 for a `date`, `isoformat(sep=" ")` for a `datetime`, `repr` for a
 `float`, and `str` otherwise. So `None`, the empty string, quotes, commas,
 line breaks (`\n`, `\r\n`, `\r`) and cells up to 50 MB all load exactly,
-in any row. A table with no rows gets no `COPY`, and a table with exactly one
-column is inserted with parameterized `INSERT` statements instead (a
-`None` there would be a blank CSV line).
+in any row. A table with no rows gets no `COPY`. Every table, whatever its number
+of columns, goes through `COPY`; since every non-`None` cell is quoted,
+a text cell `\N` loads as that text.
 For `postgres`, `load` connects to `postgres_url` and inserts with
 parameterized `INSERT` statements. A failure to connect or any database error raises
 `LoadError` whose message contains the database's message; the

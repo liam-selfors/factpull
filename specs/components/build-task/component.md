@@ -54,3 +54,4 @@ None.
 - Passes the tables to the conversation pipeline for parties and cross-source checks (2026-12-12).
 - JSON, JSON Lines and XML sources load as tables through tree-reader and tree-flattener, with JSON-pointer provenance (2026-12-20).
 - Log sources load as tables through log-reader and tree-flattener, located by line (2026-12-20).
+- Skips the whole build when no source, the config and the factpull version changed since the last successful build; `--force` rebuilds (2026-12-21).
