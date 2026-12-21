@@ -78,3 +78,25 @@ Then it exits 1, its stderr has "factpull: dmt plan failed" and not
   FACTPULL_PG_PASSWORD set to the password and once without the variable,
   exits 0 both times
 ```
+
+### CS-MODEL-004
+Covers: P-BUILD-MODEL
+Kind: generated-test
+
+```gherkin
+Given the real dmt command, found as in CS-MODEL-003, with no fake dmt
+  And the environment variable FACTPULL_TEST_SECRET set to "leaked-value-123"
+  And a workspace with the model provider "none", the target "duckdb" with
+  duckdb_path "factpull.duckdb" in the workspace, and two sources:
+  "t.csv", whose header row, written with csv.writer, is "id",
+  "{{ env_var('FACTPULL_TEST_SECRET') }}", "{% if x %}" and "{# note #}",
+  with one row "1", "a", "b", "c";
+  and "{{ 7*7 }}.csv" with the header "k" and the row "1"
+When "factpull build" runs
+Then it exits 0, and in the DuckDB file the comments of table t's four
+  columns, in order (duckdb_columns(), column "comment", by column_index), are 'From column "' + <that header> + '".'
+  exactly, and the comment of one table (duckdb_tables(), column "comment") contains "{{ 7*7 }}.csv"
+  And after running that dmt in model/ with the arguments "erd", "export",
+  "--format", "mermaid", "--out", <workspace>/erd.mmd, which exits 0, no file under the
+  workspace, read as bytes, contains b"leaked-value-123"
+```

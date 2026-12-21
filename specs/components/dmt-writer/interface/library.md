@@ -60,7 +60,8 @@ The *password template* is this text, exactly (backslashes included):
 
 `write_project` creates `project_dir` and `project_dir/models` if needed
 and writes, each with `yaml.safe_dump(doc, sort_keys=False,
-allow_unicode=True, default_flow_style=False)` in UTF-8:
+allow_unicode=True, default_flow_style=False)` and then *made literal*,
+in UTF-8:
 
 - `dmt_project.yml`: `{"name": "factpull_model", "version": "1.0.0",
   "config-version": 1, "profile": "factpull", "model-paths": ["models"],
@@ -68,15 +69,25 @@ allow_unicode=True, default_flow_style=False)` in UTF-8:
 - `profiles.yml`: `profile_document(...)`; for `postgres`, the password
   line is not `safe_dump`'s but exactly
   `      password: "<password template>"` (six spaces, the template
-  unchanged between double quotes), in the same place;
+  unchanged between double quotes), in the same place, put in after the
+  rest of the file is made literal;
 - `models/factpull.yml`: `model_document(model, <schema>)`;
 
 where `<schema>` is `main` for `duckdb` and `public` for `postgres`. It
 returns the three absolute paths in that order. Any other file already in
 `project_dir/models` named `factpull*.yml` is deleted first.
 
-dmt renders `profiles.yml` as a Jinja template first and parses the
-result as YAML second. The template therefore turns the password into the
+dmt renders every one of these files as a Jinja template first and parses
+the result as YAML second. The strings in them come from sources, model
+answers and the config, so none of them may act as a template. *Making
+literal* is one rule for the whole text of a file, whatever field a
+string is in: every `{` that is directly followed by `{`, `%` or `#`
+is replaced with `{% raw %}{{% endraw %}`, for each such `{` of the
+original text (`{{{` followed by `x` has two). No template expression is
+left except the password template, and rendering and then parsing the
+file gives exactly the document that was written.
+
+The password template turns the password into the
 inside of a double-quoted YAML string: `unicode_escape` writes
 backslashes, line breaks, control and non-ASCII characters as escapes
 that YAML also has, and `replace` writes `"` as `\x22`. For every

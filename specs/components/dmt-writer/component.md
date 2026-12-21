@@ -24,6 +24,9 @@ quote, a backslash or a line break would break the file or change value.
 Jinja's `tojson` is not enough: it writes characters outside the basic
 plane as surrogate pairs, which YAML does not join.
 
+Text is made literal over the whole file, not field by field, so a field
+added later is covered too.
+
 ## Scope
 
 **In scope:** the three files, their exact content, the DuckDB and PostgreSQL profiles. **Out of scope:** running dmt (dmt-runner); loading rows (record-loader).
@@ -61,3 +64,4 @@ None.
 - Initial draft.
 - Foreign key names over 63 characters are shortened with a hash suffix (2026-12-21).
 - `profiles.yml` for PostgreSQL survives being rendered before it is parsed, with any password (2026-12-21).
+- No text from a source, a model answer or the config is rendered as a template by dmt (2026-12-21).
