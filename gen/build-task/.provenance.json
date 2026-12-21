@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:0f9ea1c071f66146d9784843c66f09992149914c916856de261c6e6fe27ea2b1",
+  "spec_bundle_hash": "sha256:37accba463bf204b0191d52ba3d29c135f4e3f4f261f9c37113a939e0737dcb3",
   "spec_bundle_parts": {
-    "spec": "sha256:5eca64c6960747f876154068cb00975900271fab5a1c88c1a2b9697dc1e61754",
-    "dependency_code": "sha256:53558d23b58726c513b2d1489c20b25306c844bee43ce9dcedf226ae90ed379b"
+    "spec": "sha256:1928f837cbc982fc69a75fcd54463537ec39bd026d4aba88c87d8db2e2b9864b",
+    "dependency_code": "sha256:f23c77bd92f589dc080d9aee377d861295ad3d63a9f168773d0eb1c79120607e"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 33,
+  "attempts": 34,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-21T06:02:57Z",
-  "verification_run_id": "build-task-attempt-33",
+  "generated_at": "2026-12-21T08:15:47Z",
+  "verification_run_id": "build-task-attempt-34",
   "verification_report": {
     "component_id": "comp-build-task",
     "criteria": [
@@ -126,7 +126,7 @@
       "R-BUILD-003": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8709677419354839,
+    "mutation_score": 0.8695652173913043,
     "mutation_error": null,
     "assets": [
       {
