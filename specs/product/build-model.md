@@ -33,11 +33,16 @@ Kind: generated-test
 ```gherkin
 Given a workspace with customers.csv (customer_id, name, email) and
   orders.csv (order_id, customer_id, total) where every orders.customer_id
-  appears in customers.customer_id
-When "factpull build" runs with the default DuckDB target
-Then it exits 0, model/models/factpull.yml declares entities customers and orders
-  with a foreign key from orders.customer_id to customers, and "dmt test" in
-  model/ reports 0 failed tests
+  appears in customers.customer_id, the model provider "none", and the
+  target "duckdb" with duckdb_path "factpull.duckdb" in the workspace
+  And the real dmt command, found as in CS-MODEL-003, with no fake dmt
+When "factpull build" runs
+Then it exits 0, and model/models/factpull.yml, read with yaml.safe_load,
+  has entities customers and orders in its "entities" list, orders having
+  one "foreign_keys" item with columns ["customer_id"], references
+  "ref('customers')" and referenced_columns ["customer_id"]
+  And running that dmt with the one argument "test" in model/ exits 0 and
+  prints "0 failed, 0 errored"
 ```
 
 ### CS-MODEL-002
