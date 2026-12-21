@@ -1,0 +1,302 @@
+{
+  "spec_bundle_hash": "sha256:c46ae2690ca20a4fd965131f8619c1e20a644a7a221d9771ac0ed2d25bb975bc",
+  "spec_bundle_parts": {
+    "spec": "sha256:d756f78878308bc1cb85d98f5d58f46be41497b9752ed7326bcdb4b172e113ea",
+    "dependency_code": "sha256:469f86e7f43a11918d244c9d2b88fc7e4e017a0752673b9dbb63a944c64bfa1c"
+  },
+  "model_pin": "claude-opus-5-5",
+  "prompt_version": "v12",
+  "retry_feedback": null,
+  "generation": {
+    "mode": "single",
+    "generator_version": "generator@3.2.0+v12",
+    "transcript_sha256": null,
+    "turns": 1,
+    "tool_calls": 0,
+    "isolation": null
+  },
+  "attempts": 1,
+  "attempt_history": [
+    {
+      "number": 1,
+      "outcome": "passed",
+      "retry_feedback": [],
+      "error_category": null,
+      "failed_requirements": [],
+      "transcript_sha256": null
+    }
+  ],
+  "pipeline_version": "v1",
+  "gate_versions": {
+    "compiler": "criterion-compiler@1.0.0",
+    "generated_test": "generated_test@3.0.0",
+    "verifier": "verifier-orchestrator@5.0.0",
+    "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
+    "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
+    "generator": "generator@3.2.0+v12"
+  },
+  "provenance_hit": false,
+  "generated_at": "2026-12-21T17:03:57Z",
+  "verification_run_id": "eval-task-attempt-1",
+  "verification_report": {
+    "component_id": "comp-eval-task",
+    "criteria": [
+      {
+        "id": "AC-EVAL-001",
+        "covers": "R-EVAL-001",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
+      },
+      {
+        "id": "AC-EVAL-002",
+        "covers": "R-EVAL-003",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
+      },
+      {
+        "id": "AC-EVAL-003",
+        "covers": "R-EVAL-004",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
+      },
+      {
+        "id": "AC-EVAL-004",
+        "covers": "R-EVAL-002",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
+      },
+      {
+        "id": "AC-EVAL-005",
+        "covers": "R-EVAL-005",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
+      }
+    ],
+    "requirement_results": {
+      "R-EVAL-001": "pass",
+      "R-EVAL-002": "pass",
+      "R-EVAL-003": "pass",
+      "R-EVAL-004": "pass",
+      "R-EVAL-005": "pass"
+    },
+    "interface_drift": false,
+    "mutation_score": 0.8805970149253731,
+    "mutation_error": null,
+    "mutation_threshold": 0.8,
+    "mutation_mutants": 134,
+    "mutation_killed": 118,
+    "mutation_survivors": [
+      "eval_task.py:51: existing_file and os.path.realpath(existing_file) == os.path.realpath(path) -> existing_file or os.path.realpath(existing_file) == os.path.realpath(path)",
+      "eval_task.py:68: not isinstance(data, dict) or not isinstance(data.get('cases'), list) -> not isinstance(data, dict) and (not isinstance(data.get('cases'), list))",
+      "eval_task.py:542: not argv or argv[0] != 'eval' -> not argv and argv[0] != 'eval'",
+      "eval_task.py:50: existing is not None -> existing is None",
+      "eval_task.py:51: os.path.realpath(existing_file) == os.path.realpath(path) -> os.path.realpath(existing_file) != os.path.realpath(path)",
+      "eval_task.py:120: types == ['*'] -> types != ['*']",
+      "eval_task.py:181: False -> True",
+      "eval_task.py:134: True -> False",
+      "eval_task.py:170: False -> True",
+      "eval_task.py:258: True -> False",
+      "eval_task.py:179: target is not None and _groups_match(link['all'], target['text']) -> target is not None or _groups_match(link['all'], target['text'])",
+      "eval_task.py:215: _fits(scope['types'], e['entity_type']) and scope['source'] in e['sources'] -> _fits(scope['types'], e['entity_type']) or scope['source'] in e['sources']",
+      "eval_task.py:624: result or 0 -> result and 0",
+      "eval_task.py:200: not item.get('no_participant') or e['participant_id'] is None -> not item.get('no_participant') and e['participant_id'] is None",
+      "eval_task.py:200: e['participant_id'] is None -> e['participant_id'] is not None",
+      "eval_task.py:682: False -> True"
+    ],
+    "assets": [
+      {
+        "kind": "python",
+        "path": ".",
+        "definition_sha256": null,
+        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+        "versions": {
+          "python": "3.14.10",
+          "packages": {
+            "anyio": "4.16.0",
+            "av": "18.1.1",
+            "beautifulsoup4": "4.15.0",
+            "click": "8.5.1",
+            "ctranslate2": "4.9.4",
+            "duckdb": "2.0.0",
+            "et-xmlfile": "2.0.0",
+            "faster-whisper": "1.2.1",
+            "filelock": "4.7.0",
+            "flatbuffers": "26.12.11",
+            "fsspec": "2026.9.0",
+            "h11": "0.16.0",
+            "hf-xet": "1.8.2",
+            "httpcore2": "2.18.1",
+            "httpx2": "2.18.1",
+            "huggingface-hub": "2.8.0",
+            "idna": "3.22",
+            "iniconfig": "2.3.1",
+            "lxml": "6.2.1",
+            "numpy": "2.5.5",
+            "onnxruntime": "1.32.0",
+            "openpyxl": "3.1.5",
+            "packaging": "26.4",
+            "pluggy": "1.7.0",
+            "protobuf": "7.37.1",
+            "psycopg": "3.3.9",
+            "pygments": "2.21.0",
+            "pypdf": "7.4.2",
+            "pytest": "9.2.0",
+            "python-docx": "1.2.0",
+            "pyyaml": "6.0.3",
+            "soupsieve": "4.1.6",
+            "tokenizers": "0.23.3",
+            "tqdm": "4.70.2",
+            "truststore": "0.10.5",
+            "typing-extensions": "4.16.0"
+          }
+        },
+        "lockfile_sha256": null
+      }
+    ],
+    "drivers": [],
+    "overall": "pass"
+  },
+  "license_scan": {
+    "component_id": "comp-eval-task",
+    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
+    "evaluated": false,
+    "reason": "no-reference-corpus",
+    "similarity_score": null,
+    "block_threshold": null,
+    "blocked": false,
+    "matches": [],
+    "notified": false,
+    "notification_delivery_error": null,
+    "cache_hit": false
+  },
+  "secret_scan": {
+    "scope": "full",
+    "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
+    "flagged": true,
+    "matches": [
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "specs/components/fact-ledger/acceptance/AC-LED-003.md",
+        "line": 14
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "specs/components/ledger-pipeline/acceptance/AC-LPIPE-001.md",
+        "line": 27
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "verification/fact-ledger/generated-test/test_ac_led_003.py",
+        "line": 59
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "verification/fp-records/generated-test/test_ac_rec_007.py",
+        "line": 54
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
+        "line": 133
+      }
+    ],
+    "allowed": [],
+    "digests": [
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "verification/fp-records/generated-test/test_ac_rec_005.py",
+        "line": 45
+      }
+    ],
+    "unused_allowlist_entries": [],
+    "notified": false,
+    "notification_delivery_error": null,
+    "cache_hit": false
+  },
+  "assets": [
+    {
+      "kind": "python",
+      "path": ".",
+      "definition_sha256": null,
+      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+      "versions": {
+        "python": "3.14.10",
+        "packages": {
+          "anyio": "4.16.0",
+          "av": "18.1.1",
+          "beautifulsoup4": "4.15.0",
+          "click": "8.5.1",
+          "ctranslate2": "4.9.4",
+          "duckdb": "2.0.0",
+          "et-xmlfile": "2.0.0",
+          "faster-whisper": "1.2.1",
+          "filelock": "4.7.0",
+          "flatbuffers": "26.12.11",
+          "fsspec": "2026.9.0",
+          "h11": "0.16.0",
+          "hf-xet": "1.8.2",
+          "httpcore2": "2.18.1",
+          "httpx2": "2.18.1",
+          "huggingface-hub": "2.8.0",
+          "idna": "3.22",
+          "iniconfig": "2.3.1",
+          "lxml": "6.2.1",
+          "numpy": "2.5.5",
+          "onnxruntime": "1.32.0",
+          "openpyxl": "3.1.5",
+          "packaging": "26.4",
+          "pluggy": "1.7.0",
+          "protobuf": "7.37.1",
+          "psycopg": "3.3.9",
+          "pygments": "2.21.0",
+          "pypdf": "7.4.2",
+          "pytest": "9.2.0",
+          "python-docx": "1.2.0",
+          "pyyaml": "6.0.3",
+          "soupsieve": "4.1.6",
+          "tokenizers": "0.23.3",
+          "tqdm": "4.70.2",
+          "truststore": "0.10.5",
+          "typing-extensions": "4.16.0"
+        }
+      },
+      "lockfile_sha256": null
+    }
+  ],
+  "drivers": []
+}
