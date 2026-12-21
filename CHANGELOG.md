@@ -5,6 +5,23 @@ All notable changes to Factpull are listed here. Factpull follows
 alpha (`0.1.0aN`), any release may change commands, `factpull.toml` or
 the tables it builds.
 
+## 0.1.0a3 (unreleased)
+
+### Added
+- `factpull export erd` writes the model as a Mermaid ERD (or DBML,
+  PlantUML, DOT or SVG); `factpull export dbt` writes dbt sources,
+  staging models and, with `--contracts`, contracts.
+
+### Fixed
+- Text from sources (column headers, file and sheet names, accepted
+  values) and from the model's answers that contains `{{`, `{%` or `{#`
+  now reaches the model, the database comments and the exports exactly
+  as written.
+- Building into PostgreSQL works again: the password in the generated
+  `profiles.yml` survives dmt's reading of the file, and a URL whose user,
+  password or database name holds an unencoded `/`, `?`, `#` or `@` is
+  refused with a message that never shows the password.
+
 ## 0.1.0a2 (2026-12-21)
 
 ### Added
