@@ -9,7 +9,8 @@ Given a real PostgreSQL server the test starts and stops itself: "initdb" and "p
   test fails, it is not skipped, and psycopg is not faked. The cluster is made with
   initdb -D <dir> -U factpull -A trust -E UTF8 --no-sync, in a directory from tempfile.mkdtemp(dir="/tmp")
   (a socket path must be short), and started with pg_ctl -w and the options
-  "-h 127.0.0.1 -p <a free port> -k <that directory> -F"; it is stopped with -m immediate and its
+  "-h 127.0.0.1 -p <a free port> -k <that directory> -F", both with LC_ALL=C in their environment
+  (without it the macOS server does not start); it is stopped with -m immediate and its
   directory removed even when the test fails
   And tables public.accounts (account_id INTEGER PRIMARY KEY, zone_id INTEGER, CONSTRAINT fk_zone
   FOREIGN KEY to zones) and public.zones (zone_id INTEGER PRIMARY KEY, parent_id INTEGER, CONSTRAINT
