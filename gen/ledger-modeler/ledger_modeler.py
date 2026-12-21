@@ -1,4 +1,4 @@
-"""Ledger Modeler: turns the fact ledger and detected discrepancies into tables."""
+"""Ledger Modeler: turns the fact ledger and detection results into tables."""
 
 import importlib.util
 import os
@@ -7,13 +7,63 @@ import sys
 FIXED = ("extraction_run", "observation", "claim", "claim_value", "discrepancy",
          "discrepancy_observation", "audit_event", "open_discrepancy")
 
-_KINDS = ["unstable", "value_conflict", "superseded", "low_support", "dropped",
-          "contradiction", "cross_source"]
-_STATUSES = ["open", "accepted", "resolved"]
 
-# Per table, in FIXED order: (key fields, [(name, type, nullable, accepted_values)])
-_TABLES = (
-    (["run_id"], [
+def _get(obj, name):
+    if isinstance(obj, dict):
+        return obj[name]
+    return getattr(obj, name)
+
+
+def _tool_root():
+    here = os.path.dirname(os.path.abspath(__file__))
+    while True:
+        if os.path.basename(here) == "gen":
+            return os.path.dirname(here)
+        parent = os.path.dirname(here)
+        if parent == here:
+            return here
+        here = parent
+
+
+def _load_dep(slug, repo_root):
+    name = slug.replace("-", "_")
+    directory = os.path.join(repo_root, "gen", slug)
+    if not os.path.isdir(directory):
+        directory = os.path.join(_tool_root(), "gen", slug)
+    path = os.path.realpath(os.path.join(directory, name + ".py"))
+    existing = sys.modules.get(name)
+    existing_file = getattr(existing, "__file__", None) if existing is not None else None
+    if existing_file and os.path.realpath(existing_file) == path:
+        return existing
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _names(reserved):
+    taken = set(reserved)
+    used = set()
+    result = {}
+    for base in FIXED:
+        candidate = base
+        n = 2
+        while candidate in taken or candidate in used:
+            candidate = "%s_%d" % (base, n)
+            n += 1
+        used.add(candidate)
+        result[base] = candidate
+    return result
+
+
+_KIND_VALUES = ["unstable", "value_conflict", "superseded", "low_support",
+                "dropped", "contradiction", "cross_source"]
+_STATUS_VALUES = ["open", "accepted", "resolved"]
+
+# (name, type, nullable, accepted_values)
+_TABLES = {
+    "extraction_run": (["run_id"], [
         ("run_id", "string", False, None),
         ("kind", "string", False, None),
         ("source_id", "string", False, None),
@@ -24,7 +74,7 @@ _TABLES = (
         ("output_digest", "string", False, None),
         ("started_at", "timestamp_tz", False, None),
     ]),
-    (["observation_id"], [
+    "observation": (["observation_id"], [
         ("observation_id", "string", False, None),
         ("run_id", "string", False, None),
         ("claim_key", "string", False, None),
@@ -42,7 +92,7 @@ _TABLES = (
         ("location", "string", False, None),
         ("confidence", "decimal(4,3)", False, None),
     ]),
-    (["claim_key"], [
+    "claim": (["claim_key"], [
         ("claim_key", "string", False, None),
         ("kind", "string", False, None),
         ("entity_type", "string", False, None),
@@ -55,28 +105,28 @@ _TABLES = (
         ("first_seen", "timestamp_tz", False, None),
         ("last_seen", "timestamp_tz", False, None),
     ]),
-    (["claim_key", "value"], [
+    "claim_value": (["claim_key", "value"], [
         ("claim_key", "string", False, None),
         ("value", "string", False, None),
         ("observations", "bigint", False, None),
         ("first_seen", "timestamp_tz", False, None),
         ("last_seen", "timestamp_tz", False, None),
     ]),
-    (["discrepancy_id"], [
+    "discrepancy": (["discrepancy_id"], [
         ("discrepancy_id", "string", False, None),
-        ("kind", "string", False, _KINDS),
+        ("kind", "string", False, _KIND_VALUES),
         ("claim_key", "string", False, None),
-        ("status", "string", False, _STATUSES),
+        ("status", "string", False, _STATUS_VALUES),
         ("observed_values", "string", False, None),
         ("source_ids", "string", False, None),
         ("suggested_check", "string", False, None),
         ("opened_at", "timestamp_tz", True, None),
     ]),
-    (["discrepancy_id", "observation_id"], [
+    "discrepancy_observation": (["discrepancy_id", "observation_id"], [
         ("discrepancy_id", "string", False, None),
         ("observation_id", "string", False, None),
     ]),
-    (["event_id"], [
+    "audit_event": (["event_id"], [
         ("event_id", "string", False, None),
         ("occurred_at", "timestamp_tz", False, None),
         ("discrepancy_id", "string", False, None),
@@ -86,7 +136,7 @@ _TABLES = (
         ("value", "string", True, None),
         ("fingerprint", "string", True, None),
     ]),
-    (["discrepancy_id"], [
+    "open_discrepancy": (["discrepancy_id"], [
         ("discrepancy_id", "string", False, None),
         ("kind", "string", False, None),
         ("entity_type", "string", False, None),
@@ -101,68 +151,20 @@ _TABLES = (
         ("evidence", "string", False, None),
         ("opened_at", "timestamp_tz", True, None),
     ]),
-)
+}
 
-# (from table index, from field, to table index, to field)
-_RELATIONSHIPS = (
-    (1, "run_id", 0, "run_id"),
-    (3, "claim_key", 2, "claim_key"),
-    (4, "claim_key", 2, "claim_key"),
-    (5, "discrepancy_id", 4, "discrepancy_id"),
-    (5, "observation_id", 1, "observation_id"),
-    (7, "discrepancy_id", 4, "discrepancy_id"),
-)
-
-
-def _get(obj, key):
-    if isinstance(obj, dict):
-        return obj[key]
-    return getattr(obj, key)
+# (from table, from field, to table, to field)
+_RELATIONSHIPS = [
+    ("observation", "run_id", "extraction_run", "run_id"),
+    ("claim_value", "claim_key", "claim", "claim_key"),
+    ("discrepancy", "claim_key", "claim", "claim_key"),
+    ("discrepancy_observation", "discrepancy_id", "discrepancy", "discrepancy_id"),
+    ("discrepancy_observation", "observation_id", "observation", "observation_id"),
+    ("open_discrepancy", "discrepancy_id", "discrepancy", "discrepancy_id"),
+]
 
 
-def _s(value):
-    return None if value is None else str(value)
-
-
-def _tool_root():
-    d = os.path.dirname(os.path.abspath(__file__))
-    while os.path.basename(d) != "gen" and os.path.dirname(d) != d:
-        d = os.path.dirname(d)
-    return os.path.dirname(d)
-
-
-def _load(slug, repo_root):
-    name = slug.replace("-", "_")
-    directory = os.path.join(repo_root, "gen", slug)
-    if not os.path.isdir(directory):
-        directory = os.path.join(_tool_root(), "gen", slug)
-    path = os.path.realpath(os.path.join(directory, name + ".py"))
-    existing = sys.modules.get(name)
-    existing_file = getattr(existing, "__file__", None)
-    if existing_file is not None and os.path.realpath(existing_file) == path:
-        return existing
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-def _names(reserved):
-    used = set(reserved)
-    final = []
-    for name in FIXED:
-        chosen = name
-        n = 2
-        while chosen in used:
-            chosen = f"{name}_{n}"
-            n += 1
-        used.add(chosen)
-        final.append(chosen)
-    return final
-
-
-def _fact_value(value):
+def _value_text(value):
     if value is None:
         return None
     if isinstance(value, bool):
@@ -170,182 +172,152 @@ def _fact_value(value):
     return str(value)
 
 
+def _num(value):
+    return str(value)
+
+
+def _location_text(evidence):
+    loc = _get(evidence, "location")
+    return "chars %s-%s" % (_get(loc, "start"), _get(loc, "end"))
+
+
 def model_ledger(ledger, detection, *, reserved=(), repo_root="."):
-    fpr = _load("fp-records", repo_root)
-    rl = _load("record-loader", repo_root)
+    fp_records = _load_dep("fp-records", repo_root)
+    record_loader = _load_dep("record-loader", repo_root)
 
     names = _names(reserved)
 
-    runs = _get(ledger, "runs")
-    observations = _get(ledger, "observations")
-    events = _get(ledger, "events")
-    claims = _get(detection, "claims")
-    values = _get(detection, "values")
-    discrepancies = _get(detection, "discrepancies")
+    runs = list(_get(ledger, "runs"))
+    observations = list(_get(ledger, "observations"))
+    events = list(_get(ledger, "events"))
+    claims = list(_get(detection, "claims"))
+    values = list(_get(detection, "values"))
+    discrepancies = list(_get(detection, "discrepancies"))
 
     source_ids = sorted({_get(r, "source_id") for r in runs})
 
     entity_types = []
-    for name, (key, fields) in zip(names, _TABLES):
-        entity_types.append(fpr.EntityType(
-            name=name,
+    for base in FIXED:
+        key, fields = _TABLES[base]
+        entity_types.append(fp_records.EntityType(
+            name=names[base],
             description=None,
             primary_key=list(key),
-            fields=[fpr.Field(name=fn, type=ft, nullable=fnull, description=None,
-                              accepted_values=None if acc is None else list(acc))
-                    for fn, ft, fnull, acc in fields],
+            fields=[
+                fp_records.Field(name=fname, type=ftype, nullable=fnull,
+                                 description=None,
+                                 accepted_values=list(acc) if acc is not None else None)
+                for fname, ftype, fnull, acc in fields
+            ],
             source_ids=list(source_ids),
         ))
 
     relationships = []
-    for fi, ff, ti, tf in _RELATIONSHIPS:
-        relationships.append(fpr.Relationship(
-            name=f"{names[fi]}_{ff}",
-            from_entity=names[fi],
-            from_fields=[ff],
-            to_entity=names[ti],
-            to_fields=[tf],
+    for from_t, from_f, to_t, to_f in _RELATIONSHIPS:
+        relationships.append(fp_records.Relationship(
+            name="%s_%s" % (names[from_t], from_f),
+            from_entity=names[from_t],
+            from_fields=[from_f],
+            to_entity=names[to_t],
+            to_fields=[to_f],
             nullable=False,
         ))
 
-    model = fpr.LogicalModel(entity_types=entity_types, relationships=relationships)
+    model = fp_records.LogicalModel(entity_types=entity_types,
+                                    relationships=relationships)
 
-    # extraction_run
-    run_rows = [[
-        str(_get(r, "run_id")),
-        str(_get(r, "kind")),
-        str(_get(r, "source_id")),
-        str(_get(r, "content_hash")),
-        str(_get(r, "model")),
-        str(_get(r, "prompt_version")),
-        str(_get(r, "pass_no")),
-        str(_get(r, "output_digest")),
-        str(_get(r, "started_at")),
-    ] for r in runs]
+    rows = {base: [] for base in FIXED}
 
-    # observation
+    for r in runs:
+        rows["extraction_run"].append([
+            _get(r, "run_id"), _get(r, "kind"), _get(r, "source_id"),
+            _get(r, "content_hash"), _get(r, "model"), _get(r, "prompt_version"),
+            _num(_get(r, "pass_no")), _get(r, "output_digest"),
+            _get(r, "started_at"),
+        ])
+
     obs_by_id = {}
-    obs_rows = []
     for o in observations:
         fact = _get(o, "fact")
-        ev = _get(fact, "evidence")
-        loc = _get(ev, "location")
-        location = f"chars {_get(loc, 'start')}-{_get(loc, 'end')}"
-        source_id = str(_get(ev, "source_id"))
-        quote = str(_get(ev, "quote"))
-        message_id = _s(_get(o, "message_id"))
-        obs_by_id[_get(o, "observation_id")] = (source_id, quote, message_id, location)
-        obs_rows.append([
-            str(_get(o, "observation_id")),
-            str(_get(o, "run_id")),
-            str(_get(o, "claim_key")),
-            source_id,
-            message_id,
-            str(_get(fact, "kind")),
-            str(_get(fact, "entity_type")),
-            str(_get(fact, "entity_name")),
-            _s(_get(fact, "attribute")),
-            _fact_value(_get(fact, "value")),
-            _s(_get(fact, "relation")),
-            _s(_get(fact, "target_type")),
-            _s(_get(fact, "target_name")),
-            quote,
-            location,
-            str(_get(ev, "confidence")),
+        evidence = _get(fact, "evidence")
+        obs_by_id[_get(o, "observation_id")] = o
+        rows["observation"].append([
+            _get(o, "observation_id"), _get(o, "run_id"), _get(o, "claim_key"),
+            _get(evidence, "source_id"), _get(o, "message_id"),
+            _get(fact, "kind"), _get(fact, "entity_type"), _get(fact, "entity_name"),
+            _get(fact, "attribute"), _value_text(_get(fact, "value")),
+            _get(fact, "relation"), _get(fact, "target_type"),
+            _get(fact, "target_name"), _get(evidence, "quote"),
+            _location_text(evidence), _num(_get(evidence, "confidence")),
         ])
 
-    # claim
     claim_by_key = {}
-    claim_rows = []
     for c in claims:
         claim_by_key[_get(c, "claim_key")] = c
-        claim_rows.append([
-            str(_get(c, "claim_key")),
-            str(_get(c, "kind")),
-            str(_get(c, "entity_type")),
-            str(_get(c, "entity_name")),
-            _s(_get(c, "subject")),
-            _s(_get(c, "target_name")),
-            _s(_get(c, "current_value")),
-            str(_get(c, "support")),
-            str(_get(c, "runs")),
-            str(_get(c, "first_seen")),
-            str(_get(c, "last_seen")),
+        rows["claim"].append([
+            _get(c, "claim_key"), _get(c, "kind"), _get(c, "entity_type"),
+            _get(c, "entity_name"), _get(c, "subject"), _get(c, "target_name"),
+            _get(c, "current_value"), _num(_get(c, "support")),
+            _num(_get(c, "runs")), _get(c, "first_seen"), _get(c, "last_seen"),
         ])
 
-    # claim_value
-    value_rows = [[
-        str(_get(v, "claim_key")),
-        str(_get(v, "value")),
-        str(_get(v, "observations")),
-        str(_get(v, "first_seen")),
-        str(_get(v, "last_seen")),
-    ] for v in values]
+    for v in values:
+        rows["claim_value"].append([
+            _get(v, "claim_key"), _get(v, "value"),
+            _num(_get(v, "observations")), _get(v, "first_seen"),
+            _get(v, "last_seen"),
+        ])
 
-    # discrepancy, discrepancy_observation, open_discrepancy
-    disc_rows = []
-    link_rows = []
-    open_rows = []
     for d in discrepancies:
-        observed = " / ".join(str(x) for x in _get(d, "values"))
-        obs_ids = _get(d, "observation_ids")
-        disc_rows.append([
-            str(_get(d, "discrepancy_id")),
-            str(_get(d, "kind")),
-            str(_get(d, "claim_key")),
-            str(_get(d, "status")),
-            observed,
-            ", ".join(str(x) for x in _get(d, "source_ids")),
-            str(_get(d, "suggested_check")),
-            _s(_get(d, "opened_at")),
+        observed = " / ".join(_get(d, "values"))
+        obs_ids = list(_get(d, "observation_ids"))
+        rows["discrepancy"].append([
+            _get(d, "discrepancy_id"), _get(d, "kind"), _get(d, "claim_key"),
+            _get(d, "status"), observed, ", ".join(_get(d, "source_ids")),
+            _get(d, "suggested_check"), _get(d, "opened_at"),
         ])
         for oid in obs_ids:
-            link_rows.append([str(_get(d, "discrepancy_id")), str(oid)])
-        if _get(d, "status") == "open":
-            claim = claim_by_key[_get(d, "claim_key")]
-            lines = []
-            for oid in obs_ids:
-                source_id, quote, message_id, location = obs_by_id[oid]
-                where = f"message {message_id}" if message_id is not None else location
-                lines.append(f'{source_id} [{where}]: "{quote}"')
-            open_rows.append([
-                str(_get(d, "discrepancy_id")),
-                str(_get(d, "kind")),
-                str(_get(claim, "entity_type")),
-                str(_get(claim, "entity_name")),
-                _s(_get(claim, "subject")),
-                _s(_get(claim, "target_name")),
-                _s(_get(claim, "current_value")),
-                observed,
-                str(_get(claim, "support")),
-                str(_get(claim, "runs")),
-                str(_get(d, "suggested_check")),
-                "\n".join(lines),
-                _s(_get(d, "opened_at")),
-            ])
+            rows["discrepancy_observation"].append([_get(d, "discrepancy_id"), oid])
 
-    # audit_event
-    event_rows = [[
-        str(_get(e, "event_id")),
-        str(_get(e, "at")),
-        str(_get(e, "discrepancy_id")),
-        str(_get(e, "action")),
-        str(_get(e, "actor")),
-        _s(_get(e, "note")),
-        _s(_get(e, "value")),
-        _s(_get(e, "fingerprint")),
-    ] for e in events]
+    for e in events:
+        rows["audit_event"].append([
+            _get(e, "event_id"), _get(e, "at"), _get(e, "discrepancy_id"),
+            _get(e, "action"), _get(e, "actor"), _get(e, "note"),
+            _get(e, "value"), _get(e, "fingerprint"),
+        ])
 
-    all_rows = (run_rows, obs_rows, claim_rows, value_rows, disc_rows,
-                link_rows, event_rows, open_rows)
+    for d in discrepancies:
+        if _get(d, "status") != "open":
+            continue
+        claim = claim_by_key[_get(d, "claim_key")]
+        lines = []
+        for oid in _get(d, "observation_ids"):
+            o = obs_by_id[oid]
+            evidence = _get(_get(o, "fact"), "evidence")
+            message_id = _get(o, "message_id")
+            if message_id is not None:
+                where = "message %s" % message_id
+            else:
+                where = _location_text(evidence)
+            lines.append('%s [%s]: "%s"' % (_get(evidence, "source_id"), where,
+                                            _get(evidence, "quote")))
+        rows["open_discrepancy"].append([
+            _get(d, "discrepancy_id"), _get(d, "kind"),
+            _get(claim, "entity_type"), _get(claim, "entity_name"),
+            _get(claim, "subject"), _get(claim, "target_name"),
+            _get(claim, "current_value"), " / ".join(_get(d, "values")),
+            _num(_get(claim, "support")), _num(_get(claim, "runs")),
+            _get(d, "suggested_check"), "\n".join(lines), _get(d, "opened_at"),
+        ])
 
     batches = []
-    for name, (_key, fields), rows in zip(names, _TABLES, all_rows):
-        batches.append(rl.RowBatch(
-            entity=name,
+    for base in FIXED:
+        _, fields = _TABLES[base]
+        batches.append(record_loader.RowBatch(
+            entity=names[base],
             columns=[f[0] for f in fields],
             types=[f[1] for f in fields],
-            rows=rows,
+            rows=rows[base],
             provenance=[],
         ))
 
