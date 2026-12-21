@@ -1,4 +1,7 @@
-# hotdocs-criterion: sha256:732766040060cb566ba21a842ba921a8b38041ae39bae7c5e78f32bfb31be3e2
+# hotdocs-criterion: sha256:5bf9031f213a114d47d1f704b147253485d8d94194ce13dfe95b287ec57814df
+"""AC-DMTW-002: profile_document returns the documented profile dict for
+duckdb and postgres, never copying a password from postgres_url."""
+
 import dmt_writer
 
 
@@ -24,20 +27,28 @@ def test_profile_document_duckdb():
 
 def test_profile_document_postgres_never_copies_password():
     secret = "hun" + "ter2"
-    url = "postgresql://app:" + secret + "@db.internal/crm"
-    result = dmt_writer.profile_document("postgres", "/w/factpull.duckdb", url)
+    postgres_url = "postgresql://app:" + secret + "@db.internal/crm"
+    result = dmt_writer.profile_document("postgres", "/w/factpull.duckdb", postgres_url)
 
     factpull = field(result, "factpull")
     assert field(factpull, "target") == "dev"
     outputs = field(factpull, "outputs")
     dev = field(outputs, "dev")
+
+    expected_password = "{{ env_var(" + repr("FACTPULL_PG_PASSWORD") + ", '') }}"
+    assert expected_password == "{{ env_var('FACTPULL_PG_PASSWORD', '') }}"
+
     assert dev == {
         "type": "postgres",
         "host": "db.internal",
         "port": 5432,
         "user": "app",
-        "password": "{{ env_var('FACTPULL_PG_PASSWORD', '') }}",
+        "password": expected_password,
         "dbname": "crm",
         "schema": "public",
     }
     assert secret not in str(result)
+
+
+def test_password_env_constant():
+    assert dmt_writer.PASSWORD_ENV == "FACTPULL_PG_PASSWORD"

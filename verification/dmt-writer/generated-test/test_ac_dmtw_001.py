@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:88b537efeed7fbfc2dc89f28f75b9bba56ea71878e16cd07803effaba6ceaaa1
+# hotdocs-criterion: sha256:0859faf518495152aa7e4fba3f3fe35e4fb39988cb9f09749145195d69083f36
 import importlib.util
 import os
 import sys
@@ -15,132 +15,131 @@ def load_module(path, module_name):
     return module
 
 
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
 def _tool_root():
     gen = next(p for p in Path(dmt_writer.__file__).resolve().parents if p.name == "gen")
     return gen.parent
 
 
-def _fp_records_path(root):
-    base = root / "gen" / "fp-records"
+def _load_fp_records(repo_root):
+    base = Path(repo_root) / "gen" / "fp-records"
     flat = base / "fp_records.py"
-    if flat.is_file():
-        return flat
-    return base / "fp_records" / "__init__.py"
-
-
-def _load_fp_records(root):
-    path = _fp_records_path(root).resolve()
+    path = flat if flat.is_file() else base / "fp_records" / "__init__.py"
     existing = sys.modules.get("fp_records")
     if existing is not None:
         existing_file = getattr(existing, "__file__", None)
-        if existing_file and Path(existing_file).resolve() == path:
+        if existing_file and os.path.realpath(existing_file) == os.path.realpath(str(path)):
             return existing
     return load_module(str(path), "fp_records")
 
 
-def test_model_document_matches_described_shape():
-    root = _tool_root()
-    fp = _load_fp_records(root)
-
-    customers = fp.EntityType(
-        name="customers",
-        description="Rows of c.csv.",
-        primary_key=["customer_id"],
-        fields=[
-            fp.Field(
-                name="customer_id",
-                type="integer",
-                nullable=False,
-                description='From column "id".',
-            ),
-            fp.Field(
-                name="segment",
-                type="string(16)",
-                nullable=True,
-                accepted_values=["a", "b"],
-            ),
-        ],
-    )
-    orders = fp.EntityType(
-        name="orders",
-        description=None,
-        primary_key=["order_id"],
-        fields=[
-            fp.Field(name="order_id", type="integer", nullable=False),
-            fp.Field(name="customer_id", type="integer", nullable=True),
-        ],
-    )
-    rel = fp.Relationship(
-        name="orders_customer_id",
-        from_entity="orders",
-        from_fields=["customer_id"],
-        to_entity="customers",
-        to_fields=["customer_id"],
-    )
-    model = fp.LogicalModel(entity_types=[customers, orders], relationships=[rel])
-
-    d = dmt_writer.model_document(model, "main", repo_root=str(root))
-
-    expected = {
-        "version": 1,
-        "entities": [
+def _build_model(fp_records):
+    d = {
+        "entity_types": [
             {
                 "name": "customers",
-                "schema": "main",
                 "description": "Rows of c.csv.",
-                "columns": [
+                "primary_key": ["customer_id"],
+                "fields": [
                     {
                         "name": "customer_id",
                         "type": "integer",
                         "nullable": False,
                         "description": 'From column "id".',
+                        "accepted_values": None,
                     },
                     {
                         "name": "segment",
                         "type": "string(16)",
                         "nullable": True,
-                        "description": "",
+                        "description": None,
                         "accepted_values": ["a", "b"],
                     },
                 ],
-                "primary_key": ["customer_id"],
             },
             {
                 "name": "orders",
-                "schema": "main",
-                "description": "",
-                "columns": [
+                "description": None,
+                "primary_key": ["order_id"],
+                "fields": [
                     {
                         "name": "order_id",
                         "type": "integer",
                         "nullable": False,
-                        "description": "",
+                        "description": None,
+                        "accepted_values": None,
                     },
                     {
                         "name": "customer_id",
                         "type": "integer",
                         "nullable": True,
-                        "description": "",
+                        "description": None,
+                        "accepted_values": None,
                     },
-                ],
-                "primary_key": ["order_id"],
-                "foreign_keys": [
-                    {
-                        "name": "fk_orders_orders_customer_id",
-                        "columns": ["customer_id"],
-                        "references": "ref('customers')",
-                        "referenced_columns": ["customer_id"],
-                    }
                 ],
             },
         ],
+        "relationships": [
+            {
+                "name": "orders_customer_id",
+                "from_entity": "orders",
+                "from_fields": ["customer_id"],
+                "to_entity": "customers",
+                "to_fields": ["customer_id"],
+            }
+        ],
     }
+    return fp_records.model_from_dict(d)
 
-    assert d == expected
+
+EXPECTED = {
+    "version": 1,
+    "entities": [
+        {
+            "name": "customers",
+            "schema": "main",
+            "description": "Rows of c.csv.",
+            "columns": [
+                {"name": "customer_id", "type": "integer", "nullable": False,
+                 "description": 'From column "id".'},
+                {"name": "segment", "type": "string(16)", "nullable": True,
+                 "description": "", "accepted_values": ["a", "b"]},
+            ],
+            "primary_key": ["customer_id"],
+        },
+        {
+            "name": "orders",
+            "schema": "main",
+            "description": "",
+            "columns": [
+                {"name": "order_id", "type": "integer", "nullable": False, "description": ""},
+                {"name": "customer_id", "type": "integer", "nullable": True, "description": ""},
+            ],
+            "primary_key": ["order_id"],
+            "foreign_keys": [
+                {
+                    "name": "fk_orders_orders_customer_id",
+                    "columns": ["customer_id"],
+                    "references": "ref('customers')",
+                    "referenced_columns": ["customer_id"],
+                }
+            ],
+        },
+    ],
+}
+
+
+def test_model_document_matches_described_dict():
+    repo_root = str(_tool_root())
+    fp_records = _load_fp_records(repo_root)
+    model = _build_model(fp_records)
+
+    d = dmt_writer.model_document(model, "main", repo_root=repo_root)
+
+    assert d == EXPECTED
     assert list(d["entities"][0]["columns"][1].keys()) == [
-        "name",
-        "type",
-        "nullable",
-        "description",
-        "accepted_values",
+        "name", "type", "nullable", "description", "accepted_values",
     ]

@@ -1,6 +1,7 @@
-# hotdocs-criterion: sha256:b31ce4758b20c256f6c0ae30775fd7516364a2465b5e9f875dd810a936df441e
+# hotdocs-criterion: sha256:627e1433fe3f8b5f20360f482f85de31efa455de1a1aa1e3bacd48353dbdb612
+"""AC-DMTW-004: WriteError is raised for each listed error case, before any file is written."""
+
 import importlib.util
-import os
 import sys
 from pathlib import Path
 
@@ -30,12 +31,10 @@ def _fp_records():
     flat = base / "fp_records.py"
     path = flat if flat.is_file() else base / "fp_records" / "__init__.py"
     existing = sys.modules.get("fp_records")
-    if existing is not None and getattr(existing, "__file__", None):
-        try:
-            if Path(existing.__file__).resolve() == path.resolve():
-                return existing
-        except OSError:
-            pass
+    if existing is not None:
+        existing_file = getattr(existing, "__file__", None)
+        if existing_file and Path(existing_file).resolve() == path.resolve():
+            return existing
     return load_module(str(path), "fp_records")
 
 
@@ -55,16 +54,9 @@ def _one_entity_model():
                             "nullable": False,
                             "description": "",
                             "accepted_values": None,
-                        },
-                        {
-                            "name": "email",
-                            "type": "string(320)",
-                            "nullable": True,
-                            "description": "",
-                            "accepted_values": None,
-                        },
+                        }
                     ],
-                    "source_ids": ["sources/customers.csv"],
+                    "source_ids": [],
                 }
             ],
             "relationships": [],
@@ -72,14 +64,14 @@ def _one_entity_model():
     )
 
 
-def _ghost_model():
+def _model_with_ghost_relationship():
     fp = _fp_records()
     return fp.model_from_dict(
         {
             "entity_types": [
                 {
                     "name": "orders",
-                    "description": "An order.",
+                    "description": "Orders.",
                     "primary_key": ["order_id"],
                     "fields": [
                         {
@@ -114,19 +106,10 @@ def _ghost_model():
     )
 
 
-def _files_under(root):
-    found = []
-    for dirpath, _dirnames, filenames in os.walk(root):
-        for name in filenames:
-            found.append(os.path.join(dirpath, name))
-    return found
-
-
 def test_unknown_target_raises_and_writes_nothing(tmp_path):
     model = _one_entity_model()
     project_dir = tmp_path / "project"
     project_dir.mkdir()
-    assert _files_under(str(project_dir)) == []
 
     with pytest.raises(dmt_writer.WriteError) as excinfo:
         dmt_writer.write_project(
@@ -135,11 +118,12 @@ def test_unknown_target_raises_and_writes_nothing(tmp_path):
 
     assert isinstance(excinfo.value, ValueError)
     assert "mysql" in str(excinfo.value)
-    assert _files_under(str(project_dir)) == []
+    files = [p for p in project_dir.rglob("*") if p.is_file()]
+    assert files == []
 
 
-def test_relationship_to_missing_entity_type_raises():
-    model = _ghost_model()
+def test_relationship_to_missing_entity_raises():
+    model = _model_with_ghost_relationship()
 
     with pytest.raises(dmt_writer.WriteError) as excinfo:
         dmt_writer.model_document(model, "main", repo_root=_repo_root())

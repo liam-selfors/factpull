@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:b20d4d49c8b470c46c6b9990c2aa219ab1bbd4e965486c3d383c263a4c75d519
+# hotdocs-criterion: sha256:c4df6ccc2028dcd4519bee93000f6c8045e112a39dc072a7aa00bddfea8e53f4
 import importlib.util
 import os
 import sys
@@ -17,64 +17,71 @@ def load_module(path, module_name):
     return module
 
 
-def _fp_records():
-    gen = next(p for p in Path(dmt_writer.__file__).resolve().parents if p.name == "gen")
-    base = gen / "fp-records"
-    if (base / "fp_records.py").is_file():
-        path = base / "fp_records.py"
-    else:
-        path = base / "fp_records" / "__init__.py"
+def _fp_records_path():
+    candidates = []
+    repo_gen = Path(os.getcwd()) / "gen" / "fp-records"
+    if repo_gen.is_dir():
+        candidates.append(repo_gen)
+    tool_gen = next(
+        (p for p in Path(dmt_writer.__file__).resolve().parents if p.name == "gen"),
+        None,
+    )
+    if tool_gen is not None:
+        candidates.append(tool_gen / "fp-records")
+    for base in candidates:
+        flat = base / "fp_records.py"
+        if flat.is_file():
+            return flat
+        pkg = base / "fp_records" / "__init__.py"
+        if pkg.is_file():
+            return pkg
+    raise AssertionError("fp-records module not found")
+
+
+def _load_fp_records():
+    path = _fp_records_path()
     existing = sys.modules.get("fp_records")
     if existing is not None and getattr(existing, "__file__", None):
-        if Path(existing.__file__).resolve() == path.resolve():
+        if os.path.realpath(existing.__file__) == os.path.realpath(str(path)):
             return existing
     return load_module(str(path), "fp_records")
 
 
 def _build_model():
-    fp_records = _fp_records()
-    return fp_records.model_from_dict(
-        {
-            "entity_types": [
-                {
-                    "name": "t",
-                    "primary_key": ["id"],
-                    "fields": [
-                        {"name": "id", "type": "integer", "nullable": False},
-                    ],
-                }
-            ],
-            "relationships": [],
-        }
-    )
+    fp = _load_fp_records()
+    field = fp.Field(name="id", type="integer", nullable=False)
+    entity = fp.EntityType(name="t", primary_key=["id"], fields=[field])
+    return fp.LogicalModel(entity_types=[entity])
 
 
-def test_ac_dmtw_003_write_project_files_and_cleanup(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
+def test_write_project_writes_files_and_removes_stale_factpull_ymls(tmp_path):
     model = _build_model()
 
     project_dir = tmp_path / "out" / "model"
     models_dir = project_dir / "models"
     models_dir.mkdir(parents=True)
-    old = models_dir / "factpull_old.yml"
-    keep = models_dir / "keep.yml"
-    old.write_text("old: true\n", encoding="utf-8")
-    keep.write_text("keep: true\n", encoding="utf-8")
+    old_file = models_dir / "factpull_old.yml"
+    keep_file = models_dir / "keep.yml"
+    old_file.write_text("version: 1\n", encoding="utf-8")
+    keep_file.write_text("keep: true\n", encoding="utf-8")
 
-    result = dmt_writer.write_project(model, str(project_dir), "duckdb", "/w/f.duckdb", "")
+    result = dmt_writer.write_project(
+        model, str(project_dir), "duckdb", "/w/f.duckdb", ""
+    )
 
-    assert isinstance(result, list)
+    result = list(result)
     assert len(result) == 3
-    for p in result:
-        assert os.path.isabs(p)
     expected = [
         project_dir / "dmt_project.yml",
         project_dir / "profiles.yml",
-        models_dir / "factpull.yml",
+        project_dir / "models" / "factpull.yml",
     ]
-    assert [os.path.realpath(p) for p in result] == [os.path.realpath(str(e)) for e in expected]
+    for got, want in zip(result, expected):
+        assert os.path.isabs(str(got))
+        assert os.path.realpath(str(got)) == os.path.realpath(str(want))
 
-    project_doc = yaml.safe_load((project_dir / "dmt_project.yml").read_text(encoding="utf-8"))
+    with open(expected[0], encoding="utf-8") as fh:
+        project_doc = yaml.safe_load(fh.read())
     assert project_doc == {
         "name": "factpull_model",
         "version": "1.0.0",
@@ -84,15 +91,16 @@ def test_ac_dmtw_003_write_project_files_and_cleanup(tmp_path, monkeypatch):
         "defaults": {"schema": "main"},
     }
 
-    expected_model_doc = dmt_writer.model_document(model, "main")
-    model_text = (models_dir / "factpull.yml").read_text(encoding="utf-8")
-    assert yaml.safe_load(model_text) == expected_model_doc
+    expected_doc = dmt_writer.model_document(model, "main")
+    with open(expected[2], encoding="utf-8") as fh:
+        model_text = fh.read()
+    assert yaml.safe_load(model_text) == expected_doc
     assert model_text == yaml.safe_dump(
-        expected_model_doc,
+        expected_doc,
         sort_keys=False,
         allow_unicode=True,
         default_flow_style=False,
     )
 
-    assert not old.exists()
-    assert keep.exists()
+    assert not old_file.exists()
+    assert keep_file.exists()
