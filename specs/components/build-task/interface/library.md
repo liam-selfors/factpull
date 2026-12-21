@@ -92,6 +92,33 @@ dependency is reached through dependency loading with `repo_root`. The
    (D4: every table is reloaded on each build, so a destructive plan
    loses nothing), in that order, with `env`
    `{"FACTPULL_PG_PASSWORD": <password from postgres_url, or "">}`.
+7a. Make room, for `postgres` only, after `plan` and before `apply`.
+   PostgreSQL refuses a new required column, or text that becomes a
+   number, while the previous build's rows are there. D4 allows emptying
+   them, since every row is rebuilt from the sources, but a build does it
+   only when the plan needs it. The plan is the JSON object in
+   `<project_dir>/target/plan.json`, with a list `steps` whose items have
+   a `kind`, a `relation_key` (`<schema>.<table>` or null) and `reasons`,
+   a list whose items have a `detail` object; when the file is missing or
+   is not such an object, no step needs it. A step *needs room* when its
+   `kind` is
+   - `add_column`, and a reason's detail has `requires_empty_table` true;
+   - `alter_column_type`, unless every reason's detail has `change`
+     `widening`;
+   - `alter_column_nullable`, and a reason's detail has `nullable` false;
+   - `add_constraint` or `rebuild_table`.
+
+   When a step needs room, remove `<workspace>/.factpull/build.json` if it
+   exists (so that no later build takes emptied tables for up to date),
+   then call `record-loader` `empty_tables(postgres_url, "public",
+   changed, tables)`: `changed` the table names of the steps that need
+   room, without repeats, in plan order; `tables` the model's entity
+   names, then the table names of the plan's `drop_table` steps. When it
+   returns names, print the `Emptied` line (see "Output"); from then on
+   the build has *emptied* the tables. A `LoadError` ends the build as a
+   load failure, with nothing emptied and `apply` not run.
+   Without a step that needs room, no row is touched outside `load`'s own
+   transaction.
 8. Load: `record-loader` `load(target, <db path>, postgres_url, schema,
    batches)` with `schema` `main` for `duckdb` and `public` for
    `postgres`, and one `RowBatch` per table entity, described below,
@@ -151,12 +178,15 @@ stdout, one line each, in this order:
   `<o>` is not 0, ` (<kind> <n>, ...)` from `open_by_kind`, in its key
   order, joined by `, `, follows `<o> open`
 - `Model: <e> entities, <r> relationships -> <project_dir>`
+- `Emptied <n> table(s) whose rows may not fit the new model: <name>, <name>; they stay empty until a build succeeds`,
+  only when step 7a emptied tables, with the names it returned
 - `Loaded <n> rows into <entity>` per entity, in model order
 - dmt's test output, as dmt printed it
 - `Build complete` when the dmt test result is `ok`, else `Build finished with failing tests`.
 
 Each line is printed as soon as the step it reports is done (the
-`Read` lines after step 5a, before step 6; `Model:` after step 6; each
+`Read` lines after step 5a, before step 6; `Model:` after step 6;
+`Emptied` after step 7a, before `apply` runs; each
 `Loaded` line after step 8), so the lines of completed steps are on
 stdout when a later step fails. For each source the pipeline skipped,
 `factpull: skipped <source_id>: <message>` goes to stderr after the
@@ -170,7 +200,10 @@ failed (exit <code>)` and each of its diagnostics as `  <path>:<line>:
 <severity> <code>: <message>` to stderr, or, when it has no
 diagnostic, its last 20 non-empty lines of stderr then stdout, each
 indented by two spaces, so dmt's reason is shown (for a load failure,
-`factpull: load failed: <message>`), and stop. 3 for a configuration,
+`factpull: load failed: <message>`), and stop. When step 7a has emptied
+the tables and `apply` or the load then fails, or `dmt` is not found,
+`factpull: the tables are empty until the next successful build` is the
+last line on stderr. 3 for a configuration,
 discovery, table-reading, tree-reading (`TreeReadError`) or
 log-reading (`LogReadError`) error, `dmt` not found, or a bad argument:
 print `factpull: <message>` to stderr. When no table, tree, log or conversation source exists, print

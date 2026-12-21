@@ -57,3 +57,4 @@ None.
 - Provenance may be a one-pass iterable; rows and provenance are streamed to the COPY file (2026-12-21).
 - NULL written as unquoted \N so one-column tables also use COPY; iteration errors become LoadError (2026-12-21).
 - PostgreSQL loads empty all tables in one TRUNCATE and check foreign keys at the end, so tables that refer to each other can be loaded and reloaded; a foreign key from a table of the user stops the load (2026-12-21).
+- `empty_tables` empties Factpull's PostgreSQL tables before a model change their rows may not survive (D4, 2026-12-21).
