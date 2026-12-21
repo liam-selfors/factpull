@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:1921169f003751e7be7dc0c06168ea1e2cc93eb3b6be871d90b3d28837e12fb8",
+  "spec_bundle_hash": "sha256:abd56b7d1b3605489283daa38277110dee1ff03376d147e8d12b3df4886965e9",
   "spec_bundle_parts": {
-    "spec": "sha256:0b461d0e0124bd19844e207852fe7eaf7a0754527e0f3b0729347079eff5710d",
-    "dependency_code": "sha256:3ac9ed23f984597915f08918951f911eba1bcf4b3ec0b1fd6bb32c3b29382537"
+    "spec": "sha256:16183cb11cdeb2178fd557f92790af4e8e16e41976cf66585d841fc80cba9180",
+    "dependency_code": "sha256:4bca974bf4df27ba2d9ffd6ecfc229231d81e9c3b3b79b7a43a3bfd16c213c48"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 12,
+  "attempts": 13,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-21T02:47:56Z",
-  "verification_run_id": "ledger-modeler-attempt-12",
+  "generated_at": "2026-12-21T03:23:09Z",
+  "verification_run_id": "ledger-modeler-attempt-13",
   "verification_report": {
     "component_id": "comp-ledger-modeler",
     "criteria": [
@@ -78,7 +78,7 @@
       "R-LMOD-003": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.9782608695652174,
+    "mutation_score": 0.9879518072289156,
     "mutation_error": null,
     "assets": [
       {
