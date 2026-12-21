@@ -1,4 +1,7 @@
-# hotdocs-criterion: sha256:dd24a181f58451d99a435c38966da008c4c5d6458ee7bc731fe22f2f11bec903
+# hotdocs-criterion: sha256:b4127e43824e0a13cd6b4ef53fde1e50f7986e44a046de89277240473950afea
+"""AC-PROF-009: find_relationships returns exactly the type-compatible,
+value-included relationships, sorted by (from_table, from_column)."""
+
 import table_profiler
 
 
@@ -15,11 +18,14 @@ def as_tuple(inclusion):
     )
 
 
-def test_ac_prof_009_find_relationships_respects_types_and_empty_columns():
+def test_ac_prof_009_find_relationships_respects_types_and_empty_tables():
     tables = {
         "codes": (["code"], [["1"], ["2"], ["x"]]),
         "users": (["user_id"], [["1"], ["2"]]),
-        "logins": (["login_id", "user_id", "code"], [["7", "1", "1"], ["8", "2", "x"]]),
+        "logins": (
+            ["login_id", "user_id", "code"],
+            [["7", "1", "1"], ["8", "2", "x"]],
+        ),
         "empty": (["empty_id", "user_id"], []),
     }
 
@@ -27,27 +33,34 @@ def test_ac_prof_009_find_relationships_respects_types_and_empty_columns():
     rows_by_table = {}
     for name, (columns, rows) in tables.items():
         profile = table_profiler.profile_table(
-            name, "sources/" + name + ".csv", columns, [list(r) for r in rows]
+            name, "sources/" + name + ".csv", list(columns), [list(r) for r in rows]
         )
         profiles.append(profile)
         rows_by_table[field(profile, "name")] = [list(r) for r in rows]
 
+    # Sanity: the normalized names are unchanged, so rows_by_table keys match.
+    assert sorted(rows_by_table) == ["codes", "empty", "logins", "users"]
+
     result = table_profiler.find_relationships(profiles, rows_by_table)
 
-    assert isinstance(result, list)
-    actual = [as_tuple(inclusion) for inclusion in result]
-    expected = [
+    actual = [as_tuple(inc) for inc in result]
+    assert actual == [
         ("logins", "code", "codes", "code"),
         ("logins", "user_id", "users", "user_id"),
     ]
-    assert actual == expected
 
-    expected_objects = [
+    expected = [
         table_profiler.Inclusion(
-            from_table="logins", from_column="code", to_table="codes", to_column="code"
+            from_table="logins",
+            from_column="code",
+            to_table="codes",
+            to_column="code",
         ),
         table_profiler.Inclusion(
-            from_table="logins", from_column="user_id", to_table="users", to_column="user_id"
+            from_table="logins",
+            from_column="user_id",
+            to_table="users",
+            to_column="user_id",
         ),
     ]
-    assert result == expected_objects
+    assert list(result) == expected

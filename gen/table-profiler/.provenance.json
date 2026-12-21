@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:474b02c8cd432c9e0937b047d0dbd8a8c81bd8f8a5a1b47aa00e0da405bc8126",
+  "spec_bundle_hash": "sha256:08872dda7a9a2ea5e3c80b52791384f96aa74041d619658a2f1d89e2589bf06e",
   "spec_bundle_parts": {
-    "spec": "sha256:474b02c8cd432c9e0937b047d0dbd8a8c81bd8f8a5a1b47aa00e0da405bc8126",
+    "spec": "sha256:08872dda7a9a2ea5e3c80b52791384f96aa74041d619658a2f1d89e2589bf06e",
     "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 9,
+  "attempts": 10,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-21T05:15:08Z",
-  "verification_run_id": "table-profiler-attempt-9",
+  "generated_at": "2026-12-21T05:36:12Z",
+  "verification_run_id": "table-profiler-attempt-10",
   "verification_report": {
     "component_id": "comp-table-profiler",
     "criteria": [
@@ -184,6 +184,18 @@
           "prompt_version": "v1",
           "cache_hit": false
         }
+      },
+      {
+        "id": "AC-PROF-013",
+        "covers": "R-PROF-007",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       }
     ],
     "requirement_results": {
@@ -192,10 +204,11 @@
       "R-PROF-003": "pass",
       "R-PROF-004": "pass",
       "R-PROF-005": "pass",
-      "R-PROF-006": "pass"
+      "R-PROF-006": "pass",
+      "R-PROF-007": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.9078947368421053,
+    "mutation_score": 0.9090909090909091,
     "mutation_error": null,
     "assets": [
       {

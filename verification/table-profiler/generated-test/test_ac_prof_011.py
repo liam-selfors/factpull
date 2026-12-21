@@ -1,4 +1,7 @@
-# hotdocs-criterion: sha256:c519848c72c0cd9bbecac64c620ab519e225b1d37e814712cd46f7eba95c83cd
+# hotdocs-criterion: sha256:77dabaaa26f1363403b0386b31094915aacaae7c3c5d8aa4c99d677fbe99c7ef
+"""AC-PROF-011: shorten_name keeps names of at most 63 characters and shortens
+longer ones; profile_table applies it to de-duplicated column names."""
+
 import hashlib
 
 import table_profiler
@@ -25,24 +28,13 @@ def test_profile_table_shortens_deduplicated_column_names():
     profile = table_profiler.profile_table(
         "t",
         "s.csv",
-        [
-            "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
-            "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
-        ],
+        [header, header],
         [["1", "2"]],
     )
 
-    columns = field(profile, "columns")
-    names = [field(column, "name") for column in columns]
+    names = [field(column, "name") for column in field(profile, "columns")]
 
     assert names == [
         "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
         "cccccccccccccccccccccccccccccccccccccccccccccccccccccc_71600a92",
     ]
-    for name in names:
-        assert len(name) <= 63
-
-    # The shortened name is derived from the de-duplicated name (header + "_2").
-    deduped = header + "_2"
-    expected_second = deduped[:54] + "_" + hashlib.sha256(deduped.encode("utf-8")).hexdigest()[:8]
-    assert names[1] == expected_second

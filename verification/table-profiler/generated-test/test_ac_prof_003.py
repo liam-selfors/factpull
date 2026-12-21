@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:dfe5c577ec0a3d0964078a8ab22b57ded70a4c0d384ea49cf46d73689e553c74
+# hotdocs-criterion: sha256:8248ef6e9dcb4a3dab5d029d6a188ebef8ed0845c4d50d3a655fe3ac0cd877ee
 import table_profiler
 
 
@@ -12,8 +12,8 @@ def _column(profile, name):
     return matches[0]
 
 
-def test_ac_prof_003_profile_table_names_stats_and_key():
-    profile = table_profiler.profile_table(
+def _profile():
+    return table_profiler.profile_table(
         "Customers",
         "sources/Customers.csv",
         ["Customer ID", "Name", "Email", "name"],
@@ -24,14 +24,18 @@ def test_ac_prof_003_profile_table_names_stats_and_key():
         ],
     )
 
+
+def test_ac_prof_003_table_level_fields():
+    profile = _profile()
     assert field(profile, "name") == "customers"
     assert field(profile, "row_count") == 3
     assert list(field(profile, "primary_key")) == ["customer_id"]
+    names = [field(c, "name") for c in field(profile, "columns")]
+    assert names == ["customer_id", "name", "email", "name_2"]
 
-    column_names = [field(c, "name") for c in field(profile, "columns")]
-    assert column_names == ["customer_id", "name", "email", "name_2"]
 
-    email = _column(profile, "email")
+def test_ac_prof_003_email_column_statistics():
+    email = _column(_profile(), "email")
     assert field(email, "type") == "string(16)"
     assert field(email, "nullable") is True
     assert field(email, "null_count") == 1
@@ -39,11 +43,15 @@ def test_ac_prof_003_profile_table_names_stats_and_key():
     assert field(email, "max_length") == 8
     assert field(email, "unique") is False
 
-    name = _column(profile, "name")
+
+def test_ac_prof_003_name_column_statistics():
+    name = _column(_profile(), "name")
     assert field(name, "distinct_count") == 2
     assert field(name, "unique") is False
 
-    customer_id = _column(profile, "customer_id")
+
+def test_ac_prof_003_customer_id_column():
+    customer_id = _column(_profile(), "customer_id")
     assert field(customer_id, "source_name") == "Customer ID"
     assert field(customer_id, "type") == "integer"
     assert field(customer_id, "unique") is True

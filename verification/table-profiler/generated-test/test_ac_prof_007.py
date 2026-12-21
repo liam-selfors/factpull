@@ -1,9 +1,4 @@
-# hotdocs-criterion: sha256:d500079f9f677474589c3d085818ab5b0894f2a3e9c4ac8f34cf5963c9d13a2c
-"""AC-PROF-007: infer_type returns the expected logical type at each rule's boundary.
-
-Covers: R-PROF-002
-"""
-
+# hotdocs-criterion: sha256:6fc7c3ec9a78299e25f9f33c5b33f134d49f0094127fd5db757712aafaf2e511
 import pytest
 
 import table_profiler
@@ -41,15 +36,6 @@ def _case_id(case):
     CASES,
     ids=[_case_id(c) for c in CASES],
 )
-def test_infer_type_boundary(values, expected):
+def test_infer_type_boundaries(values, expected):
     result = table_profiler.infer_type(list(values))
-    assert result == expected, (
-        "infer_type(" + repr(values[:1])[:60] + "...) returned "
-        + repr(result) + ", expected " + repr(expected)
-    )
-
-
-def test_infer_type_all_boundaries_together():
-    results = [table_profiler.infer_type(list(values)) for values, _ in CASES]
-    expected = [exp for _, exp in CASES]
-    assert results == expected
+    assert result == expected

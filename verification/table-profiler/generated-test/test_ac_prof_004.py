@@ -1,7 +1,4 @@
-# hotdocs-criterion: sha256:bc1a9381d24c5d2540003f1a4ba5b487ef7deb0a1eb75d88b9610709c1063935
-"""AC-PROF-004: profile_table chooses the primary key as the interface's
-"Profiles and keys" section states (covers R-PROF-003)."""
-
+# hotdocs-criterion: sha256:d46fcb9d10f0141dd14f5f8c7c34fc17363f1b7c53bbbf3b91509811489a8558
 import table_profiler
 
 
@@ -9,7 +6,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def test_column_named_id_is_primary_key():
+def test_primary_key_prefers_id_column():
     profile = table_profiler.profile_table(
         "orders",
         "sources/orders.csv",
@@ -19,7 +16,7 @@ def test_column_named_id_is_primary_key():
     assert list(field(profile, "primary_key")) == ["id"]
 
 
-def test_table_name_id_column_is_primary_key():
+def test_primary_key_uses_table_name_without_trailing_s_plus_id():
     profile = table_profiler.profile_table(
         "orders",
         "sources/orders.csv",
@@ -29,7 +26,7 @@ def test_table_name_id_column_is_primary_key():
     assert list(field(profile, "primary_key")) == ["order_id"]
 
 
-def test_no_key_candidate_gives_empty_primary_key():
+def test_primary_key_empty_when_no_key_candidate():
     profile = table_profiler.profile_table(
         "events",
         "sources/events.csv",

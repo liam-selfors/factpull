@@ -1,4 +1,6 @@
-# hotdocs-criterion: sha256:605e32e04e1dcee2a3e0083e3ffb7d024f089064c46a1c2aaafad88515d54082
+# hotdocs-criterion: sha256:23424fc535549447c8350505ceb667e9bd360730751a8159b5e88e8fe3dbd457
+"""AC-PROF-005: find_relationships returns exactly the orders.customer_id -> customers.customer_id inclusion."""
+
 import table_profiler
 
 
@@ -15,7 +17,7 @@ def as_tuple(inclusion):
     )
 
 
-def test_ac_prof_005_find_relationships_prefers_named_target():
+def test_find_relationships_returns_only_orders_customer_id_inclusion():
     customers_rows = [["1", "Ada"], ["2", "Bob"]]
     orders_rows = [["10", "1", "5"], ["11", "2", "7"], ["12", "1", "1"]]
     products_rows = [["1"], ["2"], ["5"]]
@@ -24,10 +26,7 @@ def test_ac_prof_005_find_relationships_prefers_named_target():
         "customers", "sources/customers.csv", ["customer_id", "name"], customers_rows
     )
     orders = table_profiler.profile_table(
-        "orders",
-        "sources/orders.csv",
-        ["order_id", "customer_id", "total"],
-        orders_rows,
+        "orders", "sources/orders.csv", ["order_id", "customer_id", "total"], orders_rows
     )
     products = table_profiler.profile_table(
         "products", "sources/products.csv", ["product_id"], products_rows
@@ -42,9 +41,8 @@ def test_ac_prof_005_find_relationships_prefers_named_target():
 
     result = table_profiler.find_relationships(profiles, rows_by_table)
 
-    result = list(result)
-    assert len(result) == 1
-    assert [as_tuple(r) for r in result] == [
+    result_list = list(result)
+    assert [as_tuple(inc) for inc in result_list] == [
         ("orders", "customer_id", "customers", "customer_id")
     ]
 
@@ -54,4 +52,4 @@ def test_ac_prof_005_find_relationships_prefers_named_target():
         to_table="customers",
         to_column="customer_id",
     )
-    assert result == [expected]
+    assert result_list == [expected]

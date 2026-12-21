@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:9f1ae955ef4da70149861839097373d5e949d26f29f354d3cd3e1dbe6659fd1c
+# hotdocs-criterion: sha256:a1eaa2dcb9366c470c620646022e354981d9a0c672a8f4615b93e5f01050cb71
 import pytest
 
 import table_profiler
@@ -22,9 +22,10 @@ CASES = [
 
 
 @pytest.mark.parametrize(
-    "values, expected",
+    "values,expected",
     CASES,
     ids=[str(i) for i in range(len(CASES))],
 )
-def test_ac_prof_002_infer_type(values, expected):
-    assert table_profiler.infer_type(list(values)) == expected
+def test_infer_type_returns_expected_type(values, expected):
+    result = table_profiler.infer_type(list(values))
+    assert result == expected, (values[:4] if len(values) <= 4 else values, result)
