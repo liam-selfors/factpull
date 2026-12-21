@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:c7c2bfdf7d06d4c0ab616e99ab7ff3da0378aa08cb662fbd99581281ebb690ec",
+  "spec_bundle_hash": "sha256:9501fbd01e00af38eacce00cb13fdf11abd5a20f20060b432956a08e0873fce7",
   "spec_bundle_parts": {
-    "spec": "sha256:5baa2ead31bed771c819fcfaba50e4383e4c91457567547d1e45bd6f4d41a9c0",
-    "dependency_code": "sha256:28ab67b38fc18dd3d4f3c87d23b94681f9db5eb381008546c5ca2a21bb14204c"
+    "spec": "sha256:ec4f1a533793d0aa53ccaa196a2e474f02821c0d96c482cf6b7285c3c2049e34",
+    "dependency_code": "sha256:235d6ca3c8ef3b9a3a403db71060fc0ae6cefb8b3a8b9e53b9fb55f1d0531940"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 7,
+  "attempts": 8,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-20T16:24:15Z",
-  "verification_run_id": "conv-modeler-attempt-7",
+  "generated_at": "2026-12-21T01:20:16Z",
+  "verification_run_id": "conv-modeler-attempt-8",
   "verification_report": {
     "component_id": "comp-conv-modeler",
     "criteria": [
@@ -91,7 +91,7 @@
       "R-CMOD-004": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.9791666666666666,
+    "mutation_score": 0.9705882352941176,
     "mutation_error": null,
     "assets": [
       {
@@ -161,7 +161,7 @@
         "rule_id": "Hex High Entropy String",
         "risk_tier": "low",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 126
+        "line": 133
       }
     ],
     "allowed": [],
