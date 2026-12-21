@@ -12,7 +12,7 @@ sealed: false
 
 ## Purpose
 
-The `report` and `review` verbs. `report` prints the decisions made in a window of days (a week by default) and every action item still open, each with its quoted evidence and the open discrepancies about it, as text for a person or JSON for an agent. `review` lists the claims that no observation states with enough confidence, weakest first, with their evidence, so a person can check them.
+The `report` and `review` verbs. `report` prints the decisions made in a window of days (a week by default) and every action item still open, each with its quoted evidence and the open discrepancies about it, as text for a person or JSON for an agent. `review` lists the claims that no observation states with enough confidence, weakest first, with their evidence, so a person can check them. `history` shows, for one entity, every value each claim about it has had: when it was said, in which source and quote, and whether it comes from an earlier version of a source.
 
 ## Scope
 
@@ -49,3 +49,4 @@ None.
 ## Change log
 
 - Initial draft (2026-12-21).
+- `history` verb: values over time per claim (2026-12-21).

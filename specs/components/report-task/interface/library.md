@@ -19,7 +19,7 @@ is the date part of `now`.
 
 ## Arguments
 
-`argv[0]` is the verb, `report` or `review`.
+`argv[0]` is the verb, `report`, `review` or `history`.
 
 - `["report"]` followed, in any order, by `--since DATE`, `--until
   DATE`, `--json` and `--workspace DIR`. A `DATE` is exactly
@@ -28,6 +28,9 @@ is the date part of `now`.
   `--json` and `--workspace DIR`. `CONFIDENCE` is a number that
   `float` reads, greater than 0 and at most 1; without `--below` it is
   `0.7`.
+- `["history"]` followed, in any order, by `NAME` (the one argument
+  that is neither an option nor an option's value), and optionally
+  `--type TYPE`, `--json` and `--workspace DIR`.
 
 The report's window is `since` to `until`, both included. With neither
 option, `until` is today and `since` is 6 days before it; with only
@@ -36,12 +39,13 @@ option, `until` is today and `since` is 6 days before it; with only
 
 Arguments are checked before anything else is read. An unknown option,
 an option missing its value, an option given twice, any other
-argument, a `DATE` or `CONFIDENCE` that is not as stated, or a `since`
+argument, a missing `NAME`, a `DATE` or `CONFIDENCE` that is not as stated, or a `since`
 after `until`, prints exactly the verb's usage line to stderr, prints
 nothing to stdout, and returns 3:
 
 - `factpull: usage: factpull report [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--json] [--workspace DIR]\n`
 - `factpull: usage: factpull review [--below CONFIDENCE] [--json] [--workspace DIR]\n`
+- `factpull: usage: factpull history NAME [--type TYPE] [--json] [--workspace DIR]\n`
 
 ## Errors
 
@@ -58,6 +62,8 @@ code given:
 - the database lacks any of the tables `claim`, `observation`,
   `extraction_run` and `discrepancy`: `no claims in <path>; build with
   conversation or document sources first`, 1;
+- `history` when no entity matches (see "History"): `no entity
+  named <NAME>`, 1;
 - a `duckdb` error or a `LedgerError`: `str()` of it with each run of
   whitespace holding a newline replaced by one space, stripped, 1.
 
@@ -224,3 +230,69 @@ dict with these keys in this order: `claim_key`, `kind`, `entity_type`,
 `entity_name`, `subject`, `target_name`, `current_value`, `confidence`
 (a float) and `evidence` (a list of dicts with the evidence item's keys
 in the order above). Return 0.
+
+## History
+
+The entities are the current claims of `kind` `entity` whose
+`normalize(entity_name)` equals `normalize(NAME)` and, with `--type`,
+whose `normalize(entity_type)` equals `normalize(TYPE)`, in claim
+order. For each one:
+
+- `date` and `date_source` as in "Current claims".
+- `replaced_by`: the `entity_name`s of the current claims of `kind`
+  `relationship` with subject `supersedes`, the same
+  `normalize(entity_type)`, and a `normalize(target_name)` equal to the
+  entity's `normalize(entity_name)`, in claim order, keeping the first
+  of names whose `normalize`d forms are equal.
+- `open_discrepancies` as in "Current claims".
+- `claims`: one per current claim of `kind` `attribute` or
+  `relationship` naming the same entity, in claim order, with its
+  timeline.
+
+A claim's timeline has one entry per `observation` row with its
+`claim_key`, current or not: `value` (the observation's `value` for an
+attribute, its `target_name` for a relationship), `source_id`,
+`message_id`, `location`, `quote`, `said` (its said time in UTC written
+`YYYY-MM-DDTHH:MM:SSZ`, or `None`) and `current` (whether its run is
+current). The observation table's `value` and `target_name` columns
+are read for this verb only. Entries are ordered by said time (none
+last), then `observation_id`. An entry whose `value`, `source_id`,
+`message_id` and `location` all equal an earlier entry's is dropped,
+and that earlier entry's `current` becomes true when the dropped one's
+is.
+
+## History text
+
+For each entity, in order, with an empty line between entities:
+
+```
+<entity_type> "<entity_name>"  <date>  replaced by <replaced_by joined by ", ">
+  open discrepancies: <ids joined by ", ">
+  <claim line>
+    <timeline lines>
+```
+
+where `<date>` is followed by ` (first read)` when its date source is
+`first_read`, `  replaced by …` is left out when `replaced_by` is
+empty, and the second line when there are no open discrepancies. A
+claim line is `<subject>: <current_value>` for an attribute and
+`<subject> -> "<target_name>"` for a relationship. Each timeline entry
+is one line:
+
+```
+    <said>  <value>  <source_id> [<where>] "<quote>"  (earlier version)
+```
+
+where `<said>` is the said time written `YYYY-MM-DD HH:MM` (UTC) or
+`undated`, `<value>` is `-` when `None`, and `  (earlier version)` is
+left out when the entry is current. Return 0.
+
+## History JSON
+
+With `--json`, stdout is exactly `json.dumps(items, ensure_ascii=False,
+indent=2) + "\n"`, where `items` holds, per entity in order, a dict with
+the keys `claim_key`, `entity_type`, `name`, `date`, `date_source`,
+`replaced_by`, `open_discrepancies` and `claims`; each claim a dict with
+the keys `claim_key`, `kind`, `subject`, `target_name`,
+`current_value` and `timeline`; each timeline entry a dict with the
+keys in the order above. Return 0.

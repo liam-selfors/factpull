@@ -55,7 +55,7 @@ Components are a flat namespace; the layers below are for reading only.
 | tasks | `build-task` | `build` verb: the whole pipeline, tables and conversations. | `fp-config`, `source-discovery`, `tabular-reader`, `tree-reader`, `tree-flattener`, `log-reader`, `table-profiler`, `table-modeler`, `dmt-writer`, `dmt-runner`, `record-loader`, `conversation-pipeline` |
 | tasks | `query-task` | `query` verb. | `fp-config` |
 | tasks | `discrepancy-task` | `discrepancies` and `resolve` verbs: discrepancies with evidence as text or JSON; decisions as ledger audit events. | `fp-config`, `fact-ledger` |
-| tasks | `report-task` | `report` and `review` verbs: decisions in a window of days and open action items, each with evidence and open discrepancies; claims stated with low confidence. | `fp-config`, `fact-ledger` |
+| tasks | `report-task` | `report` and `review` verbs: decisions in a window of days and open action items, each with evidence and open discrepancies; claims stated with low confidence; `history`: every value an entity's claims have had, when and where. | `fp-config`, `fact-ledger` |
 | entry | `factpull-cli` | The `factpull` command: routes verbs to task `main`s by path. | — |
 
 ## Rules

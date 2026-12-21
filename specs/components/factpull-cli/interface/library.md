@@ -21,6 +21,7 @@ order:
 | resolve | discrepancy-task | Record a decision about a discrepancy |
 | report | report-task | Decisions this week and open action items |
 | review | report-task | List claims stated with low confidence |
+| history | report-task | Show every value an entity's claims have had |
 
 `tool_root` defaults to the parent of the nearest directory named `gen`
 above this module's own file.
