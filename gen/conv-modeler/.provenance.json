@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:3e57c924c1ba38b42aef06a75d62beed42c4fb964d1084bbe3f2a190ccec95ec",
+  "spec_bundle_hash": "sha256:4a6ad96067d00b0dc511d01978ba2dd6a36f6f10ee624fd40f069786c043d4cd",
   "spec_bundle_parts": {
-    "spec": "sha256:359f5cf5d9547c84641dd2bacccd189cd4cef13a026fecc3b2bbcb82f56657b5",
-    "dependency_code": "sha256:9566f24b9c6ece734da891f25d0112bcb6c9e592b5b1532e74c5107c2909b299"
+    "spec": "sha256:deb781241bea5c20d73e78fab2e71c7af8c04c756324fc5a3842c6cd51c99276",
+    "dependency_code": "sha256:3ac9ed23f984597915f08918951f911eba1bcf4b3ec0b1fd6bb32c3b29382537"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 8,
+  "attempts": 9,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-21T01:57:42Z",
-  "verification_run_id": "conv-modeler-attempt-8",
+  "generated_at": "2026-12-21T02:44:23Z",
+  "verification_run_id": "conv-modeler-attempt-9",
   "verification_report": {
     "component_id": "comp-conv-modeler",
     "criteria": [
@@ -91,7 +91,7 @@
       "R-CMOD-004": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.9705882352941176,
+    "mutation_score": 0.989247311827957,
     "mutation_error": null,
     "assets": [
       {
@@ -120,7 +120,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
