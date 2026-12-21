@@ -94,7 +94,9 @@ other table P whose primary key is one column K:
 - C's type and K's type are both in {`integer`, `bigint`} or both
   `string(n)`.
 
-Of the P that pass for one C: keep the one for which
+Of the P that pass for one C: when some of them have the same
+`source_id` as C's table, consider only those. Of the P considered, keep
+the one for which
 `shorten_name(F + "_id")` or `shorten_name(<F without a trailing s> +
 "_id")` equals C's name, F being P's full name; else, if exactly one P
 passes, keep it; else keep none. Results are sorted by
