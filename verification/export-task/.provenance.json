@@ -1,0 +1,260 @@
+{
+  "spec_bundle_hash": "sha256:9a8172f0654e02e63d8a2026cf6131a6b65d808a75a8a157930f7755fe75affc",
+  "spec_bundle_parts": {
+    "spec": "sha256:854077fd65cd2f3e8e0315e7770dd0af64e5ac9c87d3f40626c2d3b4c889f508",
+    "dependency_code": "sha256:d56fd1a2446a9016a0ab14d1bd3eca2056ac230c0e9f8029617b6e7bd0113b54"
+  },
+  "model_pin": "claude-cli:claude-opus-5-5",
+  "prompt_version": "v12",
+  "retry_feedback": null,
+  "generation": {
+    "mode": "single",
+    "generator_version": "generator@3.2.0+v12",
+    "transcript_sha256": null,
+    "turns": 1,
+    "tool_calls": 0,
+    "isolation": null
+  },
+  "attempts": 1,
+  "attempt_history": [
+    {
+      "number": 1,
+      "outcome": "passed",
+      "retry_feedback": [],
+      "error_category": null,
+      "failed_requirements": [],
+      "transcript_sha256": null
+    }
+  ],
+  "pipeline_version": "v1",
+  "gate_versions": {
+    "compiler": "criterion-compiler@1.0.0",
+    "generated_test": "generated_test@3.0.0",
+    "verifier": "verifier-orchestrator@5.0.0",
+    "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
+    "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
+    "generator": "generator@3.2.0+v12"
+  },
+  "provenance_hit": false,
+  "generated_at": "2026-12-21T18:50:07Z",
+  "verification_run_id": "export-task-attempt-1",
+  "verification_report": {
+    "component_id": "comp-export-task",
+    "criteria": [
+      {
+        "id": "AC-EXPORT-001",
+        "covers": "R-EXPORT-001",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
+      },
+      {
+        "id": "AC-EXPORT-002",
+        "covers": "R-EXPORT-002",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
+      },
+      {
+        "id": "AC-EXPORT-003",
+        "covers": "R-EXPORT-003",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
+      }
+    ],
+    "requirement_results": {
+      "R-EXPORT-001": "pass",
+      "R-EXPORT-002": "pass",
+      "R-EXPORT-003": "pass"
+    },
+    "interface_drift": false,
+    "mutation_score": 0.8611111111111112,
+    "mutation_error": null,
+    "mutation_threshold": 0.8,
+    "mutation_mutants": 36,
+    "mutation_killed": 31,
+    "mutation_survivors": [
+      "export_task.py:51: os.path.realpath(existing_file) == os.path.realpath(file_path) -> os.path.realpath(existing_file) != os.path.realpath(file_path)",
+      "export_task.py:78: True -> False",
+      "export_task.py:102: 'factpull: %s\\n' % exc -> 'factpull: %s\\n' // exc",
+      "export_task.py:120: True -> False",
+      "export_task.py:123: True -> False"
+    ],
+    "assets": [
+      {
+        "kind": "python",
+        "path": ".",
+        "definition_sha256": null,
+        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+        "versions": {
+          "python": "3.14.10",
+          "packages": {
+            "anyio": "4.16.0",
+            "av": "18.1.1",
+            "beautifulsoup4": "4.15.0",
+            "click": "8.5.1",
+            "ctranslate2": "4.9.4",
+            "duckdb": "2.0.0",
+            "et-xmlfile": "2.0.0",
+            "faster-whisper": "1.2.1",
+            "filelock": "4.7.0",
+            "flatbuffers": "26.12.11",
+            "fsspec": "2026.9.0",
+            "h11": "0.16.0",
+            "hf-xet": "1.8.2",
+            "httpcore2": "2.18.1",
+            "httpx2": "2.18.1",
+            "huggingface-hub": "2.8.0",
+            "idna": "3.22",
+            "iniconfig": "2.3.1",
+            "lxml": "6.2.1",
+            "numpy": "2.5.5",
+            "onnxruntime": "1.32.0",
+            "openpyxl": "3.1.5",
+            "packaging": "26.4",
+            "pluggy": "1.7.0",
+            "protobuf": "7.37.1",
+            "psycopg": "3.3.9",
+            "pygments": "2.21.0",
+            "pypdf": "7.4.2",
+            "pytest": "9.2.0",
+            "python-docx": "1.2.0",
+            "pyyaml": "6.0.3",
+            "soupsieve": "4.1.6",
+            "tokenizers": "0.23.3",
+            "tqdm": "4.70.2",
+            "truststore": "0.10.5",
+            "typing-extensions": "4.16.0"
+          }
+        },
+        "lockfile_sha256": null
+      }
+    ],
+    "drivers": [],
+    "overall": "pass"
+  },
+  "license_scan": {
+    "component_id": "comp-export-task",
+    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
+    "evaluated": false,
+    "reason": "no-reference-corpus",
+    "similarity_score": null,
+    "block_threshold": null,
+    "blocked": false,
+    "matches": [],
+    "notified": false,
+    "notification_delivery_error": null,
+    "cache_hit": false
+  },
+  "secret_scan": {
+    "scope": "full",
+    "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
+    "flagged": false,
+    "matches": [],
+    "allowed": [
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "specs/components/fact-ledger/acceptance/AC-LED-003.md",
+        "line": 14
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "specs/components/ledger-pipeline/acceptance/AC-LPIPE-001.md",
+        "line": 27
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "verification/fact-ledger/generated-test/test_ac_led_003.py",
+        "line": 59
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "verification/fp-records/generated-test/test_ac_rec_007.py",
+        "line": 54
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
+        "line": 133
+      }
+    ],
+    "digests": [
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "verification/fp-records/generated-test/test_ac_rec_005.py",
+        "line": 45
+      }
+    ],
+    "unused_allowlist_entries": [],
+    "notified": false,
+    "notification_delivery_error": null,
+    "cache_hit": false
+  },
+  "assets": [
+    {
+      "kind": "python",
+      "path": ".",
+      "definition_sha256": null,
+      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+      "versions": {
+        "python": "3.14.10",
+        "packages": {
+          "anyio": "4.16.0",
+          "av": "18.1.1",
+          "beautifulsoup4": "4.15.0",
+          "click": "8.5.1",
+          "ctranslate2": "4.9.4",
+          "duckdb": "2.0.0",
+          "et-xmlfile": "2.0.0",
+          "faster-whisper": "1.2.1",
+          "filelock": "4.7.0",
+          "flatbuffers": "26.12.11",
+          "fsspec": "2026.9.0",
+          "h11": "0.16.0",
+          "hf-xet": "1.8.2",
+          "httpcore2": "2.18.1",
+          "httpx2": "2.18.1",
+          "huggingface-hub": "2.8.0",
+          "idna": "3.22",
+          "iniconfig": "2.3.1",
+          "lxml": "6.2.1",
+          "numpy": "2.5.5",
+          "onnxruntime": "1.32.0",
+          "openpyxl": "3.1.5",
+          "packaging": "26.4",
+          "pluggy": "1.7.0",
+          "protobuf": "7.37.1",
+          "psycopg": "3.3.9",
+          "pygments": "2.21.0",
+          "pypdf": "7.4.2",
+          "pytest": "9.2.0",
+          "python-docx": "1.2.0",
+          "pyyaml": "6.0.3",
+          "soupsieve": "4.1.6",
+          "tokenizers": "0.23.3",
+          "tqdm": "4.70.2",
+          "truststore": "0.10.5",
+          "typing-extensions": "4.16.0"
+        }
+      },
+      "lockfile_sha256": null
+    }
+  ],
+  "drivers": []
+}
