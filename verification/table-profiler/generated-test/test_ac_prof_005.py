@@ -1,6 +1,4 @@
-# hotdocs-criterion: sha256:23424fc535549447c8350505ceb667e9bd360730751a8159b5e88e8fe3dbd457
-"""AC-PROF-005: find_relationships returns exactly the orders.customer_id -> customers.customer_id inclusion."""
-
+# hotdocs-criterion: sha256:8669ed845b77361098b74097387cb404143a652554e88eb0978fecd833005e50
 import table_profiler
 
 
@@ -8,7 +6,46 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def as_tuple(inclusion):
+CUSTOMERS_COLUMNS = ["customer_id", "name"]
+CUSTOMERS_ROWS = [["1", "Ada"], ["2", "Bob"]]
+
+ORDERS_COLUMNS = ["order_id", "customer_id", "total"]
+ORDERS_ROWS = [["10", "1", "5"], ["11", "2", "7"], ["12", "1", "1"]]
+
+PRODUCTS_COLUMNS = ["product_id"]
+PRODUCTS_ROWS = [["1"], ["2"], ["5"]]
+
+
+def _build():
+    profiles = [
+        table_profiler.profile_table(
+            "customers",
+            "sources/customers.csv",
+            list(CUSTOMERS_COLUMNS),
+            [list(r) for r in CUSTOMERS_ROWS],
+        ),
+        table_profiler.profile_table(
+            "orders",
+            "sources/orders.csv",
+            list(ORDERS_COLUMNS),
+            [list(r) for r in ORDERS_ROWS],
+        ),
+        table_profiler.profile_table(
+            "products",
+            "sources/products.csv",
+            list(PRODUCTS_COLUMNS),
+            [list(r) for r in PRODUCTS_ROWS],
+        ),
+    ]
+    rows_by_table = {
+        "customers": [list(r) for r in CUSTOMERS_ROWS],
+        "orders": [list(r) for r in ORDERS_ROWS],
+        "products": [list(r) for r in PRODUCTS_ROWS],
+    }
+    return profiles, rows_by_table
+
+
+def _as_tuple(inclusion):
     return (
         field(inclusion, "from_table"),
         field(inclusion, "from_column"),
@@ -17,34 +54,25 @@ def as_tuple(inclusion):
     )
 
 
-def test_find_relationships_returns_only_orders_customer_id_inclusion():
-    customers_rows = [["1", "Ada"], ["2", "Bob"]]
-    orders_rows = [["10", "1", "5"], ["11", "2", "7"], ["12", "1", "1"]]
-    products_rows = [["1"], ["2"], ["5"]]
-
-    customers = table_profiler.profile_table(
-        "customers", "sources/customers.csv", ["customer_id", "name"], customers_rows
-    )
-    orders = table_profiler.profile_table(
-        "orders", "sources/orders.csv", ["order_id", "customer_id", "total"], orders_rows
-    )
-    products = table_profiler.profile_table(
-        "products", "sources/products.csv", ["product_id"], products_rows
-    )
-
-    profiles = [customers, orders, products]
-    rows_by_table = {
-        "customers": customers_rows,
-        "orders": orders_rows,
-        "products": products_rows,
-    }
+def test_ac_prof_005_find_relationships_returns_exactly_orders_customer_id():
+    profiles, rows_by_table = _build()
 
     result = table_profiler.find_relationships(profiles, rows_by_table)
 
-    result_list = list(result)
-    assert [as_tuple(inc) for inc in result_list] == [
-        ("orders", "customer_id", "customers", "customer_id")
-    ]
+    result = list(result)
+    assert len(result) == 1, [_as_tuple(r) for r in result]
+    assert _as_tuple(result[0]) == (
+        "orders",
+        "customer_id",
+        "customers",
+        "customer_id",
+    )
+
+
+def test_ac_prof_005_equals_inclusion_dataclass():
+    profiles, rows_by_table = _build()
+
+    result = table_profiler.find_relationships(profiles, rows_by_table)
 
     expected = table_profiler.Inclusion(
         from_table="orders",
@@ -52,4 +80,16 @@ def test_find_relationships_returns_only_orders_customer_id_inclusion():
         to_table="customers",
         to_column="customer_id",
     )
-    assert result_list == [expected]
+    assert list(result) == [expected]
+
+
+def test_ac_prof_005_orders_total_not_linked():
+    profiles, rows_by_table = _build()
+
+    result = table_profiler.find_relationships(profiles, rows_by_table)
+
+    for inclusion in result:
+        assert not (
+            field(inclusion, "from_table") == "orders"
+            and field(inclusion, "from_column") == "total"
+        ), _as_tuple(inclusion)

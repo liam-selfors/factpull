@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:330f17874766c491f00af2bc2cc37bfcbd28d685812666e0a6b36a653ccf7856
+# hotdocs-criterion: sha256:090bc0627c996249dbbd0d10c81849fe5a52b499aaea233a0c077ef566dc1780
 import table_profiler
 
 
@@ -6,7 +6,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def test_empty_rows_normalized_names_and_string16_columns():
+def test_empty_table_with_digit_leading_name_and_blank_header():
     profile = table_profiler.profile_table(
         "2024 Sales!", "sources/sales.csv", ["", "Amount"], []
     )
@@ -24,7 +24,7 @@ def test_empty_rows_normalized_names_and_string16_columns():
         assert field(column, "unique") is False
 
 
-def test_empty_table_name_becomes_table_and_code_is_primary_key():
+def test_symbol_only_name_becomes_table_and_code_is_key():
     profile = table_profiler.profile_table(
         "***", "sources/codes.csv", ["code"], [["A"], ["B"]]
     )
@@ -32,7 +32,7 @@ def test_empty_table_name_becomes_table_and_code_is_primary_key():
     assert list(field(profile, "primary_key")) == ["code"]
 
 
-def test_id_with_none_is_not_candidate_and_singular_table_id_wins():
+def test_id_with_none_is_not_key_candidate():
     profile = table_profiler.profile_table(
         "items",
         "sources/items.csv",

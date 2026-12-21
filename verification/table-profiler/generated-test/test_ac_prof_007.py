@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:6fc7c3ec9a78299e25f9f33c5b33f134d49f0094127fd5db757712aafaf2e511
+# hotdocs-criterion: sha256:cb90258514226156ff77b563cc088ba4af6d29f7e8ba8d24e1e976fc8ccde3d0
 import pytest
 
 import table_profiler
@@ -36,6 +36,9 @@ def _case_id(case):
     CASES,
     ids=[_case_id(c) for c in CASES],
 )
-def test_infer_type_boundaries(values, expected):
+def test_ac_prof_007_infer_type_boundaries(values, expected):
     result = table_profiler.infer_type(list(values))
-    assert result == expected
+    assert result == expected, (
+        "infer_type(" + repr(values) + ") returned " + repr(result)
+        + ", expected " + repr(expected)
+    )

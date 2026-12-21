@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:a1eaa2dcb9366c470c620646022e354981d9a0c672a8f4615b93e5f01050cb71
+# hotdocs-criterion: sha256:13bf5dd169aade02ecf53dede0b74f4831c6ddabc8677e54e6901cf3166cf32c
 import pytest
 
 import table_profiler
@@ -28,4 +28,4 @@ CASES = [
 )
 def test_infer_type_returns_expected_type(values, expected):
     result = table_profiler.infer_type(list(values))
-    assert result == expected, (values[:4] if len(values) <= 4 else values, result)
+    assert result == expected

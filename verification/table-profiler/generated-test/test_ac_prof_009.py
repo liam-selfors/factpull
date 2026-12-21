@@ -1,6 +1,6 @@
-# hotdocs-criterion: sha256:b4127e43824e0a13cd6b4ef53fde1e50f7986e44a046de89277240473950afea
-"""AC-PROF-009: find_relationships returns exactly the type-compatible,
-value-included relationships, sorted by (from_table, from_column)."""
+# hotdocs-criterion: sha256:fa36f5234e6e6fb97376267c346fc17df345860ddbd082e418ae7908ded6a108
+"""AC-PROF-009: find_relationships links by type-compatible inclusion and
+names, ignoring tables whose columns have no values."""
 
 import table_profiler
 
@@ -9,7 +9,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def as_tuple(inclusion):
+def _as_tuple(inclusion):
     return (
         field(inclusion, "from_table"),
         field(inclusion, "from_column"),
@@ -18,49 +18,44 @@ def as_tuple(inclusion):
     )
 
 
-def test_ac_prof_009_find_relationships_respects_types_and_empty_tables():
-    tables = {
-        "codes": (["code"], [["1"], ["2"], ["x"]]),
-        "users": (["user_id"], [["1"], ["2"]]),
-        "logins": (
-            ["login_id", "user_id", "code"],
-            [["7", "1", "1"], ["8", "2", "x"]],
-        ),
-        "empty": (["empty_id", "user_id"], []),
-    }
+def test_ac_prof_009_find_relationships_type_compatible_and_empty():
+    tables = [
+        ("codes", ["code"], [["1"], ["2"], ["x"]]),
+        ("users", ["user_id"], [["1"], ["2"]]),
+        ("logins", ["login_id", "user_id", "code"], [["7", "1", "1"], ["8", "2", "x"]]),
+        ("empty", ["empty_id", "user_id"], []),
+    ]
 
     profiles = []
     rows_by_table = {}
-    for name, (columns, rows) in tables.items():
+    for name, columns, rows in tables:
         profile = table_profiler.profile_table(
-            name, "sources/" + name + ".csv", list(columns), [list(r) for r in rows]
+            name, "sources/" + name + ".csv", columns, rows
         )
         profiles.append(profile)
         rows_by_table[field(profile, "name")] = [list(r) for r in rows]
 
-    # Sanity: the normalized names are unchanged, so rows_by_table keys match.
+    # Sanity: normalized names are unchanged for these simple names.
     assert sorted(rows_by_table) == ["codes", "empty", "logins", "users"]
 
     result = table_profiler.find_relationships(profiles, rows_by_table)
+    result = list(result)
 
-    actual = [as_tuple(inc) for inc in result]
-    assert actual == [
+    expected = [
         ("logins", "code", "codes", "code"),
         ("logins", "user_id", "users", "user_id"),
     ]
+    assert [_as_tuple(i) for i in result] == expected
 
-    expected = [
+    # Also check equality against Inclusion objects built by keyword.
+    expected_objs = [
         table_profiler.Inclusion(
-            from_table="logins",
-            from_column="code",
-            to_table="codes",
-            to_column="code",
+            from_table="logins", from_column="code",
+            to_table="codes", to_column="code",
         ),
         table_profiler.Inclusion(
-            from_table="logins",
-            from_column="user_id",
-            to_table="users",
-            to_column="user_id",
+            from_table="logins", from_column="user_id",
+            to_table="users", to_column="user_id",
         ),
     ]
-    assert list(result) == expected
+    assert result == expected_objs

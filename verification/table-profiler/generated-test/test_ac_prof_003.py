@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:8248ef6e9dcb4a3dab5d029d6a188ebef8ed0845c4d50d3a655fe3ac0cd877ee
+# hotdocs-criterion: sha256:eeefdbadf2163c830385a926cafe7d6787bd94ea48936a7513c101ffc6177449
 import table_profiler
 
 
@@ -34,7 +34,7 @@ def test_ac_prof_003_table_level_fields():
     assert names == ["customer_id", "name", "email", "name_2"]
 
 
-def test_ac_prof_003_email_column_statistics():
+def test_ac_prof_003_email_column():
     email = _column(_profile(), "email")
     assert field(email, "type") == "string(16)"
     assert field(email, "nullable") is True
@@ -44,14 +44,14 @@ def test_ac_prof_003_email_column_statistics():
     assert field(email, "unique") is False
 
 
-def test_ac_prof_003_name_column_statistics():
+def test_ac_prof_003_name_column():
     name = _column(_profile(), "name")
     assert field(name, "distinct_count") == 2
     assert field(name, "unique") is False
 
 
 def test_ac_prof_003_customer_id_column():
-    customer_id = _column(_profile(), "customer_id")
-    assert field(customer_id, "source_name") == "Customer ID"
-    assert field(customer_id, "type") == "integer"
-    assert field(customer_id, "unique") is True
+    cid = _column(_profile(), "customer_id")
+    assert field(cid, "source_name") == "Customer ID"
+    assert field(cid, "type") == "integer"
+    assert field(cid, "unique") is True
