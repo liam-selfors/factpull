@@ -1,13 +1,10 @@
-"""The ``factpull`` command: routes each verb to its task component."""
+"""The `factpull` command: routes each verb to its task component."""
 
 import importlib.util
 import os
 import sys
-from pathlib import Path
 
-VERSION = "0.1.0a1"
-
-_USAGE = "usage: factpull <verb> [args]"
+VERSION = "0.1.0a2"
 
 _VERBS = [
     ("init", "scan-task", "Create factpull.toml and a sources folder"),
@@ -16,57 +13,65 @@ _VERBS = [
     ("query", "query-task", "Run a SQL query against the built database"),
     ("discrepancies", "discrepancy-task", "List open discrepancies with their evidence"),
     ("resolve", "discrepancy-task", "Record a decision about a discrepancy"),
+    ("report", "report-task", "Decisions this week and open action items"),
+    ("review", "report-task", "List claims stated with low confidence"),
+    ("history", "report-task", "Show every value an entity's claims have had"),
 ]
 
 
 def verbs():
-    """Return the ``(verb, component slug, description)`` rows in order."""
     return list(_VERBS)
 
 
 def _default_tool_root():
-    here = Path(os.path.abspath(__file__))
-    return str(next(p for p in here.parents if p.name == "gen").parent)
+    path = os.path.dirname(os.path.abspath(__file__))
+    while os.path.basename(path) != "gen":
+        path = os.path.dirname(path)
+    return os.path.dirname(path)
 
 
-def _load(path, module):
-    name = "factpull_cli__" + module
-    spec = importlib.util.spec_from_file_location(name, path)
-    loaded = importlib.util.module_from_spec(spec)
-    sys.modules[name] = loaded
-    spec.loader.exec_module(loaded)
-    return loaded
+def _usage_line():
+    return "usage: factpull <verb> [args]"
+
+
+def _print_usage():
+    print(_usage_line())
+    for verb, _slug, description in _VERBS:
+        print(f"  {verb:<8} {description}")
+
+
+def _load(slug, tool_root):
+    module_name = slug.replace("-", "_")
+    directory = os.path.join(tool_root, "gen", slug)
+    path = os.path.join(directory, module_name + ".py")
+    if not os.path.isfile(path):
+        raise ImportError(f"no module {module_name} in {tool_root}/gen/{slug}")
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 def main(argv, *, tool_root=None):
+    if tool_root is None:
+        tool_root = _default_tool_root()
     if not argv or argv[0] in ("help", "--help", "-h"):
-        print(_USAGE)
-        for verb, _slug, description in _VERBS:
-            print(f"  {verb:<8} {description}")
+        _print_usage()
         return 0
     first = argv[0]
     if first in ("--version", "-V"):
         print(f"factpull {VERSION}")
         return 0
-    slugs = {verb: slug for verb, slug, _description in _VERBS}
-    if first not in slugs:
+    routes = {verb: slug for verb, slug, _desc in _VERBS}
+    if first not in routes:
         print(f"factpull: unknown verb {first}", file=sys.stderr)
-        print(_USAGE, file=sys.stderr)
+        print(_usage_line(), file=sys.stderr)
         return 3
-    slug = slugs[first]
-    module = slug.replace("-", "_")
-    if tool_root is None:
-        tool_root = _default_tool_root()
-    path = os.path.join(tool_root, "gen", slug, module + ".py")
-    if not os.path.isfile(path):
-        print(
-            f"factpull: cannot load {slug}: no module {module} in {tool_root}/gen/{slug}",
-            file=sys.stderr,
-        )
-        return 3
+    slug = routes[first]
     try:
-        loaded = _load(path, module)
+        module = _load(slug, tool_root)
     except Exception as exc:
         print(f"factpull: cannot load {slug}: {exc}", file=sys.stderr)
         return 3
-    return int(loaded.main(argv, repo_root=tool_root) or 0)
+    return int(module.main(argv, repo_root=tool_root) or 0)

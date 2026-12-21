@@ -1,10 +1,10 @@
 {
-  "spec_bundle_hash": "sha256:b5cf0bb39a889dfe3d7a0a92ec31dbebafb909153502c16f663644ebcc67d998",
+  "spec_bundle_hash": "sha256:43079297a82fa35b441cf79ac00e2c74294616f8e5caf7aa2af8333638cd85b0",
   "spec_bundle_parts": {
-    "spec": "sha256:b5cf0bb39a889dfe3d7a0a92ec31dbebafb909153502c16f663644ebcc67d998",
+    "spec": "sha256:43079297a82fa35b441cf79ac00e2c74294616f8e5caf7aa2af8333638cd85b0",
     "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
   },
-  "model_pin": "claude-cli:claude-fable-5-2",
+  "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
   "retry_feedback": null,
   "generation": {
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 2,
+  "attempts": 3,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-20T17:16:01Z",
-  "verification_run_id": "factpull-cli-attempt-2",
+  "generated_at": "2026-12-21T15:21:02Z",
+  "verification_run_id": "factpull-cli-attempt-3",
   "verification_report": {
     "component_id": "comp-factpull-cli",
     "criteria": [
@@ -47,7 +47,7 @@
         "kind": "generated-test",
         "result": "pass",
         "test_authoring": {
-          "model": "claude-cli:claude-fable-5-2",
+          "model": "claude-opus-5-5",
           "seed": 0,
           "prompt_version": "v1",
           "cache_hit": false
@@ -59,7 +59,7 @@
         "kind": "generated-test",
         "result": "pass",
         "test_authoring": {
-          "model": "claude-cli:claude-fable-5-2",
+          "model": "claude-opus-5-5",
           "seed": 0,
           "prompt_version": "v1",
           "cache_hit": false
@@ -71,7 +71,7 @@
       "R-FPCLI-002": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8888888888888888,
+    "mutation_score": 0.875,
     "mutation_error": null,
     "assets": [
       {
@@ -141,7 +141,7 @@
         "rule_id": "Hex High Entropy String",
         "risk_tier": "low",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 126
+        "line": 133
       }
     ],
     "allowed": [],
