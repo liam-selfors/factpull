@@ -1,5 +1,5 @@
 {
-  "about": "Hand-written answer key for scoring fact extraction on the samples in this folder. An expected item is found when some entity of one of its types has, in its name plus its attribute values (and, with 'link', a link to a matching entity), every keyword group: a group matches when any of its alternatives occurs, case-insensitively. A noise item counts every entity that matches it. Written from the source text, not from Factpull's output. Noise keywords match whole words.",
+  "about": "Hand-written answer key for scoring fact extraction on the samples in this folder. An expected item is found when some entity of one of its types has, in its name plus its attribute values (and, with 'link', a link to a matching entity), every keyword group: a group matches when any of its alternatives occurs, case-insensitively. A noise item counts every entity that matches it. Written from the source text, not from Factpull's output. Noise keywords match whole words. The complete scope lists every decision of ami-ES2002d.vtt, read from start to end, so precision is measured there. A decision is a choice about the product that the group settles on: someone states it as chosen and nobody turns it down, in the opening recap of the last meeting, the prototype walk-through, the cost sheet or the dimensions. Choices replaced later in the meeting count too, and so do the settled functions of the buttons and the jog-dial. Not decisions: suggestions left open (single curve, a new button shape, a line of colours), the group's ratings of its own design, the cost against the budget, how to run the meeting, and remarks on rooms and tools. Several statements of one choice share one item, so a restatement matches the item of what it restates.",
   "expected": [
     {
       "id": "ami-battery",
@@ -264,6 +264,462 @@
       }
     },
     {
+      "id": "ami-snowman-shape",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "snowman"
+        ]
+      ]
+    },
+    {
+      "id": "ami-no-talk-back",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "talk-back",
+          "talkback",
+          "talk back"
+        ]
+      ]
+    },
+    {
+      "id": "ami-kinetic-power",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "kinetic"
+        ]
+      ]
+    },
+    {
+      "id": "ami-backlit-buttons",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "backl",
+          "back-l",
+          "l_e_d",
+          "leds",
+          "lit up",
+          "lit when",
+          "light up",
+          "lights up",
+          "glow",
+          "illuminat"
+        ]
+      ]
+    },
+    {
+      "id": "ami-jog-dial",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "jog"
+        ]
+      ]
+    },
+    {
+      "id": "ami-slogan",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "slogan",
+          "logo"
+        ]
+      ]
+    },
+    {
+      "id": "ami-lcd-screen",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "lcd",
+          "l_c_d"
+        ],
+        [
+          "small",
+          "basic",
+          "simple",
+          "add",
+          "include",
+          "screen",
+          "display",
+          "panel"
+        ]
+      ]
+    },
+    {
+      "id": "ami-lcd-menu",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "menu"
+        ]
+      ]
+    },
+    {
+      "id": "ami-does-not-open",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "open"
+        ],
+        [
+          "not",
+          "n't",
+          "no ",
+          "closed",
+          "without",
+          "instead"
+        ]
+      ]
+    },
+    {
+      "id": "ami-yellow-colour",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "yellow"
+        ]
+      ]
+    },
+    {
+      "id": "ami-confirm-button",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "confirm",
+          "okay button",
+          "ok button"
+        ]
+      ]
+    },
+    {
+      "id": "ami-number-pad",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "number pad",
+          "numpad",
+          "keypad",
+          "number-pad"
+        ]
+      ]
+    },
+    {
+      "id": "ami-channel-buttons",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "channel"
+        ],
+        [
+          "button",
+          "skip",
+          "direct",
+          "straight",
+          "number",
+          "key"
+        ]
+      ]
+    },
+    {
+      "id": "ami-dial-functions",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "jog",
+          "dial",
+          "scroll"
+        ],
+        [
+          "brightness",
+          "contrast",
+          "tuning",
+          "input",
+          "sharpness",
+          "colour",
+          "color"
+        ]
+      ]
+    },
+    {
+      "id": "ami-sound-settings",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "sound",
+          "audio",
+          "bass",
+          "base,",
+          "balance"
+        ]
+      ]
+    },
+    {
+      "id": "ami-width-3.5",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "width",
+          "wide"
+        ],
+        [
+          "3.5",
+          "three and a half"
+        ]
+      ]
+    },
+    {
+      "id": "ami-advanced-chip",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "advanced"
+        ],
+        [
+          "chip"
+        ]
+      ]
+    },
+    {
+      "id": "ami-case-one-colour",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "colour",
+          "color"
+        ],
+        [
+          "case"
+        ],
+        [
+          "one",
+          "single",
+          "special",
+          "1"
+        ]
+      ]
+    },
+    {
+      "id": "ami-push-scroll-wheel",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "push button",
+          "push-button",
+          "scroll"
+        ]
+      ]
+    },
+    {
+      "id": "ami-four-buttons",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "four",
+          "4"
+        ],
+        [
+          "button"
+        ]
+      ]
+    },
+    {
+      "id": "ami-button-special-colour",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "special",
+          "four",
+          "4"
+        ],
+        [
+          "colour",
+          "color"
+        ],
+        [
+          "button"
+        ]
+      ]
+    },
+    {
+      "id": "ami-button-normal-colour",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "normal",
+          "standard",
+          "no special"
+        ],
+        [
+          "button"
+        ]
+      ]
+    },
+    {
+      "id": "ami-button-special-form",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "special form",
+          "special-form",
+          "emboss"
+        ]
+      ]
+    },
+    {
+      "id": "ami-one-button-panel",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "button"
+        ],
+        [
+          "twelve",
+          "12",
+          "single",
+          "one"
+        ]
+      ]
+    },
+    {
+      "id": "ami-tv-feedback",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "tv",
+          "t_v",
+          "television",
+          "on-screen",
+          "on screen"
+        ],
+        [
+          "show",
+          "display",
+          "feedback",
+          "screen"
+        ]
+      ]
+    },
+    {
+      "id": "ami-thickness-2",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "thick",
+          "depth",
+          "deep",
+          "tall",
+          "height",
+          "high"
+        ],
+        [
+          "2",
+          "two"
+        ]
+      ]
+    },
+    {
+      "id": "ami-deep-not-flat",
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
+      ],
+      "all": [
+        [
+          "deep",
+          "depth",
+          "profile"
+        ],
+        [
+          "comf",
+          "hand",
+          "flat",
+          "low"
+        ]
+      ]
+    },
+    {
       "id": "enron-action-plan",
       "source": "sources/enron-brazil.mbox",
       "types": [
@@ -492,6 +948,14 @@
         "remove br",
         "let me try",
         "i will try"
+      ]
+    }
+  ],
+  "complete": [
+    {
+      "source": "sources/ami-ES2002d.vtt",
+      "types": [
+        "decision"
       ]
     }
   ]
