@@ -11,7 +11,12 @@ class TableReadError(Exception)
 
 `Table` is a dataclass (`eq=True`) defined in this module, with the
 fields of `interface/data/Table.md` (`name: str`, `columns: list[str]`,
-`rows: list[list[str | None]]`), built by keyword.
+`rows: list[list[str | None]]`, and `lines: list[int]` declared as
+`field(default_factory=list, compare=False)`), built by keyword.
+`lines[i]` is where data row `i` is in the file: for delimited text the
+1-based line on which the row starts (a quoted cell may span lines), for
+Excel the worksheet's 1-based row number. Skipped blank lines and rows
+are counted, so `lines` points at the file's own lines.
 
 ## Files by extension
 

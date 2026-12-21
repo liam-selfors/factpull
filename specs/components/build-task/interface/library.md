@@ -107,8 +107,10 @@ is one `ProvenanceRow`, made lazily: the batch's `provenance` is a
 generator that yields them in row order, then column order, so the build
 never holds one object per cell. Each `ProvenanceRow` has `entity` the entity name; `entity_key` the row's
 primary key values joined by `|`; `field` the field name; `source_id` the
-table's source id; `location` `row <n>, column <source_name>` (`n`
-1-based), with ` of sheet <sheet>` appended for Excel; `quote` the cell
+table's source id; `location` `line <n>, column <source_name>` for delimited text and
+`row <n>, column <source_name> of sheet <sheet>` for Excel, `<n>` the
+row's entry in the table's `lines` (the file's own line or worksheet
+row, so skipped blank lines do not shift it); `quote` the cell
 text; `confidence` `1.0`. For a table from a tree source, `location` is
 `pointer <p>`, `<p>` the cell's pointer in the `FlatTable`
 (`pointer /data/0/items/1/sku`). For the first table of a log source,

@@ -53,3 +53,4 @@ None.
 ## Change log
 
 - Initial draft.
+- Foreign key names over 63 characters are shortened with a hash suffix (2026-12-21).

@@ -20,7 +20,9 @@ following uppercase letter (`OrderID` becomes `Order_ID`); lowercase;
 replace each run of characters other than `a`–`z` and `0`–`9` with one
 `_`; strip leading and trailing `_`; prefix `c_` if the result starts with
 a digit; if the result is empty, return `column_<position>` (position is
-1-based). Table names use the same function with position 1, then
+1-based). A result longer than 63 characters (PostgreSQL's identifier
+limit) becomes its first 54 characters, `_`, and the first 8 lowercase
+hex characters of the SHA-256 of the whole result. Table names use the same function with position 1, then
 `table` instead of `column_1` when empty.
 
 ## Types

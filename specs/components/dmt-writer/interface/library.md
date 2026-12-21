@@ -31,7 +31,10 @@ entity per entity type, in model order:
        references: "ref('<to_entity>')", referenced_columns: [<to field>, ...]}
 ```
 
-Column keys appear in the order shown; `accepted_values: [...]` is added
+A foreign key's name is `fk_<from_entity>_<relationship name>`, or,
+when that is longer than 63 characters, its first 54 characters, `_`,
+and the first 8 lowercase hex characters of the SHA-256 of the whole
+name. Column keys appear in the order shown; `accepted_values: [...]` is added
 after `description` when the field's `accepted_values` is not `None`.
 A relationship becomes a foreign key on its `from_entity`, in model
 order.

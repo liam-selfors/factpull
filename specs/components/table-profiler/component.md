@@ -59,3 +59,4 @@ None.
 ## Change log
 
 - Initial draft.
+- Names over 63 characters are shortened with a hash suffix (2026-12-21).
