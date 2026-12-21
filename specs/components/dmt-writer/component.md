@@ -64,4 +64,5 @@ None.
 - Initial draft.
 - Foreign key names over 63 characters are shortened with a hash suffix (2026-12-21).
 - `profiles.yml` for PostgreSQL survives being rendered before it is parsed, with any password (2026-12-21).
+- A PostgreSQL URL with an option or an unencoded reserved character is refused (2026-12-21).
 - No text from a source, a model answer or the config is rendered as a template by dmt (2026-12-21).

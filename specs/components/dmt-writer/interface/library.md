@@ -100,5 +100,8 @@ variable is not set.
 `WriteError`, its message containing the reason, for: a `target` other
 than `duckdb` or `postgres` (the message contains the given `target`
 value); a `postgres_url` that does not parse as
-above; a relationship whose `from_entity` or `to_entity` has no entity
+above, or whose user, password or dbname holds one of `/`, `?`, `#` and
+`@` as itself rather than percent-encoded, so `/crm?sslmode=require` is
+an error and not a database of that name (the message never contains the
+password); a relationship whose `from_entity` or `to_entity` has no entity
 type (message contains the entity name).
