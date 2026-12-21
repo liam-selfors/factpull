@@ -1,5 +1,5 @@
 {
- "about": "Hand-written answer key for the document samples in this folder, with the matching rules of examples/conversations/answer-key.json. Types [\"*\"] match any entity type, since documents have no fixed entity types. Written from the source text, not from Factpull's output. The complete scope lists every fact of ami-final-design-report.docx, of any type: each table row, each sentence of the budget and next steps, and the product, people and meeting it names.",
+ "about": "Answer key for the document samples in this folder, with the matching rules of examples/conversations/answer-key.json. The key has not been checked by a person yet. Types [\"*\"] match any entity type, since documents have no fixed entity types. Written from the source text, not from Factpull's output. The complete scope lists every fact of ami-final-design-report.docx, of any type: each table row, each sentence of the budget and next steps, and the product, people and meeting it names.",
  "expected": [
   {
    "id": "ami-doc-height",

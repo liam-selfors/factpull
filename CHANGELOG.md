@@ -16,7 +16,7 @@ the tables it builds.
 - `factpull history NAME`: every value an entity's facts have had, when,
   and in which source, with the decisions that replaced it.
 - `factpull eval`: build the samples several times and score fact
-  extraction and disagreement flags against hand-written answer keys,
+  extraction and disagreement flags against answer keys,
   with stability between runs and a majority-vote baseline. It runs from
   a checkout, where the samples and keys are.
 - Sources: JSON, JSON Lines and XML files, read as a top table plus one

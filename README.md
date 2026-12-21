@@ -39,8 +39,10 @@ Sources can be CSV and Excel tables; JSON, JSON Lines and XML files; log files; 
 
 Samples with their licenses are in `examples/`. `factpull eval`, run from a
 checkout, builds them several times and scores fact extraction and
-disagreement flags against the hand-written answer keys there
-(`examples/eval/`), writing `eval-results/results.md`.
+disagreement flags against the answer keys there (`examples/eval/`), writing
+`eval-results/results.md`. The latest scores and what they do and don't show
+are in [docs/eval/2026-12-21.md](docs/eval/2026-12-21.md). The keys have not
+been checked by a person yet.
 
 To work on Factpull itself, install a checkout with `pip install -e '.[dev]'`.
 Releases are listed in `CHANGELOG.md`; a version bump merged to main
