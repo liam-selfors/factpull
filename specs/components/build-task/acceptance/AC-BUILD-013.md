@@ -19,4 +19,9 @@ Then it returns 0 and the dmt log holds the four commands three times
 
 When factpull.toml then has a comment line appended and main(["build", "--workspace", w]) is called
 Then it returns 0 and the dmt log holds the four commands four times
+
+When a file <w>/.factpull/ledger/notes.txt is then created holding "x"
+  and main(["build", "--workspace", w]) is called
+Then it returns 0 and the dmt log holds the four commands five times, and a further
+  main(["build", "--workspace", w]) prints "Nothing changed since the last build"
 ```

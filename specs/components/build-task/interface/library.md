@@ -33,12 +33,20 @@ dependency is reached through dependency loading with `repo_root`. The
    `<workspace>/.factpull/build.json` exist; `source-discovery`
    `compare(sources, <state.json>)` has empty `new`, `changed` and
    `removed`; `build.json`'s `config_sha256` equals the lowercase hex
-   SHA-256 of `<workspace>/factpull.toml`'s bytes; its `factpull` equals
-   the current *factpull version*; and, when `config.output.target` is
+   SHA-256 of `<workspace>/factpull.toml`'s bytes; its `ledger_sha256`
+   equals the current *ledger hash*; its `factpull` equals the current
+   *factpull version*; and, when `config.output.target` is
    `duckdb`, the file `config.output.duckdb_path` exists. The factpull
    version is `importlib.metadata.version("factpull")`, or `unknown`
-   when that raises `PackageNotFoundError`. A `build.json` that is not a
-   JSON object with those two string keys counts as missing.
+   when that raises `PackageNotFoundError`. The ledger hash is the
+   lowercase hex SHA-256 of, for each regular file under
+   `<workspace>/.factpull/ledger` in order of its path relative to that
+   folder (with `/` separators), the UTF-8 bytes of `<relative path>\n`
+   followed by the lowercase hex SHA-256 of the file's bytes and `\n`;
+   with no such file it is the SHA-256 of no bytes. So a decision that
+   `factpull resolve` appends makes the next build run in full. A
+   `build.json` that is not a JSON object with those three string keys
+   counts as missing.
 3. Tables: for a table source, `tabular-reader` `read_table(path)` for
    `.csv` and `.tsv`; for `.xlsx`, `read_table(path, sheet)` for each
    name of `list_sheets(path)`. For a tree source, `tree-flattener`
@@ -83,7 +91,9 @@ dependency is reached through dependency loading with `repo_root`. The
 9. Test: `run_dmt(project_dir, ["test"])`.
 10. State: `source-discovery` `save_state(sources, <workspace>/.factpull/state.json)`
     with every discovered source, then write `<workspace>/.factpull/build.json`
-    as `json.dumps({"config_sha256": ..., "factpull": ...}, indent=2,
+    as `json.dumps({"config_sha256": ..., "factpull": ..., "ledger_sha256":
+    <the ledger hash, computed after this build's own ledger writes>},
+    indent=2,
     sort_keys=True) + "\n"`. Neither is written when an earlier step
     fails, so a failed build is never treated as up to date.
 
