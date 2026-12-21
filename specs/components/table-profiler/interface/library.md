@@ -94,10 +94,12 @@ other table P whose primary key is one column K:
 - C's type and K's type are both in {`integer`, `bigint`} or both
   `string(n)`.
 
-Of the P that pass for one C: when some of them have the same
-`source_id` as C's table, consider only those. Of the P considered, keep
-the one for which
+Of the P that pass for one C, the *name matches* are those for which
 `shorten_name(F + "_id")` or `shorten_name(<F without a trailing s> +
-"_id")` equals C's name, F being P's full name; else, if exactly one P
-passes, keep it; else keep none. Results are sorted by
+"_id")` equals C's name, F being P's full name. When there is exactly
+one name match, keep it. When there are several, keep the one whose
+`source_id` equals that of C's table if exactly one does, else keep
+none. When there is no name match, keep the P if exactly one passes,
+else keep none. (The source only breaks ties between name matches; a
+table in C's own file never wins over a name match from another file.) Results are sorted by
 (`from_table`, `from_column`).
