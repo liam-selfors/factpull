@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:c39cf8d22200a1e0db123e235cce16eff115e73702b83b504d6d84eebf91af91
+# hotdocs-criterion: sha256:129bdee86127e022f6a352815033e3214e920dc998f9590d18312571dbdf14ea
 import os
 import stat
 import sys
@@ -6,53 +6,68 @@ import sys
 import build_task
 
 
-def _write_fake_dmt(tmp_path, log_path):
-    script = tmp_path / "fake_dmt.py"
-    src = (
+def _write_fake_dmt(tmp_path):
+    log_path = tmp_path / "dmt.log"
+    template_path = tmp_path / "template.duckdb"
+    script_path = tmp_path / "fake_dmt.py"
+    source = (
         "#!" + sys.executable + "\n"
+        "import os\n"
+        "import shutil\n"
         "import sys\n"
-        "log_path = " + repr(str(log_path)) + "\n"
+        "LOG = " + repr(str(log_path)) + "\n"
+        "TEMPLATE = " + repr(str(template_path)) + "\n"
         "arg = sys.argv[1] if len(sys.argv) > 1 else ''\n"
-        "with open(log_path, 'a', encoding='utf-8') as f:\n"
+        "with open(LOG, 'a', encoding='utf-8') as f:\n"
         "    f.write(arg + '\\n')\n"
+        "if arg == 'apply' and os.path.exists(TEMPLATE):\n"
+        "    target = None\n"
+        "    if os.path.exists('profiles.yml'):\n"
+        "        with open('profiles.yml', encoding='utf-8') as f:\n"
+        "            for line in f:\n"
+        "                s = line.strip()\n"
+        "                if s.startswith('path:'):\n"
+        "                    target = s[len('path:'):].strip().strip(\"'\").strip('\"')\n"
+        "    if target:\n"
+        "        shutil.copyfile(TEMPLATE, target)\n"
         "if arg == 'test':\n"
         "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
         "sys.exit(0)\n"
     )
-    script.write_text(src, encoding="utf-8")
-    script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-    return script
+    script_path.write_text(source, encoding="utf-8")
+    mode = os.stat(script_path).st_mode
+    os.chmod(script_path, mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return script_path, log_path
 
 
-def test_ac_build_011_invalid_json_tree_source_returns_3(tmp_path, monkeypatch, capsys):
-    workspace = tmp_path / "ws"
-    sources = workspace / "sources"
+def _make_workspace(tmp_path):
+    w = tmp_path / "ws"
+    sources = w / "sources"
     sources.mkdir(parents=True)
-
-    duckdb_path = (tmp_path / "out.duckdb").as_posix()
+    duckdb_path = tmp_path / "out.duckdb"
     toml = (
         "[model]\n"
-        "provider = \"none\"\n"
+        "provider = " + repr("none") + "\n"
         "\n"
         "[output]\n"
-        "duckdb_path = " + repr(duckdb_path) + "\n"
+        "duckdb_path = " + repr(str(duckdb_path)) + "\n"
     )
-    (workspace / "factpull.toml").write_text(toml, encoding="utf-8")
+    (w / "factpull.toml").write_text(toml, encoding="utf-8")
+    (sources / "t.csv").write_text("id\n1\n", encoding="utf-8")
+    (sources / "bad.json").write_text("{\"a\": }", encoding="utf-8")
+    return w
 
-    (sources / "t.csv").write_bytes(b"id\n1\n")
-    (sources / "bad.json").write_bytes(b"{\"a\": }")
 
-    log_path = tmp_path / "dmt.log"
-    log_path.write_text("", encoding="utf-8")
-    fake_dmt = _write_fake_dmt(tmp_path, log_path)
-    monkeypatch.setenv("FACTPULL_DMT", str(fake_dmt))
+def test_ac_build_011_invalid_json_returns_3(tmp_path, monkeypatch, capsys):
+    script_path, log_path = _write_fake_dmt(tmp_path)
+    monkeypatch.setenv("FACTPULL_DMT", str(script_path))
+    w = _make_workspace(tmp_path)
 
-    code = build_task.main(["build", "--workspace", str(workspace)])
+    rc = build_task.main(["build", "--workspace", str(w)])
+
     captured = capsys.readouterr()
-
-    assert code == 3
+    assert rc == 3
     assert captured.err.startswith("factpull: "), captured.err
     assert "invalid JSON" in captured.err, captured.err
-
-    log_text = log_path.read_text(encoding="utf-8") if os.path.exists(log_path) else ""
-    assert log_text == ""
+    if log_path.exists():
+        assert log_path.read_text(encoding="utf-8") == ""

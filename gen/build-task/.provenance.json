@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:37accba463bf204b0191d52ba3d29c135f4e3f4f261f9c37113a939e0737dcb3",
+  "spec_bundle_hash": "sha256:05c31a7a0de1a0fe7e287151d3b553bb039552c7778bbf3fc341676746daf59e",
   "spec_bundle_parts": {
-    "spec": "sha256:1928f837cbc982fc69a75fcd54463537ec39bd026d4aba88c87d8db2e2b9864b",
+    "spec": "sha256:fd4cfda36b4b7fa5cb3d9788ccd634da9de9af25b5436b10005d413d0eae75f9",
     "dependency_code": "sha256:f23c77bd92f589dc080d9aee377d861295ad3d63a9f168773d0eb1c79120607e"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 34,
+  "attempts": 1,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-21T16:41:15Z",
-  "verification_run_id": "build-task-attempt-34",
+  "generated_at": "2026-12-21T19:39:23Z",
+  "verification_run_id": "build-task-attempt-1",
   "verification_report": {
     "component_id": "comp-build-task",
     "criteria": [
@@ -118,6 +118,12 @@
         "covers": "R-BUILD-001",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-BUILD-014",
+        "covers": "R-BUILD-001",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -126,21 +132,25 @@
       "R-BUILD-003": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8695652173913043,
+    "mutation_score": 0.8289473684210527,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 69,
-    "mutation_killed": 60,
+    "mutation_mutants": 76,
+    "mutation_killed": 63,
     "mutation_survivors": [
-      "build_task.py:43: os.path.realpath(existing_file) == os.path.realpath(path) -> os.path.realpath(existing_file) != os.path.realpath(path)",
-      "build_task.py:117: os.path.exists(state_path) and os.path.exists(build_path) -> os.path.exists(state_path) or os.path.exists(build_path)",
-      "build_task.py:124: False -> True",
-      "build_task.py:130: False -> True",
-      "build_task.py:131: _g(output, 'target') == 'duckdb' -> _g(output, 'target') != 'duckdb'",
-      "build_task.py:132: False -> True",
-      "build_task.py:268: kind == 'tree' and os.path.splitext(_g(source, 'path'))[1].lower() in _TREE_EXTENSIONS -> kind == 'tree' or os.path.splitext(_g(source, 'path'))[1].lower() in _TREE_EXTENSIONS",
-      "build_task.py:438: c.__name__ == 'LlmError' -> c.__name__ != 'LlmError'",
-      "build_task.py:412: True -> False"
+      "build_task.py:32: module is not None and os.path.realpath(getattr(module, '__file__', None) or '') == path -> module is not None or os.path.realpath(getattr(module, '__file__', None) or '') == path",
+      "build_task.py:104: not isinstance(info, dict) or not all((isinstance(info.get(k), str) for k in keys)) -> not isinstance(info, dict) and (not all((isinstance(info.get(k), str) for k in keys)))",
+      "build_task.py:428: test_out and (not test_out.endswith('\\n')) -> test_out or not test_out.endswith('\\n')",
+      "build_task.py:32: module is not None -> module is None",
+      "build_task.py:32: os.path.realpath(getattr(module, '__file__', None) or '') == path -> os.path.realpath(getattr(module, '__file__', None) or '') != path",
+      "build_task.py:93: os.path.exists(state_path) and os.path.exists(build_path) -> os.path.exists(state_path) or os.path.exists(build_path)",
+      "build_task.py:105: False -> True",
+      "build_task.py:102: False -> True",
+      "build_task.py:111: _get(output, 'target') != 'duckdb' -> _get(output, 'target') == 'duckdb'",
+      "build_task.py:32: getattr(module, '__file__', None) or '' -> getattr(module, '__file__', None) and ''",
+      "build_task.py:438: next_path + '.wal' -> next_path - '.wal'",
+      "build_task.py:265: kind == 'tree' and os.path.splitext(_get(s, 'path'))[1].lower() in _TREE_EXTS -> kind == 'tree' or os.path.splitext(_get(s, 'path'))[1].lower() in _TREE_EXTS",
+      "build_task.py:454: True -> False"
     ],
     "assets": [
       {
@@ -211,40 +221,35 @@
   "secret_scan": {
     "scope": "full",
     "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
-    "flagged": true,
-    "matches": [
+    "flagged": false,
+    "matches": [],
+    "allowed": [
       {
         "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
         "file": "specs/components/fact-ledger/acceptance/AC-LED-003.md",
         "line": 14
       },
       {
         "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
         "file": "specs/components/ledger-pipeline/acceptance/AC-LPIPE-001.md",
         "line": 27
       },
       {
         "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
         "file": "verification/fact-ledger/generated-test/test_ac_led_003.py",
         "line": 59
       },
       {
         "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
         "file": "verification/fp-records/generated-test/test_ac_rec_007.py",
         "line": 54
       },
       {
         "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
         "line": 133
       }
     ],
-    "allowed": [],
     "digests": [
       {
         "rule_id": "Hex High Entropy String",
