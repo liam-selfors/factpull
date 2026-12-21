@@ -53,3 +53,4 @@ None.
 ## Change log
 
 - Initial draft.
+- DuckDB loads in bulk through COPY from a temporary CSV file; `ProvenanceRow` uses slots (2026-12-21).

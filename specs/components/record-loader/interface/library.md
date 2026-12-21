@@ -18,7 +18,8 @@ built by keyword with fields in the order of `interface/data/RowBatch.md`:
 `RowBatch(entity: str, columns: list[str], types: list[str], rows:
 list[list[str | None]], provenance: list[ProvenanceRow])` and
 `ProvenanceRow(entity: str, entity_key: str, field: str, source_id: str,
-location: str, quote: str, confidence: float)`. `load` returns the number of rows
+location: str, quote: str, confidence: float)`. `ProvenanceRow` is
+declared with `slots=True`, since a build holds one per loaded cell. `load` returns the number of rows
 inserted per entity, plus the key `factpull_provenance`.
 
 ## Conversion
@@ -50,7 +51,21 @@ columns `entity varchar`, `entity_key varchar`, `field varchar`,
 `source_id varchar`, `location varchar`, `quote varchar`, `confidence
 double`. Identifiers are double-quoted.
 
-For `duckdb`, `load` connects to `duckdb_path`; for `postgres`, to
-`postgres_url`. A failure to connect or any database error raises
+For `duckdb`, `load` connects to `duckdb_path` and inserts each table's
+rows in bulk, not with parameterized `INSERT` statements: it writes the
+rows (converted cells) to a CSV file in a temporary directory created by
+`tempfile.TemporaryDirectory()` and removed before `load` returns, then
+runs `COPY <table> (<columns>) FROM '<file>' (FORMAT csv, HEADER false,
+DELIMITER ',', QUOTE '"', ESCAPE '"', NULL '', ALLOW_QUOTED_NULLS false)`
+inside the transaction. In that file a `None` cell is written as nothing
+and every other cell as its text inside double quotes, with each `"`
+doubled; a cell's text is `true` or `false` for a `bool`, `isoformat()`
+for a `date`, `isoformat(sep=" ")` for a `datetime`, `repr` for a
+`float`, and `str` otherwise. So `None`, the empty string, quotes, commas
+and line breaks all load exactly. A table with no rows gets no `COPY`, and a table with exactly one
+column is inserted with parameterized `INSERT` statements instead (a
+`None` there would be a blank CSV line).
+For `postgres`, `load` connects to `postgres_url` and inserts with
+parameterized `INSERT` statements. A failure to connect or any database error raises
 `LoadError` whose message contains the database's message; the
 transaction is rolled back.
