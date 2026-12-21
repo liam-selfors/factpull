@@ -1,4 +1,4 @@
-"""The `factpull build` verb: read sources, model them, deploy with dmt, load and test."""
+"""The `factpull build` verb."""
 
 import dataclasses
 import datetime
@@ -9,35 +9,38 @@ import urllib.parse
 
 DMT_ENV = "FACTPULL_DMT"
 
-_TREE_EXTENSIONS = (".json", ".jsonl", ".ndjson", ".xml")
-_USAGE = "usage: factpull build [--workspace DIR]"
+_TREE_EXTS = (".json", ".jsonl", ".ndjson", ".xml")
 
 
 def _tool_root():
-    directory = os.path.dirname(os.path.abspath(__file__))
+    d = os.path.dirname(os.path.abspath(__file__))
     while True:
-        if os.path.basename(directory) == "gen":
-            return os.path.dirname(directory)
-        parent = os.path.dirname(directory)
-        if parent == directory:
+        if os.path.basename(d) == "gen":
+            return os.path.dirname(d)
+        parent = os.path.dirname(d)
+        if parent == d:
             return None
-        directory = parent
+        d = parent
 
 
 def _load(slug, repo_root):
-    module_name = slug.replace("-", "_")
-    directory = os.path.join(repo_root, "gen", slug)
-    if not os.path.isdir(directory):
-        directory = os.path.join(_tool_root(), "gen", slug)
-    path = os.path.realpath(os.path.join(directory, module_name + ".py"))
-    existing = sys.modules.get(module_name)
-    if existing is not None and os.path.realpath(getattr(existing, "__file__", None) or "") == path:
-        return existing
-    spec = importlib.util.spec_from_file_location(module_name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    spec.loader.exec_module(module)
-    return module
+    name = slug.replace("-", "_")
+    d = os.path.join(repo_root, "gen", slug)
+    if not os.path.isdir(d):
+        root = _tool_root()
+        if root is not None:
+            d = os.path.join(root, "gen", slug)
+    path = os.path.join(d, name + ".py")
+    real = os.path.realpath(path)
+    mod = sys.modules.get(name)
+    f = getattr(mod, "__file__", None)
+    if f and os.path.realpath(f) == real:
+        return mod
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def _get(obj, name):
@@ -46,324 +49,321 @@ def _get(obj, name):
     return getattr(obj, name)
 
 
-def _replace(obj, **changes):
+def _set(obj, name, value):
     if isinstance(obj, dict):
-        return {**obj, **changes}
-    return dataclasses.replace(obj, **changes)
+        obj[name] = value
+    else:
+        setattr(obj, name, value)
 
 
-def _err(text):
-    print(text, file=sys.stderr, flush=True)
+def _combine(a, b):
+    ets = list(_get(a, "entity_types")) + list(_get(b, "entity_types"))
+    rels = list(_get(a, "relationships")) + list(_get(b, "relationships"))
+    if isinstance(a, dict):
+        out = dict(a)
+        out["entity_types"] = ets
+        out["relationships"] = rels
+        return out
+    return dataclasses.replace(a, entity_types=ets, relationships=rels)
 
 
-def _out(text):
-    print(text, flush=True)
+def _err(msg):
+    print(msg, file=sys.stderr)
 
 
-def _dmt_failed(result):
-    _err(f"factpull: dmt {_get(result, 'args')[0]} failed (exit {_get(result, 'exit_code')})")
-    for diag in _get(result, "diagnostics"):
+def _dmt_failed(result, cmd):
+    _err(f"factpull: dmt {cmd} failed (exit {_get(result, 'exit_code')})")
+    for d in _get(result, "diagnostics"):
         _err(
-            f"  {_get(diag, 'path')}:{_get(diag, 'line')}: "
-            f"{_get(diag, 'severity')} {_get(diag, 'code')}: {_get(diag, 'message')}"
+            f"  {_get(d, 'path')}:{_get(d, 'line')}: {_get(d, 'severity')} "
+            f"{_get(d, 'code')}: {_get(d, 'message')}"
         )
 
 
-def _is_llm_error(error):
-    return any(cls.__name__ == "LlmError" for cls in type(error).__mro__)
+def _provenance(row_cls, entity, source_id, rows, batch_rows, key_idx, offset,
+                fields, source_names, loc_kind, sheet, pointers, line_idx):
+    for n, (row, brow) in enumerate(zip(rows, batch_rows), 1):
+        key = "|".join(brow[i] for i in key_idx)
+        for j, cell in enumerate(row):
+            if cell is None:
+                continue
+            if loc_kind == "pointer":
+                loc = f"pointer {pointers[n - 1][j]}"
+            elif loc_kind == "line":
+                loc = f"line {row[line_idx]}, field {source_names[j]}"
+            else:
+                loc = f"row {n}, column {source_names[j]}"
+                if sheet is not None:
+                    loc += f" of sheet {sheet}"
+            yield row_cls(
+                entity=entity,
+                entity_key=key,
+                field=fields[j + offset],
+                source_id=source_id,
+                location=loc,
+                quote=cell,
+                confidence=1.0,
+            )
 
 
 def main(argv, *, repo_root="."):
+    if not argv or argv[0] != "build":
+        _err(f"factpull: bad arguments: {' '.join(argv)}")
+        return 3
     rest = list(argv[1:])
-    if list(argv[:1]) != ["build"] or not (rest == [] or (len(rest) == 2 and rest[0] == "--workspace")):
-        _err(f"factpull: {_USAGE}")
-        return 3
-    start = rest[1] if rest else os.getcwd()
+    ws_arg = None
+    if rest:
+        if len(rest) == 2 and rest[0] == "--workspace":
+            ws_arg = rest[1]
+        else:
+            _err(f"factpull: bad arguments: {' '.join(rest)}")
+            return 3
 
-    mods = {
-        slug: _load(slug, repo_root)
-        for slug in (
-            "fp-config", "source-discovery", "conversation-pipeline", "tabular-reader",
-            "tree-reader", "tree-flattener", "log-reader", "table-profiler",
-            "table-modeler", "dmt-writer", "dmt-runner", "record-loader",
-        )
-    }
-    errors = (
-        mods["fp-config"].ConfigError,
-        mods["source-discovery"].DiscoveryError,
-        mods["tabular-reader"].TableReadError,
-        mods["tree-reader"].TreeReadError,
-        mods["log-reader"].LogReadError,
-        mods["dmt-runner"].DmtNotFound,
+    fp_config = _load("fp-config", repo_root)
+    source_discovery = _load("source-discovery", repo_root)
+    tabular_reader = _load("tabular-reader", repo_root)
+    tree_reader = _load("tree-reader", repo_root)
+    tree_flattener = _load("tree-flattener", repo_root)
+    log_reader = _load("log-reader", repo_root)
+    table_profiler = _load("table-profiler", repo_root)
+    table_modeler = _load("table-modeler", repo_root)
+    conversation_pipeline = _load("conversation-pipeline", repo_root)
+    dmt_writer = _load("dmt-writer", repo_root)
+    dmt_runner = _load("dmt-runner", repo_root)
+    record_loader = _load("record-loader", repo_root)
+
+    read_errors = (
+        fp_config.ConfigError,
+        source_discovery.DiscoveryError,
+        tabular_reader.TableReadError,
+        tree_reader.TreeReadError,
+        log_reader.LogReadError,
     )
+
     try:
-        return _build(mods, start, repo_root)
-    except errors as error:
-        _err(f"factpull: {error}")
-        return 3
-
-
-def _build(mods, start, repo_root):
-    fp_config = mods["fp-config"]
-    discovery = mods["source-discovery"]
-    pipeline = mods["conversation-pipeline"]
-    tabular = mods["tabular-reader"]
-    flattener = mods["tree-flattener"]
-    profiler = mods["table-profiler"]
-    runner = mods["dmt-runner"]
-    loader = mods["record-loader"]
-
-    # Step 1: workspace and configuration.
-    config = fp_config.load_config(fp_config.find_workspace(start))
-    workspace = _get(config, "workspace")
-    sources_cfg = _get(config, "sources")
-    model_cfg = _get(config, "model")
-    extract_cfg = _get(config, "extract")
-    output_cfg = _get(config, "output")
-
-    # Step 2: sources.
-    sources = discovery.discover(
-        _get(sources_cfg, "paths"), _get(sources_cfg, "exclude"), workspace, repo_root=repo_root
-    )
-    readable = []
-    conversation_sources = []
-    skipped_count = 0
-    for source in sources:
-        kind = _get(source, "kind")
-        if kind == "table":
-            readable.append(source)
-        elif pipeline.is_conversation_source(source):
-            conversation_sources.append(source)
-        elif kind == "tree" and os.path.splitext(_get(source, "path"))[1].lower() in _TREE_EXTENSIONS:
-            readable.append(source)
-        elif kind == "log":
-            readable.append(source)
-        else:
-            skipped_count += 1
-    if not readable and not conversation_sources:
-        _err("factpull: no table or conversation sources found")
-        return 1
-    readable.sort(key=lambda s: _get(s, "source_id"))
-
-    # Step 3: tables.
-    tables = []
-    for source in readable:
-        kind = _get(source, "kind")
-        path = _get(source, "path")
-        stem = os.path.splitext(os.path.basename(path))[0]
-        if kind == "table":
-            if os.path.splitext(path)[1].lower() == ".xlsx":
-                for sheet in tabular.list_sheets(path):
-                    table = tabular.read_table(path, sheet)
-                    tables.append(_table(source, table, None, "row", f" of sheet {sheet}"))
+        # Step 1
+        workspace = fp_config.find_workspace(ws_arg if ws_arg is not None else os.getcwd())
+        config = fp_config.load_config(workspace)
+        sources_cfg = _get(config, "sources")
+        # Step 2
+        sources = source_discovery.discover(
+            _get(sources_cfg, "paths"), _get(sources_cfg, "exclude"), workspace,
+            repo_root=repo_root,
+        )
+        ordered = sorted(sources, key=lambda s: _get(s, "source_id"))
+        data_sources = []
+        conv_sources = []
+        skipped = 0
+        for s in ordered:
+            kind = _get(s, "kind")
+            ext = os.path.splitext(os.path.basename(_get(s, "path")))[1].lower()
+            if kind == "table":
+                data_sources.append(("table", s))
+            elif conversation_pipeline.is_conversation_source(s):
+                conv_sources.append(s)
+            elif kind == "tree" and ext in _TREE_EXTS:
+                data_sources.append(("tree", s))
+            elif kind == "log":
+                data_sources.append(("log", s))
             else:
-                table = tabular.read_table(path)
-                tables.append(_table(source, table, None, "row", ""))
-        elif kind == "tree":
-            tree = mods["tree-reader"].read_tree(path)
-            for flat in flattener.flatten(tree, stem):
-                tables.append(_table(source, flat, _get(flat, "pointers"), "pointer", ""))
-        else:
-            records = _get(mods["log-reader"].read_log(path), "records")
-            for index, flat in enumerate(flattener.flatten(records, stem)):
-                mode = "line" if index == 0 else "pointer"
-                tables.append(_table(source, flat, _get(flat, "pointers"), mode, ""))
+                skipped += 1
+        if not data_sources and not conv_sources:
+            _err("factpull: no table or conversation sources found")
+            return 1
 
-    table_model = None
-    batches = []
-    profiles = []
-    if readable:
-        # Step 4: profiles.
-        used = set()
-        rows_by_table = {}
-        for table in tables:
-            profile = profiler.profile_table(
-                table["name"], _get(table["source"], "source_id"), table["columns"], table["rows"]
-            )
-            name = _get(profile, "name")
-            if name in used:
-                n = 2
-                while f"{name}_{n}" in used:
-                    n += 1
-                name = f"{name}_{n}"
-                profile = _replace(profile, name=name)
-            used.add(name)
-            profiles.append(profile)
-            rows_by_table[name] = table["rows"]
-        inclusions = profiler.find_relationships(profiles, rows_by_table)
-
-        # Step 5: model.
-        table_model = mods["table-modeler"].build_model(profiles, inclusions, repo_root=repo_root)
-        for table, profile, entity in zip(tables, profiles, _get(table_model, "entity_types")):
-            batches.append(_batch(loader, table, profile, entity))
+        entries = []
+        profiles = []
+        table_model = None
+        if data_sources:
+            # Step 3
+            for kind, s in data_sources:
+                sid = _get(s, "source_id")
+                path = _get(s, "path")
+                base = os.path.basename(path)
+                stem, ext = os.path.splitext(base)
+                if kind == "table":
+                    if ext.lower() == ".xlsx":
+                        for sheet in tabular_reader.list_sheets(path):
+                            t = tabular_reader.read_table(path, sheet)
+                            entries.append({
+                                "source_id": sid, "name": _get(t, "name"),
+                                "columns": _get(t, "columns"), "rows": _get(t, "rows"),
+                                "loc": "row", "sheet": sheet, "pointers": None,
+                            })
+                    else:
+                        t = tabular_reader.read_table(path)
+                        entries.append({
+                            "source_id": sid, "name": _get(t, "name"),
+                            "columns": _get(t, "columns"), "rows": _get(t, "rows"),
+                            "loc": "row", "sheet": None, "pointers": None,
+                        })
+                else:
+                    if kind == "tree":
+                        tree = tree_reader.read_tree(path)
+                    else:
+                        tree = _get(log_reader.read_log(path), "records")
+                    flats = tree_flattener.flatten(tree, stem)
+                    for i, ft in enumerate(flats):
+                        loc = "line" if kind == "log" and i == 0 else "pointer"
+                        entries.append({
+                            "source_id": sid, "name": _get(ft, "name"),
+                            "columns": _get(ft, "columns"), "rows": _get(ft, "rows"),
+                            "loc": loc, "sheet": None, "pointers": _get(ft, "pointers"),
+                        })
+            # Step 4
+            seen = set()
+            rows_by_table = {}
+            for e in entries:
+                p = table_profiler.profile_table(e["name"], e["source_id"], e["columns"], e["rows"])
+                name = _get(p, "name")
+                if name in seen:
+                    k = 2
+                    while f"{name}_{k}" in seen:
+                        k += 1
+                    name = f"{name}_{k}"
+                    _set(p, "name", name)
+                seen.add(name)
+                profiles.append(p)
+                rows_by_table[name] = e["rows"]
+            inclusions = table_profiler.find_relationships(profiles, rows_by_table)
+            # Step 5
+            table_model = table_modeler.build_model(profiles, inclusions, repo_root=repo_root)
+    except read_errors as exc:
+        _err(f"factpull: {exc}")
+        return 3
 
     model = table_model
-    reserved = [] if table_model is None else [_get(e, "name") for e in _get(table_model, "entity_types")]
-
-    # Step 5a: conversations.
     conv = None
-    if conversation_sources:
-        provider = _get(model_cfg, "provider")
+    if conv_sources:
+        # Step 5a
+        model_cfg = _get(config, "model")
+        extract_cfg = _get(config, "extract")
+        reserved = []
+        if table_model is not None:
+            reserved = [_get(et, "name") for et in _get(table_model, "entity_types")]
+        tables = [
+            {"source_id": e["source_id"], "entity": _get(p, "name"),
+             "columns": e["columns"], "rows": e["rows"]}
+            for e, p in zip(entries, profiles)
+        ]
+        now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         try:
-            conv = pipeline.build_conversations(
-                conversation_sources,
-                model=None if provider == "none" else _get(model_cfg, "extract_model"),
+            conv = conversation_pipeline.build_conversations(
+                conv_sources,
+                model=None if _get(model_cfg, "provider") == "none" else _get(model_cfg, "extract_model"),
                 cache_dir=os.path.join(workspace, ".factpull", "llm"),
                 max_chars=_get(extract_cfg, "chunk_chars"),
                 min_confidence=_get(extract_cfg, "min_confidence"),
                 reserved=reserved,
                 passes=_get(extract_cfg, "passes"),
                 ledger_dir=os.path.join(workspace, ".factpull", "ledger"),
-                now=datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                tables=[
-                    {
-                        "source_id": _get(table["source"], "source_id"),
-                        "entity": _get(profile, "name"),
-                        "columns": table["columns"],
-                        "rows": table["rows"],
-                    }
-                    for table, profile in zip(tables, profiles)
-                ],
+                now=now,
+                tables=tables,
                 repo_root=repo_root,
             )
-        except Exception as error:
-            if not _is_llm_error(error):
+        except Exception as exc:
+            if not any(c.__name__ == "LlmError" for c in type(exc).__mro__):
                 raise
-            _err(f"factpull: model call failed ({_get(error, 'category')}): {error}")
+            _err(f"factpull: model call failed ({_get(exc, 'category')}): {exc}")
             return 1
         conv_model = _get(conv, "model")
-        if table_model is None:
-            model = conv_model
-        else:
-            model = _replace(
-                table_model,
-                entity_types=list(_get(table_model, "entity_types")) + list(_get(conv_model, "entity_types")),
-                relationships=list(_get(table_model, "relationships")) + list(_get(conv_model, "relationships")),
-            )
-        batches.extend(_get(conv, "batches"))
+        model = conv_model if table_model is None else _combine(table_model, conv_model)
 
-    _out(
-        f"Read {len(tables)} table(s) from {len(readable)} source(s); "
-        f"skipped {skipped_count} source(s) of other kinds"
-    )
+    print(f"Read {len(entries)} table(s) from {len(data_sources)} source(s); "
+          f"skipped {skipped} source(s) of other kinds")
     if conv is not None:
-        line = (
-            f"Read {_get(conv, 'conversations')} conversation(s) with {_get(conv, 'messages')} message(s) "
-            f"from {_get(conv, 'sources')} source(s); {_get(conv, 'facts')} fact(s) kept, "
-            f"{_get(conv, 'rejected')} rejected"
-        )
+        line = (f"Read {_get(conv, 'conversations')} conversation(s) with "
+                f"{_get(conv, 'messages')} message(s) from {_get(conv, 'sources')} source(s); "
+                f"{_get(conv, 'facts')} fact(s) kept, {_get(conv, 'rejected')} rejected")
         if _get(conv, "rejected") != 0:
             reasons = _get(conv, "rejected_by_reason")
             line += " (" + ", ".join(f"{k} {v}" for k, v in reasons.items()) + ")"
-        _out(line)
+        print(line)
         ledger = _get(conv, "ledger")
-        open_count = _get(ledger, "open")
-        line = f"Discrepancies: {open_count} open"
-        if open_count != 0:
+        opened = _get(ledger, "open")
+        line = f"Discrepancies: {opened} open"
+        if opened != 0:
             kinds = _get(ledger, "open_by_kind")
             line += " (" + ", ".join(f"{k} {v}" for k, v in kinds.items()) + ")"
         line += f", {_get(ledger, 'accepted')} accepted, {_get(ledger, 'resolved')} resolved"
-        _out(line)
-        for source_id, message in _get(conv, "skipped"):
-            _err(f"factpull: skipped {source_id}: {message}")
+        print(line)
+        for sid, msg in _get(conv, "skipped"):
+            _err(f"factpull: skipped {sid}: {msg}")
 
-    # Step 6: project.
-    project_dir = _get(output_cfg, "project_dir")
-    target = _get(output_cfg, "target")
-    duckdb_path = _get(output_cfg, "duckdb_path")
-    postgres_url = _get(output_cfg, "postgres_url")
-    mods["dmt-writer"].write_project(model, project_dir, target, duckdb_path, postgres_url, repo_root=repo_root)
-    entity_types = _get(model, "entity_types")
-    _out(
-        f"Model: {len(entity_types)} entities, {len(_get(model, 'relationships'))} relationships -> {project_dir}"
-    )
+    # Step 6
+    out = _get(config, "output")
+    project_dir = _get(out, "project_dir")
+    target = _get(out, "target")
+    duckdb_path = _get(out, "duckdb_path")
+    postgres_url = _get(out, "postgres_url")
+    dmt_writer.write_project(model, project_dir, target, duckdb_path, postgres_url,
+                             repo_root=repo_root)
+    print(f"Model: {len(_get(model, 'entity_types'))} entities, "
+          f"{len(_get(model, 'relationships'))} relationships -> {project_dir}")
 
-    # Step 7: deploy.
+    # Step 7
     dmt_command = os.environ.get(DMT_ENV, "dmt")
-    env = {"FACTPULL_PG_PASSWORD": urllib.parse.urlsplit(postgres_url).password or ""}
-    for args in (["compile"], ["plan"], ["apply", "--allow-destructive"]):
-        result = runner.run_dmt(project_dir, args, dmt_command=dmt_command, env=env)
-        if not _get(result, "ok"):
-            _dmt_failed(result)
-            return 1
-
-    # Step 8: load.
-    schema = "main" if target == "duckdb" else "public"
+    password = urllib.parse.urlsplit(postgres_url).password
+    env = {"FACTPULL_PG_PASSWORD": urllib.parse.unquote(password) if password else ""}
     try:
-        counts = loader.load(target, duckdb_path, postgres_url, schema, batches, repo_root=repo_root)
-    except loader.LoadError as error:
-        _err(f"factpull: load failed: {error}")
-        return 1
-    for entity in entity_types:
-        name = _get(entity, "name")
-        _out(f"Loaded {counts.get(name, 0)} rows into {name}")
+        for args in (["compile"], ["plan"], ["apply", "--allow-destructive"]):
+            result = dmt_runner.run_dmt(project_dir, args, dmt_command=dmt_command, env=env)
+            if not _get(result, "ok"):
+                _dmt_failed(result, args[0])
+                return 1
 
-    # Step 9: test.
-    result = runner.run_dmt(project_dir, ["test"], dmt_command=dmt_command, env=env)
+        # Step 8
+        schema = "main" if target == "duckdb" else "public"
+        batches = []
+        if table_model is not None:
+            for e, p, et in zip(entries, profiles, _get(table_model, "entity_types")):
+                fields = [_get(f, "name") for f in _get(et, "fields")]
+                types = [_get(f, "type") for f in _get(et, "fields")]
+                offset = 1 if not _get(p, "primary_key") else 0
+                rows = e["rows"]
+                if offset:
+                    batch_rows = [[str(n)] + row for n, row in enumerate(rows, 1)]
+                else:
+                    batch_rows = rows
+                key_idx = [fields.index(k) for k in _get(et, "primary_key")]
+                source_names = [_get(c, "source_name") for c in _get(p, "columns")]
+                line_idx = e["columns"].index("log_line") if e["loc"] == "line" else None
+                entity = _get(et, "name")
+                batches.append(record_loader.RowBatch(
+                    entity=entity,
+                    columns=fields,
+                    types=types,
+                    rows=batch_rows,
+                    provenance=_provenance(
+                        record_loader.ProvenanceRow, entity, e["source_id"], rows,
+                        batch_rows, key_idx, offset, fields, source_names,
+                        e["loc"], e["sheet"], e["pointers"], line_idx,
+                    ),
+                ))
+        if conv is not None:
+            batches.extend(_get(conv, "batches"))
+        try:
+            counts = record_loader.load(target, duckdb_path, postgres_url, schema, batches,
+                                        repo_root=repo_root)
+        except record_loader.LoadError as exc:
+            _err(f"factpull: load failed: {exc}")
+            return 1
+        for et in _get(model, "entity_types"):
+            name = _get(et, "name")
+            print(f"Loaded {counts[name]} rows into {name}")
+
+        # Step 9
+        result = dmt_runner.run_dmt(project_dir, ["test"], dmt_command=dmt_command, env=env)
+    except dmt_runner.DmtNotFound as exc:
+        _err(f"factpull: {exc}")
+        return 3
     sys.stdout.write(_get(result, "stdout"))
-    sys.stdout.flush()
     if not _get(result, "ok"):
-        _out("Build finished with failing tests")
-        _dmt_failed(result)
+        print("Build finished with failing tests")
+        _dmt_failed(result, "test")
         return 1
 
-    # Step 10: state.
-    discovery.save_state(sources, os.path.join(workspace, ".factpull", "state.json"))
-    _out("Build complete")
+    # Step 10
+    source_discovery.save_state(sources, os.path.join(workspace, ".factpull", "state.json"))
+    print("Build complete")
     return 0
-
-
-def _table(source, table, pointers, mode, suffix):
-    return {
-        "source": source,
-        "name": _get(table, "name"),
-        "columns": list(_get(table, "columns")),
-        "rows": _get(table, "rows"),
-        "pointers": pointers,
-        "mode": mode,
-        "suffix": suffix,
-    }
-
-
-def _batch(loader, table, profile, entity):
-    entity_name = _get(entity, "name")
-    fields = _get(entity, "fields")
-    names = [_get(f, "name") for f in fields]
-    types = [_get(f, "type") for f in fields]
-    surrogate = not _get(profile, "primary_key")
-    cell_fields = names[1:] if surrogate else names
-    pk_index = [names.index(k) for k in _get(entity, "primary_key")]
-    source_names = [_get(c, "source_name") for c in _get(profile, "columns")]
-    source_id = _get(table["source"], "source_id")
-    mode = table["mode"]
-    suffix = table["suffix"]
-    pointers = table["pointers"]
-    log_index = table["columns"].index("log_line") if mode == "line" else None
-
-    rows = []
-    provenance = []
-    for number, row in enumerate(table["rows"], 1):
-        full = [str(number), *row] if surrogate else list(row)
-        key = "|".join(full[i] for i in pk_index)
-        rows.append(full)
-        for c, cell in enumerate(row):
-            if cell is None:
-                continue
-            if mode == "row":
-                location = f"row {number}, column {source_names[c]}{suffix}"
-            elif mode == "pointer":
-                location = f"pointer {pointers[number - 1][c]}"
-            else:
-                location = f"line {row[log_index]}, field {source_names[c]}"
-            provenance.append(
-                loader.ProvenanceRow(
-                    entity=entity_name,
-                    entity_key=key,
-                    field=cell_fields[c],
-                    source_id=source_id,
-                    location=location,
-                    quote=cell,
-                    confidence=1.0,
-                )
-            )
-    return loader.RowBatch(entity=entity_name, columns=names, types=types, rows=rows, provenance=provenance)
