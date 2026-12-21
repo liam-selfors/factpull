@@ -56,13 +56,17 @@ rows in bulk, not with parameterized `INSERT` statements: it writes the
 rows (converted cells) to a CSV file in a temporary directory created by
 `tempfile.TemporaryDirectory()` and removed before `load` returns, then
 runs `COPY <table> (<columns>) FROM '<file>' (FORMAT csv, HEADER false,
-DELIMITER ',', QUOTE '"', ESCAPE '"', NULL '', ALLOW_QUOTED_NULLS false)`
-inside the transaction. In that file a `None` cell is written as nothing
+DELIMITER ',', QUOTE '"', ESCAPE '"', NULL '', ALLOW_QUOTED_NULLS false,
+AUTO_DETECT false, NEW_LINE '\n', MAX_LINE_SIZE 100000000)`
+inside the transaction. The file is written as UTF-8 with rows ended by `\n`; a cell that cannot
+be encoded (such as an unpaired surrogate) raises `LoadError`. In that
+file a `None` cell is written as nothing
 and every other cell as its text inside double quotes, with each `"`
 doubled; a cell's text is `true` or `false` for a `bool`, `isoformat()`
 for a `date`, `isoformat(sep=" ")` for a `datetime`, `repr` for a
-`float`, and `str` otherwise. So `None`, the empty string, quotes, commas
-and line breaks all load exactly. A table with no rows gets no `COPY`, and a table with exactly one
+`float`, and `str` otherwise. So `None`, the empty string, quotes, commas,
+line breaks (`\n`, `\r\n`, `\r`) and cells up to 50 MB all load exactly,
+in any row. A table with no rows gets no `COPY`, and a table with exactly one
 column is inserted with parameterized `INSERT` statements instead (a
 `None` there would be a blank CSV line).
 For `postgres`, `load` connects to `postgres_url` and inserts with
