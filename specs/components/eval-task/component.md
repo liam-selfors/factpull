@@ -12,11 +12,11 @@ sealed: false
 
 ## Purpose
 
-The `eval` verb: a repeatable measurement of how well Factpull pulls facts and finds disagreements. It builds each case of a cases file (a set of sample sources) in a fresh workspace several times, scores every run against hand-written answer keys with fixed matching rules, and writes a machine-readable results file and a short Markdown summary: fact recall, noise and precision, disagreement recall and precision per kind, how stable the flags are between runs on unchanged files, and a majority-vote baseline.
+The `eval` verb: a repeatable measurement of how well Factpull pulls facts and finds disagreements. It builds each case of a cases file (a set of sample sources) in a fresh workspace several times, scores every run against answer keys with fixed matching rules, and writes a machine-readable results file and a short Markdown summary: fact recall, noise and precision, disagreement recall and precision per kind, how stable the flags are between runs on unchanged files, and a majority-vote baseline.
 
 ## Scope
 
-**In scope:** reading the cases file and answer keys, preparing workspaces, running `build-task`, reading each built DuckDB database read-only, scoring, aggregating runs, writing `results.json` and `results.md`. **Out of scope:** writing answer keys (they are hand-written from the source text), judging facts or flags with a model, the Postgres target.
+**In scope:** reading the cases file and answer keys, preparing workspaces, running `build-task`, reading each built DuckDB database read-only, scoring, aggregating runs, writing `results.json` and `results.md`. **Out of scope:** writing answer keys (they are written from the source text beforehand), judging facts or flags with a model, the Postgres target.
 
 ## Definitions
 
