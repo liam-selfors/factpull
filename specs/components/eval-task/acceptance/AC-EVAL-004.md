@@ -38,4 +38,9 @@ And json.loads(out/results.json) has keys factpull, started_at, finished_at, run
     "recall": 1.0},
   and unlabelled is [{"discrepancy_id": "d7", "kind": "contradiction", "text": "decision | case | colour | red | red / blue",
     "runs": 1}]
+
+Given a new build callable that behaves the same, its calls counted from 1 again
+When main(["eval", "--cases", "cases.json", "--out", "two", "--runs", "2"], build=<that callable>,
+  now=lambda: "2026-12-21T16:00:00Z") is called
+Then it returns 0 and cases[0]["summary"]["extraction"]["found_in_runs"] of two/results.json is {"e1": 2}
 ```

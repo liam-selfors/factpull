@@ -52,3 +52,4 @@ None.
 ## Change log
 
 - Initial draft (2026-12-21).
+- Record the found items of every run, so `found_in_runs` counts items found in all runs (2026-12-21).
