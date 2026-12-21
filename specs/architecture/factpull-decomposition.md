@@ -55,6 +55,7 @@ Components are a flat namespace; the layers below are for reading only.
 | tasks | `build-task` | `build` verb: the whole pipeline, tables and conversations. | `fp-config`, `source-discovery`, `tabular-reader`, `tree-reader`, `tree-flattener`, `log-reader`, `table-profiler`, `table-modeler`, `dmt-writer`, `dmt-runner`, `record-loader`, `conversation-pipeline` |
 | tasks | `query-task` | `query` verb. | `fp-config` |
 | tasks | `discrepancy-task` | `discrepancies` and `resolve` verbs: discrepancies with evidence as text or JSON; decisions as ledger audit events. | `fp-config`, `fact-ledger` |
+| tasks | `report-task` | `report` and `review` verbs: decisions in a window of days and open action items, each with evidence and open discrepancies; claims stated with low confidence. | `fp-config`, `fact-ledger` |
 | entry | `factpull-cli` | The `factpull` command: routes verbs to task `main`s by path. | — |
 
 ## Rules
@@ -63,8 +64,8 @@ Components are a flat namespace; the layers below are for reading only.
   `specs/architecture/dependency-loading.md` states, and names that
   document with `Implements:` on its interface.
 - Only `llm-client` calls a model. Only `dmt-runner` starts `dmt`.
-- Only `database-reader`, `record-loader`, `query-task` and
-  `discrepancy-task` open database connections.
+- Only `database-reader`, `record-loader`, `query-task`,
+  `discrepancy-task` and `report-task` open database connections.
 - Only task components and `factpull-cli` read `sys.argv`, write to
   stdout, or set an exit code.
 - Third-party packages allowed at run time: `PyYAML`, `duckdb`,
@@ -84,3 +85,4 @@ Components are a flat namespace; the layers below are for reading only.
 - Documents (2026-12-15): `document-reader` reads PDF, Word and HTML into conversations of medium `document` (`D5`); plain text and Markdown stay unread for now.
 - Discrepancy verbs (2026-12-20): `discrepancy-task` lists discrepancies for people and agents and records decisions in the ledger.
 - Audio (2026-12-20): `audio-reader` transcribes recordings locally; source kind `audio`.
+- Outputs and review (2026-12-21): `report-task` prints decisions and open action items for a week and lists claims stated with low confidence.

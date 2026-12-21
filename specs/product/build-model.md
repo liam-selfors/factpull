@@ -20,8 +20,9 @@ query and a model they can keep evolving with dmt.
 In scope: inferring the logical model; writing dmt model files,
 `dmt_project.yml` and `profiles.yml`; running `dmt compile`, `plan`,
 `apply` and `test`; loading records and the provenance table into the
-target; answering SQL queries against it; a review report of
-low-confidence facts. Out of scope: transformations after load (dbt's job).
+target; answering SQL queries against it; a report of the decisions
+made in a week and the action items still open, with evidence and open
+discrepancies; a review list of low-confidence facts. Out of scope: transformations after load (dbt's job).
 
 ## Capability scenarios
 

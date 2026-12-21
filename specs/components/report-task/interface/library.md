@@ -1,0 +1,226 @@
+# Library
+
+Implements: `specs/architecture/dependency-loading.md`
+
+One module file, `report_task.py`.
+
+```
+main(argv: list[str], *, repo_root: str = ".", now: str | None = None) -> int
+DONE = ("done", "complete", "completed", "closed", "finished", "resolved", "cancelled", "canceled")
+STATUS_BY_ACTION = {"opened": "open", "reopened": "open", "resolved": "resolved", "accepted": "accepted", "closed": "closed"}
+```
+
+`fp-config` (`find_workspace`, `load_config`, `ConfigError`) and
+`fact-ledger` (`read`, `normalize`, `LedgerError`) are reached through
+dependency loading with `repo_root`. The ledger directory is
+`<workspace>/.factpull/ledger`. `now` is the current UTC time written
+`YYYY-MM-DDTHH:MM:SSZ`; when `None`, it is taken from the clock. Today
+is the date part of `now`.
+
+## Arguments
+
+`argv[0]` is the verb, `report` or `review`.
+
+- `["report"]` followed, in any order, by `--since DATE`, `--until
+  DATE`, `--json` and `--workspace DIR`. A `DATE` is exactly
+  `YYYY-MM-DD` and a real calendar date.
+- `["review"]` followed, in any order, by `--below CONFIDENCE`,
+  `--json` and `--workspace DIR`. `CONFIDENCE` is a number that
+  `float` reads, greater than 0 and at most 1; without `--below` it is
+  `0.7`.
+
+The report's window is `since` to `until`, both included. With neither
+option, `until` is today and `since` is 6 days before it; with only
+`--since`, `until` is 6 days after it; with only `--until`, `since` is
+6 days before it; with both, they are as given.
+
+Arguments are checked before anything else is read. An unknown option,
+an option missing its value, an option given twice, any other
+argument, a `DATE` or `CONFIDENCE` that is not as stated, or a `since`
+after `until`, prints exactly the verb's usage line to stderr, prints
+nothing to stdout, and returns 3:
+
+- `factpull: usage: factpull report [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--json] [--workspace DIR]\n`
+- `factpull: usage: factpull review [--below CONFIDENCE] [--json] [--workspace DIR]\n`
+
+## Errors
+
+The workspace is `find_workspace(DIR or the current directory)` and the
+config `load_config(workspace)`. Each error prints one line
+`factpull: <message>\n` to stderr, nothing to stdout, and returns the
+code given:
+
+- a `ConfigError`: its message, 3;
+- `output.target` not `duckdb`: `<verb> supports only the duckdb
+  target`, 3;
+- no file at `output.duckdb_path`: `no database at <path>; run factpull
+  build first`, 1;
+- the database lacks any of the tables `claim`, `observation`,
+  `extraction_run` and `discrepancy`: `no claims in <path>; build with
+  conversation or document sources first`, 1;
+- a `duckdb` error or a `LedgerError`: `str()` of it with each run of
+  whitespace holding a newline replaced by one space, stripped, 1.
+
+The database is opened with `duckdb.connect(path, read_only=True)` and
+its tables are read from the `main` schema, by the column names below
+only. The tables `message` (`message_id`, `conversation_id`, `sent_at`)
+and `conversation` (`conversation_id`, `started_at`) are read when they
+exist; a missing one counts as having no rows.
+
+## Current claims
+
+- **Current runs.** For each `source_id` of `extraction_run`, its
+  latest run is its row with the latest `started_at` (ties: the largest
+  `run_id`). A run is current when its `content_hash`, `model_name` and
+  `prompt_version` equal those of the latest run of its source.
+- **Current observations.** The `observation` rows whose `run_id` is a
+  current run's.
+- **Current claims.** The `claim` rows whose `support` is greater than
+  0, in table order (`rowid`).
+- **Same entity.** Two claims name the same entity when their
+  `normalize(entity_type)` and `normalize(entity_name)` are equal. A
+  claim's subject is compared as `normalize(subject)`.
+- **Evidence.** A claim's evidence is one item per current observation
+  with its `claim_key`: `observation_id`, `source_id`, `message_id`,
+  `location`, `quote` and `confidence` (a float). Its `where` is
+  `message <message_id>` when it has one, else its `location`.
+- **Said time.** An observation's said time is the `sent_at` of the
+  `message` row whose `message_id` is its own; when that is `NULL` or
+  there is no such row, the `started_at` of that message's
+  `conversation` row; else it has none.
+- **Date.** A claim's date is the UTC date, as `YYYY-MM-DD`, of the
+  earliest said time of its current observations, with date source
+  `said`; when none has one, the UTC date of the claim's `first_seen`,
+  with date source `first_read`.
+- **Open discrepancies.** A `discrepancy` row's status is
+  `STATUS_BY_ACTION[action]` of the last event, in ledger order, of
+  `fact-ledger` `read(ledger_dir).events` whose `discrepancy_id` is the
+  row's; with no such event, the row's own `status`. An item's open
+  discrepancies are the sorted `discrepancy_id`s of the rows whose
+  status is `open` and whose `claim_key` is that of a current claim
+  naming the same entity as the item.
+
+## Report
+
+- **Decisions.** The current claims of `kind` `entity` and
+  `normalize(entity_type)` `decision`, except retired ones, whose date
+  is from `since` to `until`. A decision is retired when a current
+  claim of `kind` `relationship`, `normalize(entity_type)` `decision`
+  and subject `supersedes` has a `normalize(target_name)` equal to its
+  `normalize(entity_name)`.
+  - `attributes`: per current claim of `kind` `attribute` naming the
+    same entity, in claim order, `{"name": subject, "value":
+    current_value}`.
+  - `decided_by`: the `target_name`s of the current claims of `kind`
+    `relationship` with subject `decided_by` naming the same entity, in
+    claim order, keeping the first of those whose `normalize`d names
+    are equal.
+  - Ordered by date, then `normalize(entity_name)`, then `claim_key`.
+- **Open action items.** The current claims of `kind` `entity` and
+  `normalize(entity_type)` `action_item` whose date is not after
+  `until` and that are not done.
+  - `status`: the `current_value` of the first current claim, in claim
+    order, of `kind` `attribute` with subject `status` naming the same
+    entity, else `None`. An item is done when `normalize(status)` is in
+    `DONE`.
+  - `owner`: the `target_name`s of the current claims of `kind`
+    `relationship` with subject `owned_by` naming the same entity, in
+    claim order, joined by `, ` (keeping the first of names whose
+    `normalize`d forms are equal); when there are none, the
+    `current_value` of the first such attribute claim with subject
+    `owner`; else `None`.
+  - `due`: the `current_value` of the first such attribute claim with
+    subject `due_date`, else `None`.
+  - `overdue`: `due` is a `YYYY-MM-DD` date and is before `until`.
+  - `new`: its date is from `since` to `until`.
+  - Ordered: overdue items by `due`; then the other items whose `due`
+    is a `YYYY-MM-DD` date, by `due`; then the rest, by date; each
+    group's ties by `normalize(entity_name)`, then `claim_key`.
+- Each decision's and item's evidence is ordered by said time (none
+  last), then `observation_id`.
+
+## Report text
+
+```
+Decisions and open action items, <since> to <until>
+
+Decisions (<n>)
+<decision lines>
+
+Open action items (<n>, <k> overdue)
+<item lines>
+```
+
+`, <k> overdue` is left out when `k` is 0. When there are no decisions
+or no items, its lines are the one line `- none`. A decision's lines
+are:
+
+```
+- <date>  <entity_name> (<name>: <value>; <name>: <value>), decided by <decided_by joined by ", ">
+    "<quote>" <source_id> [<where>]
+    open discrepancies: <ids joined by ", ">
+```
+
+where `<date>` is followed by ` (first read)` when its date source is
+`first_read`, the parenthesis is left out when it has no attributes,
+`, decided by …` when `decided_by` is empty, and the last line when it
+has no open discrepancies. The second line is its first evidence item,
+left out when it has none. An item's lines are:
+
+```
+- <entity_name>  owner: <owner>  due: <due>  status: <status>  OVERDUE  NEW
+    "<quote>" <source_id> [<where>]
+    open discrepancies: <ids joined by ", ">
+```
+
+where `owner` and `due` are `-` when `None`, `  status: <status>` is
+left out when `status` is `None`, `  OVERDUE` when not overdue, `  NEW`
+when not new, and the last two lines as for a decision. Every line ends
+with `\n`. Return 0.
+
+## Report JSON
+
+With `--json`, stdout is exactly `json.dumps(report, ensure_ascii=False,
+indent=2) + "\n"`, where `report` has these keys in this order: `since`,
+`until`, `decisions` and `action_items`. Each decision is a dict with
+the keys `claim_key`, `name` (its `entity_name`), `date`,
+`date_source`, `attributes`, `decided_by`, `open_discrepancies` and
+`evidence` (a list of dicts with the evidence item's keys in the order
+above, `where` not included); each item a dict with the keys
+`claim_key`, `name`, `date`, `date_source`, `owner`, `due`, `status`,
+`overdue`, `new`, `open_discrepancies` and `evidence`, in those orders.
+Return 0.
+
+## Review
+
+A current claim's confidence is the largest `confidence` of its current
+observations. The listed claims are the current claims that have
+current observations and whose confidence is below `CONFIDENCE`,
+ordered by confidence, then `claim_key`. Each one's evidence is ordered by
+`confidence`, largest first, then `observation_id`.
+
+## Review text
+
+For each listed claim, in order:
+
+```
+<claim_key>  <confidence>  <kind>  <entity_type> "<entity_name>" <subject> -> "<target_name>" = <current_value>
+  evidence: <source_id> [<where>] <confidence>: "<quote>"
+```
+
+with one `evidence:` line per evidence item. Confidences are written
+with `format(x, ".2f")`. ` <subject>` is left out when the subject is
+`None`, ` -> "<target_name>"` when the target name is `None`, and ` =
+<current_value>` unless `kind` is `attribute`. Then a last line `<n>
+claims to review (best confidence below <c>)`, `1 claim to review (best
+confidence below <c>)` for one, where `<c>` is `format(CONFIDENCE,
+"g")`. Return 0.
+
+## Review JSON
+
+With `--json`, stdout is exactly `json.dumps(items, ensure_ascii=False,
+indent=2) + "\n"`, where `items` holds, per listed claim in order, a
+dict with these keys in this order: `claim_key`, `kind`, `entity_type`,
+`entity_name`, `subject`, `target_name`, `current_value`, `confidence`
+(a float) and `evidence` (a list of dicts with the evidence item's keys
+in the order above). Return 0.

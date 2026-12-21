@@ -50,3 +50,4 @@ None.
 
 - Initial draft.
 - Verbs `discrepancies` and `resolve` (2026-12-20).
+- Verbs `report` and `review` (2026-12-21).
