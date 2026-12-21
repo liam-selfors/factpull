@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:5b947fa433dda38a0a925bf1d83c95334d743967225f4c81275dc150c1930173",
+  "spec_bundle_hash": "sha256:af22104497ad5db7ce23a583121f59f7aaa50ac6288c69456d8a8ad064daf0a3",
   "spec_bundle_parts": {
-    "spec": "sha256:f99a44a07c6ae4c06464bb8234449ef8b64645099d0c55de5b5a295ce3198fae",
+    "spec": "sha256:5979b8a69bd78d471b1b90786af540e37bac231ad9c1ce86bdde52082a7eb459",
     "dependency_code": "sha256:5214cafbcfb46bbeb23ec61d87e2d4d88357165f8d6f24ea35b25f54bf78a2f0"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 11,
+  "attempts": 13,
   "attempt_history": [
     {
       "number": 1,
@@ -44,8 +44,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-21T01:57:09Z",
-  "verification_run_id": "record-loader-attempt-11",
+  "generated_at": "2026-12-21T02:42:30Z",
+  "verification_run_id": "record-loader-attempt-13",
   "verification_report": {
     "component_id": "comp-record-loader",
     "criteria": [
@@ -96,16 +96,23 @@
         "covers": "R-LOAD-004",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-LOAD-009",
+        "covers": "R-LOAD-005",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
       "R-LOAD-001": "pass",
       "R-LOAD-002": "pass",
       "R-LOAD-003": "pass",
-      "R-LOAD-004": "pass"
+      "R-LOAD-004": "pass",
+      "R-LOAD-005": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8285714285714286,
+    "mutation_score": 0.8260869565217391,
     "mutation_error": null,
     "assets": [
       {

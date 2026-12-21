@@ -1,7 +1,4 @@
-# hotdocs-criterion: sha256:99ce3deba9f5d62c2a7d0a2d2bc2ddb4ee9ec42896cf004cdffa4b2819694587
-"""AC-LOAD-005: load replaces entity rows and provenance rows in one transaction,
-creating factpull_provenance when missing, and returns per-table row counts."""
-
+# hotdocs-criterion: sha256:a80b48169be0707eedf2fb2a3ce4a94dda1f58df254e29dfd1aa9a9276715a95
 import duckdb
 
 import record_loader
@@ -11,23 +8,23 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _prov(entity, entity_key, field_name, quote, confidence=1.0):
+def _prov(entity_key, field_name, quote):
     return record_loader.ProvenanceRow(
-        entity=entity,
+        entity="a",
         entity_key=entity_key,
         field=field_name,
         source_id="sources/a.csv",
         location="row " + entity_key + ", column id",
         quote=quote,
-        confidence=confidence,
+        confidence=1.0,
     )
 
 
 def _make_db(path):
     con = duckdb.connect(path)
     try:
-        con.execute('CREATE TABLE main."a" ("id" INTEGER)')
-        con.execute('CREATE TABLE main."b" ("id" INTEGER, "flag" BOOLEAN)')
+        con.execute('CREATE TABLE main.a (id INTEGER)')
+        con.execute('CREATE TABLE main.b (id INTEGER, flag BOOLEAN)')
     finally:
         con.close()
 
@@ -40,29 +37,24 @@ def _query(path, sql):
         con.close()
 
 
-def _table_exists(path, schema, table):
-    rows = _query(
+def test_ac_load_005_replaces_rows_and_creates_provenance_table(tmp_path):
+    path = str(tmp_path / "target.duckdb")
+    _make_db(path)
+
+    # Precondition: no provenance table exists yet.
+    existing = _query(
         path,
-        "SELECT count(*) FROM information_schema.tables "
-        "WHERE table_schema = '" + schema + "' AND table_name = '" + table + "'",
+        "SELECT table_name FROM information_schema.tables "
+        "WHERE table_schema = 'main' AND table_name = 'factpull_provenance'",
     )
-    return rows[0][0] == 1
-
-
-def test_ac_load_005_load_replaces_rows_and_provenance(tmp_path):
-    db_path = str(tmp_path / "target.duckdb")
-    _make_db(db_path)
-    assert not _table_exists(db_path, "main", "factpull_provenance")
+    assert existing == []
 
     batch_a = record_loader.RowBatch(
         entity="a",
         columns=["id"],
         types=["integer"],
         rows=[["1"], ["2"], ["3"]],
-        provenance=[
-            _prov("a", "1", "id", "1", 1.0),
-            _prov("a", "2", "id", "2", 0.5),
-        ],
+        provenance=[_prov("1", "id", "1"), _prov("2", "id", "2")],
     )
     batch_b = record_loader.RowBatch(
         entity="b",
@@ -72,18 +64,17 @@ def test_ac_load_005_load_replaces_rows_and_provenance(tmp_path):
         provenance=[],
     )
 
-    result = record_loader.load("duckdb", db_path, "", "main", [batch_a, batch_b])
+    result = record_loader.load("duckdb", path, "", "main", [batch_a, batch_b])
 
     assert dict(result) == {"a": 3, "b": 0, "factpull_provenance": 2}
 
-    assert _table_exists(db_path, "main", "factpull_provenance")
-    cols = _query(
-        db_path,
+    columns = _query(
+        path,
         "SELECT column_name FROM information_schema.columns "
         "WHERE table_schema = 'main' AND table_name = 'factpull_provenance' "
         "ORDER BY ordinal_position",
     )
-    assert [c[0] for c in cols] == [
+    assert [c[0] for c in columns] == [
         "entity",
         "entity_key",
         "field",
@@ -92,25 +83,28 @@ def test_ac_load_005_load_replaces_rows_and_provenance(tmp_path):
         "quote",
         "confidence",
     ]
-    prov_count = _query(db_path, 'SELECT count(*) FROM main."factpull_provenance"')
-    assert prov_count[0][0] == 2
 
-    a_rows = _query(db_path, 'SELECT "id" FROM main."a" ORDER BY "id"')
+    prov_count = _query(path, 'SELECT count(*) FROM main."factpull_provenance"')
+    assert prov_count == [(2,)]
+
+    a_rows = _query(path, 'SELECT id FROM main."a" ORDER BY id')
     assert a_rows == [(1,), (2,), (3,)]
-    b_count = _query(db_path, 'SELECT count(*) FROM main."b"')
-    assert b_count[0][0] == 0
+    b_rows = _query(path, 'SELECT count(*) FROM main."b"')
+    assert b_rows == [(0,)]
 
-    # Second load: only batch "a" with one row and one provenance row.
+    # Second load: only batch "a", one row and one provenance row.
     batch_a2 = record_loader.RowBatch(
         entity="a",
         columns=["id"],
         types=["integer"],
         rows=[["9"]],
-        provenance=[_prov("a", "9", "id", "9", 1.0)],
+        provenance=[_prov("9", "id", "9")],
     )
-    record_loader.load("duckdb", db_path, "", "main", [batch_a2])
 
-    a_rows = _query(db_path, 'SELECT "id" FROM main."a"')
+    record_loader.load("duckdb", path, "", "main", [batch_a2])
+
+    a_rows = _query(path, 'SELECT id FROM main."a"')
     assert a_rows == [(9,)]
-    prov_count = _query(db_path, 'SELECT count(*) FROM main."factpull_provenance"')
-    assert prov_count[0][0] == 1
+
+    prov_count = _query(path, 'SELECT count(*) FROM main."factpull_provenance"')
+    assert prov_count == [(1,)]
