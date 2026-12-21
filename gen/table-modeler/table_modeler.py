@@ -1,8 +1,8 @@
 """Table Modeler: turns table profiles and inclusions into a logical model."""
 
 import importlib.util
-import os
 import sys
+from pathlib import Path
 
 
 def _get(obj, key):
@@ -12,73 +12,62 @@ def _get(obj, key):
 
 
 def _tool_root():
-    current = os.path.dirname(os.path.abspath(__file__))
-    while os.path.basename(current) != "gen":
-        parent = os.path.dirname(current)
-        if parent == current:
-            break
-        current = parent
-    return os.path.dirname(current)
+    p = Path(__file__).resolve().parent
+    while p.name != "gen" and p != p.parent:
+        p = p.parent
+    return p.parent
 
 
-def _load(slug, module, repo_root):
-    directory = os.path.join(repo_root, "gen", slug)
-    if not os.path.isdir(directory):
-        directory = os.path.join(_tool_root(), "gen", slug)
-    path = os.path.join(directory, module + ".py")
-    existing = sys.modules.get(module)
-    existing_file = getattr(existing, "__file__", None)
-    if existing_file and os.path.realpath(existing_file) == os.path.realpath(path):
+def _load(slug, repo_root):
+    module_name = slug.replace("-", "_")
+    directory = Path(repo_root) / "gen" / slug
+    if not directory.is_dir():
+        directory = _tool_root() / "gen" / slug
+    path = (directory / (module_name + ".py")).resolve()
+    existing = sys.modules.get(module_name)
+    existing_file = getattr(existing, "__file__", None) if existing is not None else None
+    if existing_file and Path(existing_file).resolve() == path:
         return existing
-    spec = importlib.util.spec_from_file_location(module, path)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[module] = mod
-    spec.loader.exec_module(mod)
-    return mod
-
-
-def _records(repo_root):
-    return _load("fp-records", "fp_records", repo_root)
-
-
-def _profiler(repo_root):
-    return _load("table-profiler", "table_profiler", repo_root)
+    spec = importlib.util.spec_from_file_location(module_name, str(path))
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 def surrogate_key_name(entity, *, repo_root="."):
-    tp = _profiler(repo_root)
+    tp = _load("table-profiler", repo_root)
     return tp.shorten_name(entity + "_key")
 
 
 def build_model(profiles, inclusions, *, repo_root="."):
-    fr = _records(repo_root)
-    tp = _profiler(repo_root)
+    fr = _load("fp-records", repo_root)
+    tp = _load("table-profiler", repo_root)
 
     entity_types = []
     fields_by_entity = {}
     for profile in profiles:
-        entity = _get(profile, "name")
+        name = _get(profile, "name")
         source_id = _get(profile, "source_id")
         primary_key = list(_get(profile, "primary_key"))
         fields = []
         for column in _get(profile, "columns"):
-            name = _get(column, "name")
-            nullable = False if name in primary_key else _get(column, "nullable")
+            col_name = _get(column, "name")
             fields.append(
                 fr.Field(
-                    name=name,
+                    name=col_name,
                     type=_get(column, "type"),
-                    nullable=nullable,
+                    nullable=False if col_name in primary_key else _get(column, "nullable"),
                     description='From column "%s".' % _get(column, "source_name"),
                     accepted_values=None,
                 )
             )
         if not primary_key:
             taken = {f.name for f in fields}
-            key_name = surrogate_key_name(entity, repo_root=repo_root)
+            key_name = surrogate_key_name(name, repo_root=repo_root)
             n = 2
             while key_name in taken:
-                key_name = tp.shorten_name("%s_key_%d" % (entity, n))
+                key_name = tp.shorten_name("%s_key_%d" % (name, n))
                 n += 1
             fields.insert(
                 0,
@@ -93,14 +82,14 @@ def build_model(profiles, inclusions, *, repo_root="."):
             primary_key = [key_name]
         entity_types.append(
             fr.EntityType(
-                name=entity,
+                name=name,
                 description="Rows of %s." % source_id,
                 primary_key=primary_key,
                 fields=fields,
                 source_ids=[source_id],
             )
         )
-        fields_by_entity[entity] = {f.name: f for f in fields}
+        fields_by_entity[name] = {f.name: f for f in fields}
 
     relationships = []
     for inclusion in inclusions:
