@@ -1,12 +1,14 @@
 {
-  "spec_bundle_hash": "sha256:5a9ac2a51a427bc5880a4298a35e9c340092767699c8055de1a6930329c13ff6",
+  "spec_bundle_hash": "sha256:1cddaf643f5ef523e0f5f0f2c5ddf8b3810e2a87976388d04b69511a7d8e581e",
   "spec_bundle_parts": {
-    "spec": "sha256:5a9ac2a51a427bc5880a4298a35e9c340092767699c8055de1a6930329c13ff6",
+    "spec": "sha256:1cddaf643f5ef523e0f5f0f2c5ddf8b3810e2a87976388d04b69511a7d8e581e",
     "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
-  "retry_feedback": null,
+  "retry_feedback": [
+    "R-TAB-005"
+  ],
   "generation": {
     "mode": "single",
     "generator_version": "generator@3.2.0+v12",
@@ -15,12 +17,24 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 1,
+  "attempts": 3,
   "attempt_history": [
     {
       "number": 1,
-      "outcome": "passed",
+      "outcome": "verification_failed",
       "retry_feedback": [],
+      "error_category": null,
+      "failed_requirements": [
+        "R-TAB-005"
+      ],
+      "transcript_sha256": null
+    },
+    {
+      "number": 2,
+      "outcome": "passed",
+      "retry_feedback": [
+        "R-TAB-005"
+      ],
       "error_category": null,
       "failed_requirements": [],
       "transcript_sha256": null
@@ -36,8 +50,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-20T17:11:04Z",
-  "verification_run_id": "tabular-reader-attempt-1",
+  "generated_at": "2026-12-21T02:23:54Z",
+  "verification_run_id": "tabular-reader-attempt-3",
   "verification_report": {
     "component_id": "comp-tabular-reader",
     "criteria": [
@@ -76,16 +90,23 @@
         "covers": "R-TAB-004",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-TAB-007",
+        "covers": "R-TAB-005",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
       "R-TAB-001": "pass",
       "R-TAB-002": "pass",
       "R-TAB-003": "pass",
-      "R-TAB-004": "pass"
+      "R-TAB-004": "pass",
+      "R-TAB-005": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.9090909090909091,
+    "mutation_score": 0.8620689655172413,
     "mutation_error": null,
     "assets": [
       {
@@ -114,7 +135,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -155,7 +176,7 @@
         "rule_id": "Hex High Entropy String",
         "risk_tier": "low",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 126
+        "line": 133
       }
     ],
     "allowed": [],

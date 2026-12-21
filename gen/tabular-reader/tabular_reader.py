@@ -6,6 +6,8 @@ import io
 import os
 from dataclasses import dataclass
 
+import openpyxl
+
 
 class TableReadError(Exception):
     pass
@@ -22,18 +24,11 @@ _CSV_CANDIDATES = (",", ";", "\t", "|")
 
 
 def _extension(path):
-    return os.path.splitext(os.path.basename(path))[1].lower()
+    return os.path.splitext(path)[1].lower()
 
 
 def _stem(path):
     return os.path.splitext(os.path.basename(path))[0]
-
-
-def _clean(value):
-    if value is None:
-        return None
-    value = value.strip()
-    return value if value else None
 
 
 def _decode(data):
@@ -44,56 +39,69 @@ def _decode(data):
 
 
 def _detect_delimiter(text):
-    first = text.splitlines()[0] if text else ""
-    counts = {d: 0 for d in _CSV_CANDIDATES}
+    first_line = text.split("\n", 1)[0]
+    counts = {c: 0 for c in _CSV_CANDIDATES}
     in_quotes = False
-    for ch in first:
+    for ch in first_line:
         if ch == '"':
             in_quotes = not in_quotes
         elif not in_quotes and ch in counts:
             counts[ch] += 1
     best = ","
     best_count = 0
-    for d in _CSV_CANDIDATES:
-        if counts[d] > best_count:
-            best = d
-            best_count = counts[d]
+    for c in _CSV_CANDIDATES:
+        if counts[c] > best_count:
+            best = c
+            best_count = counts[c]
     return best
 
 
-def _build(name, rows):
-    if not rows:
-        raise TableReadError("file is empty: no header row")
-    header_raw = rows[0]
-    data = rows[1:]
-    width = max(len(r) for r in rows)
-    header_raw = list(header_raw) + [None] * (width - len(header_raw))
-    columns = []
-    seen = {}
-    for i, cell in enumerate(header_raw, start=1):
-        base = cell if cell is not None else "column_%d" % i
-        if base in seen:
-            seen[base] += 1
-            columns.append("%s_%d" % (base, seen[base]))
-        else:
-            seen[base] = 1
-            columns.append(base)
-    out_rows = [list(r) + [None] * (width - len(r)) for r in data]
-    return Table(name=name, columns=columns, rows=out_rows)
+def _clean(cell):
+    if cell is None:
+        return None
+    text = cell.strip()
+    return text if text else None
 
 
-def _read_delimited(path, ext):
-    with open(path, "rb") as fh:
-        text = _decode(fh.read())
-    delimiter = "\t" if ext == ".tsv" else _detect_delimiter(text)
-    reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)
+def _build_table(name, raw_rows):
     rows = []
-    for raw in reader:
+    for raw in raw_rows:
         cells = [_clean(c) for c in raw]
         if all(c is None for c in cells):
             continue
         rows.append(cells)
-    return _build(_stem(path), rows)
+    if not rows:
+        raise TableReadError(f"{name}: empty file, no header row")
+    header = rows[0]
+    data = rows[1:]
+
+    columns = []
+    seen = {}
+    for i, cell in enumerate(header, start=1):
+        base = cell if cell is not None else f"column_{i}"
+        count = seen.get(base, 0) + 1
+        seen[base] = count
+        columns.append(base if count == 1 else f"{base}_{count}")
+
+    width = max([len(columns)] + [len(r) for r in data])
+    for n in range(len(columns) + 1, width + 1):
+        columns.append(f"column_{n}")
+    padded = [r + [None] * (width - len(r)) for r in data]
+    return Table(name=name, columns=columns, rows=padded)
+
+
+def _read_delimited(path, ext):
+    with open(path, "rb") as fh:
+        data = fh.read()
+    text = _decode(data)
+    delimiter = "\t" if ext == ".tsv" else _detect_delimiter(text)
+    csv.field_size_limit(2**31 - 1)
+    try:
+        reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)
+        raw_rows = list(reader)
+    except csv.Error as exc:
+        raise TableReadError(f"{path}: {exc}") from exc
+    return _build_table(_stem(path), raw_rows)
 
 
 def _render(value):
@@ -117,24 +125,20 @@ def _render(value):
 
 
 def _read_excel(path, sheet):
-    import openpyxl
-
     wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
     try:
+        names = wb.sheetnames
         if sheet is None:
-            sheet = wb.sheetnames[0]
-        if sheet not in wb.sheetnames:
-            raise TableReadError("sheet not found: %s" % sheet)
-        ws = wb[sheet]
-        rows = []
-        for raw in ws.iter_rows(values_only=True):
-            cells = [_clean(_render(v)) for v in raw]
-            if all(c is None for c in cells):
-                continue
-            rows.append(cells)
+            sheet_name = names[0]
+        elif sheet in names:
+            sheet_name = sheet
+        else:
+            raise TableReadError(f"{path}: no sheet named {sheet}")
+        ws = wb[sheet_name]
+        raw_rows = [[_render(v) for v in row] for row in ws.iter_rows(values_only=True)]
     finally:
         wb.close()
-    return _build("%s.%s" % (_stem(path), sheet), rows)
+    return _build_table(f"{_stem(path)}.{sheet_name}", raw_rows)
 
 
 def read_table(path, sheet=None):
@@ -143,12 +147,10 @@ def read_table(path, sheet=None):
         return _read_delimited(path, ext)
     if ext == ".xlsx":
         return _read_excel(path, sheet)
-    raise TableReadError("unsupported file extension: %s" % ext)
+    raise TableReadError(f"{path}: unsupported extension {ext!r}")
 
 
 def list_sheets(path):
-    import openpyxl
-
     wb = openpyxl.load_workbook(path, read_only=True)
     try:
         return list(wb.sheetnames)
