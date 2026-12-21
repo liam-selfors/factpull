@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:af22104497ad5db7ce23a583121f59f7aaa50ac6288c69456d8a8ad064daf0a3",
+  "spec_bundle_hash": "sha256:57fecb7e6d371c69cb4e3e300b434cff20f06aef6ae9ae05ba3adcc9841964fa",
   "spec_bundle_parts": {
-    "spec": "sha256:5979b8a69bd78d471b1b90786af540e37bac231ad9c1ce86bdde52082a7eb459",
+    "spec": "sha256:b39d2124f62e256a61bc2250c387c831a7e6b06a355a76aff3cf4785b260b4b3",
     "dependency_code": "sha256:5214cafbcfb46bbeb23ec61d87e2d4d88357165f8d6f24ea35b25f54bf78a2f0"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
@@ -15,18 +15,10 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 13,
+  "attempts": 14,
   "attempt_history": [
     {
       "number": 1,
-      "outcome": "verification_failed",
-      "retry_feedback": [],
-      "error_category": null,
-      "failed_requirements": [],
-      "transcript_sha256": null
-    },
-    {
-      "number": 2,
       "outcome": "passed",
       "retry_feedback": [],
       "error_category": null,
@@ -44,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-21T02:42:30Z",
-  "verification_run_id": "record-loader-attempt-13",
+  "generated_at": "2026-12-21T03:17:26Z",
+  "verification_run_id": "record-loader-attempt-14",
   "verification_report": {
     "component_id": "comp-record-loader",
     "criteria": [
@@ -53,55 +45,121 @@
         "id": "AC-LOAD-001",
         "covers": "R-LOAD-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LOAD-002",
         "covers": "R-LOAD-002",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LOAD-003",
         "covers": "R-LOAD-003",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LOAD-004",
         "covers": "R-LOAD-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LOAD-005",
         "covers": "R-LOAD-002",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LOAD-006",
         "covers": "R-LOAD-003",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LOAD-007",
         "covers": "R-LOAD-004",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LOAD-008",
         "covers": "R-LOAD-004",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LOAD-009",
         "covers": "R-LOAD-005",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
+      },
+      {
+        "id": "AC-LOAD-010",
+        "covers": "R-LOAD-004",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       }
     ],
     "requirement_results": {
@@ -112,7 +170,7 @@
       "R-LOAD-005": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8260869565217391,
+    "mutation_score": 0.8571428571428571,
     "mutation_error": null,
     "assets": [
       {

@@ -1,34 +1,36 @@
-# hotdocs-criterion: sha256:673db485625aee8a2ac4ae9a04e3f50f603946de4a10fb86a9b5185cd9c6f328
+# hotdocs-criterion: sha256:407c37674d58438e6da6b2eb6278d2ba2b0bee7a42d716ecc5105374c9149cfb
+import os
+
 import duckdb
 import pytest
 
 import record_loader
 
 
-def _make_db(path, rows=()):
-    con = duckdb.connect(str(path))
+def _make_db(tmp_path, rows=()):
+    path = str(tmp_path / "notes.duckdb")
+    con = duckdb.connect(path)
     try:
-        con.execute('CREATE TABLE main.notes (note_id INTEGER, body VARCHAR)')
-        for row in rows:
-            con.execute('INSERT INTO main.notes VALUES (?, ?)', list(row))
+        con.execute("CREATE TABLE main.notes (note_id INTEGER, body VARCHAR)")
+        for note_id, body in rows:
+            con.execute("INSERT INTO main.notes VALUES (?, ?)", [note_id, body])
     finally:
         con.close()
+    return path
 
 
 def _read_notes(path):
-    con = duckdb.connect(str(path))
+    con = duckdb.connect(path)
     try:
         return con.execute(
-            'SELECT note_id, body FROM main.notes ORDER BY note_id'
+            "SELECT note_id, body FROM main.notes ORDER BY note_id"
         ).fetchall()
     finally:
         con.close()
 
 
 def test_line_breaks_and_large_cell_load_exactly(tmp_path):
-    db_path = tmp_path / "target.duckdb"
-    _make_db(db_path)
-
+    path = _make_db(tmp_path)
     big = "x" * 3000000
     batch = record_loader.RowBatch(
         entity="notes",
@@ -38,23 +40,19 @@ def test_line_breaks_and_large_cell_load_exactly(tmp_path):
         provenance=[],
     )
 
-    result = record_loader.load("duckdb", str(db_path), "", "main", [batch])
+    result = record_loader.load("duckdb", path, "", "main", [batch])
 
     assert dict(result) == {"notes": 3, "factpull_provenance": 0}
-
-    rows = _read_notes(db_path)
-    assert len(rows) == 3
-    assert rows[0] == (1, "a\r\nb")
-    assert rows[1] == (2, "c\rd")
-    assert rows[2][0] == 3
-    assert len(rows[2][1]) == 3000000
-    assert rows[2][1] == big
+    got = _read_notes(path)
+    assert len(got) == 3
+    assert got[0] == (1, "a\r\nb")
+    assert got[1] == (2, "c\rd")
+    assert got[2][0] == 3
+    assert got[2][1] == big
 
 
-def test_unencodable_cell_raises_and_leaves_table_unchanged(tmp_path):
-    db_path = tmp_path / "target.duckdb"
-    _make_db(db_path, rows=[(9, "keep")])
-
+def test_unencodable_cell_raises_and_rolls_back(tmp_path):
+    path = _make_db(tmp_path, rows=[(9, "keep")])
     batch = record_loader.RowBatch(
         entity="notes",
         columns=["note_id", "body"],
@@ -64,6 +62,6 @@ def test_unencodable_cell_raises_and_leaves_table_unchanged(tmp_path):
     )
 
     with pytest.raises(record_loader.LoadError):
-        record_loader.load("duckdb", str(db_path), "", "main", [batch])
+        record_loader.load("duckdb", path, "", "main", [batch])
 
-    assert _read_notes(db_path) == [(9, "keep")]
+    assert _read_notes(path) == [(9, "keep")]
