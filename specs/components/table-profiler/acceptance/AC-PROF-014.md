@@ -13,4 +13,9 @@ Given e = profile_table("staff", "s.csv", ["code", "boss"], [["7", "9"], ["8", "
   and k = profile_table("teams", "t.csv", ["team", "lead"], [["a", "7"], ["b", "9"]])
 When find_relationships([e, k], rows_by_table) is called, with each profile's rows under its name
 Then the result includes the inclusion from "teams" column "lead" to "staff" column "code"
+
+Given e and k as above and v = profile_table("visits", "v.csv", ["visit_id", "note"],
+  [[str(n), "n" + str(n)] for n in 1..12])
+When find_relationships([e, k, v], rows_by_table) is called, with each profile's rows under its name
+Then the result still includes the inclusion from "teams" column "lead" to "staff" column "code"
 ```

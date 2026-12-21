@@ -99,8 +99,8 @@ Of the P that pass for one C, the *name matches* are those for which
 "_id")` equals C's name, F being P's full name. When there is exactly
 one name match, keep it. When there are several, keep the one whose
 `source_id` equals that of C's table if exactly one does, else keep
-none. When there is no name match, keep the P if exactly one passes and its
-key is not a row count, else keep none. A key is a *row count* when its
+none. When there is no name match, set aside every P whose key is a row
+count, then keep the P if exactly one is left, else keep none. A key is a *row count* when its
 values, read as integers, are exactly 1 to the table's `row_count`
 (generated ids and row numbers look like this, and any small-number
 column such as a quantity would match them by value alone). (The source only breaks ties between name matches; a
