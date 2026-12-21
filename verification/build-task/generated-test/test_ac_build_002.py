@@ -1,7 +1,6 @@
-# hotdocs-criterion: sha256:c9847feffddd95cbea5398c9394280727e821c41414a4a70d04d7212fd8c9be0
+# hotdocs-criterion: sha256:11837eb6298a38252e9e27ae52f3d39f6226bc7727013157b29d99b7d52007a2
 import os
 import stat
-import sys
 
 import duckdb
 
@@ -10,17 +9,16 @@ import build_task
 
 def _write_fake_dmt(tmp_path):
     log_path = tmp_path / "dmt.log"
-    script_path = tmp_path / "fake_dmt.py"
-    source = (
-        "#!" + sys.executable + "\n"
-        "import sys\n"
-        "with open(" + repr(str(log_path)) + ", 'a', encoding='utf-8') as f:\n"
-        "    f.write((sys.argv[1] if len(sys.argv) > 1 else '') + '\\n')\n"
-        "if len(sys.argv) > 1 and sys.argv[1] == 'test':\n"
-        "    print(" + repr("Tests: 1 passed, 0 failed, 0 errored") + ")\n"
-        "sys.exit(0)\n"
+    script_path = tmp_path / "fake_dmt.sh"
+    text = (
+        "#!/bin/sh\n"
+        "echo \"$1\" >> " + repr(str(log_path)) + "\n"
+        "if [ \"$1\" = \"test\" ]; then\n"
+        "  echo 'Tests: 1 passed, 0 failed, 0 errored'\n"
+        "fi\n"
+        "exit 0\n"
     )
-    script_path.write_text(source, encoding="utf-8")
+    script_path.write_text(text, encoding="utf-8")
     mode = os.stat(script_path).st_mode
     os.chmod(script_path, mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     return script_path, log_path
@@ -32,23 +30,26 @@ def test_ac_build_002_rows_and_provenance(tmp_path, monkeypatch):
     sources.mkdir(parents=True)
     (sources / "events.csv").write_bytes(b"what,who\nopen,Ada\nclose,\n")
 
-    db_path = tmp_path / "out.duckdb"
-    toml_text = (
+    db_path = tmp_path / "factpull.duckdb"
+    project_dir = tmp_path / "model"
+    toml = (
         "[model]\n"
         "provider = \"none\"\n"
         "\n"
         "[output]\n"
         "duckdb_path = " + repr(str(db_path)) + "\n"
+        "project_dir = " + repr(str(project_dir)) + "\n"
+        "target = \"duckdb\"\n"
     )
-    (workspace / "factpull.toml").write_text(toml_text, encoding="utf-8")
+    (workspace / "factpull.toml").write_text(toml, encoding="utf-8")
 
-    script_path, log_path = _write_fake_dmt(tmp_path)
-    monkeypatch.setenv("FACTPULL_DMT", str(script_path))
+    dmt_path, dmt_log = _write_fake_dmt(tmp_path)
+    monkeypatch.setenv("FACTPULL_DMT", str(dmt_path))
 
     con = duckdb.connect(str(db_path))
     try:
         con.execute(
-            'CREATE TABLE main.events (events_key BIGINT, what VARCHAR, who VARCHAR)'
+            "CREATE TABLE main.events (events_key BIGINT, what VARCHAR, who VARCHAR)"
         )
     finally:
         con.close()
@@ -56,14 +57,16 @@ def test_ac_build_002_rows_and_provenance(tmp_path, monkeypatch):
     rc = build_task.main(["build", "--workspace", str(workspace)])
     assert rc == 0
 
+    assert dmt_log.is_file()
+
     con = duckdb.connect(str(db_path))
     try:
         events = con.execute(
-            'SELECT events_key, what, who FROM main.events ORDER BY events_key'
+            "SELECT events_key, what, who FROM main.events ORDER BY events_key"
         ).fetchall()
         prov = con.execute(
-            'SELECT entity, entity_key, field, source_id, location, quote, confidence '
-            'FROM main.factpull_provenance'
+            "SELECT entity, entity_key, field, source_id, location, quote, confidence "
+            "FROM main.factpull_provenance"
         ).fetchall()
     finally:
         con.close()
@@ -71,14 +74,6 @@ def test_ac_build_002_rows_and_provenance(tmp_path, monkeypatch):
     assert events == [(1, "open", "Ada"), (2, "close", None)]
 
     assert len(prov) == 3
-    expected = (
-        "events",
-        "1",
-        "who",
-        "sources/events.csv",
-        "row 1, column who",
-        "Ada",
-        1.0,
-    )
+    expected = ("events", "1", "who", "sources/events.csv", "line 2, column who", "Ada", 1.0)
     matching = [row for row in prov if tuple(row) == expected]
     assert len(matching) == 1, prov
