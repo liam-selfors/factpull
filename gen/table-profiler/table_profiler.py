@@ -1,10 +1,26 @@
-"""Table profiler: column names, logical types, keys and inclusion dependencies."""
+"""Table profiler: names, types, keys and inclusion dependencies for text tables."""
 
-import datetime
+from __future__ import annotations
+
 import hashlib
 import re
 import unicodedata
 from dataclasses import dataclass, field
+
+_CAMEL = re.compile(r"([a-z0-9])([A-Z])")
+_NON_ALNUM = re.compile(r"[^a-z0-9]+")
+_INT_RE = re.compile(r"[+-]?[0-9]+")
+_DEC_RE = re.compile(r"[+-]?([0-9]+\.[0-9]*|\.[0-9]+|[0-9]+)")
+_DATE_RE = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})")
+_TS_RE = re.compile(
+    r"([0-9]{4})-([0-9]{2})-([0-9]{2})[T ]([0-9]{2}):([0-9]{2})"
+    r"(?::([0-9]{2})(?:\.[0-9]+)?)?"
+    r"(Z|[+-]([0-9]{2}):([0-9]{2}))?"
+)
+
+_INT32_MIN, _INT32_MAX = -2147483648, 2147483647
+_INT64_MIN, _INT64_MAX = -9223372036854775808, 9223372036854775807
+_STRING_SIZES = (16, 64, 256, 1024, 4096)
 
 
 @dataclass(eq=True)
@@ -36,100 +52,91 @@ class Inclusion:
     to_column: str
 
 
-_CAMEL = re.compile(r"([a-z0-9])([A-Z])")
-_NON_IDENT = re.compile(r"[^a-z0-9]+")
-_INT = re.compile(r"[+-]?[0-9]+")
-_DEC = re.compile(r"[+-]?([0-9]+\.[0-9]*|\.[0-9]+|[0-9]+)")
-_DATE = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})")
-_TS = re.compile(
-    r"([0-9]{4})-([0-9]{2})-([0-9]{2})[T ]([0-9]{2}):([0-9]{2})"
-    r"(?::([0-9]{2}))?(\.[0-9]+)?(Z|[+-]([0-9]{2}):([0-9]{2}))?"
-)
-
-_INT32_MIN, _INT32_MAX = -2147483648, 2147483647
-_INT64_MIN, _INT64_MAX = -9223372036854775808, 9223372036854775807
-_BOOLS = frozenset(("true", "false", "yes", "no"))
-_STRING_SIZES = (16, 64, 256, 1024, 4096)
+# ---------------------------------------------------------------- names
 
 
-def _normalize(text):
+def shorten_name(name: str) -> str:
+    if len(name) <= 63:
+        return name
+    digest = hashlib.sha256(name.encode("utf-8")).hexdigest()[:8]
+    return name[:54] + "_" + digest
+
+
+def _normalize_core(text: str) -> str:
     s = unicodedata.normalize("NFKD", text)
     s = s.encode("ascii", "ignore").decode("ascii")
     s = _CAMEL.sub(r"\1_\2", s)
     s = s.lower()
-    s = _NON_IDENT.sub("_", s)
+    s = _NON_ALNUM.sub("_", s)
     s = s.strip("_")
     if s and s[0].isdigit():
         s = "c_" + s
     return s
 
 
-def _limit(s):
-    if len(s) > 63:
-        digest = hashlib.sha256(s.encode("utf-8")).hexdigest()[:8]
-        s = s[:54] + "_" + digest
-    return s
-
-
-def normalize_name(text, position):
-    s = _normalize(text)
+def normalize_name(text: str, position: int) -> str:
+    s = _normalize_core(text)
     if not s:
-        return "column_%d" % position
-    return _limit(s)
+        s = "column_%d" % position
+    return shorten_name(s)
 
 
-def _table_name(text):
-    s = _normalize(text)
+def _normalize_table_name(text: str) -> str:
+    s = _normalize_core(text)
     if not s:
-        return "table"
-    return _limit(s)
+        s = "table"
+    return shorten_name(s)
 
 
-def _valid_date(y, m, d):
-    try:
-        datetime.date(int(y), int(m), int(d))
-    except ValueError:
+# ---------------------------------------------------------------- types
+
+
+def _days_in_month(year: int, month: int) -> int:
+    if month == 2:
+        leap = (year % 4 == 0 and year % 100 != 0) or year % 400 == 0
+        return 29 if leap else 28
+    if month in (4, 6, 9, 11):
+        return 30
+    return 31
+
+
+def _valid_date(y: str, m: str, d: str) -> bool:
+    year, month, day = int(y), int(m), int(d)
+    if month < 1 or month > 12:
         return False
-    return True
+    return 1 <= day <= _days_in_month(year, month)
 
 
-def _is_date(v):
-    m = _DATE.fullmatch(v)
+def _is_date(v: str) -> bool:
+    m = _DATE_RE.fullmatch(v)
     return m is not None and _valid_date(m.group(1), m.group(2), m.group(3))
 
 
-def _timestamp_kind(v):
-    """Return True if tz-aware, False if naive, None if not a valid timestamp."""
-    m = _TS.fullmatch(v)
+def _timestamp_tz(v: str):
+    """Return True/False for valid timestamp with/without zone, None if invalid."""
+    m = _TS_RE.fullmatch(v)
     if m is None:
         return None
-    y, mo, d, hh, mi, ss, _frac, tz, oh, om = m.groups()
-    if not _valid_date(y, mo, d):
+    if not _valid_date(m.group(1), m.group(2), m.group(3)):
         return None
-    if int(hh) > 23 or int(mi) > 59:
+    if int(m.group(4)) > 23 or int(m.group(5)) > 59:
         return None
-    if ss is not None and int(ss) > 59:
+    if m.group(6) is not None and int(m.group(6)) > 59:
         return None
-    if oh is not None and (int(oh) > 23 or int(om) > 59):
+    if m.group(8) is not None and (int(m.group(8)) > 23 or int(m.group(9)) > 59):
         return None
-    return tz is not None
+    return m.group(7) is not None
 
 
-def _string_type(values):
-    longest = max(len(v) for v in values)
-    for n in _STRING_SIZES:
-        if n >= longest:
-            return "string(%d)" % n
-    return "string"
-
-
-def infer_type(values):
+def infer_type(values: list) -> str:
     vals = [v for v in values if v is not None]
     if not vals:
         return "string(16)"
-    if all(v.lower() in _BOOLS for v in vals):
+
+    if all(v.lower() in ("true", "false", "yes", "no") for v in vals):
         return "boolean"
-    if all(_INT.fullmatch(v) for v in vals):
+
+    if all(_INT_RE.fullmatch(v) for v in vals):
         nums = [int(v) for v in vals]
         lo, hi = min(nums), max(nums)
         if lo >= _INT32_MIN and hi <= _INT32_MAX:
@@ -137,83 +144,91 @@ def infer_type(values):
         if lo >= _INT64_MIN and hi <= _INT64_MAX:
             return "bigint"
         return "decimal(38,0)"
-    if all(_DEC.fullmatch(v) for v in vals):
-        before = 1
-        scale = 0
+
+    if all(_DEC_RE.fullmatch(v) for v in vals):
+        before = 0
+        after = 0
         for v in vals:
             body = v.lstrip("+-")
             if "." in body:
                 ip, fp = body.split(".", 1)
             else:
                 ip, fp = body, ""
-            if len(ip) > before:
-                before = len(ip)
-            if len(fp) > scale:
-                scale = len(fp)
-        precision = before + scale
-        if precision > 38:
+            before = max(before, len(ip))
+            after = max(after, len(fp))
+        p = max(before, 1) + after
+        if p > 38:
             return "float64"
-        return "decimal(%d,%d)" % (precision, scale)
+        return "decimal(%d,%d)" % (p, after)
+
     if all(_is_date(v) for v in vals):
         return "date"
-    kinds = []
-    for v in vals:
-        k = _timestamp_kind(v)
-        if k is None:
-            break
-        kinds.append(k)
-    else:
-        if all(kinds):
+
+    zones = [_timestamp_tz(v) for v in vals]
+    if all(z is not None for z in zones):
+        if all(zones):
             return "timestamp_tz"
-        if not any(kinds):
+        if not any(zones):
             return "timestamp"
-    return _string_type(vals)
+
+    longest = max(len(v) for v in vals)
+    for n in _STRING_SIZES:
+        if n >= longest:
+            return "string(%d)" % n
+    return "string"
 
 
-def _is_key_type(t):
-    return t in ("integer", "bigint") or t.startswith("string(")
+# ---------------------------------------------------------------- profiles
 
 
-def _columns_of(rows, width):
-    if not rows:
-        return [() for _ in range(width)]
-    return list(zip(*rows))
+def _is_string_n(t: str) -> bool:
+    return t.startswith("string(")
 
 
-def profile_table(name, source_id, columns, rows):
-    table = _table_name(name)
-    seen = {}
+def _key_type(t: str) -> bool:
+    return t in ("integer", "bigint") or _is_string_n(t)
+
+
+def profile_table(name: str, source_id: str, columns: list, rows: list) -> TableProfile:
+    table = _normalize_table_name(name)
+
+    used = set()
     names = []
-    for i, header in enumerate(columns, start=1):
-        base = normalize_name(header, i)
-        count = seen.get(base, 0) + 1
-        seen[base] = count
-        names.append(base if count == 1 else "%s_%d" % (base, count))
+    for i, header in enumerate(columns):
+        base = normalize_name(header, i + 1)
+        candidate = base
+        k = 2
+        while candidate in used:
+            candidate = shorten_name("%s_%d" % (base, k))
+            k += 1
+        used.add(candidate)
+        names.append(candidate)
 
     row_count = len(rows)
-    cells = _columns_of(rows, len(columns))
-    profiles = []
-    for col_name, header, col in zip(names, columns, cells):
+    col_profiles = []
+    for i, header in enumerate(columns):
+        non_null = []
         null_count = 0
-        distinct = set()
-        for v in col:
+        for row in rows:
+            v = row[i]
             if v is None:
                 null_count += 1
             else:
-                distinct.add(v)
-        col_type = infer_type(list(distinct))
+                non_null.append(v)
+        distinct = set(non_null)
+        ctype = infer_type(list(distinct))
         max_length = max((len(v) for v in distinct), default=0)
         unique = (
             null_count == 0
             and row_count >= 1
             and len(distinct) == row_count
-            and _is_key_type(col_type)
+            and _key_type(ctype)
         )
-        profiles.append(
+        col_profiles.append(
             ColumnProfile(
-                name=col_name,
+                name=names[i],
                 source_name=header,
-                type=col_type,
+                type=ctype,
                 nullable=null_count > 0,
                 null_count=null_count,
                 distinct_count=len(distinct),
@@ -222,17 +237,17 @@ def profile_table(name, source_id, columns, rows):
             )
         )
 
-    candidates = [c.name for c in profiles if c.unique]
-    singular = table[:-1] if table.endswith("s") else table
-    own_ids = (table + "_id", singular + "_id")
-    primary_key = []
+    candidates = [c.name for c in col_profiles if c.unique]
+    primary_key: list = []
     if "id" in candidates:
         primary_key = ["id"]
     else:
-        for c in candidates:
-            if c in own_ids:
-                primary_key = [c]
-                break
+        exact = shorten_name(table + "_id")
+        singular = shorten_name(table[:-1] + "_id") if table.endswith("s") else None
+        if exact in candidates:
+            primary_key = [exact]
+        elif singular is not None and singular in candidates:
+            primary_key = [singular]
         else:
             for c in candidates:
                 if c.endswith("_id") or c in ("code", "key"):
@@ -243,84 +258,79 @@ def profile_table(name, source_id, columns, rows):
         name=table,
         source_id=source_id,
         row_count=row_count,
-        columns=profiles,
+        columns=col_profiles,
         primary_key=primary_key,
     )
 
 
-def _get(obj, key):
-    if isinstance(obj, dict):
-        return obj[key]
-    return getattr(obj, key)
+# ---------------------------------------------------------------- relationships
 
 
-def _type_group(t):
-    if t in ("integer", "bigint"):
-        return "int"
-    if t.startswith("string("):
-        return "string"
-    return None
+def _fk_names(table: str) -> set:
+    out = {shorten_name(table + "_id")}
+    if table.endswith("s"):
+        out.add(shorten_name(table[:-1] + "_id"))
+    return out
 
 
-def find_relationships(profiles, rows_by_table):
-    sets_cache = {}
+def _type_compatible(a: str, b: str) -> bool:
+    ints = ("integer", "bigint")
+    if a in ints and b in ints:
+        return True
+    return _is_string_n(a) and _is_string_n(b)
 
-    def column_set(table_name, index, width):
-        key = (table_name, index)
-        if key not in sets_cache:
-            rows = rows_by_table[table_name]
-            sets_cache[key] = {r[index] for r in rows if r[index] is not None}
-        return sets_cache[key]
 
+def find_relationships(profiles: list, rows_by_table: dict) -> list:
+    # Primary-key value sets of tables with a single-column key.
     targets = []
     for p in profiles:
-        pk = _get(p, "primary_key")
-        if len(pk) != 1:
+        if len(p.primary_key) != 1:
             continue
-        cols = _get(p, "columns")
-        for idx, c in enumerate(cols):
-            if _get(c, "name") == pk[0]:
-                targets.append((p, idx, pk[0], _type_group(_get(c, "type")), len(cols)))
-                break
+        k = p.primary_key[0]
+        idx = [c.name for c in p.columns].index(k)
+        kcol = p.columns[idx]
+        kvals = {row[idx] for row in rows_by_table[p.name] if row[idx] is not None}
+        targets.append((p, kcol, kvals))
 
     results = []
     for t in profiles:
-        t_name = _get(t, "name")
-        t_pk = _get(t, "primary_key")
-        t_cols = _get(t, "columns")
-        for idx, c in enumerate(t_cols):
-            c_name = _get(c, "name")
-            if len(t_pk) == 1 and c_name == t_pk[0]:
+        pk_col = t.primary_key[0] if len(t.primary_key) == 1 else None
+        rows = rows_by_table[t.name]
+        for i, c in enumerate(t.columns):
+            if c.name == pk_col:
                 continue
-            group = _type_group(_get(c, "type"))
-            if group is None:
+            compatible = [
+                (p, kcol, kvals)
+                for (p, kcol, kvals) in targets
+                if p.name != t.name and _type_compatible(c.type, kcol.type)
+            ]
+            if not compatible:
                 continue
-            passing = []
-            for p, k_idx, k_name, k_group, k_width in targets:
-                p_name = _get(p, "name")
-                if p_name == t_name or k_group != group:
-                    continue
-                c_values = column_set(t_name, idx, len(t_cols))
-                if not c_values:
-                    break
-                if c_values <= column_set(p_name, k_idx, k_width):
-                    passing.append((p_name, k_name))
+            cvals = {row[i] for row in rows if row[i] is not None}
+            if not cvals:
+                continue
+            passing = [
+                (p, kcol)
+                for (p, kcol, kvals) in compatible
+                if len(cvals) <= len(kvals) and cvals <= kvals
+            ]
             chosen = None
-            for p_name, k_name in passing:
-                singular = p_name[:-1] if p_name.endswith("s") else p_name
-                if c_name in (p_name + "_id", singular + "_id"):
-                    chosen = (p_name, k_name)
+            for p, kcol in passing:
+                if c.name in _fk_names(p.name):
+                    chosen = (p, kcol)
                     break
             if chosen is None and len(passing) == 1:
                 chosen = passing[0]
             if chosen is not None:
+                p, kcol = chosen
                 results.append(
                     Inclusion(
-                        from_table=t_name,
-                        from_column=c_name,
-                        to_table=chosen[0],
-                        to_column=chosen[1],
+                        from_table=t.name,
+                        from_column=c.name,
+                        to_table=p.name,
+                        to_column=kcol.name,
                     )
                 )
+
     results.sort(key=lambda r: (r.from_table, r.from_column))
     return results

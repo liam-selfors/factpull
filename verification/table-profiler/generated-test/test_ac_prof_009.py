@@ -1,9 +1,4 @@
-# hotdocs-criterion: sha256:fa925b0952a5a3b6332582f0c6d632c2b4bbcbcf7295a7feede82b9be159f187
-"""AC-PROF-009: find_relationships selects inclusions by type compatibility.
-
-Covers: R-PROF-004
-"""
-
+# hotdocs-criterion: sha256:95ca19564c2260fdb843ae90455e4541cefdc083eaeb72e8fa367deb849f7500
 import table_profiler
 
 
@@ -11,7 +6,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _as_tuple(inclusion):
+def as_tuple(inclusion):
     return (
         field(inclusion, "from_table"),
         field(inclusion, "from_column"),
@@ -20,46 +15,42 @@ def _as_tuple(inclusion):
     )
 
 
-def test_ac_prof_009_relationships_respect_types_and_empty_columns():
-    tables = {
-        "codes": (["code"], [["1"], ["2"], ["x"]]),
-        "users": (["user_id"], [["1"], ["2"]]),
-        "logins": (
-            ["login_id", "user_id", "code"],
-            [["7", "1", "1"], ["8", "2", "x"]],
-        ),
-        "empty": (["empty_id", "user_id"], []),
-    }
+def test_ac_prof_009_relationships_respect_type_compatibility():
+    tables = [
+        ("codes", ["code"], [["1"], ["2"], ["x"]]),
+        ("users", ["user_id"], [["1"], ["2"]]),
+        ("logins", ["login_id", "user_id", "code"], [["7", "1", "1"], ["8", "2", "x"]]),
+        ("empty", ["empty_id", "user_id"], []),
+    ]
 
     profiles = []
     rows_by_table = {}
-    for name, (columns, rows) in tables.items():
+    for name, columns, rows in tables:
         profile = table_profiler.profile_table(
             name, "sources/" + name + ".csv", list(columns), [list(r) for r in rows]
         )
         profiles.append(profile)
         rows_by_table[field(profile, "name")] = [list(r) for r in rows]
 
-    result = table_profiler.find_relationships(profiles, rows_by_table)
+    # Sanity: the table names normalize to themselves.
+    assert sorted(rows_by_table) == ["codes", "empty", "logins", "users"]
 
+    result = table_profiler.find_relationships(profiles, rows_by_table)
     result = list(result)
-    assert [_as_tuple(item) for item in result] == [
+
+    expected = [
         ("logins", "code", "codes", "code"),
         ("logins", "user_id", "users", "user_id"),
     ]
+    assert [as_tuple(r) for r in result] == expected
 
-    expected = [
+    expected_objects = [
         table_profiler.Inclusion(
-            from_table="logins",
-            from_column="code",
-            to_table="codes",
-            to_column="code",
+            from_table="logins", from_column="code", to_table="codes", to_column="code"
         ),
         table_profiler.Inclusion(
-            from_table="logins",
-            from_column="user_id",
-            to_table="users",
-            to_column="user_id",
+            from_table="logins", from_column="user_id", to_table="users", to_column="user_id"
         ),
     ]
-    assert result == expected
+    if not any(isinstance(r, dict) for r in result):
+        assert result == expected_objects

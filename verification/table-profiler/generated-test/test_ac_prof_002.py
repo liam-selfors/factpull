@@ -1,4 +1,6 @@
-# hotdocs-criterion: sha256:14e43b3b7fbb918cb8a2916528c2292b3ea1488def122bab858e9a5baedc0176
+# hotdocs-criterion: sha256:54f56ac0a5b5f781c720aaf79a38cfe2862e01453cd5edb2d545616255e8223d
+"""AC-PROF-002: infer_type returns the logical type of the first matching rule."""
+
 import pytest
 
 import table_profiler
@@ -22,13 +24,13 @@ CASES = [
 
 
 @pytest.mark.parametrize(
-    "values, expected",
+    "values,expected",
     CASES,
     ids=[str(i) for i in range(len(CASES))],
 )
-def test_infer_type_returns_first_matching_rule(values, expected):
+def test_infer_type_returns_expected_type(values, expected):
     result = table_profiler.infer_type(list(values))
     assert result == expected, (
-        "infer_type(" + repr(values)[:120] + ") returned " + repr(result)
-        + ", expected " + repr(expected)
+        "infer_type(" + repr(values if len(repr(values)) < 200 else "<long>") + ") returned "
+        + repr(result) + ", expected " + repr(expected)
     )

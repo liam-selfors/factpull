@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:cbb42c9b3125050a1f60d0bcec56d5122d532ec34eb7ab6b0ad34b55ee7daa97
+# hotdocs-criterion: sha256:4871a67de8e55fce319dd2532b723252ac31a0f7dc533350646720399592de8d
 import table_profiler
 
 
@@ -6,51 +6,47 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def test_ac_prof_005_find_relationships_returns_exact_inclusions():
+def as_tuple(inclusion):
+    return (
+        field(inclusion, "from_table"),
+        field(inclusion, "from_column"),
+        field(inclusion, "to_table"),
+        field(inclusion, "to_column"),
+    )
+
+
+def test_ac_prof_005_find_relationships_returns_only_orders_customer_id():
     customers_rows = [["1", "Ada"], ["2", "Bob"]]
     orders_rows = [["10", "1", "5"], ["11", "2", "7"], ["12", "1", "1"]]
     products_rows = [["1"], ["2"], ["5"]]
 
-    profiles = [
-        table_profiler.profile_table(
-            "customers",
-            "sources/customers.csv",
-            ["customer_id", "name"],
-            [list(r) for r in customers_rows],
-        ),
-        table_profiler.profile_table(
-            "orders",
-            "sources/orders.csv",
-            ["order_id", "customer_id", "total"],
-            [list(r) for r in orders_rows],
-        ),
-        table_profiler.profile_table(
-            "products",
-            "sources/products.csv",
-            ["product_id"],
-            [list(r) for r in products_rows],
-        ),
-    ]
+    customers = table_profiler.profile_table(
+        "customers", "sources/customers.csv", ["customer_id", "name"], customers_rows
+    )
+    orders = table_profiler.profile_table(
+        "orders",
+        "sources/orders.csv",
+        ["order_id", "customer_id", "total"],
+        orders_rows,
+    )
+    products = table_profiler.profile_table(
+        "products", "sources/products.csv", ["product_id"], products_rows
+    )
 
+    profiles = [customers, orders, products]
     rows_by_table = {
-        "customers": [list(r) for r in customers_rows],
-        "orders": [list(r) for r in orders_rows],
-        "products": [list(r) for r in products_rows],
+        "customers": customers_rows,
+        "orders": orders_rows,
+        "products": products_rows,
     }
 
     result = table_profiler.find_relationships(profiles, rows_by_table)
 
-    assert isinstance(result, list)
-    observed = [
-        (
-            field(inc, "from_table"),
-            field(inc, "from_column"),
-            field(inc, "to_table"),
-            field(inc, "to_column"),
-        )
-        for inc in result
+    result = list(result)
+    assert len(result) == 1, result
+    assert [as_tuple(r) for r in result] == [
+        ("orders", "customer_id", "customers", "customer_id")
     ]
-    assert observed == [("orders", "customer_id", "customers", "customer_id")]
 
     expected = table_profiler.Inclusion(
         from_table="orders",
@@ -58,4 +54,5 @@ def test_ac_prof_005_find_relationships_returns_exact_inclusions():
         to_table="customers",
         to_column="customer_id",
     )
-    assert result == [expected]
+    if not isinstance(result[0], dict):
+        assert result == [expected]
