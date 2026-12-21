@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:c5c5ac6cff31bcfc5cfb88c0c6130611de4d6a266ebb2288a62502ad1c91b02e",
+  "spec_bundle_hash": "sha256:7dc26ba55f0d50a9100b95dfbfd9814b052d99f7971861003f00a5905df04c23",
   "spec_bundle_parts": {
-    "spec": "sha256:0a7999efa9865d35f054962d7bc7c7587a930c5c7ad3a3f7fa7d8a4b6f470e52",
-    "dependency_code": "sha256:b2370cd3a6941ed48eb8bb6376f2b332b64d9d7afd5beed322f07f547fac27a6"
+    "spec": "sha256:433f392d5be951edb01251896b41708ddee76fc235937ed2bdc37bd618f4bc5f",
+    "dependency_code": "sha256:e844ba911dab4e5ff4a42b97d2fada050947d45e49aabc9b2c4bb0042fcd0cc3"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 13,
+  "attempts": 17,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-21T03:59:50Z",
-  "verification_run_id": "table-modeler-attempt-13",
+  "generated_at": "2026-12-21T04:41:29Z",
+  "verification_run_id": "table-modeler-attempt-17",
   "verification_report": {
     "component_id": "comp-table-modeler",
     "criteria": [
@@ -45,43 +45,97 @@
         "id": "AC-TMOD-001",
         "covers": "R-TMOD-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-TMOD-002",
         "covers": "R-TMOD-002",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-TMOD-003",
         "covers": "R-TMOD-003",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-TMOD-004",
         "covers": "R-TMOD-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-TMOD-005",
         "covers": "R-TMOD-002",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-TMOD-006",
         "covers": "R-TMOD-003",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-TMOD-007",
         "covers": "R-TMOD-004",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
+      },
+      {
+        "id": "AC-TMOD-008",
+        "covers": "R-TMOD-002",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       }
     ],
     "requirement_results": {
@@ -91,7 +145,7 @@
       "R-TMOD-004": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.9285714285714286,
+    "mutation_score": 1.0,
     "mutation_error": null,
     "assets": [
       {

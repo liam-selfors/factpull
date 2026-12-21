@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:b66bc37d39f09d59055bf5adb1167fe3f6a5bd36989ef3dd7af42cb626cd14f1
+# hotdocs-criterion: sha256:94297fbd853e93ac26505fe9dd0a717cb88dc6ea62c8e08c1e7eeabf2fba3302
 import importlib.util
 import sys
 from pathlib import Path
@@ -25,27 +25,22 @@ def _tool_root():
     return gen.parent
 
 
-def _dependency_path(root, slug, module_name):
-    base = root / "gen" / slug
-    flat = base / (module_name + ".py")
-    if flat.is_file():
-        return flat
-    return base / module_name / "__init__.py"
-
-
-def _load_dependency(root, slug, module_name):
-    path = _dependency_path(root, slug, module_name).resolve()
-    existing = sys.modules.get(module_name)
+def _load_table_profiler(tool_root):
+    base = tool_root / "gen" / "table-profiler"
+    flat = base / "table_profiler.py"
+    path = flat if flat.is_file() else base / "table_profiler" / "__init__.py"
+    existing = sys.modules.get("table_profiler")
     if existing is not None:
         existing_file = getattr(existing, "__file__", None)
-        if existing_file and Path(existing_file).resolve() == path:
+        if existing_file and Path(existing_file).resolve() == path.resolve():
             return existing
-    return load_module(str(path), module_name)
+    return load_module(str(path), "table_profiler")
 
 
-def test_ac_tmod_002_surrogate_key_inserted_first_and_is_primary_key():
-    root = _tool_root()
-    table_profiler = _load_dependency(root, "table-profiler", "table_profiler")
+def test_ac_tmod_002_surrogate_key_inserted_first_and_primary_key():
+    tool_root = _tool_root()
+    repo_root = str(tool_root)
+    table_profiler = _load_table_profiler(tool_root)
 
     profile = table_profiler.profile_table(
         "events",
@@ -55,17 +50,19 @@ def test_ac_tmod_002_surrogate_key_inserted_first_and_is_primary_key():
     )
     assert list(field(profile, "primary_key")) == []
 
-    model = table_modeler.build_model([profile], [], repo_root=str(root))
+    model = table_modeler.build_model([profile], [], repo_root=repo_root)
 
-    entities = [
-        e for e in field(model, "entity_types") if field(e, "name") == "events"
-    ]
-    assert len(entities) == 1
-    entity = entities[0]
+    entity_types = list(field(model, "entity_types"))
+    events = [e for e in entity_types if field(e, "name") == "events"]
+    assert len(events) == 1
+    entity = events[0]
 
     fields = list(field(entity, "fields"))
-    names = [field(f, "name") for f in fields]
-    assert names == ["events_key_2", "what", "events_key"]
+    assert [field(f, "name") for f in fields] == [
+        "events_key_2",
+        "what",
+        "events_key",
+    ]
 
     first = fields[0]
     assert field(first, "type") == "bigint"
@@ -74,4 +71,4 @@ def test_ac_tmod_002_surrogate_key_inserted_first_and_is_primary_key():
 
     assert list(field(entity, "primary_key")) == ["events_key_2"]
 
-    assert table_modeler.surrogate_key_name("orders") == "orders_key"
+    assert table_modeler.surrogate_key_name("orders", repo_root=repo_root) == "orders_key"

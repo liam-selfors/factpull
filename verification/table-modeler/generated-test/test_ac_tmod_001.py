@@ -1,13 +1,9 @@
-# hotdocs-criterion: sha256:6f6d35443e86c2f78a3722626392bfa6a5898df22637120ead89d8a3605b9d30
+# hotdocs-criterion: sha256:5fc5d99c3bde57a7c61f183000e617c1e1ae71d62d9c276d1b10d3b8cbad0554
 import importlib.util
 import sys
 from pathlib import Path
 
 import table_modeler
-
-
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def load_module(path, module_name):
@@ -18,31 +14,31 @@ def load_module(path, module_name):
     return module
 
 
-def _tool_gen_dir():
-    return next(
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def _tool_root():
+    gen = next(
         p for p in Path(table_modeler.__file__).resolve().parents if p.name == "gen"
     )
+    return gen.parent
 
 
-def _load_tool_dependency(slug):
-    module_name = slug.replace("-", "_")
-    base = _tool_gen_dir() / slug
-    flat = base / (module_name + ".py")
-    path = flat if flat.is_file() else base / module_name / "__init__.py"
-    existing = sys.modules.get(module_name)
-    if existing is not None:
-        existing_file = getattr(existing, "__file__", None)
-        if existing_file and Path(existing_file).resolve() == path.resolve():
+def _load_table_profiler(root):
+    base = root / "gen" / "table-profiler"
+    flat = base / "table_profiler.py"
+    path = flat if flat.is_file() else base / "table_profiler" / "__init__.py"
+    existing = sys.modules.get("table_profiler")
+    if existing is not None and getattr(existing, "__file__", None):
+        if Path(existing.__file__).resolve() == path.resolve():
             return existing
-    return load_module(str(path), module_name)
+    return load_module(str(path), "table_profiler")
 
 
-def test_build_model_maps_profile_to_entity_type(tmp_path):
-    # Empty repo_root: no gen/ under it, so build_model loads its
-    # dependencies from the tool root, the same files loaded here.
-    repo_root = str(tmp_path)
-    table_profiler = _load_tool_dependency("table-profiler")
-    _load_tool_dependency("fp-records")
+def test_ac_tmod_001_build_model_maps_one_profile():
+    root = _tool_root()
+    table_profiler = _load_table_profiler(root)
 
     profile = table_profiler.profile_table(
         "customers",
@@ -51,11 +47,12 @@ def test_build_model_maps_profile_to_entity_type(tmp_path):
         [["1", "a@x.io"], ["2", None]],
     )
 
-    model = table_modeler.build_model([profile], [], repo_root=repo_root)
+    model = table_modeler.build_model([profile], [], repo_root=str(root))
 
     entity_types = list(field(model, "entity_types"))
     assert len(entity_types) == 1
     entity = entity_types[0]
+
     assert field(entity, "name") == "customers"
     assert field(entity, "description") == "Rows of sources/customers.csv."
     assert list(field(entity, "source_ids")) == ["sources/customers.csv"]

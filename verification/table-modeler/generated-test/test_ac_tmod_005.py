@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:b40a613ef0774697b4f954c293c1f4903c6e30a66edca79dc57f4c0cef01a224
+# hotdocs-criterion: sha256:068f8b798c31180685f122a6d02bfa4f679542455b765257db7d28137f3da1a3
 import importlib.util
 import sys
 from pathlib import Path
@@ -25,18 +25,20 @@ def _tool_root():
     return gen.parent
 
 
-def _table_profiler():
-    root = _tool_root()
-    base = root / "gen" / "table-profiler"
-    flat = base / "table_profiler.py"
-    path = flat if flat.is_file() else base / "table_profiler" / "__init__.py"
+def _dep_path(root, slug, module_name):
+    base = root / "gen" / slug
+    flat = base / (module_name + ".py")
+    if flat.is_file():
+        return flat
+    return base / module_name / "__init__.py"
+
+
+def _table_profiler(root):
+    path = _dep_path(root, "table-profiler", "table_profiler").resolve()
     existing = sys.modules.get("table_profiler")
     if existing is not None and getattr(existing, "__file__", None):
-        try:
-            if Path(existing.__file__).resolve() == path.resolve():
-                return existing
-        except OSError:
-            pass
+        if Path(existing.__file__).resolve() == path:
+            return existing
     return load_module(str(path), "table_profiler")
 
 
@@ -54,15 +56,15 @@ def _column(tp, name, type_, nullable):
 
 
 def _entity(model, name):
-    for et in field(model, "entity_types"):
-        if field(et, "name") == name:
-            return et
-    raise AssertionError("entity " + repr(name) + " not found")
+    entities = field(model, "entity_types")
+    matches = [e for e in entities if field(e, "name") == name]
+    assert len(matches) == 1, [field(e, "name") for e in entities]
+    return matches[0]
 
 
-def test_surrogate_key_inserted_with_collision_suffix():
-    tp = _table_profiler()
-    root = str(_tool_root())
+def test_surrogate_key_avoids_existing_column_names():
+    root = _tool_root()
+    tp = _table_profiler(root)
     profile = tp.TableProfile(
         name="log",
         source_id="log.csv",
@@ -73,11 +75,14 @@ def test_surrogate_key_inserted_with_collision_suffix():
         ],
         primary_key=[],
     )
-    model = table_modeler.build_model([profile], [], repo_root=root)
+
+    model = table_modeler.build_model([profile], [], repo_root=str(root))
+
     entity = _entity(model, "log")
     fields = field(entity, "fields")
     assert [field(f, "name") for f in fields] == ["log_key_3", "log_key", "log_key_2"]
     assert list(field(entity, "primary_key")) == ["log_key_3"]
+
     key = fields[0]
     assert field(key, "name") == "log_key_3"
     assert field(key, "type") == "bigint"
@@ -86,17 +91,20 @@ def test_surrogate_key_inserted_with_collision_suffix():
     assert field(key, "accepted_values") is None
 
 
-def test_surrogate_key_plain_name():
-    tp = _table_profiler()
-    root = str(_tool_root())
+def test_surrogate_key_plain_entity():
+    root = _tool_root()
+    tp = _table_profiler(root)
     profile = tp.TableProfile(
         name="plain",
         source_id="plain.csv",
         row_count=1,
-        columns=[_column(tp, "value", "string(16)", True)],
+        columns=[_column(tp, "value", "integer", False)],
         primary_key=[],
     )
-    model = table_modeler.build_model([profile], [], repo_root=root)
+
+    model = table_modeler.build_model([profile], [], repo_root=str(root))
+
     entity = _entity(model, "plain")
-    assert [field(f, "name") for f in field(entity, "fields")] == ["plain_key", "value"]
+    fields = field(entity, "fields")
+    assert [field(f, "name") for f in fields] == ["plain_key", "value"]
     assert list(field(entity, "primary_key")) == ["plain_key"]

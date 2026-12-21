@@ -1,5 +1,6 @@
-# hotdocs-criterion: sha256:adcab548f9e451f6bbad379a4d3ce44c1751f6d985c5e0a7b3123166c409be75
+# hotdocs-criterion: sha256:87aaca433a90e7770263c2ec4d504d89a4948566c68d1db88f4a10bcf4d7ad78
 import importlib.util
+import os
 import sys
 from pathlib import Path
 
@@ -19,28 +20,25 @@ def field(value, name):
 
 
 def _tool_root():
-    gen = next(p for p in Path(table_modeler.__file__).resolve().parents if p.name == "gen")
+    gen = next(
+        p for p in Path(table_modeler.__file__).resolve().parents if p.name == "gen"
+    )
     return gen.parent
 
 
-def _dep_path(root, slug, module_name):
-    base = root / "gen" / slug
-    flat = base / (module_name + ".py")
-    if flat.is_file():
-        return flat
-    return base / module_name / "__init__.py"
-
-
-def _load_table_profiler(root):
-    path = _dep_path(root, "table-profiler", "table_profiler")
+def _load_table_profiler(repo_root):
+    base = Path(repo_root) / "gen" / "table-profiler"
+    flat = base / "table_profiler.py"
+    path = flat if flat.is_file() else base / "table_profiler" / "__init__.py"
     existing = sys.modules.get("table_profiler")
-    if existing is not None and getattr(existing, "__file__", None):
-        if Path(existing.__file__).resolve() == path.resolve():
+    if existing is not None:
+        existing_file = getattr(existing, "__file__", None)
+        if existing_file and os.path.realpath(existing_file) == os.path.realpath(str(path)):
             return existing
     return load_module(str(path), "table_profiler")
 
 
-def _col(tp, name, type_, nullable):
+def _column(tp, name, type_, nullable):
     return tp.ColumnProfile(
         name=name,
         source_name=name,
@@ -54,14 +52,14 @@ def _col(tp, name, type_, nullable):
 
 
 def test_relationships_follow_inclusion_order_and_skip_unprofiled_tables():
-    root = _tool_root()
-    tp = _load_table_profiler(root)
+    repo_root = str(_tool_root())
+    tp = _load_table_profiler(repo_root)
 
     profile_a = tp.TableProfile(
         name="a",
         source_id="sources/a.csv",
         row_count=2,
-        columns=[_col(tp, "a_id", "integer", False)],
+        columns=[_column(tp, "a_id", "integer", False)],
         primary_key=["a_id"],
     )
     profile_b = tp.TableProfile(
@@ -69,21 +67,22 @@ def test_relationships_follow_inclusion_order_and_skip_unprofiled_tables():
         source_id="sources/b.csv",
         row_count=2,
         columns=[
-            _col(tp, "b_id", "integer", False),
-            _col(tp, "a_id", "integer", False),
-            _col(tp, "a2", "integer", True),
+            _column(tp, "b_id", "integer", False),
+            _column(tp, "a_id", "integer", False),
+            _column(tp, "a2", "integer", True),
         ],
         primary_key=["b_id"],
     )
+    profiles = [profile_a, profile_b]
     inclusions = [
         tp.Inclusion(from_table="b", from_column="a2", to_table="a", to_column="a_id"),
         tp.Inclusion(from_table="ghost", from_column="x", to_table="a", to_column="a_id"),
         tp.Inclusion(from_table="b", from_column="a_id", to_table="a", to_column="a_id"),
     ]
 
-    model = table_modeler.build_model([profile_a, profile_b], inclusions, repo_root=str(root))
+    model = table_modeler.build_model(profiles, inclusions, repo_root=repo_root)
 
-    rels = list(field(model, "relationships"))
+    relationships = list(field(model, "relationships"))
     actual = [
         {
             "name": field(r, "name"),
@@ -93,7 +92,7 @@ def test_relationships_follow_inclusion_order_and_skip_unprofiled_tables():
             "to_fields": list(field(r, "to_fields")),
             "nullable": field(r, "nullable"),
         }
-        for r in rels
+        for r in relationships
     ]
     expected = [
         {
@@ -114,5 +113,5 @@ def test_relationships_follow_inclusion_order_and_skip_unprofiled_tables():
         },
     ]
     assert actual == expected
-    for r in rels:
-        assert field(r, "nullable") is True or field(r, "nullable") is False
+    assert actual[0]["nullable"] is True
+    assert actual[1]["nullable"] is False

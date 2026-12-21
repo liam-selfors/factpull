@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:64240dc0b499bcd0cde5f79a7fc157fd6a97225bc38034e042aef16f47b9164f
+# hotdocs-criterion: sha256:a4a2e5fdca374fc5d8b55b9bc181c3772cfd00c8a91329b5e6eecb8ee3524e65
 import importlib.util
 import sys
 from pathlib import Path
@@ -24,31 +24,30 @@ def _gen_dir():
     )
 
 
-def _dependency_path(slug, module_name):
+def _dep_path(slug):
+    module_name = slug.replace("-", "_")
     base = _gen_dir() / slug
     flat = base / (module_name + ".py")
     if flat.is_file():
-        return flat
-    return base / module_name / "__init__.py"
+        return flat, module_name
+    return base / module_name / "__init__.py", module_name
 
 
-def _load_dependency(slug, module_name):
-    path = _dependency_path(slug, module_name).resolve()
+def _load_dep(slug):
+    path, module_name = _dep_path(slug)
     existing = sys.modules.get(module_name)
     if existing is not None:
         existing_file = getattr(existing, "__file__", None)
-        if existing_file and Path(existing_file).resolve() == path:
+        if existing_file and Path(existing_file).resolve() == path.resolve():
             return existing
     return load_module(str(path), module_name)
 
 
-def test_relationships_one_per_inclusion_with_both_profiles(tmp_path):
-    # An empty repo_root has no gen/ directory, so the target loads its
-    # dependencies from the tool root, the same files the test loads here.
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-
-    table_profiler = _load_dependency("table-profiler", "table_profiler")
+def test_ac_tmod_003_relationships_skip_inclusions_without_profiles(tmp_path):
+    # A fresh repo_root with no gen/ directory: every dependency resolves
+    # to the tool root's own copy, the same file this test loads.
+    repo_root = str(tmp_path)
+    table_profiler = _load_dep("table-profiler")
 
     customers = table_profiler.profile_table(
         "customers",
@@ -79,7 +78,7 @@ def test_relationships_one_per_inclusion_with_both_profiles(tmp_path):
         ),
     ]
 
-    model = table_modeler.build_model(profiles, inclusions, repo_root=str(repo_root))
+    model = table_modeler.build_model(profiles, inclusions, repo_root=repo_root)
 
     relationships = list(field(model, "relationships"))
     assert len(relationships) == 1
@@ -91,15 +90,3 @@ def test_relationships_one_per_inclusion_with_both_profiles(tmp_path):
     assert field(rel, "to_entity") == "customers"
     assert list(field(rel, "to_fields")) == ["customer_id"]
     assert field(rel, "nullable") is True
-
-    if not isinstance(rel, dict):
-        fp_records = _load_dependency("fp-records", "fp_records")
-        expected = fp_records.Relationship(
-            name="orders_customer_id",
-            from_entity="orders",
-            from_fields=["customer_id"],
-            to_entity="customers",
-            to_fields=["customer_id"],
-            nullable=True,
-        )
-        assert fp_records.to_dict(rel) == fp_records.to_dict(expected)

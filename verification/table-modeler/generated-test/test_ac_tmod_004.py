@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:419291a24071454d5802d2380a74ac72ea7f1a700be18c176997518548e9de28
+# hotdocs-criterion: sha256:1d1b2d3b3db95369d91a2548188e562513fc099f7bbd7dab3c6e2cfb342b4233
 import importlib.util
 import os
 import sys
@@ -24,51 +24,65 @@ def _tool_root():
     return gen.parent
 
 
-def _load_table_profiler(repo_root):
+def _table_profiler(repo_root):
     base = Path(repo_root) / "gen" / "table-profiler"
-    flat = base / "table_profiler.py"
-    path = flat if flat.is_file() else base / "table_profiler" / "__init__.py"
+    path = base / "table_profiler.py"
+    if not path.is_file():
+        path = base / "table_profiler" / "__init__.py"
     existing = sys.modules.get("table_profiler")
-    if existing is not None:
-        existing_file = getattr(existing, "__file__", None)
-        if existing_file and os.path.realpath(existing_file) == os.path.realpath(str(path)):
+    if existing is not None and getattr(existing, "__file__", None):
+        if os.path.realpath(existing.__file__) == os.path.realpath(str(path)):
             return existing
     return load_module(str(path), "table_profiler")
 
 
-def _col(tp, name, source_name, type_, nullable, null_count, distinct_count, max_length, unique):
-    return tp.ColumnProfile(
-        name=name,
-        source_name=source_name,
-        type=type_,
-        nullable=nullable,
-        null_count=null_count,
-        distinct_count=distinct_count,
-        max_length=max_length,
-        unique=unique,
-    )
-
-
-def test_ac_tmod_004_entity_and_field_mapping():
+def test_ac_tmod_004_profiles_map_to_entities_and_fields():
     repo_root = str(_tool_root())
-    tp = _load_table_profiler(repo_root)
+    tp = _table_profiler(repo_root)
 
     zeta = tp.TableProfile(
         name="zeta",
         source_id="z.csv",
         row_count=2,
         columns=[
-            _col(tp, "id", "ID", "integer", True, 1, 1, 1, False),
-            _col(tp, "note", "Note", "string(64)", False, 0, 2, 40, False),
+            tp.ColumnProfile(
+                name="id",
+                source_name="ID",
+                type="integer",
+                nullable=True,
+                null_count=0,
+                distinct_count=2,
+                max_length=1,
+                unique=True,
+            ),
+            tp.ColumnProfile(
+                name="note",
+                source_name="Note",
+                type="string(64)",
+                nullable=False,
+                null_count=0,
+                distinct_count=2,
+                max_length=20,
+                unique=False,
+            ),
         ],
         primary_key=["id"],
     )
     alpha = tp.TableProfile(
         name="alpha",
         source_id="a.csv",
-        row_count=2,
+        row_count=1,
         columns=[
-            _col(tp, "code", "Code", "string(16)", False, 0, 2, 3, True),
+            tp.ColumnProfile(
+                name="code",
+                source_name="Code",
+                type="string(16)",
+                nullable=False,
+                null_count=0,
+                distinct_count=1,
+                max_length=3,
+                unique=True,
+            ),
         ],
         primary_key=["code"],
     )
@@ -79,23 +93,20 @@ def test_ac_tmod_004_entity_and_field_mapping():
     assert [field(e, "name") for e in entities] == ["zeta", "alpha"]
 
     z, a = entities
-
     z_fields = {field(f, "name"): f for f in field(z, "fields")}
-    assert "id" in z_fields
-    assert "note" in z_fields
 
-    z_id = z_fields["id"]
-    assert field(z_id, "nullable") is False
-    assert field(z_id, "description") == 'From column "ID".'
+    id_field = z_fields["id"]
+    assert field(id_field, "nullable") is False
+    assert field(id_field, "description") == 'From column "ID".'
 
-    z_note = z_fields["note"]
-    assert field(z_note, "type") == "string(64)"
-    assert field(z_note, "nullable") is False
-    assert field(z_note, "accepted_values") is None
+    note_field = z_fields["note"]
+    assert field(note_field, "type") == "string(64)"
+    assert field(note_field, "nullable") is False
+    assert field(note_field, "accepted_values") is None
 
     assert list(field(a, "primary_key")) == ["code"]
     assert list(field(a, "source_ids")) == ["a.csv"]
 
     for e in entities:
         for f in field(e, "fields"):
-            assert not field(f, "name").endswith("_key"), (field(e, "name"), field(f, "name"))
+            assert not field(f, "name").endswith("_key")
