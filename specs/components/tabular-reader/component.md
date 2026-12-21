@@ -53,3 +53,4 @@ None.
 ## Change log
 
 - Initial draft.
+- Large cells: csv field size limit raised; csv errors become TableReadError (2026-12-21).

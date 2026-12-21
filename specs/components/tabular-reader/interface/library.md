@@ -26,8 +26,13 @@ raises `TableReadError` whose message contains `unsupported`.
 - The delimiter is `\t` for `.tsv`. For `.csv` it is whichever of `,`,
   `;`, `\t`, `|` occurs most often in the first line, outside double
   quotes, with ties broken in that order; `,` when none occurs.
-- Quoting follows Python's `csv` module defaults (`"` quotes, doubled to
+- Rows are read with `csv.reader` (called as `csv.reader`, so tests can
+  replace it). Quoting follows Python's `csv` module defaults (`"` quotes, doubled to
   escape).
+- The `csv` module's field size limit is raised to `2**31 - 1` before
+  reading, so one cell may hold any text that fits in memory. Any other
+  `csv.Error` raises `TableReadError` whose message contains the file
+  name and the `csv` module's message.
 - Lines containing only delimiters and whitespace, and empty lines, are
   skipped. The first remaining row is the header.
 
