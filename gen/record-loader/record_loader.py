@@ -1,15 +1,23 @@
-"""Record loader: converts text cells to typed values and loads them, with
-their provenance, into DuckDB or PostgreSQL tables."""
+"""Record Loader: loads typed rows and the provenance table into DuckDB or PostgreSQL."""
 
 from __future__ import annotations
 
+import dataclasses
 import datetime
 import decimal
 import os
 import tempfile
-from dataclasses import dataclass
 
 import duckdb
+
+__all__ = [
+    "RowBatch",
+    "ProvenanceRow",
+    "convert",
+    "load",
+    "PROVENANCE_TABLE",
+    "LoadError",
+]
 
 PROVENANCE_TABLE = "factpull_provenance"
 
@@ -23,18 +31,18 @@ _PROVENANCE_COLUMNS = [
     "confidence",
 ]
 
-_PROVENANCE_DDL_COLUMNS = (
-    '"entity" varchar, "entity_key" varchar, "field" varchar, '
-    '"source_id" varchar, "location" varchar, "quote" varchar, '
-    '"confidence" double'
+_COPY_OPTIONS = (
+    "(FORMAT csv, HEADER false, DELIMITER ',', QUOTE '\"', ESCAPE '\"', NULL '', "
+    "ALLOW_QUOTED_NULLS false, AUTO_DETECT false, NEW_LINE '\\n', "
+    "MAX_LINE_SIZE 100000000)"
 )
 
 
 class LoadError(Exception):
-    """Raised when a value cannot be converted or a database operation fails."""
+    """Raised when a value cannot be converted or a load fails."""
 
 
-@dataclass(eq=True, slots=True)
+@dataclasses.dataclass(eq=True, slots=True)
 class ProvenanceRow:
     entity: str
     entity_key: str
@@ -45,7 +53,7 @@ class ProvenanceRow:
     confidence: float
 
 
-@dataclass(eq=True)
+@dataclasses.dataclass(eq=True)
 class RowBatch:
     entity: str
     columns: list
@@ -54,183 +62,148 @@ class RowBatch:
     provenance: list
 
 
-_INT_TYPES = ("smallint", "integer", "bigint")
-_FLOAT_TYPES = ("float32", "float64")
-_TIMESTAMP_TYPES = ("timestamp", "timestamp_tz")
+def _fail(text, logical_type):
+    return LoadError(f"cannot convert '{text}' to type {logical_type}")
 
 
-def _convert_by_name(text: str, name: str) -> object:
-    if name == "boolean":
-        lowered = text.lower()
-        if lowered in ("true", "yes"):
-            return True
-        if lowered in ("false", "no"):
-            return False
-        raise ValueError(text)
-    if name in _INT_TYPES:
-        return int(text)
-    if name == "decimal":
-        return decimal.Decimal(text)
-    if name in _FLOAT_TYPES:
-        return float(text)
-    if name == "date":
-        return datetime.date.fromisoformat(text)
-    if name in _TIMESTAMP_TYPES:
-        if text.endswith("Z"):
-            text = text[:-1] + "+00:00"
-        return datetime.datetime.fromisoformat(text.replace(" ", "T", 1))
+def convert(text, logical_type):
+    if text is None:
+        return None
+    name = logical_type.split("(", 1)[0]
+    try:
+        if name == "boolean":
+            lowered = text.lower()
+            if lowered in ("true", "yes"):
+                return True
+            if lowered in ("false", "no"):
+                return False
+            raise _fail(text, logical_type)
+        if name in ("smallint", "integer", "bigint"):
+            return int(text)
+        if name == "decimal":
+            return decimal.Decimal(text)
+        if name in ("float32", "float64"):
+            return float(text)
+        if name == "date":
+            return datetime.date.fromisoformat(text)
+        if name in ("timestamp", "timestamp_tz"):
+            value = text
+            if value.endswith("Z"):
+                value = value[:-1] + "+00:00"
+            if value[10:11] == " ":
+                value = value[:10] + "T" + value[11:]
+            return datetime.datetime.fromisoformat(value)
+    except (ValueError, ArithmeticError) as exc:
+        raise _fail(text, logical_type) from exc
     return text
 
 
-def convert(text: str | None, logical_type: str) -> object:
-    if text is None:
-        return None
-    name = logical_type.split("(", 1)[0].strip()
-    try:
-        return _convert_by_name(text, name)
-    except (ValueError, ArithmeticError) as exc:
-        raise LoadError(f"cannot convert '{text}' to {logical_type}") from exc
-
-
-def _quote_ident(name: str) -> str:
+def _quote_ident(name):
     return '"' + name.replace('"', '""') + '"'
 
 
-def _table_name(schema: str, table: str) -> str:
+def _qualified(schema, table):
     return _quote_ident(schema) + "." + _quote_ident(table)
 
 
-def _convert_batches(batches: list) -> list:
-    """Return a list of (entity, columns, converted_rows) per batch."""
-    result = []
+_CELL_TEXT = {
+    bool: lambda v: "true" if v else "false",
+    datetime.datetime: lambda v: v.isoformat(sep=" "),
+    datetime.date: lambda v: v.isoformat(),
+    float: float.__repr__,
+}
+
+
+def _csv_cell(value):
+    if type(value) is str:
+        return '"' + value.replace('"', '""') + '"'
+    if value is None:
+        return ""
+    to_text = _CELL_TEXT.get(type(value), str)
+    return '"' + to_text(value).replace('"', '""') + '"'
+
+
+def _duckdb_insert(con, tmp, table, columns, rows):
+    if not rows:
+        return
+    cols = ", ".join(_quote_ident(c) for c in columns)
+    if len(columns) == 1:
+        con.executemany(f"INSERT INTO {table} ({cols}) VALUES (?)", rows)
+        return
+    path = os.path.join(tmp, "rows.csv")
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.writelines(",".join(map(_csv_cell, row)) + "\n" for row in rows)
+    escaped = path.replace("'", "''")
+    con.execute(f"COPY {table} ({cols}) FROM '{escaped}' {_COPY_OPTIONS}")
+
+
+def _postgres_insert(cur, table, columns, rows):
+    cols = ", ".join(_quote_ident(c) for c in columns)
+    marks = ", ".join(["%s"] * len(columns))
+    cur.executemany(f"INSERT INTO {table} ({cols}) VALUES ({marks})", rows)
+
+
+def _load_all(schema, batches, execute, insert):
+    counts = {}
     for batch in batches:
+        table = _qualified(schema, batch.entity)
+        execute(f"DELETE FROM {table}")
         types = batch.types
-        converted = [
-            [convert(cell, types[i]) for i, cell in enumerate(row)]
-            for row in batch.rows
-        ]
-        result.append((batch.entity, batch.columns, converted))
-    return result
-
-
-def _provenance_rows(batches: list) -> list:
-    return [
+        rows = [[convert(c, t) for c, t in zip(row, types)] for row in batch.rows]
+        insert(table, batch.columns, rows)
+        counts[batch.entity] = len(rows)
+    table = _qualified(schema, PROVENANCE_TABLE)
+    execute(
+        f"CREATE TABLE IF NOT EXISTS {table} ("
+        '"entity" varchar, "entity_key" varchar, "field" varchar, '
+        '"source_id" varchar, "location" varchar, "quote" varchar, '
+        '"confidence" double precision)'
+    )
+    execute(f"DELETE FROM {table}")
+    prov = [
         [p.entity, p.entity_key, p.field, p.source_id, p.location, p.quote, p.confidence]
         for batch in batches
         for p in batch.provenance
     ]
+    insert(table, _PROVENANCE_COLUMNS, prov)
+    counts[PROVENANCE_TABLE] = len(prov)
+    return counts
 
 
-def _csv_text(value: object) -> str:
-    if value is None:
-        return ""
-    if isinstance(value, bool):
-        text = "true" if value else "false"
-    elif isinstance(value, datetime.datetime):
-        text = value.isoformat(sep=" ")
-    elif isinstance(value, datetime.date):
-        text = value.isoformat()
-    elif isinstance(value, float):
-        text = repr(value)
-    else:
-        text = str(value)
-    return '"' + text.replace('"', '""') + '"'
-
-
-def _duckdb_insert(con, tmpdir: str, index: int, table: str, columns: list, rows: list) -> None:
-    if not rows:
-        return
-    column_list = ", ".join(_quote_ident(c) for c in columns)
-    if len(columns) == 1:
-        con.executemany(f"INSERT INTO {table} ({column_list}) VALUES (?)", rows)
-        return
-    path = os.path.join(tmpdir, f"t{index}.csv")
-    with open(path, "w", encoding="utf-8", newline="") as fh:
-        fh.writelines(",".join([_csv_text(v) for v in row]) + "\n" for row in rows)
-    quoted_path = path.replace("'", "''")
-    con.execute(
-        f"COPY {table} ({column_list}) FROM '{quoted_path}' "
-        "(FORMAT csv, HEADER false, DELIMITER ',', QUOTE '\"', ESCAPE '\"', "
-        "NULL '', ALLOW_QUOTED_NULLS false)"
-    )
-
-
-def _load_duckdb(duckdb_path: str, schema: str, converted: list, provenance: list) -> None:
+def load(target, duckdb_path, postgres_url, schema, batches, *, repo_root="."):
+    con = None
     try:
-        con = duckdb.connect(duckdb_path)
-    except duckdb.Error as exc:
-        raise LoadError(str(exc)) from exc
-    try:
-        with tempfile.TemporaryDirectory() as tmpdir:
-            try:
-                con.execute("BEGIN TRANSACTION")
-                prov_table = _table_name(schema, PROVENANCE_TABLE)
-                con.execute(f"CREATE TABLE IF NOT EXISTS {prov_table} ({_PROVENANCE_DDL_COLUMNS})")
-                for index, (entity, columns, rows) in enumerate(converted):
-                    table = _table_name(schema, entity)
-                    con.execute(f"DELETE FROM {table}")
-                    _duckdb_insert(con, tmpdir, index, table, columns, rows)
-                con.execute(f"DELETE FROM {prov_table}")
-                _duckdb_insert(con, tmpdir, len(converted), prov_table, _PROVENANCE_COLUMNS, provenance)
-                con.execute("COMMIT")
-            except duckdb.Error as exc:
-                con.execute("ROLLBACK")
-                raise LoadError(str(exc)) from exc
+        if target == "duckdb":
+            con = duckdb.connect(duckdb_path)
+            con.begin()
+            with tempfile.TemporaryDirectory() as tmp:
+                counts = _load_all(
+                    schema,
+                    batches,
+                    con.execute,
+                    lambda t, c, r: _duckdb_insert(con, tmp, t, c, r),
+                )
+        else:
+            import psycopg
+
+            con = psycopg.connect(postgres_url)
+            cur = con.cursor()
+            counts = _load_all(
+                schema,
+                batches,
+                cur.execute,
+                lambda t, c, r: _postgres_insert(cur, t, c, r),
+            )
+        con.commit()
+    except LoadError:
+        if con is not None:
+            con.rollback()
+        raise
+    except Exception as exc:
+        if con is not None:
+            con.rollback()
+        raise LoadError(f"load failed: {exc}") from exc
     finally:
-        con.close()
-
-
-def _pg_insert(cur, table: str, columns: list, rows: list) -> None:
-    if not rows:
-        return
-    column_list = ", ".join(_quote_ident(c) for c in columns)
-    placeholders = ", ".join(["%s"] * len(columns))
-    cur.executemany(f"INSERT INTO {table} ({column_list}) VALUES ({placeholders})", rows)
-
-
-def _load_postgres(postgres_url: str, schema: str, converted: list, provenance: list) -> None:
-    import psycopg
-
-    try:
-        conn = psycopg.connect(postgres_url)
-    except psycopg.Error as exc:
-        raise LoadError(str(exc)) from exc
-    try:
-        try:
-            with conn.cursor() as cur:
-                prov_table = _table_name(schema, PROVENANCE_TABLE)
-                cur.execute(f"CREATE TABLE IF NOT EXISTS {prov_table} ({_PROVENANCE_DDL_COLUMNS})")
-                for entity, columns, rows in converted:
-                    table = _table_name(schema, entity)
-                    cur.execute(f"DELETE FROM {table}")
-                    _pg_insert(cur, table, columns, rows)
-                cur.execute(f"DELETE FROM {prov_table}")
-                _pg_insert(cur, prov_table, _PROVENANCE_COLUMNS, provenance)
-            conn.commit()
-        except psycopg.Error as exc:
-            conn.rollback()
-            raise LoadError(str(exc)) from exc
-    finally:
-        conn.close()
-
-
-def load(
-    target: str,
-    duckdb_path: str,
-    postgres_url: str,
-    schema: str,
-    batches: list,
-    *,
-    repo_root: str = ".",
-) -> dict:
-    converted = _convert_batches(batches)
-    provenance = _provenance_rows(batches)
-    if target == "duckdb":
-        _load_duckdb(duckdb_path, schema, converted, provenance)
-    else:
-        _load_postgres(postgres_url, schema, converted, provenance)
-    counts = {}
-    for entity, _columns, rows in converted:
-        counts[entity] = len(rows)
-    counts[PROVENANCE_TABLE] = len(provenance)
+        if con is not None:
+            con.close()
     return counts

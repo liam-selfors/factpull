@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:c718e4cb2c74278415dbae252b8e8635896648cebc94d531244acb1605ec8694
+# hotdocs-criterion: sha256:2b2e646243e3c2cb8342c1f7c4ae4320b07641fa55b5d8af30330209ec791128
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
@@ -8,47 +8,44 @@ import record_loader
 
 
 CASES = [
-    ((None, "integer"), None),
-    (("Yes", "boolean"), True),
-    (("-12", "bigint"), -12),
-    (("12.50", "decimal(5,2)"), Decimal("12.50")),
-    (("2025-03-01", "date"), date(2025, 3, 1)),
-    (("2025-03-01 09:30Z", "timestamp_tz"), datetime(2025, 3, 1, 9, 30, tzinfo=timezone.utc)),
-    (("a@x.io", "string(16)"), "a@x.io"),
+    (None, "integer", None),
+    ("Yes", "boolean", True),
+    ("-12", "bigint", -12),
+    ("12.50", "decimal(5,2)", Decimal("12.50")),
+    ("2025-03-01", "date", date(2025, 3, 1)),
+    (
+        "2025-03-01 09:30Z",
+        "timestamp_tz",
+        datetime(2025, 3, 1, 9, 30, tzinfo=timezone.utc),
+    ),
+    ("a@x.io", "string(16)", "a@x.io"),
 ]
 
 
-@pytest.mark.parametrize("args,expected", CASES, ids=[repr(c[0]) for c in CASES])
-def test_convert_returns_expected_value(args, expected):
-    text, logical_type = args
+@pytest.mark.parametrize("text,logical_type,expected", CASES)
+def test_convert_returns_expected_value(text, logical_type, expected):
     result = record_loader.convert(text, logical_type)
-    assert result == expected
+
     if expected is None:
         assert result is None
-    elif isinstance(expected, bool):
+        return
+
+    assert result == expected
+    assert type(result) is type(expected)
+
+    if expected is True:
         assert result is True
-    elif isinstance(expected, int):
-        assert type(result) is int
-    elif isinstance(expected, Decimal):
-        assert isinstance(result, Decimal)
+    if isinstance(expected, Decimal):
         assert str(result) == "12.50"
-    elif isinstance(expected, datetime):
-        assert isinstance(result, datetime)
+    if isinstance(expected, datetime):
         assert result.tzinfo is not None
         assert result.utcoffset() == expected.utcoffset()
-    elif isinstance(expected, date):
-        assert type(result) is date
-    elif isinstance(expected, str):
-        assert isinstance(result, str)
 
 
 def test_convert_unconvertible_raises_load_error_naming_text_and_type():
     with pytest.raises(record_loader.LoadError) as excinfo:
         record_loader.convert("twelve", "integer")
+
     message = str(excinfo.value)
     assert "twelve" in message
     assert "integer" in message
-
-
-def test_load_error_is_exception_subclass():
-    assert issubclass(record_loader.LoadError, Exception)

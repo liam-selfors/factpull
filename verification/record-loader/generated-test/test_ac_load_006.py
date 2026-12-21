@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:fb410e14fc21a92ba5058ca20e52d120ba8ca33ea712549fc0bb3229489f38d9
+# hotdocs-criterion: sha256:fa54e7074cfd79d1f469ab6c0aecb21641d371730a1443462158d2a453cbf7eb
 import os
 
 import duckdb
@@ -10,10 +10,10 @@ import record_loader
 def _make_db(path):
     con = duckdb.connect(path)
     try:
-        con.execute('CREATE TABLE main.a (id INTEGER)')
-        con.execute('INSERT INTO main.a VALUES (1)')
-        con.execute('CREATE TABLE main.b (id INTEGER)')
-        con.execute('INSERT INTO main.b VALUES (5)')
+        con.execute('CREATE TABLE main."a" ("id" INTEGER)')
+        con.execute('INSERT INTO main."a" VALUES (1)')
+        con.execute('CREATE TABLE main."b" ("id" INTEGER)')
+        con.execute('INSERT INTO main."b" VALUES (5)')
     finally:
         con.close()
 
@@ -28,7 +28,7 @@ def _batch(entity, rows):
     )
 
 
-def test_conversion_failure_rolls_back_every_table(tmp_path):
+def test_failed_conversion_raises_and_leaves_tables_unchanged(tmp_path):
     path = str(tmp_path / "db.duckdb")
     _make_db(path)
 
@@ -44,8 +44,8 @@ def test_conversion_failure_rolls_back_every_table(tmp_path):
 
     con = duckdb.connect(path)
     try:
-        a_rows = con.execute('SELECT id FROM main.a ORDER BY id').fetchall()
-        b_rows = con.execute('SELECT id FROM main.b ORDER BY id').fetchall()
+        a_rows = con.execute('SELECT "id" FROM main."a" ORDER BY "id"').fetchall()
+        b_rows = con.execute('SELECT "id" FROM main."b" ORDER BY "id"').fetchall()
         prov = con.execute(
             "SELECT count(*) FROM information_schema.tables "
             "WHERE table_name = 'factpull_provenance'"
@@ -58,12 +58,14 @@ def test_conversion_failure_rolls_back_every_table(tmp_path):
     assert prov == 0
 
 
-def test_path_in_missing_directory_raises_load_error(tmp_path):
-    missing_dir = tmp_path / "does-not-exist"
+def test_unreachable_duckdb_path_raises_load_error(tmp_path):
+    missing_dir = tmp_path / "does" / "not" / "exist"
     assert not missing_dir.exists()
     path = str(missing_dir / "db.duckdb")
 
-    with pytest.raises(record_loader.LoadError):
-        record_loader.load("duckdb", path, "", "main", [_batch("a", [["2"]])])
+    batches = [_batch("a", [["2"]])]
 
-    assert not os.path.exists(path)
+    with pytest.raises(record_loader.LoadError):
+        record_loader.load("duckdb", path, "", "main", batches)
+
+    assert not os.path.exists(str(missing_dir))
