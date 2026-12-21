@@ -1,10 +1,10 @@
 {
-  "spec_bundle_hash": "sha256:9d0323713511c75d01e5acc2e9d85850d76757349e0f3552a79291794c1f9647",
+  "spec_bundle_hash": "sha256:9fddb713f97dd5e4ff3ff999dd80ede0a0d2a1179a65b6b317b469b12ff857ef",
   "spec_bundle_parts": {
-    "spec": "sha256:561ee99dcfc0faf2702b5e38a95aefec56ed811df480d6ff7f4b950d7f7912ef",
-    "dependency_code": "sha256:28ab67b38fc18dd3d4f3c87d23b94681f9db5eb381008546c5ca2a21bb14204c"
+    "spec": "sha256:ce2017d00fc2c695368c7911eb4d02d5e12afc87783391c94e64cfb1845a57a4",
+    "dependency_code": "sha256:235d6ca3c8ef3b9a3a403db71060fc0ae6cefb8b3a8b9e53b9fb55f1d0531940"
   },
-  "model_pin": "claude-cli:claude-fable-5-2",
+  "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
   "retry_feedback": null,
   "generation": {
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 10,
+  "attempts": 11,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-20T16:46:40Z",
-  "verification_run_id": "ledger-modeler-attempt-10",
+  "generated_at": "2026-12-21T01:23:50Z",
+  "verification_run_id": "ledger-modeler-attempt-11",
   "verification_report": {
     "component_id": "comp-ledger-modeler",
     "criteria": [
@@ -78,7 +78,7 @@
       "R-LMOD-003": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.967391304347826,
+    "mutation_score": 0.9883720930232558,
     "mutation_error": null,
     "assets": [
       {
@@ -148,7 +148,7 @@
         "rule_id": "Hex High Entropy String",
         "risk_tier": "low",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 126
+        "line": 133
       }
     ],
     "allowed": [],
