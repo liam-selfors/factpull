@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:c3b379369a4ee052d9878cca84bff3358ff2d8498e3022ce037d4e9d60843199
+# hotdocs-criterion: sha256:d41aaf0d606cbdede0fd6d853e45ea0a3c5e702296cad514ab983204b1d4d0ef
 import duckdb
 
 import record_loader
@@ -16,42 +16,33 @@ def _prov(entity, key, field, quote, confidence):
     )
 
 
-def _make_db(path):
+def _setup_db(path):
     con = duckdb.connect(path)
     try:
-        con.execute('CREATE TABLE main.a (id INTEGER)')
-        con.execute('CREATE TABLE main.b (id INTEGER, flag BOOLEAN)')
+        con.execute('CREATE TABLE main."a" ("id" INTEGER)')
+        con.execute('CREATE TABLE main."b" ("id" INTEGER, "flag" BOOLEAN)')
     finally:
         con.close()
 
 
-def _table_exists(con, schema, table):
-    n = con.execute(
-        "SELECT count(*) FROM information_schema.tables "
-        "WHERE table_schema = ? AND table_name = ?",
-        [schema, table],
-    ).fetchone()[0]
-    return n > 0
+def _query(path, sql):
+    con = duckdb.connect(path)
+    try:
+        return con.execute(sql).fetchall()
+    finally:
+        con.close()
 
 
-def _column_names(con, schema, table):
-    rows = con.execute(
-        "SELECT column_name FROM information_schema.columns "
-        "WHERE table_schema = ? AND table_name = ? ORDER BY ordinal_position",
-        [schema, table],
-    ).fetchall()
-    return [r[0] for r in rows]
-
-
-def test_ac_load_005_replaces_entities_and_provenance(tmp_path):
+def test_ac_load_005_creates_and_replaces_provenance(tmp_path):
     path = str(tmp_path / "warehouse.duckdb")
-    _make_db(path)
+    _setup_db(path)
 
-    con = duckdb.connect(path)
-    try:
-        assert not _table_exists(con, "main", "factpull_provenance")
-    finally:
-        con.close()
+    tables_before = _query(
+        path,
+        "SELECT table_name FROM information_schema.tables "
+        "WHERE table_schema = 'main' AND table_name = 'factpull_provenance'",
+    )
+    assert tables_before == []
 
     batch_a = record_loader.RowBatch(
         entity="a",
@@ -74,28 +65,24 @@ def test_ac_load_005_replaces_entities_and_provenance(tmp_path):
     result = record_loader.load("duckdb", path, "", "main", [batch_a, batch_b])
     assert dict(result) == {"a": 3, "b": 0, "factpull_provenance": 2}
 
-    con = duckdb.connect(path)
-    try:
-        assert _table_exists(con, "main", "factpull_provenance")
-        assert _column_names(con, "main", "factpull_provenance") == [
-            "entity",
-            "entity_key",
-            "field",
-            "source_id",
-            "location",
-            "quote",
-            "confidence",
-        ]
-        n_prov = con.execute(
-            'SELECT count(*) FROM "main"."factpull_provenance"'
-        ).fetchone()[0]
-        assert n_prov == 2
-        a_rows = con.execute('SELECT id FROM "main"."a" ORDER BY id').fetchall()
-        assert a_rows == [(1,), (2,), (3,)]
-        b_count = con.execute('SELECT count(*) FROM "main"."b"').fetchone()[0]
-        assert b_count == 0
-    finally:
-        con.close()
+    cols = _query(
+        path,
+        "SELECT column_name FROM information_schema.columns "
+        "WHERE table_schema = 'main' AND table_name = 'factpull_provenance' "
+        "ORDER BY ordinal_position",
+    )
+    assert [c[0] for c in cols] == [
+        "entity",
+        "entity_key",
+        "field",
+        "source_id",
+        "location",
+        "quote",
+        "confidence",
+    ]
+    assert _query(path, 'SELECT count(*) FROM main."factpull_provenance"') == [(2,)]
+    assert _query(path, 'SELECT "id" FROM main."a" ORDER BY "id"') == [(1,), (2,), (3,)]
+    assert _query(path, 'SELECT count(*) FROM main."b"') == [(0,)]
 
     batch_a2 = record_loader.RowBatch(
         entity="a",
@@ -106,13 +93,5 @@ def test_ac_load_005_replaces_entities_and_provenance(tmp_path):
     )
     record_loader.load("duckdb", path, "", "main", [batch_a2])
 
-    con = duckdb.connect(path)
-    try:
-        a_rows = con.execute('SELECT id FROM "main"."a"').fetchall()
-        assert a_rows == [(9,)]
-        n_prov = con.execute(
-            'SELECT count(*) FROM "main"."factpull_provenance"'
-        ).fetchone()[0]
-        assert n_prov == 1
-    finally:
-        con.close()
+    assert _query(path, 'SELECT "id" FROM main."a"') == [(9,)]
+    assert _query(path, 'SELECT count(*) FROM main."factpull_provenance"') == [(1,)]

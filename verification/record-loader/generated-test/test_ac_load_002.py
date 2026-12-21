@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:d88532d5c9e3afe086decdd06225c56fcb96916fbfc27f6a735f5b1c53264283
+# hotdocs-criterion: sha256:5cfd120bd4c5c7fef8c49caf2014ab13a31881eb0bf3972af960b76686fd6818
 import duckdb
 
 import record_loader
@@ -8,13 +8,13 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def test_ac_load_002_duckdb_replaces_rows_and_loads_provenance(tmp_path):
-    db_path = str(tmp_path / "warehouse.duckdb")
+def test_ac_load_002_duckdb_replaces_rows_and_provenance(tmp_path):
+    db_path = str(tmp_path / "target.duckdb")
 
     con = duckdb.connect(db_path)
     try:
-        con.execute('CREATE TABLE "main"."customers" ("customer_id" INTEGER, "email" VARCHAR)')
-        con.execute("INSERT INTO \"main\".\"customers\" VALUES (9, 'old@x.io')")
+        con.execute('CREATE TABLE main.customers (customer_id INTEGER, email VARCHAR)')
+        con.execute("INSERT INTO main.customers VALUES (9, 'old@x.io')")
     finally:
         con.close()
 
@@ -40,26 +40,22 @@ def test_ac_load_002_duckdb_replaces_rows_and_loads_provenance(tmp_path):
     )
 
     assert dict(result) == {"customers": 2, "factpull_provenance": 1}
-    assert field(result, "customers") == 2
-    assert field(result, "factpull_provenance") == 1
 
     con = duckdb.connect(db_path)
     try:
         customers = con.execute(
-            'SELECT "customer_id", "email" FROM "main"."customers" ORDER BY "customer_id"'
+            'SELECT customer_id, email FROM "main"."customers" ORDER BY customer_id'
         ).fetchall()
         prov = con.execute(
-            'SELECT "entity", "entity_key", "field", "confidence" '
-            'FROM "main"."factpull_provenance"'
+            'SELECT entity, entity_key, field, confidence FROM "main"."factpull_provenance"'
         ).fetchall()
     finally:
         con.close()
 
     assert customers == [(1, "a@x.io"), (2, None)]
-
     assert len(prov) == 1
     entity, entity_key, field_name, confidence = prov[0]
     assert entity == "customers"
     assert entity_key == "1"
     assert field_name == "email"
-    assert float(confidence) == 1.0
+    assert confidence == 1.0
