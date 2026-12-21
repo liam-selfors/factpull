@@ -1,4 +1,6 @@
-# hotdocs-criterion: sha256:090bc0627c996249dbbd0d10c81849fe5a52b499aaea233a0c077ef566dc1780
+# hotdocs-criterion: sha256:28dabd737c622b610be70da7a4eb483409ab9e1bd41aff17d6d5f4c58a3dd631
+"""AC-PROF-008: profile_table names, statistics and primary keys (R-PROF-003)."""
+
 import table_profiler
 
 
@@ -6,13 +8,14 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def test_empty_table_with_digit_leading_name_and_blank_header():
+def test_empty_table_with_unnamed_column_and_digit_leading_name():
     profile = table_profiler.profile_table(
         "2024 Sales!", "sources/sales.csv", ["", "Amount"], []
     )
     assert field(profile, "name") == "c_2024_sales"
     assert field(profile, "row_count") == 0
     assert list(field(profile, "primary_key")) == []
+
     columns = list(field(profile, "columns"))
     assert [field(c, "name") for c in columns] == ["column_1", "amount"]
     for column in columns:
@@ -24,7 +27,7 @@ def test_empty_table_with_digit_leading_name_and_blank_header():
         assert field(column, "unique") is False
 
 
-def test_symbol_only_name_becomes_table_and_code_is_key():
+def test_name_with_no_usable_characters_becomes_table_and_code_is_key():
     profile = table_profiler.profile_table(
         "***", "sources/codes.csv", ["code"], [["A"], ["B"]]
     )
@@ -32,7 +35,7 @@ def test_symbol_only_name_becomes_table_and_code_is_key():
     assert list(field(profile, "primary_key")) == ["code"]
 
 
-def test_id_with_none_is_not_key_candidate():
+def test_id_column_with_none_is_not_key_candidate():
     profile = table_profiler.profile_table(
         "items",
         "sources/items.csv",

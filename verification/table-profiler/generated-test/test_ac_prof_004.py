@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:617e667d0c939232132a67012dd80e9097d7b072d4d5002ce029648d4de80201
+# hotdocs-criterion: sha256:722828148c9445092aaef44adc5cdb6ddd23051216aba646a0e2ae8f517b9ebf
 import table_profiler
 
 
@@ -6,21 +6,31 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _primary_key(name, columns, rows):
-    profile = table_profiler.profile_table(name, "sources/" + name + ".csv", columns, rows)
-    return list(field(profile, "primary_key"))
+def test_column_named_id_is_primary_key():
+    profile = table_profiler.profile_table(
+        "orders",
+        "sources/orders.csv",
+        ["id", "order_id"],
+        [["1", "10"], ["2", "11"]],
+    )
+    assert list(field(profile, "primary_key")) == ["id"]
 
 
-def test_id_column_is_primary_key():
-    pk = _primary_key("orders", ["id", "order_id"], [["1", "10"], ["2", "11"]])
-    assert pk == ["id"]
-
-
-def test_table_name_without_trailing_s_plus_id_is_primary_key():
-    pk = _primary_key("orders", ["ref", "order_id"], [["a", "10"], ["b", "11"]])
-    assert pk == ["order_id"]
+def test_table_name_plus_id_is_primary_key_when_no_id_column():
+    profile = table_profiler.profile_table(
+        "orders",
+        "sources/orders.csv",
+        ["ref", "order_id"],
+        [["a", "10"], ["b", "11"]],
+    )
+    assert list(field(profile, "primary_key")) == ["order_id"]
 
 
 def test_no_key_candidate_gives_empty_primary_key():
-    pk = _primary_key("events", ["what", "when"], [["a", "1"], ["a", "1"]])
-    assert pk == []
+    profile = table_profiler.profile_table(
+        "events",
+        "sources/events.csv",
+        ["what", "when"],
+        [["a", "1"], ["a", "1"]],
+    )
+    assert list(field(profile, "primary_key")) == []

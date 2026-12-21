@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:fae0494f50ef0401ff8e95d4456c678095af6d8ce118853b2219d98a6b373a93
+# hotdocs-criterion: sha256:a801622fc685fd43094176b568c5f70faa4733141909f4e47b0b1a4de943d109
 import pytest
 
 import table_profiler
@@ -15,11 +15,12 @@ CASES = [
 
 
 @pytest.mark.parametrize("text, position, expected", CASES)
-def test_normalize_name_examples(text, position, expected):
-    assert table_profiler.normalize_name(text, position) == expected
+def test_normalize_name_each_input(text, position, expected):
+    result = table_profiler.normalize_name(text, position)
+    assert result == expected
 
 
-def test_normalize_name_all_examples_together():
+def test_normalize_name_all_inputs_together():
     results = [table_profiler.normalize_name(text, position) for text, position, _ in CASES]
     assert results == [
         "order_id",

@@ -1,7 +1,4 @@
-# hotdocs-criterion: sha256:fa36f5234e6e6fb97376267c346fc17df345860ddbd082e418ae7908ded6a108
-"""AC-PROF-009: find_relationships links by type-compatible inclusion and
-names, ignoring tables whose columns have no values."""
-
+# hotdocs-criterion: sha256:1900cb4d6c8cc200f793546a540a33a1588ee910c1f2ac67ce5dfb2714971f5d
 import table_profiler
 
 
@@ -9,7 +6,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _as_tuple(inclusion):
+def as_tuple(inclusion):
     return (
         field(inclusion, "from_table"),
         field(inclusion, "from_column"),
@@ -18,7 +15,7 @@ def _as_tuple(inclusion):
     )
 
 
-def test_ac_prof_009_find_relationships_type_compatible_and_empty():
+def test_ac_prof_009_type_compatibility_and_empty_tables():
     tables = [
         ("codes", ["code"], [["1"], ["2"], ["x"]]),
         ("users", ["user_id"], [["1"], ["2"]]),
@@ -30,32 +27,28 @@ def test_ac_prof_009_find_relationships_type_compatible_and_empty():
     rows_by_table = {}
     for name, columns, rows in tables:
         profile = table_profiler.profile_table(
-            name, "sources/" + name + ".csv", columns, rows
+            name,
+            "sources/" + name + ".csv",
+            list(columns),
+            [list(row) for row in rows],
         )
         profiles.append(profile)
-        rows_by_table[field(profile, "name")] = [list(r) for r in rows]
-
-    # Sanity: normalized names are unchanged for these simple names.
-    assert sorted(rows_by_table) == ["codes", "empty", "logins", "users"]
+        rows_by_table[field(profile, "name")] = [list(row) for row in rows]
 
     result = table_profiler.find_relationships(profiles, rows_by_table)
     result = list(result)
 
-    expected = [
+    assert [as_tuple(r) for r in result] == [
         ("logins", "code", "codes", "code"),
         ("logins", "user_id", "users", "user_id"),
     ]
-    assert [_as_tuple(i) for i in result] == expected
 
-    # Also check equality against Inclusion objects built by keyword.
-    expected_objs = [
+    expected = [
         table_profiler.Inclusion(
-            from_table="logins", from_column="code",
-            to_table="codes", to_column="code",
+            from_table="logins", from_column="code", to_table="codes", to_column="code"
         ),
         table_profiler.Inclusion(
-            from_table="logins", from_column="user_id",
-            to_table="users", to_column="user_id",
+            from_table="logins", from_column="user_id", to_table="users", to_column="user_id"
         ),
     ]
-    assert result == expected_objs
+    assert result == expected

@@ -1,4 +1,10 @@
-# hotdocs-criterion: sha256:8669ed845b77361098b74097387cb404143a652554e88eb0978fecd833005e50
+# hotdocs-criterion: sha256:ef3a3fe4d4a1b09dc19ad60d3383dcd26c6b906527b1b9866f5d56db342cb11d
+"""AC-PROF-005: find_relationships returns exactly the one inclusion the
+Relationships rules select, sorted by (from_table, from_column).
+
+Covers: R-PROF-004
+"""
+
 import table_profiler
 
 
@@ -16,33 +22,34 @@ PRODUCTS_COLUMNS = ["product_id"]
 PRODUCTS_ROWS = [["1"], ["2"], ["5"]]
 
 
-def _build():
-    profiles = [
-        table_profiler.profile_table(
-            "customers",
-            "sources/customers.csv",
-            list(CUSTOMERS_COLUMNS),
-            [list(r) for r in CUSTOMERS_ROWS],
-        ),
-        table_profiler.profile_table(
-            "orders",
-            "sources/orders.csv",
-            list(ORDERS_COLUMNS),
-            [list(r) for r in ORDERS_ROWS],
-        ),
-        table_profiler.profile_table(
-            "products",
-            "sources/products.csv",
-            list(PRODUCTS_COLUMNS),
-            [list(r) for r in PRODUCTS_ROWS],
-        ),
-    ]
-    rows_by_table = {
+def _profiles():
+    customers = table_profiler.profile_table(
+        "customers",
+        "sources/customers.csv",
+        list(CUSTOMERS_COLUMNS),
+        [list(r) for r in CUSTOMERS_ROWS],
+    )
+    orders = table_profiler.profile_table(
+        "orders",
+        "sources/orders.csv",
+        list(ORDERS_COLUMNS),
+        [list(r) for r in ORDERS_ROWS],
+    )
+    products = table_profiler.profile_table(
+        "products",
+        "sources/products.csv",
+        list(PRODUCTS_COLUMNS),
+        [list(r) for r in PRODUCTS_ROWS],
+    )
+    return [customers, orders, products]
+
+
+def _rows_by_table():
+    return {
         "customers": [list(r) for r in CUSTOMERS_ROWS],
         "orders": [list(r) for r in ORDERS_ROWS],
         "products": [list(r) for r in PRODUCTS_ROWS],
     }
-    return profiles, rows_by_table
 
 
 def _as_tuple(inclusion):
@@ -54,25 +61,19 @@ def _as_tuple(inclusion):
     )
 
 
-def test_ac_prof_005_find_relationships_returns_exactly_orders_customer_id():
-    profiles, rows_by_table = _build()
-
-    result = table_profiler.find_relationships(profiles, rows_by_table)
+def test_find_relationships_returns_exactly_orders_customer_id_inclusion():
+    profiles = _profiles()
+    result = table_profiler.find_relationships(profiles, _rows_by_table())
 
     result = list(result)
-    assert len(result) == 1, [_as_tuple(r) for r in result]
-    assert _as_tuple(result[0]) == (
-        "orders",
-        "customer_id",
-        "customers",
-        "customer_id",
-    )
+    assert [_as_tuple(inc) for inc in result] == [
+        ("orders", "customer_id", "customers", "customer_id"),
+    ]
 
 
-def test_ac_prof_005_equals_inclusion_dataclass():
-    profiles, rows_by_table = _build()
-
-    result = table_profiler.find_relationships(profiles, rows_by_table)
+def test_find_relationships_result_equals_inclusion_dataclass():
+    profiles = _profiles()
+    result = list(table_profiler.find_relationships(profiles, _rows_by_table()))
 
     expected = table_profiler.Inclusion(
         from_table="orders",
@@ -80,16 +81,15 @@ def test_ac_prof_005_equals_inclusion_dataclass():
         to_table="customers",
         to_column="customer_id",
     )
-    assert list(result) == [expected]
+    assert result == [expected]
 
 
-def test_ac_prof_005_orders_total_not_linked():
-    profiles, rows_by_table = _build()
+def test_orders_total_is_not_linked_to_products():
+    profiles = _profiles()
+    result = list(table_profiler.find_relationships(profiles, _rows_by_table()))
 
-    result = table_profiler.find_relationships(profiles, rows_by_table)
-
-    for inclusion in result:
-        assert not (
-            field(inclusion, "from_table") == "orders"
-            and field(inclusion, "from_column") == "total"
-        ), _as_tuple(inclusion)
+    from_pairs = [
+        (field(inc, "from_table"), field(inc, "from_column")) for inc in result
+    ]
+    assert ("orders", "total") not in from_pairs
+    assert all(field(inc, "to_table") != "products" for inc in result)

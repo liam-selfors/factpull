@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:67f23441ec9f88ce6df1667def9e68128b01fe5b5c62e0fd6570cc2833272b72
+# hotdocs-criterion: sha256:a2ecb6d4f99da06aad54539ed7ac2dad74b06203800b14955e7ff3f2d4b565e3
 import hashlib
 
 import table_profiler
@@ -8,13 +8,16 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def test_shorten_name_boundary_63_and_64():
+def test_shorten_name_keeps_63_and_shortens_64():
     name63 = "x" * 63
     name64 = "x" * 64
+
     assert table_profiler.shorten_name(name63) == "x" * 63
-    expected64 = "x" * 54 + "_" + hashlib.sha256(name64.encode("utf-8")).hexdigest()[:8]
-    assert table_profiler.shorten_name(name64) == expected64
-    assert len(expected64) == 63
+
+    expected = "x" * 54 + "_" + hashlib.sha256(name64.encode("utf-8")).hexdigest()[:8]
+    result = table_profiler.shorten_name(name64)
+    assert result == expected
+    assert len(result) == 63
 
 
 def test_profile_table_shortens_deduplicated_column_names():
@@ -22,17 +25,14 @@ def test_profile_table_shortens_deduplicated_column_names():
     profile = table_profiler.profile_table(
         "t",
         "s.csv",
-        [
-            "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
-            "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
-        ],
+        [header, header],
         [["1", "2"]],
     )
+
     columns = field(profile, "columns")
-    names = [field(c, "name") for c in columns]
+    names = [field(column, "name") for column in columns]
+
     assert names == [
         "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
         "cccccccccccccccccccccccccccccccccccccccccccccccccccccc_71600a92",
     ]
-    assert names[0] == header
-    assert len(names[1]) <= 63
