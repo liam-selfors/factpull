@@ -63,3 +63,4 @@ None.
 - shorten_name exposed; applied after de-duplication suffixes too (2026-12-21).
 - Key and link name rules compare against shorten_name of the full table name plus _id, so shortened names keep their keys and links (2026-12-21).
 - Relationship candidates from the column's own source are preferred (2026-12-21).
+- No value-only links to tables whose key is a row count (2026-12-21).
