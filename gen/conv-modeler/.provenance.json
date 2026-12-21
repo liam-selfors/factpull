@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:9501fbd01e00af38eacce00cb13fdf11abd5a20f20060b432956a08e0873fce7",
+  "spec_bundle_hash": "sha256:3e57c924c1ba38b42aef06a75d62beed42c4fb964d1084bbe3f2a190ccec95ec",
   "spec_bundle_parts": {
-    "spec": "sha256:ec4f1a533793d0aa53ccaa196a2e474f02821c0d96c482cf6b7285c3c2049e34",
-    "dependency_code": "sha256:235d6ca3c8ef3b9a3a403db71060fc0ae6cefb8b3a8b9e53b9fb55f1d0531940"
+    "spec": "sha256:359f5cf5d9547c84641dd2bacccd189cd4cef13a026fecc3b2bbcb82f56657b5",
+    "dependency_code": "sha256:9566f24b9c6ece734da891f25d0112bcb6c9e592b5b1532e74c5107c2909b299"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-21T01:20:16Z",
+  "generated_at": "2026-12-21T01:57:42Z",
   "verification_run_id": "conv-modeler-attempt-8",
   "verification_report": {
     "component_id": "comp-conv-modeler",
@@ -120,7 +120,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
