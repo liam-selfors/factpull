@@ -1,6 +1,4 @@
-# hotdocs-criterion: sha256:b0920129bdd26f8c5542d2535af8301497711dd1d0859a26120430bd361b4f4c
-"""AC-TAB-006: empty header cells, repeated header names, short and long rows."""
-
+# hotdocs-criterion: sha256:95b5ccf1f99eaeaee25c044c4c4394404f0b21fb145801fb50e5260ccd45faad
 import tabular_reader
 
 
@@ -8,7 +6,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def test_ac_tab_006_messy_csv_header_and_rows(tmp_path):
+def test_ac_tab_006_messy_header_and_ragged_rows(tmp_path):
     path = tmp_path / "messy.csv"
     path.write_bytes("id,,id,name\n1,x,2\n3,y,4,Zed,extra\n".encode("utf-8"))
 

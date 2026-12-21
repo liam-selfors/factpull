@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:5c89a0246669f236d68f08eaaf8c772ad8ebde3dc6bf315b03f18f42ec9bd972
+# hotdocs-criterion: sha256:a0a79f00fd819bdae34c2b71e5de04680e8aaa0de591e47f34e03e08dd24370c
 import openpyxl
 import pytest
 
@@ -8,7 +8,7 @@ import tabular_reader
 def _build_workbook(path):
     wb = openpyxl.Workbook()
     wb.remove(wb.active)
-    for name in ("Summary", "Orders"):
+    for name in ["Summary", "Orders"]:
         ws = wb.create_sheet(title=name)
         ws.append(["id", "name"])
     wb.save(str(path))

@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:6b8740aa9dfcebdddbda0917b7552c3496c78a04157289fefc301086a09de1c1
+# hotdocs-criterion: sha256:16a682bdf35f52d8dcbd939c8c39078d0da7c73d17a852661bf23389c5a32a55
 import tabular_reader
 
 
@@ -6,9 +6,9 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def test_ac_tab_001_csv_bom_semicolon_blank_lines_and_quoting(tmp_path):
-    path = tmp_path / "people.csv"
+def test_ac_tab_001_csv_bom_semicolon_blank_lines_and_cells(tmp_path):
     content = "id;name;city\n1; Ada ;Paris\n\n;;\n2;\"Bo;b\";\n"
+    path = tmp_path / "people.csv"
     path.write_bytes(b"\xef\xbb\xbf" + content.encode("utf-8"))
 
     result = tabular_reader.read_table(str(path))

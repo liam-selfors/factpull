@@ -1,14 +1,12 @@
 {
-  "spec_bundle_hash": "sha256:1cddaf643f5ef523e0f5f0f2c5ddf8b3810e2a87976388d04b69511a7d8e581e",
+  "spec_bundle_hash": "sha256:8900f74b3e58ee6323fd605ab524356d28f495149b93329fcc9f05d3b8f31678",
   "spec_bundle_parts": {
-    "spec": "sha256:1cddaf643f5ef523e0f5f0f2c5ddf8b3810e2a87976388d04b69511a7d8e581e",
+    "spec": "sha256:8900f74b3e58ee6323fd605ab524356d28f495149b93329fcc9f05d3b8f31678",
     "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
-  "retry_feedback": [
-    "R-TAB-005"
-  ],
+  "retry_feedback": null,
   "generation": {
     "mode": "single",
     "generator_version": "generator@3.2.0+v12",
@@ -17,24 +15,12 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 3,
+  "attempts": 4,
   "attempt_history": [
     {
       "number": 1,
-      "outcome": "verification_failed",
-      "retry_feedback": [],
-      "error_category": null,
-      "failed_requirements": [
-        "R-TAB-005"
-      ],
-      "transcript_sha256": null
-    },
-    {
-      "number": 2,
       "outcome": "passed",
-      "retry_feedback": [
-        "R-TAB-005"
-      ],
+      "retry_feedback": [],
       "error_category": null,
       "failed_requirements": [],
       "transcript_sha256": null
@@ -50,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-21T02:23:54Z",
-  "verification_run_id": "tabular-reader-attempt-3",
+  "generated_at": "2026-12-21T03:55:19Z",
+  "verification_run_id": "tabular-reader-attempt-4",
   "verification_report": {
     "component_id": "comp-tabular-reader",
     "criteria": [
@@ -59,43 +45,97 @@
         "id": "AC-TAB-001",
         "covers": "R-TAB-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-TAB-002",
         "covers": "R-TAB-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-TAB-003",
         "covers": "R-TAB-002",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-TAB-004",
         "covers": "R-TAB-002",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-TAB-005",
         "covers": "R-TAB-003",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-TAB-006",
         "covers": "R-TAB-004",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-TAB-007",
         "covers": "R-TAB-005",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
+      },
+      {
+        "id": "AC-TAB-008",
+        "covers": "R-TAB-006",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-cli:claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       }
     ],
     "requirement_results": {
@@ -103,10 +143,11 @@
       "R-TAB-002": "pass",
       "R-TAB-003": "pass",
       "R-TAB-004": "pass",
-      "R-TAB-005": "pass"
+      "R-TAB-005": "pass",
+      "R-TAB-006": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8620689655172413,
+    "mutation_score": 0.875,
     "mutation_error": null,
     "assets": [
       {

@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:baaa49245706e166e0ec6800e028b004e7a731e07d846cdceacd129e59a98bf5
+# hotdocs-criterion: sha256:497ccd10f261556e62cfbcb819a4b2ab9fd4e51f2812afc9bb0ad01d53c1550d
 import tabular_reader
 
 
@@ -6,26 +6,26 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def test_cp1252_fallback_decoding(tmp_path):
+def test_cp1252_fallback_decodes_non_utf8_bytes(tmp_path):
     path = tmp_path / "prices.csv"
-    data = b"item,price\nCaf\xe9,3\n"
+    data = "item,price\nCaf\xe9,3\n".encode("cp1252")
     # Precondition: the bytes are not valid UTF-8.
     try:
         data.decode("utf-8")
-        valid_utf8 = True
     except UnicodeDecodeError:
-        valid_utf8 = False
-    assert not valid_utf8
+        pass
+    else:
+        raise AssertionError("fixture bytes unexpectedly valid UTF-8")
     path.write_bytes(data)
 
     table = tabular_reader.read_table(str(path))
 
-    assert field(table, "rows") == [["Caf\u00e9", "3"]]
+    assert field(table, "rows") == [["Café", "3"]]
 
 
 def test_tsv_uses_tab_delimiter(tmp_path):
     path = tmp_path / "t.tsv"
-    path.write_bytes(b"a\tb\n1\t2\n")
+    path.write_bytes("a\tb\n1\t2\n".encode("utf-8"))
 
     table = tabular_reader.read_table(str(path))
 
@@ -35,7 +35,7 @@ def test_tsv_uses_tab_delimiter(tmp_path):
 
 def test_single_column_csv(tmp_path):
     path = tmp_path / "one.csv"
-    path.write_bytes(b"only\nx\n")
+    path.write_bytes("only\nx\n".encode("utf-8"))
 
     table = tabular_reader.read_table(str(path))
 
