@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:69ee346430c39a240f41f9919e41f5ee39beb3d4b0c19b725f6b13734b2951cb
+# hotdocs-criterion: sha256:d500079f9f677474589c3d085818ab5b0894f2a3e9c4ac8f34cf5963c9d13a2c
 """AC-PROF-007: infer_type returns the expected logical type at each rule's boundary.
 
 Covers: R-PROF-002
@@ -30,14 +30,26 @@ CASES = [
 
 def _case_id(case):
     values, expected = case
-    shown = ",".join(v if len(v) <= 20 else v[:8] + "...(" + str(len(v)) + ")" for v in values)
-    return "[" + shown + "]->" + expected
+    shown = repr(values)
+    if len(shown) > 40:
+        shown = shown[:37] + "..."
+    return shown + "->" + expected
 
 
-@pytest.mark.parametrize("values,expected", CASES, ids=[_case_id(c) for c in CASES])
+@pytest.mark.parametrize(
+    "values,expected",
+    CASES,
+    ids=[_case_id(c) for c in CASES],
+)
 def test_infer_type_boundary(values, expected):
     result = table_profiler.infer_type(list(values))
     assert result == expected, (
-        "infer_type(" + repr(values if all(len(v) <= 40 for v in values) else [len(v) for v in values])
-        + ") returned " + repr(result) + ", expected " + repr(expected)
+        "infer_type(" + repr(values[:1])[:60] + "...) returned "
+        + repr(result) + ", expected " + repr(expected)
     )
+
+
+def test_infer_type_all_boundaries_together():
+    results = [table_profiler.infer_type(list(values)) for values, _ in CASES]
+    expected = [exp for _, exp in CASES]
+    assert results == expected

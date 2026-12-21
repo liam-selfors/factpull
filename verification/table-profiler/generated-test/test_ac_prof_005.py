@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:4871a67de8e55fce319dd2532b723252ac31a0f7dc533350646720399592de8d
+# hotdocs-criterion: sha256:605e32e04e1dcee2a3e0083e3ffb7d024f089064c46a1c2aaafad88515d54082
 import table_profiler
 
 
@@ -15,7 +15,7 @@ def as_tuple(inclusion):
     )
 
 
-def test_ac_prof_005_find_relationships_returns_only_orders_customer_id():
+def test_ac_prof_005_find_relationships_prefers_named_target():
     customers_rows = [["1", "Ada"], ["2", "Bob"]]
     orders_rows = [["10", "1", "5"], ["11", "2", "7"], ["12", "1", "1"]]
     products_rows = [["1"], ["2"], ["5"]]
@@ -43,7 +43,7 @@ def test_ac_prof_005_find_relationships_returns_only_orders_customer_id():
     result = table_profiler.find_relationships(profiles, rows_by_table)
 
     result = list(result)
-    assert len(result) == 1, result
+    assert len(result) == 1
     assert [as_tuple(r) for r in result] == [
         ("orders", "customer_id", "customers", "customer_id")
     ]
@@ -54,5 +54,4 @@ def test_ac_prof_005_find_relationships_returns_only_orders_customer_id():
         to_table="customers",
         to_column="customer_id",
     )
-    if not isinstance(result[0], dict):
-        assert result == [expected]
+    assert result == [expected]

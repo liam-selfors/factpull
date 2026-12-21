@@ -1,9 +1,18 @@
-# hotdocs-criterion: sha256:37969fb62b33ef9aa7b91336e92a2f8f173af0b511f851291e21632cdbd9840f
+# hotdocs-criterion: sha256:3e4aacb657f91eeef9a42062d5e9d4b20fc3c9b81c85dd7a61cdf1a248400b69
 import table_profiler
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def as_tuple(inclusion):
+    return (
+        field(inclusion, "from_table"),
+        field(inclusion, "from_column"),
+        field(inclusion, "to_table"),
+        field(inclusion, "to_column"),
+    )
 
 
 def test_ac_prof_006_ambiguous_value_match_without_name_match_is_dropped():
@@ -23,24 +32,17 @@ def test_ac_prof_006_ambiguous_value_match_without_name_match_is_dropped():
 
     profiles = [teams, groups, people]
     rows_by_table = {
-        "teams": teams_rows,
-        "groups": groups_rows,
-        "people": people_rows,
+        "teams": [list(r) for r in teams_rows],
+        "groups": [list(r) for r in groups_rows],
+        "people": [list(r) for r in people_rows],
     }
 
     result = table_profiler.find_relationships(profiles, rows_by_table)
+    result = list(result)
 
-    assert isinstance(result, list)
-    actual = [
-        (
-            field(inc, "from_table"),
-            field(inc, "from_column"),
-            field(inc, "to_table"),
-            field(inc, "to_column"),
-        )
-        for inc in result
+    assert [as_tuple(r) for r in result] == [
+        ("people", "team_id", "teams", "team_id")
     ]
-    assert actual == [("people", "team_id", "teams", "team_id")]
 
     expected = table_profiler.Inclusion(
         from_table="people",
