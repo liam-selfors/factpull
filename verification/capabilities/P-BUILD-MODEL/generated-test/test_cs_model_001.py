@@ -1,7 +1,7 @@
-# hotdocs-criterion: sha256:821024e743c970d77f86c7839923071dd00d0e8aa42f1dc692e7b931247b50a6
+# hotdocs-criterion: sha256:85119756029a5b69a0d99e48a21f4f5cfbcdd189e409249af3e688e201807134
 import json
 import os
-import stat
+import re
 import sys
 
 import duckdb
@@ -9,133 +9,164 @@ import duckdb
 import build_task
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-def _write_fake_dmt(tmp_path, log_path):
-    script = tmp_path / "fake_dmt.py"
+def _write_fake_dmt(tmp_path, log_path, template_path):
+    script = tmp_path / "fake_dmt"
     src = (
         "#!" + sys.executable + "\n"
         "import os\n"
+        "import shutil\n"
         "import sys\n"
+        "LOG = " + repr(str(log_path)) + "\n"
+        "TEMPLATE = " + repr(str(template_path)) + "\n"
         "arg = sys.argv[1] if len(sys.argv) > 1 else ''\n"
-        "with open(" + repr(str(log_path)) + ", 'a', encoding='utf-8') as fh:\n"
-        "    fh.write(arg + '\\t' + os.path.realpath(os.getcwd()) + '\\n')\n"
+        "with open(LOG, 'a', encoding='utf-8') as f:\n"
+        "    f.write(arg + '\\t' + os.getcwd() + '\\n')\n"
+        "if arg == 'apply' and os.path.exists(TEMPLATE):\n"
+        "    path = None\n"
+        "    if os.path.exists('profiles.yml'):\n"
+        "        with open('profiles.yml', encoding='utf-8') as f:\n"
+        "            for line in f:\n"
+        "                s = line.strip()\n"
+        "                if s.startswith('path:'):\n"
+        "                    path = s[len('path:'):].strip()\n"
+        "                    if len(path) >= 2 and path[0] == path[-1] and path[0] in ('\\'', '\"'):\n"
+        "                        path = path[1:-1]\n"
+        "    if path:\n"
+        "        shutil.copyfile(TEMPLATE, path)\n"
         "if arg == 'test':\n"
-        "    print('PASS foreign_key__orders__customers')\n"
         "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
         "sys.exit(0)\n"
     )
     script.write_text(src, encoding="utf-8")
-    script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    os.chmod(str(script), 0o755)
     return script
 
 
-def _make_workspace(tmp_path):
-    ws = tmp_path / "ws"
-    (ws / "sources").mkdir(parents=True)
-    db_path = tmp_path / "factpull.duckdb"
-    toml = (
-        "[model]\n"
-        "provider = \"none\"\n"
-        "\n"
-        "[output]\n"
-        "duckdb_path = " + json.dumps(str(db_path)) + "\n"
-    )
-    (ws / "factpull.toml").write_text(toml, encoding="utf-8")
-    (ws / "sources" / "customers.csv").write_text(
-        "customer_id,name,email\n"
-        "1,Ann Lee,ann@example.com\n"
-        "2,Bob Ray,bob@example.com\n"
-        "3,Cy Fox,cy@example.com\n",
-        encoding="utf-8",
-    )
-    (ws / "sources" / "orders.csv").write_text(
-        "order_id,customer_id,total\n"
-        "10,1,9.50\n"
-        "11,2,20.00\n"
-        "12,1,5.25\n"
-        "13,3,7.00\n",
-        encoding="utf-8",
-    )
-    return ws, db_path
-
-
-def _precreate_tables(db_path):
-    # The fake dmt creates no tables, so create them here. Extra nullable
-    # columns hedge against a surrogate key; COPY names its columns.
-    con = duckdb.connect(str(db_path))
+def _make_template(template_path):
+    con = duckdb.connect(str(template_path))
     try:
         con.execute(
-            'CREATE TABLE main."customers" ("customers_key" VARCHAR, "customer_id" VARCHAR, '
-            '"name" VARCHAR, "email" VARCHAR)'
+            "CREATE TABLE main.customers (customer_id VARCHAR, name VARCHAR, email VARCHAR)"
         )
         con.execute(
-            'CREATE TABLE main."orders" ("orders_key" VARCHAR, "order_id" VARCHAR, '
-            '"customer_id" VARCHAR, "total" VARCHAR)'
+            "CREATE TABLE main.orders (order_id VARCHAR, customer_id VARCHAR, total VARCHAR)"
         )
     finally:
         con.close()
 
 
 def _entity_blocks(text):
+    lines = text.splitlines()
     blocks = {}
     current = None
-    lines = []
-    for line in text.splitlines():
-        if line.startswith("- name:") or line.startswith("-   name:"):
-            if current is not None:
-                blocks[current] = lines
-            current = line.split(":", 1)[1].strip().strip("'\"")
-            lines = [line]
-        elif current is not None:
+    for line in lines:
+        m = re.match(r"^- name:\s*['\"]?([A-Za-z0-9_]+)['\"]?\s*$", line)
+        if m:
+            current = m.group(1)
+            blocks[current] = []
+            continue
+        if current is not None:
             if line and not line.startswith(" ") and not line.startswith("-"):
-                blocks[current] = lines
                 current = None
-                lines = []
-            else:
-                lines.append(line)
-    if current is not None:
-        blocks[current] = lines
+                continue
+            blocks[current].append(line)
     return blocks
 
 
-def _foreign_key_text(block_lines):
-    out = []
-    inside = False
+def _foreign_keys(block_lines):
+    fks = []
+    in_fk = False
+    item = None
     for line in block_lines:
-        stripped = line.strip()
-        indent = len(line) - len(line.lstrip(" "))
-        if stripped.startswith("foreign_keys:"):
-            inside = True
-            fk_indent = indent
-            out.append(line)
+        if re.match(r"^  foreign_keys:\s*$", line):
+            in_fk = True
             continue
-        if inside:
-            if stripped and indent <= fk_indent and not stripped.startswith("-"):
-                break
-            if stripped and indent < fk_indent:
-                break
-            out.append(line)
-    return "\n".join(out)
+        if not in_fk:
+            continue
+        if re.match(r"^  [A-Za-z_]+:", line):
+            break
+        if line.startswith("  - "):
+            if item is not None:
+                fks.append(item)
+            item = [line]
+        elif item is not None:
+            item.append(line)
+    if item is not None:
+        fks.append(item)
+    return fks
 
 
-def test_cs_model_001_build_declares_entities_and_foreign_key(tmp_path, monkeypatch, capsys):
-    ws, db_path = _make_workspace(tmp_path)
+def _fk_columns_and_reference(item_lines):
+    columns = []
+    reference = None
+    section = None
+    for line in item_lines:
+        s = line.strip()
+        if s.startswith("- "):
+            s_body = s[2:]
+        else:
+            s_body = s
+        key_match = re.match(r"^([A-Za-z_]+):\s*(.*)$", s_body)
+        if key_match and not (s.startswith("- ") and section in ("columns", "referenced_columns") and not key_match.group(1) in ("name", "columns", "references", "referenced_columns")):
+            key = key_match.group(1)
+            value = key_match.group(2)
+            if key in ("name", "columns", "references", "referenced_columns"):
+                section = key
+                if key == "references":
+                    reference = value
+                if key in ("columns", "referenced_columns") and value.startswith("["):
+                    vals = [v.strip().strip("'\"") for v in value.strip("[]").split(",") if v.strip()]
+                    if key == "columns":
+                        columns.extend(vals)
+                continue
+        if s.startswith("- ") and section == "columns":
+            columns.append(s[2:].strip().strip("'\""))
+    return columns, reference
+
+
+def test_build_models_customers_and_orders_with_fk_and_dmt_tests_pass(tmp_path, monkeypatch, capsys):
+    ws = tmp_path / "ws"
+    sources = ws / "sources"
+    sources.mkdir(parents=True)
+    (sources / "customers.csv").write_text(
+        "customer_id,name,email\n"
+        "1,Alice Smith,alice@example.com\n"
+        "2,Bob Jones,bob@example.com\n"
+        "3,Carol White,carol@example.com\n",
+        encoding="utf-8",
+    )
+    (sources / "orders.csv").write_text(
+        "order_id,customer_id,total\n"
+        "100,1,10.50\n"
+        "101,2,20.00\n"
+        "102,1,5.25\n"
+        "103,3,7.75\n",
+        encoding="utf-8",
+    )
+    duckdb_path = ws / "factpull.duckdb"
+    (ws / "factpull.toml").write_text(
+        "[model]\n"
+        "provider = \"none\"\n"
+        "\n"
+        "[output]\n"
+        "duckdb_path = " + json.dumps(str(duckdb_path)) + "\n",
+        encoding="utf-8",
+    )
+
     log_path = tmp_path / "dmt.log"
-    fake = _write_fake_dmt(tmp_path, log_path)
+    template_path = tmp_path / "template.duckdb"
+    _make_template(template_path)
+    fake = _write_fake_dmt(tmp_path, log_path, template_path)
     monkeypatch.setenv("FACTPULL_DMT", str(fake))
-    _precreate_tables(db_path)
+    monkeypatch.chdir(str(ws))
 
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    monkeypatch.chdir(ws)
 
     rc = build_task.main(["build", "--workspace", str(ws)], repo_root=str(repo_root))
-    captured = capsys.readouterr()
+    out = capsys.readouterr()
 
-    assert rc == 0, "stdout:\n" + captured.out + "\nstderr:\n" + captured.err
+    assert rc == 0, "stdout:\n" + out.out + "\nstderr:\n" + out.err
 
     model_file = ws / "model" / "models" / "factpull.yml"
     assert model_file.is_file()
@@ -144,19 +175,24 @@ def test_cs_model_001_build_declares_entities_and_foreign_key(tmp_path, monkeypa
     assert "customers" in blocks, text
     assert "orders" in blocks, text
 
-    fk_text = _foreign_key_text(blocks["orders"])
-    assert "foreign_keys:" in fk_text, text
-    normalized = fk_text.replace("''", "'").replace('"', "")
-    assert "ref('customers')" in normalized, text
-    assert "customer_id" in normalized, text
+    fks = _foreign_keys(blocks["orders"])
+    found = False
+    for item in fks:
+        columns, reference = _fk_columns_and_reference(item)
+        if reference is None:
+            continue
+        ref_match = re.search(r"ref\(\s*'+([A-Za-z0-9_]+)'+\s*\)", reference)
+        if ref_match and ref_match.group(1) == "customers" and "customer_id" in columns:
+            found = True
+    assert found, text
 
-    # dmt test ran in model/ and reported 0 failed tests
     assert log_path.is_file()
-    entries = [ln.split("\t") for ln in log_path.read_text(encoding="utf-8").splitlines() if ln]
-    model_dir = os.path.realpath(str(ws / "model"))
+    entries = [line.split("\t", 1) for line in log_path.read_text(encoding="utf-8").splitlines() if line]
     test_runs = [e for e in entries if e[0] == "test"]
     assert test_runs, entries
-    assert all(e[1] == model_dir for e in test_runs), entries
-    assert "Tests: 1 passed, 0 failed, 0 errored" in captured.out
-    assert "Build complete" in captured.out
-    assert "Build finished with failing tests" not in captured.out
+    model_dir = os.path.realpath(str(ws / "model"))
+    assert any(os.path.realpath(e[1]) == model_dir for e in test_runs), entries
+
+    assert "Tests: 1 passed, 0 failed, 0 errored" in out.out
+    assert "Build complete" in out.out
+    assert "Build finished with failing tests" not in out.out
