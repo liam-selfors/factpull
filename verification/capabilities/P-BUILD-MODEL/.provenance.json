@@ -1,0 +1,46 @@
+{
+  "capability_id": "P-BUILD-MODEL",
+  "capability_scenario_report": {
+    "P-BUILD-MODEL": {
+      "overall": "pass",
+      "scenarios": [
+        {
+          "id": "CS-MODEL-001",
+          "kind": "generated-test",
+          "result": "pass"
+        },
+        {
+          "id": "CS-MODEL-002",
+          "kind": "generated-test",
+          "result": "pass"
+        }
+      ]
+    }
+  },
+  "content_hash": "sha256:62806fc57ee41f91c0570ab32f626aa345678fc64acd6c57b3a9ba8f2a61bd1f",
+  "gate_version": "capability_scenario_verifier@4.0.0",
+  "model": "claude-cli:claude-opus-5-5",
+  "realizing_components": [
+    "comp-build-task",
+    "comp-claim-matcher",
+    "comp-conv-modeler",
+    "comp-conversation-pipeline",
+    "comp-cross-checker",
+    "comp-discrepancy-detector",
+    "comp-dmt-runner",
+    "comp-dmt-writer",
+    "comp-eval-task",
+    "comp-fact-ledger",
+    "comp-factpull-cli",
+    "comp-fp-config",
+    "comp-fp-records",
+    "comp-ledger-modeler",
+    "comp-ledger-pipeline",
+    "comp-party-resolver",
+    "comp-query-task",
+    "comp-record-loader",
+    "comp-report-task",
+    "comp-table-modeler"
+  ],
+  "seed": 0
+}

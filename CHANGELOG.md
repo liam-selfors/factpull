@@ -5,6 +5,47 @@ All notable changes to Factpull are listed here. Factpull follows
 alpha (`0.1.0aN`), any release may change commands, `factpull.toml` or
 the tables it builds.
 
+## 0.1.0a2 (2026-12-21)
+
+### Added
+- `factpull report`: the decisions of the last seven days (or another
+  window) and every open action item, overdue ones first, with quoted
+  evidence and any open discrepancies, as text or JSON.
+- `factpull review`: facts stated with low confidence (below 0.7 by
+  default), weakest first, with their evidence.
+- `factpull history NAME`: every value an entity's facts have had, when,
+  and in which source, with the decisions that replaced it.
+- `factpull eval`: build the samples several times and score fact
+  extraction and disagreement flags against hand-written answer keys,
+  with stability between runs and a majority-vote baseline. It runs from
+  a checkout, where the samples and keys are.
+- Sources: JSON, JSON Lines and XML files, read as a top table plus one
+  child table per nested list; and log files (JSON lines, access,
+  syslog, levelled and logfmt), with tracebacks joined to their entry.
+- `factpull build` stops early when no source, setting, recorded
+  decision or Factpull version has changed since the last build;
+  `--force` rebuilds anyway.
+
+### Changed
+- Values that say the same thing in other words, or that are not values
+  of one property, are no longer reported as value conflicts.
+- `factpull resolve` takes its ID before or after the options.
+- Large builds load much faster and use less memory: DuckDB rows and
+  provenance are bulk-loaded and streamed.
+- Table provenance gives each row's line in the file or worksheet, so
+  blank lines no longer shift locations.
+- Built with biform-dmt 0.1.0a2.
+
+### Fixed
+- Table, column and key names stay within 63 characters, so deeply
+  nested JSON no longer fails to compile.
+- Links between tables match full table names, prefer a parent from the
+  same source on a tie, and no longer point at tables whose key only
+  counts rows.
+- CSV cells of any size can be read, and cells with carriage returns or
+  over 2 MB load.
+- The `audio` extra pins PyAV below 19, which faster-whisper needs.
+
 ## 0.1.0a1
 
 First alpha release.

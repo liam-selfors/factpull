@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "factpull"
-version = "0.1.0a1"
+version = "0.1.0a2"
 description = "Pull facts from structured, semi-structured and unstructured sources into a working dmt data model."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -33,7 +33,7 @@ dependencies = [
   "pypdf>=5",
   "python-docx>=1.1",
   "beautifulsoup4>=4.12",
-  "biform-dmt==0.1.0a1",
+  "biform-dmt==0.1.0a2",
 ]
 
 [project.optional-dependencies]

@@ -106,7 +106,8 @@ case.
 
 For each selected case (only `--case ID` when given, else all, in file
 order) and each `k` from 1 to `N`, the workspace is
-`<out>/work/<case id>/run-<k>`:
+`<out>/work/<case id>/run-<k>`, made absolute with
+`os.path.abspath` before `build` gets it:
 
 1. Remove it if it exists, then create it and `sources/` in it.
 2. Write `factpull.toml` with `fp-config` `default_config_text()`.

@@ -1,10 +1,10 @@
 {
-  "spec_bundle_hash": "sha256:b5cf0bb39a889dfe3d7a0a92ec31dbebafb909153502c16f663644ebcc67d998",
+  "spec_bundle_hash": "sha256:bd26a2ed34479122ce7bb3bc75f3d7876b61eb5dd85a067dc826cd56c5c9dd88",
   "spec_bundle_parts": {
-    "spec": "sha256:b5cf0bb39a889dfe3d7a0a92ec31dbebafb909153502c16f663644ebcc67d998",
+    "spec": "sha256:bd26a2ed34479122ce7bb3bc75f3d7876b61eb5dd85a067dc826cd56c5c9dd88",
     "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
   },
-  "model_pin": "claude-cli:claude-fable-5-2",
+  "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
   "retry_feedback": null,
   "generation": {
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 2,
+  "attempts": 1,
   "attempt_history": [
     {
       "number": 1,
@@ -30,14 +30,14 @@
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
     "generated_test": "generated_test@3.0.0",
-    "verifier": "verifier-orchestrator@4.0.0",
+    "verifier": "verifier-orchestrator@5.0.0",
     "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
-    "secret_scanner": "secret_scanner@3.1.0+detect-secrets.1.5.0",
+    "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-20T17:16:01Z",
-  "verification_run_id": "factpull-cli-attempt-2",
+  "generated_at": "2026-12-21T16:28:34Z",
+  "verification_run_id": "factpull-cli-attempt-1",
   "verification_report": {
     "component_id": "comp-factpull-cli",
     "criteria": [
@@ -45,25 +45,13 @@
         "id": "AC-FPCLI-001",
         "covers": "R-FPCLI-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-fable-5-2",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-FPCLI-002",
         "covers": "R-FPCLI-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-cli:claude-fable-5-2",
-          "seed": 0,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -71,17 +59,60 @@
       "R-FPCLI-002": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8888888888888888,
+    "mutation_score": 0.875,
     "mutation_error": null,
+    "mutation_threshold": 0.8,
+    "mutation_mutants": 8,
+    "mutation_killed": 7,
+    "mutation_survivors": [
+      "factpull_cli.py:31: os.path.basename(path) != 'gen' -> os.path.basename(path) == 'gen'"
+    ],
     "assets": [
       {
         "kind": "python",
         "path": ".",
         "definition_sha256": null,
-        "adapter_sha256": "sha256:8362b78ab748ac18bc698e12021205d61ddea2a28505ad934a6ba26d8c3a3b73",
+        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
         "versions": {
-          "python": "3.15.2",
-          "packages": "sha256:dade9a8422312eb4ac5cae772eb1419d367d4e6c3c38f0f838e8967a5335f295"
+          "python": "3.14.10",
+          "packages": {
+            "anyio": "4.16.0",
+            "av": "18.1.1",
+            "beautifulsoup4": "4.15.0",
+            "click": "8.5.1",
+            "ctranslate2": "4.9.4",
+            "duckdb": "2.0.0",
+            "et-xmlfile": "2.0.0",
+            "faster-whisper": "1.2.1",
+            "filelock": "4.7.0",
+            "flatbuffers": "26.12.11",
+            "fsspec": "2026.9.0",
+            "h11": "0.16.0",
+            "hf-xet": "1.8.2",
+            "httpcore2": "2.18.1",
+            "httpx2": "2.18.1",
+            "huggingface-hub": "2.8.0",
+            "idna": "3.22",
+            "iniconfig": "2.3.1",
+            "lxml": "6.2.1",
+            "numpy": "2.5.5",
+            "onnxruntime": "1.32.0",
+            "openpyxl": "3.1.5",
+            "packaging": "26.4",
+            "pluggy": "1.7.0",
+            "protobuf": "7.37.1",
+            "psycopg": "3.3.9",
+            "pygments": "2.21.0",
+            "pypdf": "7.4.2",
+            "pytest": "9.2.0",
+            "python-docx": "1.2.0",
+            "pyyaml": "6.0.3",
+            "soupsieve": "4.1.6",
+            "tokenizers": "0.23.3",
+            "tqdm": "4.70.2",
+            "truststore": "0.10.5",
+            "typing-extensions": "4.16.0"
+          }
         },
         "lockfile_sha256": null
       }
@@ -104,7 +135,7 @@
   },
   "secret_scan": {
     "scope": "full",
-    "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
+    "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
     "flagged": true,
     "matches": [
       {
@@ -128,12 +159,6 @@
       {
         "rule_id": "Hex High Entropy String",
         "risk_tier": "low",
-        "file": "verification/fp-records/generated-test/test_ac_rec_005.py",
-        "line": 45
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
         "file": "verification/fp-records/generated-test/test_ac_rec_007.py",
         "line": 54
       },
@@ -141,10 +166,17 @@
         "rule_id": "Hex High Entropy String",
         "risk_tier": "low",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 126
+        "line": 133
       }
     ],
     "allowed": [],
+    "digests": [
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "verification/fp-records/generated-test/test_ac_rec_005.py",
+        "line": 45
+      }
+    ],
     "unused_allowlist_entries": [],
     "notified": false,
     "notification_delivery_error": null,
@@ -155,10 +187,47 @@
       "kind": "python",
       "path": ".",
       "definition_sha256": null,
-      "adapter_sha256": "sha256:8362b78ab748ac18bc698e12021205d61ddea2a28505ad934a6ba26d8c3a3b73",
+      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
       "versions": {
-        "python": "3.15.2",
-        "packages": "sha256:dade9a8422312eb4ac5cae772eb1419d367d4e6c3c38f0f838e8967a5335f295"
+        "python": "3.14.10",
+        "packages": {
+          "anyio": "4.16.0",
+          "av": "18.1.1",
+          "beautifulsoup4": "4.15.0",
+          "click": "8.5.1",
+          "ctranslate2": "4.9.4",
+          "duckdb": "2.0.0",
+          "et-xmlfile": "2.0.0",
+          "faster-whisper": "1.2.1",
+          "filelock": "4.7.0",
+          "flatbuffers": "26.12.11",
+          "fsspec": "2026.9.0",
+          "h11": "0.16.0",
+          "hf-xet": "1.8.2",
+          "httpcore2": "2.18.1",
+          "httpx2": "2.18.1",
+          "huggingface-hub": "2.8.0",
+          "idna": "3.22",
+          "iniconfig": "2.3.1",
+          "lxml": "6.2.1",
+          "numpy": "2.5.5",
+          "onnxruntime": "1.32.0",
+          "openpyxl": "3.1.5",
+          "packaging": "26.4",
+          "pluggy": "1.7.0",
+          "protobuf": "7.37.1",
+          "psycopg": "3.3.9",
+          "pygments": "2.21.0",
+          "pypdf": "7.4.2",
+          "pytest": "9.2.0",
+          "python-docx": "1.2.0",
+          "pyyaml": "6.0.3",
+          "soupsieve": "4.1.6",
+          "tokenizers": "0.23.3",
+          "tqdm": "4.70.2",
+          "truststore": "0.10.5",
+          "typing-extensions": "4.16.0"
+        }
       },
       "lockfile_sha256": null
     }

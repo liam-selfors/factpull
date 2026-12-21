@@ -1,0 +1,47 @@
+{
+  "capability_id": "P-PULL-FACTS",
+  "capability_scenario_report": {
+    "P-PULL-FACTS": {
+      "overall": "pass",
+      "scenarios": [
+        {
+          "id": "CS-FACT-001",
+          "kind": "generated-test",
+          "result": "pass"
+        },
+        {
+          "id": "CS-FACT-002",
+          "kind": "generated-test",
+          "result": "pass"
+        },
+        {
+          "id": "CS-FACT-003",
+          "kind": "generated-test",
+          "result": "pass"
+        }
+      ]
+    }
+  },
+  "content_hash": "sha256:7837bea0557ba5537840ece63f59b6360e54b1b8c520e88eec6aff9510866db9",
+  "gate_version": "capability_scenario_verifier@4.0.0",
+  "model": "claude-cli:claude-opus-5-5",
+  "realizing_components": [
+    "comp-claim-matcher",
+    "comp-conv-chunker",
+    "comp-conv-modeler",
+    "comp-conv-records",
+    "comp-conversation-pipeline",
+    "comp-cross-checker",
+    "comp-discrepancy-detector",
+    "comp-discrepancy-task",
+    "comp-eval-task",
+    "comp-fact-extractor",
+    "comp-fact-ledger",
+    "comp-fp-records",
+    "comp-ledger-modeler",
+    "comp-ledger-pipeline",
+    "comp-llm-client",
+    "comp-party-resolver"
+  ],
+  "seed": 0
+}

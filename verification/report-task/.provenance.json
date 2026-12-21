@@ -1,0 +1,269 @@
+{
+  "spec_bundle_hash": "sha256:b184ff19d9c0f119194a441f2e3e18e083b3e985faa2c1dafbdf631d83a22a1a",
+  "spec_bundle_parts": {
+    "spec": "sha256:31724adfc92bcacdf423818f25ded848f54ca929945407f02340c0ca076b0b7b",
+    "dependency_code": "sha256:b66980616fdfb54e4d26865764575efa054b3d6f6f9238eabe51a79eb1380b33"
+  },
+  "model_pin": "claude-opus-5-5",
+  "prompt_version": "v12",
+  "retry_feedback": null,
+  "generation": {
+    "mode": "single",
+    "generator_version": "generator@3.2.0+v12",
+    "transcript_sha256": null,
+    "turns": 1,
+    "tool_calls": 0,
+    "isolation": null
+  },
+  "attempts": 1,
+  "attempt_history": [
+    {
+      "number": 1,
+      "outcome": "passed",
+      "retry_feedback": [],
+      "error_category": null,
+      "failed_requirements": [],
+      "transcript_sha256": null
+    }
+  ],
+  "pipeline_version": "v1",
+  "gate_versions": {
+    "compiler": "criterion-compiler@1.0.0",
+    "generated_test": "generated_test@3.0.0",
+    "verifier": "verifier-orchestrator@5.0.0",
+    "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
+    "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
+    "generator": "generator@3.2.0+v12"
+  },
+  "provenance_hit": false,
+  "generated_at": "2026-12-21T16:34:18Z",
+  "verification_run_id": "report-task-attempt-1",
+  "verification_report": {
+    "component_id": "comp-report-task",
+    "criteria": [
+      {
+        "id": "AC-REPORT-001",
+        "covers": "R-REPORT-001",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-REPORT-002",
+        "covers": "R-REPORT-002",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-REPORT-003",
+        "covers": "R-REPORT-002",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-REPORT-004",
+        "covers": "R-REPORT-003",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-REPORT-005",
+        "covers": "R-REPORT-004",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-REPORT-006",
+        "covers": "R-REPORT-004",
+        "kind": "generated-test",
+        "result": "pass"
+      }
+    ],
+    "requirement_results": {
+      "R-REPORT-001": "pass",
+      "R-REPORT-002": "pass",
+      "R-REPORT-003": "pass",
+      "R-REPORT-004": "pass"
+    },
+    "interface_drift": false,
+    "mutation_score": 0.936,
+    "mutation_error": null,
+    "mutation_threshold": 0.8,
+    "mutation_mutants": 125,
+    "mutation_killed": 117,
+    "mutation_survivors": [
+      "report_task.py:52: os.path.realpath(existing_file) == os.path.realpath(path) -> os.path.realpath(existing_file) != os.path.realpath(path)",
+      "report_task.py:322: obs['said'] or _MIN -> obs['said'] and _MIN",
+      "report_task.py:349: c['kind'] == 'relationship' and c['ntype'] == 'decision' and (c['nsubject'] == 'supersedes') -> c['kind'] == 'relationship' or c['ntype'] == 'decision' or c['nsubject'] == 'supersedes'",
+      "report_task.py:522: index[key][0]['current'] or obs['current'] -> index[key][0]['current'] and obs['current']",
+      "report_task.py:98: True -> False",
+      "report_task.py:326: False -> True",
+      "report_task.py:649: True -> False",
+      "report_task.py:91: i + 1 -> i - 1"
+    ],
+    "assets": [
+      {
+        "kind": "python",
+        "path": ".",
+        "definition_sha256": null,
+        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+        "versions": {
+          "python": "3.14.10",
+          "packages": {
+            "anyio": "4.16.0",
+            "av": "18.1.1",
+            "beautifulsoup4": "4.15.0",
+            "click": "8.5.1",
+            "ctranslate2": "4.9.4",
+            "duckdb": "2.0.0",
+            "et-xmlfile": "2.0.0",
+            "faster-whisper": "1.2.1",
+            "filelock": "4.7.0",
+            "flatbuffers": "26.12.11",
+            "fsspec": "2026.9.0",
+            "h11": "0.16.0",
+            "hf-xet": "1.8.2",
+            "httpcore2": "2.18.1",
+            "httpx2": "2.18.1",
+            "huggingface-hub": "2.8.0",
+            "idna": "3.22",
+            "iniconfig": "2.3.1",
+            "lxml": "6.2.1",
+            "numpy": "2.5.5",
+            "onnxruntime": "1.32.0",
+            "openpyxl": "3.1.5",
+            "packaging": "26.4",
+            "pluggy": "1.7.0",
+            "protobuf": "7.37.1",
+            "psycopg": "3.3.9",
+            "pygments": "2.21.0",
+            "pypdf": "7.4.2",
+            "pytest": "9.2.0",
+            "python-docx": "1.2.0",
+            "pyyaml": "6.0.3",
+            "soupsieve": "4.1.6",
+            "tokenizers": "0.23.3",
+            "tqdm": "4.70.2",
+            "truststore": "0.10.5",
+            "typing-extensions": "4.16.0"
+          }
+        },
+        "lockfile_sha256": null
+      }
+    ],
+    "drivers": [],
+    "overall": "pass"
+  },
+  "license_scan": {
+    "component_id": "comp-report-task",
+    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
+    "evaluated": false,
+    "reason": "no-reference-corpus",
+    "similarity_score": null,
+    "block_threshold": null,
+    "blocked": false,
+    "matches": [],
+    "notified": false,
+    "notification_delivery_error": null,
+    "cache_hit": false
+  },
+  "secret_scan": {
+    "scope": "full",
+    "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
+    "flagged": true,
+    "matches": [
+      {
+        "file": "specs/components/fact-ledger/acceptance/AC-LED-003.md",
+        "line": 14,
+        "risk_tier": "low",
+        "rule_id": "Hex High Entropy String"
+      },
+      {
+        "file": "specs/components/ledger-pipeline/acceptance/AC-LPIPE-001.md",
+        "line": 27,
+        "risk_tier": "low",
+        "rule_id": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/fact-ledger/generated-test/test_ac_led_003.py",
+        "line": 59,
+        "risk_tier": "low",
+        "rule_id": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/fp-records/generated-test/test_ac_rec_007.py",
+        "line": 54,
+        "risk_tier": "low",
+        "rule_id": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
+        "line": 133,
+        "risk_tier": "low",
+        "rule_id": "Hex High Entropy String"
+      }
+    ],
+    "allowed": [],
+    "digests": [
+      {
+        "file": "verification/fp-records/generated-test/test_ac_rec_005.py",
+        "line": 45,
+        "rule_id": "Hex High Entropy String"
+      }
+    ],
+    "unused_allowlist_entries": [],
+    "notified": false,
+    "notification_delivery_error": null,
+    "cache_hit": true
+  },
+  "assets": [
+    {
+      "kind": "python",
+      "path": ".",
+      "definition_sha256": null,
+      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+      "versions": {
+        "python": "3.14.10",
+        "packages": {
+          "anyio": "4.16.0",
+          "av": "18.1.1",
+          "beautifulsoup4": "4.15.0",
+          "click": "8.5.1",
+          "ctranslate2": "4.9.4",
+          "duckdb": "2.0.0",
+          "et-xmlfile": "2.0.0",
+          "faster-whisper": "1.2.1",
+          "filelock": "4.7.0",
+          "flatbuffers": "26.12.11",
+          "fsspec": "2026.9.0",
+          "h11": "0.16.0",
+          "hf-xet": "1.8.2",
+          "httpcore2": "2.18.1",
+          "httpx2": "2.18.1",
+          "huggingface-hub": "2.8.0",
+          "idna": "3.22",
+          "iniconfig": "2.3.1",
+          "lxml": "6.2.1",
+          "numpy": "2.5.5",
+          "onnxruntime": "1.32.0",
+          "openpyxl": "3.1.5",
+          "packaging": "26.4",
+          "pluggy": "1.7.0",
+          "protobuf": "7.37.1",
+          "psycopg": "3.3.9",
+          "pygments": "2.21.0",
+          "pypdf": "7.4.2",
+          "pytest": "9.2.0",
+          "python-docx": "1.2.0",
+          "pyyaml": "6.0.3",
+          "soupsieve": "4.1.6",
+          "tokenizers": "0.23.3",
+          "tqdm": "4.70.2",
+          "truststore": "0.10.5",
+          "typing-extensions": "4.16.0"
+        }
+      },
+      "lockfile_sha256": null
+    }
+  ],
+  "drivers": []
+}
