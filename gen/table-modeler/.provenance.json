@@ -1,10 +1,10 @@
 {
-  "spec_bundle_hash": "sha256:23c9c4966b182dac51247980b960341d5a9e54e1f517b653eb0c773f145d7e0f",
+  "spec_bundle_hash": "sha256:c5c5ac6cff31bcfc5cfb88c0c6130611de4d6a266ebb2288a62502ad1c91b02e",
   "spec_bundle_parts": {
-    "spec": "sha256:59b7da34b61f16c1a746dd278d27f42b54b29c517cfd1074f388fcac18100c5d",
-    "dependency_code": "sha256:e43321d31b67306f8282c400a21203978451630343ea49feb3db9e96bcb30202"
+    "spec": "sha256:0a7999efa9865d35f054962d7bc7c7587a930c5c7ad3a3f7fa7d8a4b6f470e52",
+    "dependency_code": "sha256:b2370cd3a6941ed48eb8bb6376f2b332b64d9d7afd5beed322f07f547fac27a6"
   },
-  "model_pin": "claude-cli:claude-fable-5-2",
+  "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
   "retry_feedback": null,
   "generation": {
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 12,
+  "attempts": 13,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-20T17:12:15Z",
-  "verification_run_id": "table-modeler-attempt-12",
+  "generated_at": "2026-12-21T03:59:50Z",
+  "verification_run_id": "table-modeler-attempt-13",
   "verification_report": {
     "component_id": "comp-table-modeler",
     "criteria": [
@@ -91,7 +91,7 @@
       "R-TMOD-004": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8888888888888888,
+    "mutation_score": 0.9285714285714286,
     "mutation_error": null,
     "assets": [
       {
@@ -161,7 +161,7 @@
         "rule_id": "Hex High Entropy String",
         "risk_tier": "low",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 126
+        "line": 133
       }
     ],
     "allowed": [],
