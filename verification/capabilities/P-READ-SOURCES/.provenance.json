@@ -1,0 +1,42 @@
+{
+  "capability_id": "P-READ-SOURCES",
+  "capability_scenario_report": {
+    "P-READ-SOURCES": {
+      "overall": "pass",
+      "scenarios": [
+        {
+          "id": "CS-READ-001",
+          "kind": "generated-test",
+          "result": "pass"
+        },
+        {
+          "id": "CS-READ-002",
+          "kind": "generated-test",
+          "result": "pass"
+        }
+      ]
+    }
+  },
+  "content_hash": "sha256:195c9584886edc2b7a97479c14e25fd21b01701db42d51d0396ff1c775f3bc59",
+  "gate_version": "capability_scenario_verifier@4.0.0",
+  "model": "claude-cli:claude-opus-5-5",
+  "realizing_components": [
+    "comp-audio-reader",
+    "comp-chat-reader",
+    "comp-conv-records",
+    "comp-document-reader",
+    "comp-email-reader",
+    "comp-factpull-cli",
+    "comp-fp-config",
+    "comp-fp-records",
+    "comp-log-reader",
+    "comp-scan-task",
+    "comp-source-discovery",
+    "comp-table-profiler",
+    "comp-tabular-reader",
+    "comp-transcript-reader",
+    "comp-tree-flattener",
+    "comp-tree-reader"
+  ],
+  "seed": 0
+}
