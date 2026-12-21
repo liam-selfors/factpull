@@ -52,3 +52,4 @@ None.
 - Verbs `discrepancies` and `resolve` (2026-12-20).
 - Verbs `report` and `review`; version 0.1.0a2 (2026-12-21).
 - Verb `history` (2026-12-21).
+- Verb `eval` (2026-12-21).

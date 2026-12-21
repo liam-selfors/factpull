@@ -56,6 +56,7 @@ Components are a flat namespace; the layers below are for reading only.
 | tasks | `query-task` | `query` verb. | `fp-config` |
 | tasks | `discrepancy-task` | `discrepancies` and `resolve` verbs: discrepancies with evidence as text or JSON; decisions as ledger audit events. | `fp-config`, `fact-ledger` |
 | tasks | `report-task` | `report` and `review` verbs: decisions in a window of days and open action items, each with evidence and open discrepancies; claims stated with low confidence; `history`: every value an entity's claims have had, when and where. | `fp-config`, `fact-ledger` |
+| tasks | `eval-task` | `eval` verb: builds each case of sample sources several times in fresh workspaces and scores fact extraction and disagreement flags against hand-written answer keys; writes `results.json` and `results.md`. | `fp-config`, `build-task` |
 | entry | `factpull-cli` | The `factpull` command: routes verbs to task `main`s by path. | — |
 
 ## Rules
@@ -65,7 +66,8 @@ Components are a flat namespace; the layers below are for reading only.
   document with `Implements:` on its interface.
 - Only `llm-client` calls a model. Only `dmt-runner` starts `dmt`.
 - Only `database-reader`, `record-loader`, `query-task`,
-  `discrepancy-task` and `report-task` open database connections.
+  `discrepancy-task`, `report-task` and `eval-task` open database
+  connections.
 - Only task components and `factpull-cli` read `sys.argv`, write to
   stdout, or set an exit code.
 - Third-party packages allowed at run time: `PyYAML`, `duckdb`,
@@ -86,3 +88,4 @@ Components are a flat namespace; the layers below are for reading only.
 - Discrepancy verbs (2026-12-20): `discrepancy-task` lists discrepancies for people and agents and records decisions in the ledger.
 - Audio (2026-12-20): `audio-reader` transcribes recordings locally; source kind `audio`.
 - Outputs and review (2026-12-21): `report-task` prints decisions and open action items for a week and lists claims stated with low confidence.
+- Evaluation (2026-12-21): `eval-task` scores Factpull against the answer keys in `examples/` (`examples/eval/cases.json`, `examples/eval/disagreement-key.json`).

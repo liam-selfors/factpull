@@ -1,0 +1,42 @@
+{
+  "cases": [
+    {
+      "id": "conversations",
+      "sources": [
+        "../conversations/enron-brazil.mbox",
+        "../conversations/ami-ES2002d.vtt",
+        "../conversations/pythondev-help.zip",
+        "../tables/enron-originations.csv",
+        "../tables/enron-people.csv",
+        "../tables/ami-design-spec.csv"
+      ],
+      "extraction_keys": ["../conversations/answer-key.json"],
+      "disagreement_key": "disagreement-key.json"
+    },
+    {
+      "id": "documents",
+      "sources": [
+        "../documents/ami-final-design-report.docx",
+        "../documents/senate-levin-2002-05-07.pdf",
+        "../documents/wikipedia-sherron-watkins.html",
+        "../conversations/ami-ES2002d.vtt"
+      ],
+      "extraction_keys": ["../documents/answer-key.json"],
+      "disagreement_key": "disagreement-key.json"
+    },
+    {
+      "id": "audio",
+      "sources": ["../audio/ami-ES2002d-first20.ogg"],
+      "extraction_keys": ["../audio/answer-key.json"],
+      "disagreement_key": "disagreement-key.json"
+    }
+  ],
+  "not_scored": [
+    {"path": "../tables/", "why": "Synthetic tables with no fact key. They are built with the conversations only as the other side of the cross-source checks."},
+    {"path": "../trees/", "why": "Synthetic JSON and XML read deterministically; no answer key."},
+    {"path": "../logs/", "why": "Synthetic logs read deterministically; no answer key."},
+    {"path": "../conversations/pythondev-help.zip", "why": "Built and scored with the conversations, but its key has one item, so its share of the recall says little."},
+    {"path": "../audio/ami-ES2002d-first20.ogg", "why": "Its disagreements with the transcript come from speech recognition and have no key yet, so the audio case scores extraction only."},
+    {"path": "fact precision", "why": "No key marks a complete scope yet, so fact precision is not measured; noise counts stand in for it."}
+  ]
+}
