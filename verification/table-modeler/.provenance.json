@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:c7f3ac1a77861e4dd68259308b3a422cd53b4d76e946799edcd53f8cb0ea2a78",
+  "spec_bundle_hash": "sha256:978e4f67e4f3694f4a1faf072880814443f83e61159363fda27155e5a8ddc57b",
   "spec_bundle_parts": {
-    "spec": "sha256:36c4947a02d82a971336b2bb1c0a96e34010a3ef38a4bdc43414508e936d64c8",
-    "dependency_code": "sha256:6a9888bea7136065d8ba0fdfdd8a18b5697710effc66a782fac6b64b256f3503"
+    "spec": "sha256:ee2b873eb0d62e637560791c46219399c7212b22ea264821fdbf6f4d4f6c4c4a",
+    "dependency_code": "sha256:a9e62fd0f78af6cf19778775005fa61a3e1abbb6467674aae69f9595a9a62445"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 18,
+  "attempts": 19,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-21T05:15:44Z",
-  "verification_run_id": "table-modeler-attempt-18",
+  "generated_at": "2026-12-21T05:36:49Z",
+  "verification_run_id": "table-modeler-attempt-19",
   "verification_report": {
     "component_id": "comp-table-modeler",
     "criteria": [
