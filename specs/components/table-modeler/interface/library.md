@@ -6,7 +6,7 @@ One module file, `table_modeler.py`.
 
 ```
 build_model(profiles: list[TableProfile], inclusions: list[Inclusion], *, repo_root: str = ".") -> LogicalModel
-surrogate_key_name(entity: str) -> str
+surrogate_key_name(entity: str, *, repo_root: str = ".") -> str
 ```
 
 `TableProfile` and `Inclusion` are `table-profiler`'s; `LogicalModel`,
