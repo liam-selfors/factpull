@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:1a8753115c66f3066c779a8d480446257916697f754b765d14b730e1cee793e3",
+  "spec_bundle_hash": "sha256:47d5fd731b64d57dee78c47a26822c62a22df07ea83a730a18725b0d7b546fd0",
   "spec_bundle_parts": {
-    "spec": "sha256:1a8753115c66f3066c779a8d480446257916697f754b765d14b730e1cee793e3",
+    "spec": "sha256:47d5fd731b64d57dee78c47a26822c62a22df07ea83a730a18725b0d7b546fd0",
     "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
   },
   "model_pin": "claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T09:41:54Z",
+  "generated_at": "2026-12-22T12:31:47Z",
   "verification_run_id": "factpull-cli-attempt-1",
   "verification_report": {
     "component_id": "comp-factpull-cli",
@@ -59,6 +59,7 @@
       "R-FPCLI-002": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 0.875,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -72,7 +73,7 @@
         "kind": "python",
         "path": ".",
         "definition_sha256": null,
-        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+        "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
         "versions": {
           "python": "3.14.10",
           "packages": {
@@ -131,7 +132,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
@@ -182,7 +183,7 @@
       "kind": "python",
       "path": ".",
       "definition_sha256": null,
-      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+      "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
       "versions": {
         "python": "3.14.10",
         "packages": {

@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:07ab5e12f23856451fb7b01632a1ee38272eeb477d7b899ff1496f73622c39f7",
+  "spec_bundle_hash": "sha256:c3109b151cede4480bb9c31db9e8cf0202b19dcf20e1f2eae966de80add96051",
   "spec_bundle_parts": {
-    "spec": "sha256:6a42857f645c28130beeff8fc053c22d3f26a5b0b6e0c00605347651d049e93a",
+    "spec": "sha256:56f7dc5a6e82cc56c862191afa2cb22eb13ecf0649d6976967df3083d410cd9e",
     "dependency_code": "sha256:2120dc1180c04da75ef51c71089af4fe16af9a24b35c75733c56ee14c637db18"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T00:37:51Z",
+  "generated_at": "2026-12-22T12:17:34Z",
   "verification_run_id": "chat-reader-attempt-4",
   "verification_report": {
     "component_id": "comp-chat-reader",
@@ -73,6 +73,7 @@
       "R-CHAT-004": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 0.9428571428571428,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -87,7 +88,7 @@
         "kind": "python",
         "path": ".",
         "definition_sha256": null,
-        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+        "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
         "versions": {
           "python": "3.14.10",
           "packages": {
@@ -197,7 +198,7 @@
       "kind": "python",
       "path": ".",
       "definition_sha256": null,
-      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+      "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
       "versions": {
         "python": "3.14.10",
         "packages": {

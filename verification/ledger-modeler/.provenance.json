@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:f5b7885afb442bc69ceb23ba5804261926ea88f96767c17e064a5535bbef0c70",
+  "spec_bundle_hash": "sha256:af00c3390af0fb154268a163268dc7162f9c44131340ef062f04628551b12fc3",
   "spec_bundle_parts": {
-    "spec": "sha256:ee67df067be4d62e9bf5ac60594a98f68cdd662337958d1cb989612429667ebb",
+    "spec": "sha256:0f0086d79322b2904ad3984d489bd014f0ce6f97e4c1792f3d8d566f552733e2",
     "dependency_code": "sha256:e8499fe4e23a320164dd5b64d1c8b2939effed26ff8420c659b12086ad7d72be"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T00:52:20Z",
+  "generated_at": "2026-12-22T12:33:15Z",
   "verification_run_id": "ledger-modeler-attempt-13",
   "verification_report": {
     "component_id": "comp-ledger-modeler",
@@ -78,6 +78,7 @@
       "R-LMOD-003": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 0.9879518072289156,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -91,7 +92,7 @@
         "kind": "python",
         "path": ".",
         "definition_sha256": null,
-        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+        "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
         "versions": {
           "python": "3.14.10",
           "packages": {
@@ -201,7 +202,7 @@
       "kind": "python",
       "path": ".",
       "definition_sha256": null,
-      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+      "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
       "versions": {
         "python": "3.14.10",
         "packages": {

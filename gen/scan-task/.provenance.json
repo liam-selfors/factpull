@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:aa7b851daf522a6239dca8d68487d591ed861ce9801798615ad81f0d80800851",
+  "spec_bundle_hash": "sha256:17152da03b7b23e0d11060760ea3be4f561e6e810b874d1b4a9690e3662cf582",
   "spec_bundle_parts": {
-    "spec": "sha256:7fe73774436c2be9dd743cb0da28e9844eef905904f386d8ca17398ca814e94f",
+    "spec": "sha256:1b6e3edc66ea3f2a86d853fc0b802f4580e63f5599b4dc164d0eebd959f2a99c",
     "dependency_code": "sha256:3daf80d1e3e2d8e39429f0c090e0c1b065913778f2e0e4f7f713736f4544748e"
   },
   "model_pin": "claude-cli:claude-fable-5-2",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T00:59:19Z",
+  "generated_at": "2026-12-22T12:40:00Z",
   "verification_run_id": "scan-task-attempt-10",
   "verification_report": {
     "component_id": "comp-scan-task",
@@ -79,6 +79,7 @@
       "R-SCAN-004": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 0.9,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -93,7 +94,7 @@
         "kind": "python",
         "path": ".",
         "definition_sha256": null,
-        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+        "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
         "versions": {
           "python": "3.14.10",
           "packages": {
@@ -203,7 +204,7 @@
       "kind": "python",
       "path": ".",
       "definition_sha256": null,
-      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+      "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
       "versions": {
         "python": "3.14.10",
         "packages": {

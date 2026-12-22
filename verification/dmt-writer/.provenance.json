@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:71135b5f7e6404b981db1f4c39c540cf53963c744880d5cb63fc7ed76b1ff2b1",
+  "spec_bundle_hash": "sha256:7b9bf021a1829df26f3a1ef66df7f6b0c029d3a9155061efc4ca2411375f3a07",
   "spec_bundle_parts": {
-    "spec": "sha256:6d0bb6c16f3e83fbccd67417c6b55abee87258c6570f7412a02d2f943ef71754",
+    "spec": "sha256:1a2daaf3e4ef044e58d97c65c8bf206c78c749cd5e26eef98db04a903362aa06",
     "dependency_code": "sha256:5214cafbcfb46bbeb23ec61d87e2d4d88357165f8d6f24ea35b25f54bf78a2f0"
   },
   "model_pin": "claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T00:45:26Z",
+  "generated_at": "2026-12-22T12:25:18Z",
   "verification_run_id": "dmt-writer-attempt-1",
   "verification_report": {
     "component_id": "comp-dmt-writer",
@@ -92,6 +92,7 @@
       "R-DMTW-005": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 0.9705882352941176,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -105,7 +106,7 @@
         "kind": "python",
         "path": ".",
         "definition_sha256": null,
-        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+        "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
         "versions": {
           "python": "3.14.10",
           "packages": {
@@ -164,7 +165,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
@@ -215,7 +216,7 @@
       "kind": "python",
       "path": ".",
       "definition_sha256": null,
-      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+      "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
       "versions": {
         "python": "3.14.10",
         "packages": {

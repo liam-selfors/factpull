@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:dd96a9b2013c1ecde0838285153c401cbf7691bafae85413bcd770a7b798ce85",
+  "spec_bundle_hash": "sha256:7f23bca89fbf85e0259dd8c3ed1e6c97b58bfccb630165c8ebbe478429c01858",
   "spec_bundle_parts": {
-    "spec": "sha256:dd96a9b2013c1ecde0838285153c401cbf7691bafae85413bcd770a7b798ce85",
+    "spec": "sha256:7f23bca89fbf85e0259dd8c3ed1e6c97b58bfccb630165c8ebbe478429c01858",
     "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T01:02:45Z",
+  "generated_at": "2026-12-22T12:43:11Z",
   "verification_run_id": "tree-reader-attempt-4",
   "verification_report": {
     "component_id": "comp-tree-reader",
@@ -72,6 +72,7 @@
       "R-TREE-003": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 0.8333333333333334,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -87,7 +88,7 @@
         "kind": "python",
         "path": ".",
         "definition_sha256": null,
-        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+        "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
         "versions": {
           "python": "3.14.10",
           "packages": {
@@ -197,7 +198,7 @@
       "kind": "python",
       "path": ".",
       "definition_sha256": null,
-      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+      "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
       "versions": {
         "python": "3.14.10",
         "packages": {
