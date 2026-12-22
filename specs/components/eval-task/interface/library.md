@@ -9,7 +9,7 @@ main(argv: list[str], *, repo_root: str = ".", build=None, now=None) -> int
 load_cases(path: str) -> dict
 score_extraction(db_path: str, keys: list[dict], source_ids: list[str]) -> dict
 score_disagreements(db_path: str, key: dict | None, case_id: str) -> dict
-summarize(runs: list[dict], key: dict | None, case_id: str) -> dict
+summarize(runs: list[dict], key: dict | None, case_id: str, *, digits: int | None = 4) -> dict
 SCORED_KINDS = ("value_conflict", "superseded", "contradiction", "cross_source", "dropped")
 ```
 
@@ -219,10 +219,12 @@ expected items that match it, in key order) and `other`.
 
 ## Aggregation
 
-`summarize(runs, key, case_id)` uses the ok runs only (`n` of them).
+`summarize(runs, key, case_id, digits=digits)` uses the ok runs only
+(`n` of them). *Rounded* below means `round(x, digits)`, or `x` as it is
+when `digits` is `None`.
 For a metric, the summary is `{"mean", "min", "max", "stdev"}` over its
 non-`None` values across the ok runs (`statistics.mean`, `min`, `max`,
-`statistics.pstdev`), each rounded to 4 decimals, or all four `None`
+`statistics.pstdev`), each rounded, or all four `None`
 when there is no value. It returns, with keys in this order:
 
 - `ok_runs`: `n`.
@@ -236,7 +238,7 @@ when there is no value. It returns, with keys in this order:
 - `stability`: with `U` the union and `I` the intersection of the sets
   of flag `discrepancy_id`s of the ok runs, `{"flags_seen": len(U),
   "in_every_run": len(I), "changed": len(U - I), "changed_share":
-  len(U - I) / len(U) rounded to 4 decimals, or None when U is empty}`.
+  len(U - I) / len(U) rounded, or None when U is empty}`.
 - `baselines`: `{"every_flag": <score of U>, "majority": <score of M>}`,
   where `M` holds the ids flagged in more than half of the ok runs
   (`count * 2 > n`). A set's score takes each id's flag record from the
@@ -245,7 +247,7 @@ when there is no value. It returns, with keys in this order:
   `precision` and `precision_floor` as in "Disagreement scoring",
   `recall` the number of applying expected items of `key` for `case_id`
   that appear in the `matches` of some flag of the set, divided by
-  their number (`None` when 0), each fraction rounded to 4 decimals.
+  their number (`None` when 0), each fraction rounded.
 - `unlabelled`: one `{"discrepancy_id", "kind", "text", "runs"}` per id
   of `U` whose label is `unlabelled`, `runs` the number of ok runs that
   have it, ordered by kind position, then id.
@@ -263,7 +265,8 @@ After all runs, `<out>/results.json` is written as
 installed), `started_at` and `finished_at` (from `now`, before the
 first run and after the last), `runs_per_case` (`N`), `cases` (per
 selected case in order, `{"id", "sources" (its source ids), "runs" (its
-run records in order), "summary" (summarize of them)}`) and
+run records in order), "summary" (`summarize` of them, with the default
+4 decimals)}`) and
 `not_scored` (from the cases file).
 
 ## Results Markdown
@@ -314,7 +317,10 @@ Factpull <factpull>, <N> runs per case, finished <finished_at>.
 One table row per selected case (two in "Majority vote"). `<expected>`
 is the `expected` of the case's first ok run's extraction score in
 "Fact extraction" and of its disagreement score in "Disagreements", or
-`n/a` with no ok run; the other values come from the case's summary. "Flags by
+`n/a` with no ok run; the other values come from `summarize` of the
+case's runs with `digits=None`, so each percentage is rounded once, from
+the exact value, not from the 4 decimals of `results.json` (a recall of
+79/108, 0.731481…, is `73.1%`, not `73.2%` from 0.7315). "Flags by
 kind" has one row per case and kind of `SCORED_KINDS` with at least
 one flag in some ok run, counts summed over the ok runs. A section
 whose list would be empty holds the one line `None.`. When a run
