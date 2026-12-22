@@ -77,6 +77,16 @@ dependency is reached through dependency loading with `repo_root`. The
    observations across builds, so discrepancies are tracked over time. The model used from here on has the table
    model's entity types and relationships followed by the conversation
    model's; with no table source, only the conversation model's.
+5b. Parties, only when there is no conversation source and step 3 read
+   at least one table: `party-resolver` `resolve_parties([], [],
+   <the tables argument step 5a states>, model=None when
+   config.model.provider is "none", else config.model.extract_model,
+   cache_dir=<workspace>/.factpull/llm, reserved=<the table model's
+   entity names>)`. Its model's entity types and relationships follow
+   the table model's, and its batches follow the table batches, so
+   the same company or person named in two tables is joined whether or
+   not there is a conversation source; with a conversation source,
+   `ledger-pipeline` resolves parties instead.
 6. Project: `dmt-writer` `write_project(model, config.output.project_dir,
    config.output.target, <db path>, config.output.postgres_url)`. For
    `duckdb`, `<db path>` is the *next database*,
