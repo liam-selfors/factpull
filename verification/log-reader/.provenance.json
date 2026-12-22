@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T02:09:41Z",
+  "generated_at": "2026-12-22T09:20:15Z",
   "verification_run_id": "log-reader-attempt-1",
   "verification_report": {
     "component_id": "comp-log-reader",
@@ -121,7 +121,7 @@
             "packaging": "26.4",
             "pluggy": "1.7.0",
             "protobuf": "7.37.1",
-            "psycopg": "3.3.9",
+            "psycopg": "3.3.10",
             "pygments": "2.21.0",
             "pypdf": "7.4.2",
             "pytest": "9.2.0",
@@ -231,7 +231,7 @@
           "packaging": "26.4",
           "pluggy": "1.7.0",
           "protobuf": "7.37.1",
-          "psycopg": "3.3.9",
+          "psycopg": "3.3.10",
           "pygments": "2.21.0",
           "pypdf": "7.4.2",
           "pytest": "9.2.0",
