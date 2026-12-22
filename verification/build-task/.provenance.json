@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:fcd88dffc95b232e9f1ac441e2a3e4f4f0c63400ef6cbd12d78b1a955056306c",
+  "spec_bundle_hash": "sha256:05c31a7a0de1a0fe7e287151d3b553bb039552c7778bbf3fc341676746daf59e",
   "spec_bundle_parts": {
-    "spec": "sha256:098d145c540da0e3e07e57e3571632ee8baddc5394d3b08b1f4b1b04adaf4e2f",
-    "dependency_code": "sha256:43fe1a4307c4dc3868ff12f5b6ce86b78eba275df68784515c35f5ebe6f85932"
+    "spec": "sha256:fd4cfda36b4b7fa5cb3d9788ccd634da9de9af25b5436b10005d413d0eae75f9",
+    "dependency_code": "sha256:f23c77bd92f589dc080d9aee377d861295ad3d63a9f168773d0eb1c79120607e"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 34,
+  "attempts": 1,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T00:20:15Z",
-  "verification_run_id": "build-task-attempt-34",
+  "generated_at": "2026-12-21T19:39:23Z",
+  "verification_run_id": "build-task-attempt-1",
   "verification_report": {
     "component_id": "comp-build-task",
     "criteria": [
@@ -118,6 +118,12 @@
         "covers": "R-BUILD-001",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-BUILD-014",
+        "covers": "R-BUILD-001",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -126,21 +132,25 @@
       "R-BUILD-003": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8695652173913043,
+    "mutation_score": 0.8289473684210527,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 69,
-    "mutation_killed": 60,
+    "mutation_mutants": 76,
+    "mutation_killed": 63,
     "mutation_survivors": [
-      "build_task.py:43: os.path.realpath(existing_file) == os.path.realpath(path) -> os.path.realpath(existing_file) != os.path.realpath(path)",
-      "build_task.py:117: os.path.exists(state_path) and os.path.exists(build_path) -> os.path.exists(state_path) or os.path.exists(build_path)",
-      "build_task.py:124: False -> True",
-      "build_task.py:130: False -> True",
-      "build_task.py:131: _g(output, 'target') == 'duckdb' -> _g(output, 'target') != 'duckdb'",
-      "build_task.py:132: False -> True",
-      "build_task.py:268: kind == 'tree' and os.path.splitext(_g(source, 'path'))[1].lower() in _TREE_EXTENSIONS -> kind == 'tree' or os.path.splitext(_g(source, 'path'))[1].lower() in _TREE_EXTENSIONS",
-      "build_task.py:438: c.__name__ == 'LlmError' -> c.__name__ != 'LlmError'",
-      "build_task.py:412: True -> False"
+      "build_task.py:32: module is not None and os.path.realpath(getattr(module, '__file__', None) or '') == path -> module is not None or os.path.realpath(getattr(module, '__file__', None) or '') == path",
+      "build_task.py:104: not isinstance(info, dict) or not all((isinstance(info.get(k), str) for k in keys)) -> not isinstance(info, dict) and (not all((isinstance(info.get(k), str) for k in keys)))",
+      "build_task.py:428: test_out and (not test_out.endswith('\\n')) -> test_out or not test_out.endswith('\\n')",
+      "build_task.py:32: module is not None -> module is None",
+      "build_task.py:32: os.path.realpath(getattr(module, '__file__', None) or '') == path -> os.path.realpath(getattr(module, '__file__', None) or '') != path",
+      "build_task.py:93: os.path.exists(state_path) and os.path.exists(build_path) -> os.path.exists(state_path) or os.path.exists(build_path)",
+      "build_task.py:105: False -> True",
+      "build_task.py:102: False -> True",
+      "build_task.py:111: _get(output, 'target') != 'duckdb' -> _get(output, 'target') == 'duckdb'",
+      "build_task.py:32: getattr(module, '__file__', None) or '' -> getattr(module, '__file__', None) and ''",
+      "build_task.py:438: next_path + '.wal' -> next_path - '.wal'",
+      "build_task.py:265: kind == 'tree' and os.path.splitext(_get(s, 'path'))[1].lower() in _TREE_EXTS -> kind == 'tree' or os.path.splitext(_get(s, 'path'))[1].lower() in _TREE_EXTS",
+      "build_task.py:454: True -> False"
     ],
     "assets": [
       {
@@ -206,7 +216,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -215,42 +225,42 @@
     "matches": [],
     "allowed": [
       {
+        "rule_id": "Hex High Entropy String",
         "file": "specs/components/fact-ledger/acceptance/AC-LED-003.md",
-        "line": 14,
-        "rule_id": "Hex High Entropy String"
+        "line": 14
       },
       {
+        "rule_id": "Hex High Entropy String",
         "file": "specs/components/ledger-pipeline/acceptance/AC-LPIPE-001.md",
-        "line": 27,
-        "rule_id": "Hex High Entropy String"
+        "line": 27
       },
       {
+        "rule_id": "Hex High Entropy String",
         "file": "verification/fact-ledger/generated-test/test_ac_led_003.py",
-        "line": 59,
-        "rule_id": "Hex High Entropy String"
+        "line": 59
       },
       {
+        "rule_id": "Hex High Entropy String",
         "file": "verification/fp-records/generated-test/test_ac_rec_007.py",
-        "line": 54,
-        "rule_id": "Hex High Entropy String"
+        "line": 54
       },
       {
+        "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 133,
-        "rule_id": "Hex High Entropy String"
+        "line": 133
       }
     ],
     "digests": [
       {
+        "rule_id": "Hex High Entropy String",
         "file": "verification/fp-records/generated-test/test_ac_rec_005.py",
-        "line": 45,
-        "rule_id": "Hex High Entropy String"
+        "line": 45
       }
     ],
     "unused_allowlist_entries": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "assets": [
     {

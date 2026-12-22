@@ -1,70 +1,58 @@
-# hotdocs-criterion: sha256:6467d53edf12ee9248a98c33f699556a07577a494c63c325a16095a1892da20d
+# hotdocs-criterion: sha256:9eef08034286a9298c372ccb2b063d6c61f61fe621bb0fad0785e3a10e33d2d2
 import os
-import re
 import stat
+import sys
+from pathlib import Path
 
 import duckdb
 
 import build_task
 
 
+ORDERS_JSON = "{\"data\": [{\"id\": 7, \"customer\": \"Acme\", \"items\": [{\"sku\": \"A1\"}, {\"sku\": \"B2\"}]}]}"
+
+
+def _tool_root():
+    gen = next(p for p in Path(build_task.__file__).resolve().parents if p.name == "gen")
+    return str(gen.parent)
+
+
 def _write_fake_dmt(tmp_path):
-    log_path = tmp_path / "dmt.log"
-    script = tmp_path / "fake_dmt.sh"
-    text = (
-        "#!/bin/sh\n"
-        + "echo \"$1\" >> " + "'" + str(log_path).replace("'", "'\\''") + "'" + "\n"
-        + "if [ \"$1\" = \"test\" ]; then\n"
-        + "  echo \"Tests: 1 passed, 0 failed, 0 errored\"\n"
-        + "fi\n"
-        + "exit 0\n"
+    log_path = str(tmp_path / "dmt.log")
+    template = str(tmp_path / "template.duckdb")
+    script = tmp_path / "fake_dmt"
+    src = (
+        "#!" + sys.executable + "\n"
+        "import os\n"
+        "import shutil\n"
+        "import sys\n"
+        "log_path = " + repr(log_path) + "\n"
+        "template = " + repr(template) + "\n"
+        "cmd = sys.argv[1] if len(sys.argv) > 1 else ''\n"
+        "with open(log_path, 'a', encoding='utf-8') as f:\n"
+        "    f.write(cmd + '\\n')\n"
+        "if cmd == 'apply' and os.path.exists(template):\n"
+        "    target = None\n"
+        "    with open('profiles.yml', encoding='utf-8') as f:\n"
+        "        for line in f:\n"
+        "            s = line.strip()\n"
+        "            if s.startswith('path:'):\n"
+        "                target = s[len('path:'):].strip()\n"
+        "                if len(target) >= 2 and target[0] == target[-1] and target[0] in ('\"', \"'\"):\n"
+        "                    target = target[1:-1]\n"
+        "    if target:\n"
+        "        shutil.copyfile(template, target)\n"
+        "if cmd == 'test':\n"
+        "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
+        "sys.exit(0)\n"
     )
-    script.write_text(text, encoding="utf-8")
-    script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-    return script, log_path
+    script.write_text(src, encoding="utf-8")
+    os.chmod(str(script), os.stat(str(script)).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return str(script), log_path
 
 
-def _entity_blocks(text):
-    blocks = {}
-    current_name = None
-    current_lines = []
-    for line in text.splitlines():
-        m = re.match(r"^- name: (.+)$", line)
-        if m:
-            if current_name is not None:
-                blocks[current_name] = "\n".join(current_lines)
-            current_name = m.group(1).strip().strip("'\"")
-            current_lines = [line]
-        elif current_name is not None:
-            if line and not line.startswith(" ") and not line.startswith("-"):
-                blocks[current_name] = "\n".join(current_lines)
-                current_name = None
-                current_lines = []
-            else:
-                current_lines.append(line)
-    if current_name is not None:
-        blocks[current_name] = "\n".join(current_lines)
-    return blocks
-
-
-def test_ac_build_010_tree_source_rows_and_provenance(tmp_path, monkeypatch, capsys):
-    workspace = tmp_path / "ws"
-    sources = workspace / "sources"
-    sources.mkdir(parents=True)
-    (sources / "orders.json").write_text(
-        "{\"data\": [{\"id\": 7, \"customer\": \"Acme\", \"items\": [{\"sku\": \"A1\"}, {\"sku\": \"B2\"}]}]}",
-        encoding="utf-8",
-    )
-    duckdb_path = tmp_path / "out.duckdb"
-    (workspace / "factpull.toml").write_text(
-        "[output]\n" + "duckdb_path = " + repr(str(duckdb_path)) + "\n",
-        encoding="utf-8",
-    )
-
-    dmt_script, log_path = _write_fake_dmt(tmp_path)
-    monkeypatch.setenv("FACTPULL_DMT", str(dmt_script))
-
-    con = duckdb.connect(str(duckdb_path))
+def _make_template(tmp_path):
+    con = duckdb.connect(str(tmp_path / "template.duckdb"))
     try:
         con.execute("CREATE TABLE main.orders (id INTEGER, customer VARCHAR)")
         con.execute(
@@ -73,16 +61,50 @@ def test_ac_build_010_tree_source_rows_and_provenance(tmp_path, monkeypatch, cap
     finally:
         con.close()
 
-    rc = build_task.main(["build", "--workspace", str(workspace)])
-    captured = capsys.readouterr()
 
-    assert rc == 0, captured.err
-    first_line = captured.out.splitlines()[0]
+def _entity_blocks(text):
+    blocks = {}
+    current = None
+    lines = []
+    for line in text.splitlines():
+        if line.startswith("- name: "):
+            if current is not None:
+                blocks[current] = "\n".join(lines)
+            current = line[len("- name: "):].strip().strip("'\"")
+            lines = [line]
+        elif current is not None:
+            lines.append(line)
+    if current is not None:
+        blocks[current] = "\n".join(lines)
+    return blocks
+
+
+def test_ac_build_010_json_tree_rows_and_provenance(tmp_path, monkeypatch, capsys):
+    workspace = tmp_path / "w"
+    (workspace / "sources").mkdir(parents=True)
+    (workspace / "sources" / "orders.json").write_text(ORDERS_JSON, encoding="utf-8")
+    db_path = str(tmp_path / "factpull.duckdb")
+    toml = (
+        "[model]\n"
+        "provider = " + repr("none") + "\n"
+        "\n"
+        "[output]\n"
+        "duckdb_path = " + repr(db_path) + "\n"
+    )
+    (workspace / "factpull.toml").write_text(toml, encoding="utf-8")
+
+    dmt, log_path = _write_fake_dmt(tmp_path)
+    _make_template(tmp_path)
+    monkeypatch.setenv("FACTPULL_DMT", dmt)
+
+    code = build_task.main(["build", "--workspace", str(workspace)], repo_root=_tool_root())
+    out = capsys.readouterr()
+
+    assert code == 0, out.out + "\n" + out.err
+    first_line = out.out.splitlines()[0]
     assert first_line == "Read 2 table(s) from 1 source(s); skipped 0 source(s) of other kinds"
 
-    model_file = workspace / "model" / "models" / "factpull.yml"
-    assert model_file.is_file()
-    model_text = model_file.read_text(encoding="utf-8")
+    model_text = (workspace / "model" / "models" / "factpull.yml").read_text(encoding="utf-8")
     blocks = _entity_blocks(model_text)
     assert "orders" in blocks, model_text
     assert "orders_items" in blocks, model_text
@@ -90,16 +112,14 @@ def test_ac_build_010_tree_source_rows_and_provenance(tmp_path, monkeypatch, cap
     assert "foreign_keys:" in items_block, model_text
     assert ("ref('orders')" in items_block) or ("ref(''orders'')" in items_block), model_text
 
-    con = duckdb.connect(str(duckdb_path))
+    con = duckdb.connect(db_path, read_only=True)
     try:
         orders = con.execute("SELECT id, customer FROM main.orders").fetchall()
-        assert sorted(orders) == [(7, "Acme")]
-
-        items = con.execute(
-            "SELECT orders_items_id, orders_id, sku FROM main.orders_items"
-        ).fetchall()
-        assert sorted(items) == [(1, 7, "A1"), (2, 7, "B2")]
-
+        assert orders == [(7, "Acme")]
+        items = sorted(
+            con.execute("SELECT orders_items_id, orders_id, sku FROM main.orders_items").fetchall()
+        )
+        assert items == [(1, 7, "A1"), (2, 7, "B2")]
         prov = con.execute(
             "SELECT entity, entity_key, field, source_id, location, quote, confidence "
             "FROM main.factpull_provenance "
