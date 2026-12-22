@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:093f1c3c85170523b38e5bfb91620e12fa069ebf38bf9baf92f9a9abc73556a3",
+  "spec_bundle_hash": "sha256:8ec9ddaaa407ad849e7a3794dc1b6915aba3d65d07ad4ec82a1a7f546159ca8b",
   "spec_bundle_parts": {
-    "spec": "sha256:d3f77dd29f4ce42845f8ebeea66db913721cbf31e1e2642cf88cd156bae36f83",
+    "spec": "sha256:b83ec9406ac0b0228e13c41d355452b6f0469231318be5680490fa6805fdf5de",
     "dependency_code": "sha256:d56fd1a2446a9016a0ab14d1bd3eca2056ac230c0e9f8029617b6e7bd0113b54"
   },
   "model_pin": "claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T02:25:09Z",
+  "generated_at": "2026-12-22T02:35:15Z",
   "verification_run_id": "export-task-attempt-1",
   "verification_report": {
     "component_id": "comp-export-task",
@@ -79,17 +79,22 @@
       "R-EXPORT-004": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8958333333333334,
+    "mutation_score": 0.8484848484848485,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 48,
-    "mutation_killed": 43,
+    "mutation_mutants": 66,
+    "mutation_killed": 56,
     "mutation_survivors": [
-      "export_task.py:47: mod is not None -> mod is None",
-      "export_task.py:48: os.path.realpath(mod_file) == os.path.realpath(path) -> os.path.realpath(mod_file) != os.path.realpath(path)",
-      "export_task.py:113: False -> True",
-      "export_task.py:280: True -> False",
-      "export_task.py:202: True -> False"
+      "export_task.py:89: os.path.isabs(rel) or '\\\\' in rel -> os.path.isabs(rel) and '\\\\' in rel",
+      "export_task.py:101: not isinstance(files, dict) or not all((isinstance(v, str) for v in files.values())) -> not isinstance(files, dict) and (not all((isinstance(v, str) for v in files.values())))",
+      "export_task.py:49: os.path.realpath(existing_file) == os.path.realpath(path) -> os.path.realpath(existing_file) != os.path.realpath(path)",
+      "export_task.py:90: False -> True",
+      "export_task.py:76: True -> False",
+      "export_task.py:206: 'factpull: %s\\n' % e -> 'factpull: %s\\n' // e",
+      "export_task.py:225: True -> False",
+      "export_task.py:256: True -> False",
+      "export_task.py:250: 'factpull: %s\\n' % e -> 'factpull: %s\\n' // e",
+      "export_task.py:178: True -> False"
     ],
     "assets": [
       {

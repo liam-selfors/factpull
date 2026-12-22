@@ -1,4 +1,4 @@
-"""The `export` verb: export an ERD or dbt YAML from the dmt project."""
+"""The `export` verb: have dmt export an ERD or dbt YAML from the built project."""
 
 import hashlib
 import importlib.util
@@ -14,267 +14,243 @@ EXTENSIONS = {"mermaid": "mmd", "dbml": "dbml", "plantuml": "puml", "dot": "dot"
 USAGE = (
     "factpull: usage: factpull export erd [--format mermaid|dbml|plantuml|dot|svg] "
     "[--out FILE] [--workspace DIR] | factpull export dbt [--out DIR] [--contracts] "
-    "[--workspace DIR]"
+    "[--workspace DIR]\n"
 )
 
-MANIFEST_NAME = ".factpull-dbt.json"
+MANIFEST = ".factpull-dbt.json"
+
+_OPTIONS = {
+    "erd": {"--format": True, "--out": True, "--workspace": True},
+    "dbt": {"--out": True, "--contracts": False, "--workspace": True},
+}
 
 
-def _get(obj, name):
+def _get(obj, key):
     if isinstance(obj, dict):
-        return obj[name]
-    return getattr(obj, name)
+        return obj[key]
+    return getattr(obj, key)
 
 
 def _tool_root():
     d = os.path.dirname(os.path.abspath(__file__))
-    while True:
-        if os.path.basename(d) == "gen":
-            return os.path.dirname(d)
-        parent = os.path.dirname(d)
-        if parent == d:
-            return d
-        d = parent
+    while os.path.basename(d) != "gen" and os.path.dirname(d) != d:
+        d = os.path.dirname(d)
+    return os.path.dirname(d)
 
 
 def _load(repo_root, slug):
     name = slug.replace("-", "_")
-    d = os.path.join(repo_root, "gen", slug)
-    if not os.path.isdir(d):
-        d = os.path.join(_tool_root(), "gen", slug)
-    path = os.path.abspath(os.path.join(d, name + ".py"))
-    mod = sys.modules.get(name)
-    mod_file = getattr(mod, "__file__", None) if mod is not None else None
-    if mod_file and os.path.realpath(mod_file) == os.path.realpath(path):
-        return mod
+    directory = os.path.join(repo_root, "gen", slug)
+    if not os.path.isdir(directory):
+        directory = os.path.join(_tool_root(), "gen", slug)
+    path = os.path.abspath(os.path.join(directory, name + ".py"))
+    existing = sys.modules.get(name)
+    existing_file = getattr(existing, "__file__", None)
+    if existing_file and os.path.realpath(existing_file) == os.path.realpath(path):
+        return existing
     spec = importlib.util.spec_from_file_location(name, path)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[name] = mod
-    spec.loader.exec_module(mod)
-    return mod
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 def _parse(argv):
-    if len(argv) < 2 or argv[1] not in ("erd", "dbt"):
+    if len(argv) < 2 or argv[1] not in _OPTIONS:
         return None
     what = argv[1]
-    if what == "erd":
-        valued = {"--format", "--out", "--workspace"}
-        flags = set()
-    else:
-        valued = {"--out", "--workspace"}
-        flags = {"--contracts"}
+    allowed = _OPTIONS[what]
+    rest = argv[2:]
     opts = {}
-    i = 2
-    while i < len(argv):
-        a = argv[i]
-        if a in opts:
+    i = 0
+    while i < len(rest):
+        arg = rest[i]
+        if arg not in allowed or arg in opts:
             return None
-        if a in flags:
-            opts[a] = True
-            i += 1
-        elif a in valued:
-            if i + 1 >= len(argv):
+        if allowed[arg]:
+            if i + 1 >= len(rest):
                 return None
-            opts[a] = argv[i + 1]
+            opts[arg] = rest[i + 1]
             i += 2
         else:
-            return None
+            opts[arg] = True
+            i += 1
     if opts.get("--format", "mermaid") not in EXTENSIONS:
         return None
     return what, opts
 
 
-def _err(text):
-    print(text, file=sys.stderr)
-
-
-def _report_failure(what, result):
-    _err(f"factpull: dmt {what} export failed (exit {_get(result, 'exit_code')})")
-    diagnostics = _get(result, "diagnostics")
-    for d in diagnostics:
-        _err(
-            f"  {_get(d, 'path')}:{_get(d, 'line')}: {_get(d, 'severity')} "
-            f"{_get(d, 'code')}: {_get(d, 'message')}"
-        )
-    if not diagnostics:
-        for line in _get(result, "stderr").splitlines():
-            if line:
-                _err("  " + line)
-
-
-def _sha(path):
+def _sha256(path):
     with open(path, "rb") as f:
         return hashlib.sha256(f.read()).hexdigest()
 
 
-def _valid_rel(rel):
-    if "\\" in rel:
+def _safe(rel):
+    if os.path.isabs(rel) or "\\" in rel:
         return False
-    for part in rel.split("/"):
-        if part in ("", ".", ".."):
-            return False
-    return True
+    return all(part not in ("", ".", "..") for part in rel.split("/"))
 
 
 def _read_manifest(path):
     try:
-        with open(path, encoding="utf-8") as f:
-            data = json.load(f)
+        with open(path, "rb") as f:
+            data = json.loads(f.read().decode("utf-8"))
     except (OSError, ValueError):
         return {}
-    if not isinstance(data, dict):
+    files = data.get("files") if isinstance(data, dict) else None
+    if not isinstance(files, dict) or not all(isinstance(v, str) for v in files.values()):
         return {}
-    files = data.get("files")
-    if not isinstance(files, dict):
-        return {}
-    if not all(isinstance(v, str) for v in files.values()):
-        return {}
-    return {k: v for k, v in files.items() if _valid_rel(k)}
+    return {k: v for k, v in files.items() if _safe(k)}
 
 
-def _walk(root):
-    found = []
-    for dirpath, _dirs, files in os.walk(root):
+def _walk(directory):
+    found = {}
+    for root, _dirs, files in os.walk(directory):
         for name in files:
-            full = os.path.join(dirpath, name)
-            found.append(os.path.relpath(full, root).replace(os.sep, "/"))
-    return sorted(found)
+            full = os.path.join(root, name)
+            found[os.path.relpath(full, directory).replace(os.sep, "/")] = full
+    return found
 
 
-def _full(out, rel):
-    return os.path.join(out, *rel.split("/"))
+def _report_failure(what, result):
+    lines = ["factpull: dmt %s export failed (exit %s)" % (what, _get(result, "exit_code"))]
+    diagnostics = _get(result, "diagnostics")
+    for d in diagnostics:
+        lines.append(
+            "  %s:%s: %s %s: %s"
+            % (_get(d, "path"), _get(d, "line"), _get(d, "severity"), _get(d, "code"), _get(d, "message"))
+        )
+    if not diagnostics:
+        for line in _get(result, "stderr").splitlines():
+            if line:
+                lines.append("  " + line)
+    sys.stderr.write("".join(l + "\n" for l in lines))
+    return 1
 
 
-def _sync(t, out, default_out):
-    manifest_path = os.path.join(out, MANIFEST_NAME)
-    upgrade = default_out and not os.path.exists(manifest_path)
-    manifest = _read_manifest(manifest_path)
+def _dbt_files(out, tmp, upgrade):
+    manifest = {} if upgrade else _read_manifest(os.path.join(out, MANIFEST))
+    new = _walk(tmp)
 
     def is_factpulls(rel):
-        full = _full(out, rel)
-        return rel in manifest and os.path.isfile(full) and _sha(full) == manifest[rel]
-
-    new_files = _walk(t)
-    new_set = set(new_files)
+        target = os.path.join(out, rel)
+        return rel in manifest and os.path.isfile(target) and _sha256(target) == manifest[rel]
 
     if not upgrade:
-        conflicts = [
-            r for r in new_files
-            if os.path.exists(_full(out, r)) and not is_factpulls(r)
-        ]
+        conflicts = sorted(
+            rel for rel in new if os.path.exists(os.path.join(out, rel)) and not is_factpulls(rel)
+        )
         if conflicts:
-            _err(
-                f"factpull: not replacing files in {out} that Factpull did not write "
-                f"or that changed since: {', '.join(sorted(conflicts))}"
+            sys.stderr.write(
+                "factpull: not replacing files in %s that Factpull did not write or that changed since: %s\n"
+                % (out, ", ".join(conflicts))
             )
             return 3
+
+    hashes = {}
+    for rel, src in new.items():
+        target = os.path.join(out, rel)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        shutil.copyfile(src, target)
+        hashes[rel] = _sha256(target)
 
     kept = []
     not_removed = []
     removed = []
     if upgrade:
-        not_removed = [r for r in _walk(out) if r not in new_set]
+        not_removed = [rel for rel in _walk(out) if rel not in new]
     else:
         for rel in manifest:
-            if rel in new_set:
+            if rel in new:
                 continue
-            full = _full(out, rel)
+            target = os.path.join(out, rel)
             if is_factpulls(rel):
-                os.remove(full)
+                os.remove(target)
                 removed.append(rel)
-                d = os.path.dirname(full)
+                d = os.path.dirname(target)
                 while d != out and not os.listdir(d):
                     os.rmdir(d)
                     d = os.path.dirname(d)
-            elif os.path.exists(full):
+            elif os.path.exists(target):
                 kept.append(rel)
 
-    hashes = {}
-    for rel in new_files:
-        src = _full(t, rel)
-        dest = _full(out, rel)
-        os.makedirs(os.path.dirname(dest), exist_ok=True)
-        shutil.copyfile(src, dest)
-        hashes[rel] = _sha(src)
+    with open(os.path.join(out, MANIFEST), "w", encoding="utf-8") as f:
+        f.write(json.dumps({"files": hashes}, sort_keys=True, indent=2) + "\n")
 
-    with open(manifest_path, "w", encoding="utf-8") as f:
-        f.write(json.dumps({"files": hashes}, indent=2, sort_keys=True) + "\n")
-
-    print(f"Wrote {out}")
-    for rel in sorted(kept):
-        print(f"Kept {rel}: changed since Factpull wrote it")
-    for rel in sorted(not_removed):
-        print(f"Not removed {rel}: written before Factpull kept a manifest")
+    lines = ["Wrote %s" % out]
+    lines += ["Kept %s: changed since Factpull wrote it" % rel for rel in sorted(kept)]
+    lines += [
+        "Not removed %s: no manifest yet to tell whether Factpull wrote it" % rel
+        for rel in sorted(not_removed)
+    ]
     if removed:
-        print(f"Removed {len(removed)} file(s) no longer exported: {', '.join(sorted(removed))}")
+        lines.append("Removed %d file(s) no longer exported: %s" % (len(removed), ", ".join(sorted(removed))))
+    sys.stdout.write("".join(l + "\n" for l in lines))
     return 0
 
 
 def main(argv, *, repo_root="."):
     parsed = _parse(argv)
     if parsed is None:
-        _err(USAGE)
+        sys.stderr.write(USAGE)
         return 3
     what, opts = parsed
 
-    fpc = _load(repo_root, "fp-config")
-    dr = _load(repo_root, "dmt-runner")
+    fp_config = _load(repo_root, "fp-config")
+    dmt_runner = _load(repo_root, "dmt-runner")
 
     try:
-        workspace = fpc.find_workspace(opts.get("--workspace", os.getcwd()))
-        config = fpc.load_config(workspace)
-    except fpc.ConfigError as e:
-        _err(f"factpull: {e}")
+        workspace = fp_config.find_workspace(opts.get("--workspace", os.getcwd()))
+        config = fp_config.load_config(workspace)
+    except fp_config.ConfigError as e:
+        sys.stderr.write("factpull: %s\n" % e)
         return 3
 
     project_dir = _get(_get(config, "output"), "project_dir")
     if not os.path.isfile(os.path.join(project_dir, "dmt_project.yml")):
-        _err(f"factpull: no model at {project_dir}; run factpull build first")
+        sys.stderr.write("factpull: no model at %s; run factpull build first\n" % project_dir)
         return 3
 
     fmt = opts.get("--format", "mermaid")
     if "--out" in opts:
-        path = os.path.abspath(opts["--out"])
+        out = os.path.abspath(opts["--out"])
     elif what == "erd":
-        path = os.path.join(workspace, "exports", "erd." + EXTENSIONS[fmt])
+        out = os.path.join(workspace, "exports", "erd." + EXTENSIONS[fmt])
     else:
-        path = os.path.join(workspace, "exports", "dbt")
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    if what == "dbt":
-        os.makedirs(path, exist_ok=True)
+        out = os.path.join(workspace, "exports", "dbt")
 
     dmt_command = os.environ.get(DMT_ENV, "dmt")
 
     if what == "erd":
+        os.makedirs(os.path.dirname(out), exist_ok=True)
         try:
-            result = dr.run_dmt(
+            result = dmt_runner.run_dmt(
                 project_dir,
-                ["erd", "export", "--format", fmt, "--out", path],
+                ["erd", "export", "--format", fmt, "--out", out],
                 dmt_command=dmt_command,
             )
-        except dr.DmtNotFound as e:
-            _err(f"factpull: {e}")
+        except dmt_runner.DmtNotFound as e:
+            sys.stderr.write("factpull: %s\n" % e)
             return 3
         if not _get(result, "ok"):
-            _report_failure("erd", result)
-            return 1
-        print(f"Wrote {path}")
+            return _report_failure("erd", result)
+        sys.stdout.write("Wrote %s\n" % out)
         return 0
 
-    t = tempfile.mkdtemp()
+    os.makedirs(out, exist_ok=True)
+    upgrade = "--out" not in opts and not os.path.exists(os.path.join(out, MANIFEST))
+    tmp = tempfile.mkdtemp()
     try:
-        args = ["dbt", "export", "--out", t]
-        if opts.get("--contracts"):
+        args = ["dbt", "export", "--out", tmp]
+        if "--contracts" in opts:
             args.append("--contracts")
         try:
-            result = dr.run_dmt(project_dir, args, dmt_command=dmt_command)
-        except dr.DmtNotFound as e:
-            _err(f"factpull: {e}")
+            result = dmt_runner.run_dmt(project_dir, args, dmt_command=dmt_command)
+        except dmt_runner.DmtNotFound as e:
+            sys.stderr.write("factpull: %s\n" % e)
             return 3
         if not _get(result, "ok"):
-            _report_failure("dbt", result)
-            return 1
-        return _sync(t, path, "--out" not in opts)
+            return _report_failure("dbt", result)
+        return _dbt_files(out, tmp, upgrade)
     finally:
-        shutil.rmtree(t, ignore_errors=True)
+        shutil.rmtree(tmp, ignore_errors=True)
