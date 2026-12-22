@@ -10,6 +10,7 @@ class ProvenanceRow
 convert(text: str | None, logical_type: str) -> object
 load(target: str, duckdb_path: str, postgres_url: str, schema: str, batches: list[RowBatch], *, repo_root: str = ".") -> dict[str, int]
 empty_tables(postgres_url: str, schema: str, changed: list[str], tables: list[str], *, repo_root: str = ".") -> list[str]
+carry_audit(previous_path: str, next_path: str, *, repo_root: str = ".") -> int
 PROVENANCE_TABLE = "factpull_provenance"
 class LoadError(Exception)
 ```
@@ -135,3 +136,13 @@ transaction on `postgres_url`:
 
 A failure to connect or any database error raises `LoadError` whose
 message contains the database's message, and changes nothing.
+
+## Carrying dmt's audit history
+
+DuckDB only. When `previous_path` and `next_path` both have a table
+`main.dmt_audit`, insert into `next_path`'s, in one transaction, the
+rows of `previous_path`'s (attached read-only, never changed) whose
+`invocation_id` it lacks, with the columns both have, by name, in
+`started_at` order; return how many. Otherwise, or when `previous_path`
+does not exist, change nothing and return `0`. Any database error raises
+`LoadError` with the database's message and changes nothing.

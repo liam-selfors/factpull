@@ -16,7 +16,15 @@ Loads rows into the tables dmt deployed, converting each text cell to its field'
 
 ## Rationale
 
-Follows `D3`.
+Follows `D3`. `carry_audit` exists because a DuckDB build loads into a
+new file and swaps it in (D7). Every table Factpull builds is a
+projection of the sources and is rebuilt (D4), and objects a person adds
+are not kept (D7). `main.dmt_audit` is neither: it is dmt's record of
+each apply, with the manifest applied, so it is the database's own
+history and carries over. It is copied after the build's own apply, not
+before, because `dmt plan` reads the previous manifest from it, and a
+new file must be planned from scratch. `main.dmt_deploy_lock` holds only
+a transient lock and is not carried.
 
 ## Scope
 
