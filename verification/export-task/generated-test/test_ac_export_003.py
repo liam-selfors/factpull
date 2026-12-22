@@ -1,8 +1,4 @@
-# hotdocs-criterion: sha256:91122af7fbe64ee843e953206b8c0cc9bb105c74f6b4cb8274619d9ba768af90
-"""AC-EXPORT-003: main prints the documented error lines and returns the
-documented exit codes for a missing project, a failing dmt command and a
-dmt command that cannot be found."""
-
+# hotdocs-criterion: sha256:5144a7c35a42f18e42731385a4366188490d9668120e860eaf406d24fe6e9489
 import os
 import stat
 import sys
@@ -10,114 +6,108 @@ import sys
 import export_task
 
 
-def make_workspace(tmp_path, with_project=True):
-    w = tmp_path / "w"
+def _make_workspace(tmp_path, with_project):
+    w = tmp_path / "ws"
     w.mkdir()
     (w / "factpull.toml").write_text("", encoding="utf-8")
     if with_project:
         model = w / "model"
         model.mkdir()
         (model / "dmt_project.yml").write_text("", encoding="utf-8")
-    return str(w)
+    return w
 
 
-def make_fake_dmt(tmp_path, body_lines):
-    log_path = str(tmp_path / "dmt.log")
-    script_path = str(tmp_path / "fake_dmt")
-    lines = [
-        "#!" + sys.executable,
-        "import sys",
-        "args = sys.argv[1:]",
-        "with open(" + repr(log_path) + ", 'a', encoding='utf-8') as f:",
-        "    f.write(' '.join(args) + '\\n')",
-    ]
-    lines.extend(body_lines)
-    source = "\n".join(lines) + "\n"
-    with open(script_path, "w", encoding="utf-8") as f:
-        f.write(source)
-    mode = os.stat(script_path).st_mode
-    os.chmod(script_path, mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-    return script_path, log_path
+def _make_repo_root(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    return str(repo)
 
 
-def read_log(log_path):
-    if not os.path.exists(log_path):
-        return []
-    with open(log_path, encoding="utf-8") as f:
-        return [line for line in f.read().splitlines() if line]
+def _make_fake_dmt(tmp_path, stdout_text, stderr_text, exit_code):
+    log = tmp_path / "dmt.log"
+    script = tmp_path / "fake_dmt"
+    src = (
+        "#!" + sys.executable + "\n"
+        + "import sys\n"
+        + "log = " + repr(str(log)) + "\n"
+        + "with open(log, 'a', encoding='utf-8') as f:\n"
+        + "    f.write(' '.join(sys.argv[1:]) + '\\n')\n"
+        + "sys.stdout.write(" + repr(stdout_text) + ")\n"
+        + "sys.stdout.flush()\n"
+        + "sys.stderr.write(" + repr(stderr_text) + ")\n"
+        + "sys.stderr.flush()\n"
+        + "sys.exit(" + repr(exit_code) + ")\n"
+    )
+    script.write_text(src, encoding="utf-8")
+    script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return str(script), log
 
 
-def test_no_model_directory_returns_3(tmp_path, monkeypatch, capsys):
-    w = make_workspace(tmp_path, with_project=False)
-    script, log_path = make_fake_dmt(tmp_path, ["sys.exit(0)"])
+def test_no_model_returns_3(tmp_path, monkeypatch, capsys):
+    w = _make_workspace(tmp_path, with_project=False)
+    repo_root = _make_repo_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    script, log = _make_fake_dmt(tmp_path, "", "", 0)
     monkeypatch.setenv("FACTPULL_DMT", script)
 
-    code = export_task.main(["export", "erd", "--workspace", w])
+    rc = export_task.main(["export", "erd", "--workspace", str(w)], repo_root=repo_root)
     captured = capsys.readouterr()
 
-    assert code == 3
-    expected = (
-        "factpull: no model at "
-        + os.path.join(w, "model")
-        + "; run factpull build first\n"
-    )
-    assert captured.err == expected
-    assert read_log(log_path) == []
+    project_dir = os.path.join(os.path.abspath(str(w)), "model")
+    assert rc == 3
+    assert captured.err == "factpull: no model at " + project_dir + "; run factpull build first\n"
+    assert not log.exists()
 
 
-def test_erd_failure_with_diagnostic_returns_1(tmp_path, monkeypatch, capsys):
-    w = make_workspace(tmp_path)
-    script, log_path = make_fake_dmt(
-        tmp_path,
-        [
-            "sys.stdout.write(" + repr("models/factpull.yml:3: error E104: bad thing\n") + ")",
-            "sys.stdout.flush()",
-            "sys.exit(1)",
-        ],
+def test_erd_dmt_failure_with_diagnostic(tmp_path, monkeypatch, capsys):
+    w = _make_workspace(tmp_path, with_project=True)
+    repo_root = _make_repo_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    script, log = _make_fake_dmt(
+        tmp_path, "models/factpull.yml:3: error E104: bad thing\n", "", 1
     )
     monkeypatch.setenv("FACTPULL_DMT", script)
 
-    code = export_task.main(["export", "erd", "--workspace", w])
+    rc = export_task.main(["export", "erd", "--workspace", str(w)], repo_root=repo_root)
     captured = capsys.readouterr()
 
-    assert code == 1
+    assert rc == 1
     assert captured.err == (
         "factpull: dmt erd export failed (exit 1)\n"
         "  models/factpull.yml:3: error E104: bad thing\n"
     )
-    log = read_log(log_path)
-    assert len(log) == 1
-    assert log[0].startswith("erd export")
+    assert log.exists()
+    lines = log.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 1
+    assert lines[0].startswith("erd export")
 
 
-def test_dbt_failure_with_stderr_returns_1(tmp_path, monkeypatch, capsys):
-    w = make_workspace(tmp_path)
-    script, log_path = make_fake_dmt(
-        tmp_path,
-        [
-            "sys.stderr.write(" + repr("boom\n") + ")",
-            "sys.stderr.flush()",
-            "sys.exit(3)",
-        ],
-    )
+def test_dbt_dmt_failure_with_stderr(tmp_path, monkeypatch, capsys):
+    w = _make_workspace(tmp_path, with_project=True)
+    repo_root = _make_repo_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    script, log = _make_fake_dmt(tmp_path, "", "boom\n", 3)
     monkeypatch.setenv("FACTPULL_DMT", script)
 
-    code = export_task.main(["export", "dbt", "--workspace", w])
+    rc = export_task.main(["export", "dbt", "--workspace", str(w)], repo_root=repo_root)
     captured = capsys.readouterr()
 
-    assert code == 1
+    assert rc == 1
     assert captured.err == "factpull: dmt dbt export failed (exit 3)\n  boom\n"
-    log = read_log(log_path)
-    assert len(log) == 1
-    assert log[0].startswith("dbt export")
+    assert log.exists()
+    lines = log.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 1
+    assert lines[0].startswith("dbt export")
 
 
 def test_dmt_not_found_returns_3(tmp_path, monkeypatch, capsys):
-    w = make_workspace(tmp_path)
+    w = _make_workspace(tmp_path, with_project=True)
+    repo_root = _make_repo_root(tmp_path)
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("FACTPULL_DMT", "/no/such/dmt")
 
-    code = export_task.main(["export", "erd", "--workspace", w])
+    rc = export_task.main(["export", "erd", "--workspace", str(w)], repo_root=repo_root)
     captured = capsys.readouterr()
 
-    assert code == 3
+    assert rc == 3
     assert captured.err.startswith("factpull: ")

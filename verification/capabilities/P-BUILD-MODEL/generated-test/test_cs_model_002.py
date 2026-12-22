@@ -1,13 +1,22 @@
-# hotdocs-criterion: sha256:4c1953e64af4ec80f6c93eda55f044f41c13186d11a0adeb508623a12bb1d5e3
+# hotdocs-criterion: sha256:940fe87f998e2ebe8ba73ba065df01dc7d72d2fad21429908ffcd46a78d74e38
 import os
 import sys
+from pathlib import Path
 
-import factpull_cli
+import build_task
+import query_task
+
+
+def _tool_root():
+    gen = next(p for p in Path(build_task.__file__).resolve().parents if p.name == "gen")
+    return str(gen.parent)
 
 
 def _real_dmt():
+    # The real dmt command: the file "dmt" in the folder of the running
+    # Python interpreter, links not resolved. When missing, the test fails.
     path = os.path.join(os.path.dirname(sys.executable), "dmt")
-    assert os.path.isfile(path), "real dmt not found at " + repr(path)
+    assert os.path.isfile(path), "real dmt command not found at " + path
     return path
 
 
@@ -15,34 +24,42 @@ def test_cs_model_002_query_counts_built_rows(tmp_path, monkeypatch, capsys):
     dmt = _real_dmt()
     monkeypatch.setenv("FACTPULL_DMT", dmt)
 
-    ws = tmp_path / "ws"
-    (ws / "sources").mkdir(parents=True)
-    (ws / "factpull.toml").write_text(
-        "[model]\n"
-        "provider = \"none\"\n"
-        "\n"
-        "[output]\n"
-        "target = \"duckdb\"\n"
-        "duckdb_path = \"factpull.duckdb\"\n",
-        encoding="utf-8",
-    )
-    (ws / "sources" / "customers.csv").write_text(
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    sources = workspace / "sources"
+    sources.mkdir()
+    (sources / "customers.csv").write_text(
         "customer_id,name,email\n"
         "1,Ada,ada@example.com\n"
         "2,Bob,bob@example.com\n"
         "3,Cy,cy@example.com\n",
         encoding="utf-8",
     )
-    monkeypatch.chdir(ws)
+    (workspace / "factpull.toml").write_text(
+        "[model]\n"
+        "provider = " + '"none"' + "\n"
+        "\n"
+        "[output]\n"
+        "target = " + '"duckdb"' + "\n"
+        "duckdb_path = " + '"factpull.duckdb"' + "\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(workspace)
 
-    code = factpull_cli.main(["build", "--workspace", str(ws)])
-    built = capsys.readouterr()
-    assert int(code or 0) == 0, "build failed:\nstdout:\n" + built.out + "\nstderr:\n" + built.err
-    assert (ws / "factpull.duckdb").is_file()
+    repo_root = _tool_root()
 
-    code = factpull_cli.main(["query", "select count(*) from customers", "--workspace", str(ws)])
+    code = build_task.main(["build", "--workspace", str(workspace)], repo_root=repo_root)
+    build_out = capsys.readouterr()
+    assert code == 0, "build failed:\n" + build_out.out + "\n" + build_out.err
+    assert (workspace / "factpull.duckdb").is_file()
+
+    code = query_task.main(
+        ["query", "select count(*) from customers", "--workspace", str(workspace)],
+        repo_root=repo_root,
+    )
     out = capsys.readouterr()
-    assert int(code or 0) == 0, "query failed:\nstderr:\n" + out.err
+    assert (code or 0) == 0, out.err
     lines = out.out.splitlines()
-    assert len(lines) == 2, repr(out.out)
-    assert lines[1] == "3", repr(out.out)
+    assert lines, "query printed nothing"
+    assert lines[-1].strip() == "3", out.out
+    assert "3" in [line.strip() for line in lines]

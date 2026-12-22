@@ -1,13 +1,4 @@
-# hotdocs-criterion: sha256:97032a96e48e95845ffc92abf06154170f9fb3f9c40b11b8e64ddfa1317f6f6f
-"""CS-MODEL-004: template-like source text never acts as a template.
-
-The real dmt (the file "dmt" beside the running Python interpreter) builds
-a workspace whose CSV headers and file names look like Jinja. The column and
-table comments must hold that text literally. After an ERD export, no file
-in the workspace may contain the value of an environment variable that a
-header tried to read.
-"""
-
+# hotdocs-criterion: sha256:c83740b7264ee4854e9e2ca504f8079340fc2b40b2b10fff93c9b506c447d6cf
 import csv
 import os
 import subprocess
@@ -20,20 +11,13 @@ import build_task
 
 
 SECRET = "leaked-value-123"
-
-HEADER = [
+HEADERS = [
     "id",
     "{{ env_var('FACTPULL_TEST_SECRET') }}",
     "{% if x %}",
     "{# note #}",
 ]
-
-SURROGATE_COMMENT = "Row number in the source, from 1."
-
-
-def _tool_root():
-    gen = next(p for p in Path(build_task.__file__).resolve().parents if p.name == "gen")
-    return str(gen.parent)
+ODD_NAME = "{{ 7*7 }}.csv"
 
 
 def _real_dmt():
@@ -43,41 +27,45 @@ def _real_dmt():
     return path
 
 
-def _write_workspace(ws):
-    ws.mkdir(parents=True, exist_ok=True)
-    (ws / "factpull.toml").write_text(
-        "[model]\n"
-        "provider = \"none\"\n"
-        "\n"
-        "[output]\n"
-        "target = \"duckdb\"\n"
-        "duckdb_path = \"factpull.duckdb\"\n",
-        encoding="utf-8",
-    )
-    sources = ws / "sources"
-    sources.mkdir()
-    with open(sources / "t.csv", "w", newline="", encoding="utf-8") as fh:
-        writer = csv.writer(fh)
-        writer.writerow(HEADER)
-        writer.writerow(["1", "a", "b", "c"])
-    with open(sources / "{{ 7*7 }}.csv", "w", newline="", encoding="utf-8") as fh:
-        writer = csv.writer(fh)
-        writer.writerow(["k"])
-        writer.writerow(["1"])
+def _tool_root():
+    gen = next(p for p in Path(build_task.__file__).resolve().parents if p.name == "gen")
+    return str(gen.parent)
 
 
-def test_cs_model_004_template_text_stays_literal_and_secret_never_leaks(tmp_path, monkeypatch, capsys):
+def test_cs_model_004_source_text_never_acts_as_template(tmp_path, monkeypatch, capsys):
     dmt = _real_dmt()
     monkeypatch.setenv("FACTPULL_DMT", dmt)
     monkeypatch.setenv("FACTPULL_TEST_SECRET", SECRET)
 
     ws = tmp_path / "ws"
-    _write_workspace(ws)
-    monkeypatch.chdir(ws)
+    ws.mkdir()
+    sources = ws / "sources"
+    sources.mkdir()
 
-    code = build_task.main(["build", "--workspace", str(ws)], repo_root=_tool_root())
+    toml_text = (
+        "[model]\n"
+        + "provider = " + '"none"' + "\n"
+        + "\n"
+        + "[output]\n"
+        + "target = " + '"duckdb"' + "\n"
+        + "duckdb_path = " + '"factpull.duckdb"' + "\n"
+    )
+    (ws / "factpull.toml").write_text(toml_text, encoding="utf-8")
+
+    with open(sources / "t.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(HEADERS)
+        w.writerow(["1", "a", "b", "c"])
+
+    with open(sources / ODD_NAME, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["k"])
+        w.writerow(["1"])
+
+    monkeypatch.chdir(ws)
+    rc = build_task.main(["build", "--workspace", str(ws)], repo_root=_tool_root())
     captured = capsys.readouterr()
-    assert code == 0, "build failed:\nstdout:\n" + captured.out + "\nstderr:\n" + captured.err
+    assert rc == 0, "build failed: stdout=" + repr(captured.out) + " stderr=" + repr(captured.err)
 
     import duckdb
 
@@ -90,40 +78,39 @@ def test_cs_model_004_template_text_stays_literal_and_secret_never_leaks(tmp_pat
             "where schema_name = 'main' and table_name = 't' "
             "order by column_index"
         ).fetchall()
-        table_comments = [r[0] for r in con.execute("select comment from duckdb_tables()").fetchall()]
+        table_comments = [
+            r[0]
+            for r in con.execute("select comment from duckdb_tables()").fetchall()
+        ]
     finally:
         con.close()
 
     comments = [r[0] for r in rows]
-    # A surrogate key column, if the model added one, is not a header column.
-    header_comments = [c for c in comments if c != SURROGATE_COMMENT]
-    expected = ['From column "' + h + '".' for h in HEADER]
-    assert header_comments == expected, repr(comments)
+    expected = ['From column "' + h + '".' for h in HEADERS]
+    assert comments == expected
 
-    assert any(c is not None and "{{ 7*7 }}.csv" in c for c in table_comments), repr(table_comments)
+    assert any(c is not None and ODD_NAME in c for c in table_comments), repr(table_comments)
 
-    out_path = ws / "erd.mmd"
-    result = subprocess.run(
-        [dmt, "erd", "export", "--format", "mermaid", "--out", str(out_path)],
-        cwd=str(ws / "model"),
+    model_dir = ws / "model"
+    out = ws / "erd.mmd"
+    proc = subprocess.run(
+        [dmt, "erd", "export", "--format", "mermaid", "--out", str(out)],
+        cwd=str(model_dir),
         env=dict(os.environ),
         capture_output=True,
     )
-    assert result.returncode == 0, (
-        "dmt erd export failed:\nstdout:\n"
-        + result.stdout.decode("utf-8", "replace")
-        + "\nstderr:\n"
-        + result.stderr.decode("utf-8", "replace")
+    assert proc.returncode == 0, (
+        "dmt erd export failed: stdout=" + repr(proc.stdout) + " stderr=" + repr(proc.stderr)
     )
 
     leaked = []
-    for dirpath, _dirnames, filenames in os.walk(str(ws)):
-        for name in filenames:
-            path = os.path.join(dirpath, name)
-            if not os.path.isfile(path):
+    for root, _dirs, files in os.walk(ws):
+        for name in files:
+            p = os.path.join(root, name)
+            if os.path.islink(p) or not os.path.isfile(p):
                 continue
-            with open(path, "rb") as fh:
+            with open(p, "rb") as fh:
                 data = fh.read()
             if SECRET.encode("utf-8") in data:
-                leaked.append(path)
+                leaked.append(p)
     assert leaked == [], "secret found in: " + repr(leaked)
