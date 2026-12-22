@@ -1,18 +1,10 @@
-# hotdocs-criterion: sha256:41263d1f761edf9288c65237fc9e0db056b71779369921576368e49d93c73db8
-"""CS-MODEL-001: factpull build infers a foreign key and the real dmt's tests pass."""
-
+# hotdocs-criterion: sha256:5953372ca348410a1e8197605e78804174a2757fa5699808434f423d165c2bb8
 import os
 import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
 import build_task
-
-
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def _tool_root():
@@ -22,66 +14,71 @@ def _tool_root():
 
 def _real_dmt():
     path = os.path.join(os.path.dirname(sys.executable), "dmt")
-    if not os.path.isfile(path):
-        pytest.fail("the real dmt command is missing: " + path)
+    assert os.path.isfile(path), "real dmt command missing at " + path
+    assert os.access(path, os.X_OK), "real dmt command not executable at " + path
     return path
 
 
-def _write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+def _field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def test_cs_model_001_build_with_real_dmt(tmp_path, monkeypatch, capsys):
+def _write_workspace(ws):
+    (ws / "sources").mkdir(parents=True)
+    toml = (
+        "[sources]\n"
+        "paths = [\"sources\"]\n"
+        "\n"
+        "[model]\n"
+        "provider = \"none\"\n"
+        "\n"
+        "[output]\n"
+        "target = \"duckdb\"\n"
+        "duckdb_path = \"factpull.duckdb\"\n"
+    )
+    (ws / "factpull.toml").write_text(toml, encoding="utf-8")
+
+    customers = ["customer_id,name,email"]
+    names = ["Alice Adams", "Bob Brown", "Carol Clark", "Dan Davis", "Eve Evans", "Frank Fox"]
+    for i, name in enumerate(names, start=1):
+        email = name.split()[0].lower() + "@example.com"
+        customers.append(str(i) + "," + name + "," + email)
+    (ws / "sources" / "customers.csv").write_text("\n".join(customers) + "\n", encoding="utf-8")
+
+    orders = ["order_id,customer_id,total"]
+    order_customers = [1, 2, 2, 3, 1, 4, 5, 3, 6, 2]
+    totals = ["10.50", "20.00", "7.25", "99.99", "15.00", "42.10", "3.50", "60.00", "12.75", "8.40"]
+    for i, (cid, total) in enumerate(zip(order_customers, totals), start=101):
+        orders.append(str(i) + "," + str(cid) + "," + total)
+    (ws / "sources" / "orders.csv").write_text("\n".join(orders) + "\n", encoding="utf-8")
+
+
+def test_cs_model_001_build_writes_foreign_key_and_dmt_tests_pass(tmp_path, monkeypatch, capsys):
+    import yaml
+
     dmt = _real_dmt()
     monkeypatch.setenv("FACTPULL_DMT", dmt)
 
     ws = tmp_path / "ws"
     ws.mkdir()
-    _write(
-        ws / "factpull.toml",
-        "[model]\n"
-        + "provider = " + '"none"' + "\n"
-        + "\n"
-        + "[output]\n"
-        + "target = " + '"duckdb"' + "\n"
-        + "duckdb_path = " + '"factpull.duckdb"' + "\n",
-    )
-    _write(
-        ws / "sources" / "customers.csv",
-        "customer_id,name,email\n"
-        "1,Ann,ann@example.com\n"
-        "2,Bob,bob@example.com\n"
-        "3,Cy,cy@example.com\n"
-        "4,Dee,dee@example.com\n",
-    )
-    _write(
-        ws / "sources" / "orders.csv",
-        "order_id,customer_id,total\n"
-        "10,1,9.50\n"
-        "11,2,20.00\n"
-        "12,1,5.25\n"
-        "13,3,7.00\n",
-    )
+    _write_workspace(ws)
+    monkeypatch.chdir(ws)
 
     code = build_task.main(["build", "--workspace", str(ws)], repo_root=_tool_root())
     captured = capsys.readouterr()
-    assert code == 0, "stdout:\n" + captured.out + "\nstderr:\n" + captured.err
-
-    import yaml
+    assert code == 0, "build failed:\nstdout:\n" + captured.out + "\nstderr:\n" + captured.err
 
     model_file = ws / "model" / "models" / "factpull.yml"
     assert model_file.is_file()
     doc = yaml.safe_load(model_file.read_text(encoding="utf-8"))
     entities = doc["entities"]
     by_name = {e["name"]: e for e in entities}
-    assert "customers" in by_name
-    assert "orders" in by_name
+    assert "customers" in by_name, list(by_name)
+    assert "orders" in by_name, list(by_name)
 
-    orders = by_name["orders"]
-    fks = orders.get("foreign_keys")
+    fks = by_name["orders"].get("foreign_keys")
     assert isinstance(fks, list)
-    assert len(fks) == 1
+    assert len(fks) == 1, fks
     fk = fks[0]
     assert fk["columns"] == ["customer_id"]
     assert fk["references"] == "ref('customers')"
@@ -96,7 +93,5 @@ def test_cs_model_001_build_with_real_dmt(tmp_path, monkeypatch, capsys):
         errors="replace",
         timeout=600,
     )
-    assert result.returncode == 0, "stdout:\n" + result.stdout + "\nstderr:\n" + result.stderr
-    assert "0 failed, 0 errored" in result.stdout, (
-        "stdout:\n" + result.stdout + "\nstderr:\n" + result.stderr
-    )
+    assert result.returncode == 0, "dmt test failed:\n" + result.stdout + "\n" + result.stderr
+    assert "0 failed, 0 errored" in result.stdout, result.stdout + "\n" + result.stderr
