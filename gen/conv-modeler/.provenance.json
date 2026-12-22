@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:f1c8fd29fc95a2582039ba829731d6dd1ca41001a8a1a781c89f747b400f0462",
+  "spec_bundle_hash": "sha256:c8bfc765bbc3df572a0c41a78970fad58af129b6474f633b8cdd3c6a2af8f8f5",
   "spec_bundle_parts": {
-    "spec": "sha256:4d28e5ede60436d49d12fcca3f23f5559e10727b913620e35e5dc0663f41a226",
-    "dependency_code": "sha256:00ba5640eedd2638565727ec477b717908577934744d44a71d0cde4a92bf63e2"
+    "spec": "sha256:1ae3b24c26de8968823c149697a7abe82a8be42c7ba9ea832166b0b01edf1797",
+    "dependency_code": "sha256:e8499fe4e23a320164dd5b64d1c8b2939effed26ff8420c659b12086ad7d72be"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T00:21:21Z",
+  "generated_at": "2026-12-22T00:39:59Z",
   "verification_run_id": "conv-modeler-attempt-10",
   "verification_report": {
     "component_id": "comp-conv-modeler",
@@ -134,7 +134,7 @@
             "packaging": "26.4",
             "pluggy": "1.7.0",
             "protobuf": "7.37.1",
-            "psycopg": "3.3.9",
+            "psycopg": "3.3.10",
             "pygments": "2.21.0",
             "pypdf": "7.4.2",
             "pytest": "9.2.0",
@@ -164,7 +164,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
@@ -244,7 +244,7 @@
           "packaging": "26.4",
           "pluggy": "1.7.0",
           "protobuf": "7.37.1",
-          "psycopg": "3.3.9",
+          "psycopg": "3.3.10",
           "pygments": "2.21.0",
           "pypdf": "7.4.2",
           "pytest": "9.2.0",

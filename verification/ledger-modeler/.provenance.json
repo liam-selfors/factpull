@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:ed4a744620e474447be42c11795ff4fa2e5be0032247c41bd9a291810184f69d",
+  "spec_bundle_hash": "sha256:f5b7885afb442bc69ceb23ba5804261926ea88f96767c17e064a5535bbef0c70",
   "spec_bundle_parts": {
-    "spec": "sha256:e325800d96d37cab0b5c82e46e7d1324786243fd66d6b154d43760c36d71f491",
-    "dependency_code": "sha256:00ba5640eedd2638565727ec477b717908577934744d44a71d0cde4a92bf63e2"
+    "spec": "sha256:ee67df067be4d62e9bf5ac60594a98f68cdd662337958d1cb989612429667ebb",
+    "dependency_code": "sha256:e8499fe4e23a320164dd5b64d1c8b2939effed26ff8420c659b12086ad7d72be"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T00:22:06Z",
+  "generated_at": "2026-12-22T00:52:20Z",
   "verification_run_id": "ledger-modeler-attempt-13",
   "verification_report": {
     "component_id": "comp-ledger-modeler",
@@ -120,7 +120,7 @@
             "packaging": "26.4",
             "pluggy": "1.7.0",
             "protobuf": "7.37.1",
-            "psycopg": "3.3.9",
+            "psycopg": "3.3.10",
             "pygments": "2.21.0",
             "pypdf": "7.4.2",
             "pytest": "9.2.0",
@@ -150,7 +150,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
@@ -230,7 +230,7 @@
           "packaging": "26.4",
           "pluggy": "1.7.0",
           "protobuf": "7.37.1",
-          "psycopg": "3.3.9",
+          "psycopg": "3.3.10",
           "pygments": "2.21.0",
           "pypdf": "7.4.2",
           "pytest": "9.2.0",

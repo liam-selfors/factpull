@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:c46ae2690ca20a4fd965131f8619c1e20a644a7a221d9771ac0ed2d25bb975bc",
+  "spec_bundle_hash": "sha256:ee93883fb6c4d11890f71262e83b747a30d60de6ac4bede781df8a53aaac3dd3",
   "spec_bundle_parts": {
-    "spec": "sha256:d756f78878308bc1cb85d98f5d58f46be41497b9752ed7326bcdb4b172e113ea",
-    "dependency_code": "sha256:469f86e7f43a11918d244c9d2b88fc7e4e017a0752673b9dbb63a944c64bfa1c"
+    "spec": "sha256:321878f238e668368ed9501f9647ecb6ec5980317bdb142b265d1e7a7d16ac01",
+    "dependency_code": "sha256:29d2809182e46a6f2ca482b3f535a2dabf1e41e8ec73b62bfe8392302a8ddb95"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T00:08:31Z",
+  "generated_at": "2026-12-22T00:49:02Z",
   "verification_run_id": "eval-task-attempt-1",
   "verification_report": {
     "component_id": "comp-eval-task",
@@ -137,7 +137,7 @@
             "packaging": "26.4",
             "pluggy": "1.7.0",
             "protobuf": "7.37.1",
-            "psycopg": "3.3.9",
+            "psycopg": "3.3.10",
             "pygments": "2.21.0",
             "pypdf": "7.4.2",
             "pytest": "9.2.0",
@@ -247,7 +247,7 @@
           "packaging": "26.4",
           "pluggy": "1.7.0",
           "protobuf": "7.37.1",
-          "psycopg": "3.3.9",
+          "psycopg": "3.3.10",
           "pygments": "2.21.0",
           "pypdf": "7.4.2",
           "pytest": "9.2.0",
