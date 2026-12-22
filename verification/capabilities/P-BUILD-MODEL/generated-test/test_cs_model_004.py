@@ -1,17 +1,23 @@
-# hotdocs-criterion: sha256:8686744c2922bfd3c65c4f0ab37b4c84d1091bb541f0d461c71a291a2073ab37
+# hotdocs-criterion: sha256:50b9b26c9fd5fa5c349c7fd77f85ef6f5fdea4bb62b6afc72ad3319075c5db17
 import csv
 import os
 import subprocess
 import sys
 from pathlib import Path
 
-import pytest
+import duckdb
 
 import build_task
 
 
 SECRET = "leaked-value-123"
-HEADERS = ["id", "{{ env_var('FACTPULL_TEST_SECRET') }}", "{% if x %}", "{# note #}"]
+HEADERS = [
+    "id",
+    "{{ env_var('FACTPULL_TEST_SECRET') }}",
+    "{% if x %}",
+    "{# note #}",
+]
+ODD_NAME = "{{ 7*7 }}.csv"
 
 
 def _tool_root():
@@ -21,89 +27,85 @@ def _tool_root():
 
 def _real_dmt():
     path = os.path.join(os.path.dirname(sys.executable), "dmt")
-    if not os.path.isfile(path):
-        pytest.fail("real dmt command not found at " + repr(path))
+    assert os.path.isfile(path), "the real dmt command is missing at " + repr(path)
+    assert os.access(path, os.X_OK), "the real dmt command is not executable: " + repr(path)
     return path
 
 
-def _write_workspace(ws):
-    ws.mkdir(parents=True, exist_ok=True)
-    toml = (
-        "[sources]\n"
-        + "paths = [\"sources\"]\n"
-        + "\n"
-        + "[model]\n"
-        + "provider = \"none\"\n"
-        + "\n"
-        + "[output]\n"
-        + "target = \"duckdb\"\n"
-        + "duckdb_path = \"factpull.duckdb\"\n"
-    )
-    (ws / "factpull.toml").write_text(toml, encoding="utf-8")
-    sources = ws / "sources"
-    sources.mkdir()
-    with open(sources / "t.csv", "w", encoding="utf-8", newline="") as fh:
-        w = csv.writer(fh)
-        w.writerow(HEADERS)
-        w.writerow(["1", "a", "b", "c"])
-    with open(sources / "{{ 7*7 }}.csv", "w", encoding="utf-8", newline="") as fh:
-        w = csv.writer(fh)
-        w.writerow(["k"])
-        w.writerow(["1"])
-
-
-def test_cs_model_004_source_text_never_acts_as_template(tmp_path, monkeypatch):
+def test_cs_model_004_source_text_never_acts_as_template(tmp_path, monkeypatch, capsys):
     dmt = _real_dmt()
     monkeypatch.setenv("FACTPULL_DMT", dmt)
     monkeypatch.setenv("FACTPULL_TEST_SECRET", SECRET)
 
     ws = tmp_path / "ws"
-    _write_workspace(ws)
+    sources = ws / "sources"
+    sources.mkdir(parents=True)
+    (ws / "factpull.toml").write_text(
+        "[model]\n"
+        "provider = \"none\"\n"
+        "\n"
+        "[output]\n"
+        "target = \"duckdb\"\n"
+        "duckdb_path = \"factpull.duckdb\"\n",
+        encoding="utf-8",
+    )
+
+    with open(sources / "t.csv", "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(HEADERS)
+        writer.writerow(["1", "a", "b", "c"])
+
+    with open(sources / ODD_NAME, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["k"])
+        writer.writerow(["1"])
+
     monkeypatch.chdir(ws)
-
     code = build_task.main(["build", "--workspace", str(ws)], repo_root=_tool_root())
-    assert code == 0
-
-    import duckdb
+    out = capsys.readouterr()
+    assert code == 0, "build failed: stdout=" + repr(out.out) + " stderr=" + repr(out.err)
 
     db_path = ws / "factpull.duckdb"
     assert db_path.is_file()
     con = duckdb.connect(str(db_path), read_only=True)
     try:
-        col_comments = [
-            r[0]
-            for r in con.execute(
-                "select comment from duckdb_columns() "
-                "where table_name = 't' and schema_name = 'main' "
-                "order by column_index"
-            ).fetchall()
-        ]
-        table_comments = [
-            r[0] for r in con.execute("select comment from duckdb_tables()").fetchall()
-        ]
+        col_rows = con.execute(
+            "select comment from duckdb_columns() "
+            "where schema_name = 'main' and table_name = 't' "
+            "order by column_index"
+        ).fetchall()
+        table_rows = con.execute("select comment from duckdb_tables()").fetchall()
     finally:
         con.close()
 
     expected = ['From column "' + h + '".' for h in HEADERS]
-    assert col_comments == expected
-    assert any(c is not None and "{{ 7*7 }}.csv" in c for c in table_comments), table_comments
+    assert [r[0] for r in col_rows] == expected
 
-    out = ws / "erd.mmd"
-    result = subprocess.run(
-        [dmt, "erd", "export", "--format", "mermaid", "--out", str(out)],
-        cwd=str(ws / "model"),
-        env=dict(os.environ),
+    table_comments = [r[0] for r in table_rows if r[0] is not None]
+    assert any(ODD_NAME in c for c in table_comments), repr(table_comments)
+
+    project_dir = ws / "model"
+    erd_out = ws / "erd.mmd"
+    env = dict(os.environ)
+    env["FACTPULL_TEST_SECRET"] = SECRET
+    proc = subprocess.run(
+        [dmt, "erd", "export", "--format", "mermaid", "--out", str(erd_out)],
+        cwd=str(project_dir),
+        env=env,
         capture_output=True,
+        text=True,
+        errors="replace",
     )
-    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert proc.returncode == 0, "dmt erd export failed: stdout=" + repr(proc.stdout) + " stderr=" + repr(proc.stderr)
 
-    secret_bytes = b"leaked-value-123"
-    offenders = []
-    for root, _dirs, files in os.walk(ws):
+    leaks = []
+    for root, _dirs, files in os.walk(str(ws)):
         for name in files:
             path = os.path.join(root, name)
-            if os.path.isfile(path):
-                with open(path, "rb") as fh:
-                    if secret_bytes in fh.read():
-                        offenders.append(path)
-    assert offenders == []
+            if os.path.islink(path) or not os.path.isfile(path):
+                continue
+            with open(path, "rb") as f:
+                data = f.read()
+            if SECRET.encode("utf-8") in data:
+                leaks.append(path)
+    assert leaks == [], "secret leaked into: " + repr(leaks)
