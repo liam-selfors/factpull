@@ -59,3 +59,4 @@ None.
 - DuckDB builds deploy and load into <db>.next and swap it in after the tests, so changed source shapes don't break apply; dmt's own message is shown when it gives no diagnostic (2026-12-21).
 - PostgreSQL tables are emptied before apply when the plan changes them in a way their rows may not survive (D4, 2026-12-21).
 - Workspaces with only tables resolve parties too (2026-12-21).
+- A provenance location for the whole JSON document reads `document root` (2026-12-21).
