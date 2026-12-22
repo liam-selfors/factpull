@@ -16,4 +16,12 @@ Then it returns 0, stdout's first line is
   main.orders_items holds exactly (1, 7, 'A1') and (2, 7, 'B2'), and main.factpull_provenance
   has a row with entity "orders_items", entity_key "2", field "sku", source_id "sources/orders.json",
   location "pointer /data/0/items/1/sku", quote "B2" and confidence 1.0
+
+Given a workspace whose only source is three.json ("{\"name\": \"x\", \"tags\": [\"a\", \"b\"]}"),
+  a fake dmt, and a DuckDB file in which the test has created main.three (three_id INTEGER, name VARCHAR)
+  and main.three_tags (three_id INTEGER, value VARCHAR)
+When main(["build", "--workspace", w]) is called
+Then it returns 0, and main.factpull_provenance has a row with entity "three", entity_key "1", field
+  "three_id" and location "document root", a row with entity "three", field "name" and location
+  "pointer /name", and no row whose location is "pointer "
 ```

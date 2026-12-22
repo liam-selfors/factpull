@@ -56,3 +56,4 @@ None.
 - Log sources load as tables through log-reader and tree-flattener, located by line (2026-12-20).
 - Skips the whole build when no source, the config and the factpull version changed since the last successful build; `--force` rebuilds (2026-12-21).
 - Table provenance locations use the file's own line (delimited) or worksheet row (Excel) (2026-12-21).
+- A provenance location for the whole JSON document reads `document root` (2026-12-21).

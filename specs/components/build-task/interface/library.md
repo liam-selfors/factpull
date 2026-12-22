@@ -114,10 +114,12 @@ row's entry in the table's `lines` (the file's own line or worksheet
 row, so skipped blank lines do not shift it); `quote` the cell
 text; `confidence` `1.0`. For a table from a tree source, `location` is
 `pointer <p>`, `<p>` the cell's pointer in the `FlatTable`
-(`pointer /data/0/items/1/sku`). For the first table of a log source,
+(`pointer /data/0/items/1/sku`), or `document root` when that pointer is
+the empty string, the whole document (a generated key of a record that
+is the document itself). For the first table of a log source,
 `location` is instead `line <n>, field <source_name>`, `<n>` the row's
 `log_line` cell (`line 12, field message`); its other tables use
-`pointer <p>`.
+`pointer <p>`, likewise.
 
 ## Output
 
