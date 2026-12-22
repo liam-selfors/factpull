@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:91d23fffc8ffff266a532959bfcccc0b11f8dee1a3433e5d6b2cf5b8f693bddd",
+  "spec_bundle_hash": "sha256:f1c8fd29fc95a2582039ba829731d6dd1ca41001a8a1a781c89f747b400f0462",
   "spec_bundle_parts": {
-    "spec": "sha256:70f7c213d3d0967406beb7cd5deddd7c832436ccec696abbfe3c90f14f0b53cf",
-    "dependency_code": "sha256:4bca974bf4df27ba2d9ffd6ecfc229231d81e9c3b3b79b7a43a3bfd16c213c48"
+    "spec": "sha256:4d28e5ede60436d49d12fcca3f23f5559e10727b913620e35e5dc0663f41a226",
+    "dependency_code": "sha256:00ba5640eedd2638565727ec477b717908577934744d44a71d0cde4a92bf63e2"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-21T16:35:27Z",
+  "generated_at": "2026-12-22T00:21:21Z",
   "verification_run_id": "conv-modeler-attempt-10",
   "verification_report": {
     "component_id": "comp-conv-modeler",
@@ -169,40 +169,35 @@
   "secret_scan": {
     "scope": "full",
     "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
-    "flagged": true,
-    "matches": [
+    "flagged": false,
+    "matches": [],
+    "allowed": [
       {
         "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
         "file": "specs/components/fact-ledger/acceptance/AC-LED-003.md",
         "line": 14
       },
       {
         "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
         "file": "specs/components/ledger-pipeline/acceptance/AC-LPIPE-001.md",
         "line": 27
       },
       {
         "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
         "file": "verification/fact-ledger/generated-test/test_ac_led_003.py",
         "line": 59
       },
       {
         "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
         "file": "verification/fp-records/generated-test/test_ac_rec_007.py",
         "line": 54
       },
       {
         "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
         "line": 133
       }
     ],
-    "allowed": [],
     "digests": [
       {
         "rule_id": "Hex High Entropy String",
