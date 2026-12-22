@@ -1,12 +1,12 @@
-# hotdocs-criterion: sha256:e31327b8beec0c1ae70f145f2e9eec71ea02cfcb65bfb1320b51e4bbf9387cf1
+# hotdocs-criterion: sha256:03fb2eb89ed802aac9cd7550a7d19e303e96d1cef9e0edbe552bef4f827bc8c9
+import hashlib
 import importlib.util
 import json
 import os
+import re
 import stat
 import sys
 from pathlib import Path
-
-import duckdb
 
 import build_task
 
@@ -23,208 +23,168 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def tool_root():
-    gen = next(p for p in Path(build_task.__file__).resolve().parents if p.name == "gen")
-    return gen.parent
+class _Src:
+    def __init__(self, source_id, path, media_type, content_hash):
+        self.source_id = source_id
+        self.path = path
+        self.media_type = media_type
+        self.content_hash = content_hash
+        self.kind = "text"
+        self.meta = {}
 
 
-def load_dependency(slug):
-    module_name = slug.replace("-", "_")
-    base = tool_root() / "gen" / slug
-    path = base / (module_name + ".py")
-    if not path.is_file():
-        path = base / module_name / "__init__.py"
-    existing = sys.modules.get(module_name)
-    if existing is not None:
-        existing_file = getattr(existing, "__file__", None)
-        if existing_file and Path(existing_file).resolve() == path.resolve():
-            return existing
-    return load_module(str(path), module_name)
-
-
-def make_executable(path):
-    mode = os.stat(path).st_mode
-    os.chmod(path, mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-
-
-def duck_type(logical):
+def _duckdb_type(logical):
     t = logical.strip()
-    if t == "string" or t.startswith("string("):
+    low = t.lower()
+    if low == "string" or low.startswith("string("):
         return "VARCHAR"
-    if t == "bigint":
+    if low == "bigint":
         return "BIGINT"
-    if t.startswith("decimal("):
-        return "DECIMAL" + t[len("decimal"):]
-    if t == "timestamp_tz":
+    m = re.fullmatch(r"decimal\((\d+)\s*,\s*(\d+)\)", low)
+    if m:
+        return "DECIMAL(" + m.group(1) + "," + m.group(2) + ")"
+    if low == "timestamp_tz":
         return "TIMESTAMPTZ"
-    if t == "integer":
+    if low == "integer":
         return "INTEGER"
-    if t == "smallint":
+    if low == "smallint":
         return "SMALLINT"
-    if t == "boolean":
+    if low == "boolean":
         return "BOOLEAN"
-    if t == "date":
+    if low == "date":
         return "DATE"
-    if t == "timestamp":
+    if low == "timestamp":
         return "TIMESTAMP"
-    if t == "float64":
+    if low == "float64":
         return "DOUBLE"
-    if t == "float32":
+    if low == "float32":
         return "REAL"
     return "VARCHAR"
 
 
-def quote_ident(name):
-    return '"' + name.replace('"', '""') + '"'
+def _make_exe(path, text):
+    path.write_text(text, encoding="utf-8")
+    path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
 
-CLAUDE_PAYLOAD = (
-    '{"type": "result", "is_error": false, "structured_output": {"facts": ['
-    '{"kind": "entity", "entity_type": "decision", "entity_name": "ship Friday", '
-    '"quote": "ship Friday", "confidence": 0.9}, '
-    '{"kind": "entity", "entity_type": "risk", "entity_name": "x", '
-    '"quote": "absent", "confidence": 0.9}, '
-    '{"kind": "entity", "entity_type": "risk", "entity_name": "y", '
-    '"quote": "Friday", "confidence": 0.1}]}}'
-)
+def test_ac_build_007(tmp_path, monkeypatch, capsys):
+    import duckdb
 
+    monkeypatch.chdir(tmp_path)
 
-def write_fake_claude(tmp_path):
-    path = tmp_path / "fake_claude.py"
-    src = (
-        "#!" + sys.executable + "\n"
-        "import sys\n"
-        "try:\n"
-        "    if not sys.stdin.isatty():\n"
-        "        sys.stdin.read()\n"
-        "except Exception:\n"
-        "    pass\n"
-        "sys.stdout.write(" + repr(CLAUDE_PAYLOAD) + " + '\\n')\n"
-        "sys.stdout.flush()\n"
-        "sys.exit(0)\n"
-    )
-    path.write_text(src, encoding="utf-8")
-    make_executable(path)
-    return path
-
-
-def write_fake_dmt(tmp_path):
-    path = tmp_path / "fake_dmt.py"
-    log_path = tmp_path / "dmt.log"
-    template = tmp_path / "template.duckdb"
-    src = (
-        "#!" + sys.executable + "\n"
-        "import os\n"
-        "import shutil\n"
-        "import sys\n"
-        "arg = sys.argv[1] if len(sys.argv) > 1 else ''\n"
-        "with open(" + repr(str(log_path)) + ", 'a', encoding='utf-8') as fh:\n"
-        "    fh.write(arg + '\\n')\n"
-        "if arg == 'apply':\n"
-        "    template = " + repr(str(template)) + "\n"
-        "    if os.path.exists(template):\n"
-        "        target = None\n"
-        "        with open('profiles.yml', encoding='utf-8') as fh:\n"
-        "            for line in fh:\n"
-        "                s = line.strip()\n"
-        "                if s.startswith('path:'):\n"
-        "                    v = s[len('path:'):].strip()\n"
-        "                    if len(v) >= 2 and v[0] == \"'\" and v[-1] == \"'\":\n"
-        "                        v = v[1:-1].replace(\"''\", \"'\")\n"
-        "                    elif len(v) >= 2 and v[0] == '\"' and v[-1] == '\"':\n"
-        "                        v = v[1:-1]\n"
-        "                    target = v\n"
-        "                    break\n"
-        "        if target:\n"
-        "            shutil.copyfile(template, target)\n"
-        "if arg == 'test':\n"
-        "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
-        "sys.exit(0)\n"
-    )
-    path.write_text(src, encoding="utf-8")
-    make_executable(path)
-    return path
-
-
-def test_ac_build_007_conversation_counts_and_two_ledger_runs(tmp_path, monkeypatch, capsys):
-    root = tool_root()
-    monkeypatch.chdir(str(root))
-
-    w = tmp_path / "w"
+    # Workspace
+    w = tmp_path / "ws"
     (w / "sources").mkdir(parents=True)
-    (w / "sources" / "standup.vtt").write_bytes(
-        "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Ada>We ship Friday.\n".encode("utf-8")
-    )
+    vtt_bytes = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Ada>We ship Friday.\n".encode("utf-8")
+    vtt_path = w / "sources" / "standup.vtt"
+    vtt_path.write_bytes(vtt_bytes)
     duckdb_path = tmp_path / "out.duckdb"
     toml = (
         "[model]\n"
         "provider = \"anthropic\"\n"
+        "extract_model = \"m\"\n"
+        "\n"
+        "[extract]\n"
+        "passes = 2\n"
         "\n"
         "[output]\n"
         "duckdb_path = " + json.dumps(str(duckdb_path)) + "\n"
     )
     (w / "factpull.toml").write_text(toml, encoding="utf-8")
 
-    claude = write_fake_claude(tmp_path)
-    dmt = write_fake_dmt(tmp_path)
+    # Fake Claude
+    payload = json.dumps({
+        "type": "result",
+        "is_error": False,
+        "structured_output": {"facts": [
+            {"kind": "entity", "entity_type": "decision", "entity_name": "ship Friday",
+             "quote": "ship Friday", "confidence": 0.9},
+            {"kind": "entity", "entity_type": "risk", "entity_name": "x",
+             "quote": "absent", "confidence": 0.9},
+            {"kind": "entity", "entity_type": "risk", "entity_name": "y",
+             "quote": "Friday", "confidence": 0.1},
+        ]},
+    })
+    claude = tmp_path / "fake_claude.py"
+    _make_exe(claude, (
+        "#!" + sys.executable + "\n"
+        "import sys\n"
+        "sys.stdout.write(" + repr(payload) + ")\n"
+        "sys.stdout.write('\\n')\n"
+        "sys.stdout.flush()\n"
+        "sys.exit(0)\n"
+    ))
     monkeypatch.setenv("FACTPULL_CLAUDE", str(claude))
-    monkeypatch.setenv("FACTPULL_DMT", str(dmt))
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
 
-    # Build the conversation model the same way the build will, to create the tables.
-    source_discovery = load_dependency("source-discovery")
-    conversation_pipeline = load_dependency("conversation-pipeline")
-    sources = source_discovery.discover(
-        [str(w / "sources")], [], str(w), repo_root=str(root)
-    )
-    conv_sources = [s for s in sources if conversation_pipeline.is_conversation_source(s)]
-    assert len(conv_sources) == 1
-
-    fresh_ledger = tmp_path / "fresh_ledger"
-    fresh_ledger.mkdir()
-    conv = conversation_pipeline.build_conversations(
-        conv_sources,
-        model="m",
-        passes=2,
-        ledger_dir=str(fresh_ledger),
-        now="2026-01-01T00:00:00Z",
-        repo_root=str(root),
-    )
-    conv_model = field(conv, "model")
-
+    # Fake dmt
     template = tmp_path / "template.duckdb"
+    dmt_log = tmp_path / "dmt.log"
+    dmt = tmp_path / "fake_dmt.py"
+    _make_exe(dmt, (
+        "#!" + sys.executable + "\n"
+        "import os, re, shutil, sys\n"
+        "LOG = " + repr(str(dmt_log)) + "\n"
+        "TEMPLATE = " + repr(str(template)) + "\n"
+        "cmd = sys.argv[1] if len(sys.argv) > 1 else ''\n"
+        "with open(LOG, 'a', encoding='utf-8') as f:\n"
+        "    f.write(cmd + '\\n')\n"
+        "if cmd == 'apply' and os.path.exists(TEMPLATE):\n"
+        "    with open('profiles.yml', encoding='utf-8') as f:\n"
+        "        text = f.read()\n"
+        "    m = re.search(r'^\\s*path:\\s*(.+?)\\s*$', text, re.M)\n"
+        "    p = m.group(1)\n"
+        "    if p[:1] in ('\"', \"'\") and p[-1:] == p[:1]:\n"
+        "        p = p[1:-1]\n"
+        "    shutil.copyfile(TEMPLATE, p)\n"
+        "if cmd == 'test':\n"
+        "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
+        "sys.exit(0)\n"
+    ))
+    monkeypatch.setenv("FACTPULL_DMT", str(dmt))
+
+    # Template DuckDB built from the conversation model
+    gen = next(p for p in Path(build_task.__file__).resolve().parents if p.name == "gen")
+    base = gen / "conversation-pipeline"
+    cp_path = base / "conversation_pipeline.py"
+    if not cp_path.is_file():
+        cp_path = base / "conversation_pipeline" / "__init__.py"
+    cp = load_module(str(cp_path), "conversation_pipeline")
+
+    src = _Src("sources/standup.vtt", str(vtt_path), "text/vtt",
+               hashlib.sha256(vtt_bytes).hexdigest())
+    scratch_ledger = tmp_path / "scratch_ledger"
+    scratch_ledger.mkdir()
+    scratch_cache = tmp_path / "scratch_cache"
+    scratch_cache.mkdir()
+    conv = cp.build_conversations(
+        [src], model="m", cache_dir=str(scratch_cache), passes=2,
+        ledger_dir=str(scratch_ledger), now="2026-01-01T00:00:00Z",
+    )
+    model = field(conv, "model")
     con = duckdb.connect(str(template))
     try:
-        for entity in field(conv_model, "entity_types"):
+        for et in field(model, "entity_types"):
             cols = []
-            for f in field(entity, "fields"):
-                cols.append(quote_ident(field(f, "name")) + " " + duck_type(field(f, "type")))
-            con.execute(
-                "CREATE TABLE main." + quote_ident(field(entity, "name"))
-                + " (" + ", ".join(cols) + ")"
-            )
+            for f in field(et, "fields"):
+                cols.append('"' + field(f, "name") + '" ' + _duckdb_type(field(f, "type")))
+            con.execute('CREATE TABLE "main"."' + field(et, "name") + '" (' + ", ".join(cols) + ")")
     finally:
         con.close()
 
     capsys.readouterr()
-    build_task.main(["build", "--workspace", str(w)], repo_root=str(root))
-    captured = capsys.readouterr()
-    lines = captured.out.splitlines()
 
-    expected_read = (
-        "Read 1 conversation(s) with 1 message(s) from 1 source(s); "
-        "1 fact(s) kept, 2 rejected (low_confidence 1, span_not_found 1)"
-    )
-    expected_disc = "Discrepancies: 0 open, 0 accepted, 0 resolved"
-    assert expected_read in lines, "stdout:\n" + captured.out + "\nstderr:\n" + captured.err
-    assert expected_disc in lines, "stdout:\n" + captured.out + "\nstderr:\n" + captured.err
+    rc = build_task.main(["build", "--workspace", str(w)])
+    out = capsys.readouterr()
+    lines = out.out.splitlines()
+
+    assert (
+        "Read 1 conversation(s) with 1 message(s) from 1 source(s); 1 fact(s) kept, 2 rejected "
+        "(low_confidence 1, span_not_found 1)"
+    ) in lines, (rc, out.out, out.err)
+    assert "Discrepancies: 0 open, 0 accepted, 0 resolved" in lines, (rc, out.out, out.err)
 
     runs_path = w / ".factpull" / "ledger" / "runs.jsonl"
-    assert runs_path.is_file(), "stderr:\n" + captured.err
-    runs = [
-        json.loads(line)
-        for line in runs_path.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
-    assert len(runs) == 2
-    assert sorted(int(r["pass_no"]) for r in runs) == [1, 2]
+    assert runs_path.is_file(), (rc, out.out, out.err)
+    runs = [json.loads(line) for line in runs_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    assert len(runs) == 2, runs
+    assert sorted(field(r, "pass_no") for r in runs) == [1, 2], runs

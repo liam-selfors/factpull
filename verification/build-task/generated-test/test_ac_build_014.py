@@ -1,135 +1,149 @@
-# hotdocs-criterion: sha256:e4963cd5df6971383bdba2a118926f5e5821a019f7a3627521a2028f9bfd9aa9
+# hotdocs-criterion: sha256:f2d161225883c522186bd79e91f61688ef7cb6eb951ec422611a7dd81b0c47e7
+import json
 import os
 import stat
 import sys
+from pathlib import Path
 
 import duckdb
 
 import build_task
 
 
-def make_template(template_path, ddl):
-    for p in (template_path, template_path + ".wal"):
-        if os.path.exists(p):
-            os.remove(p)
-    con = duckdb.connect(template_path)
+def _repo_root():
+    gen = next(p for p in Path(build_task.__file__).resolve().parents if p.name == "gen")
+    return str(gen.parent)
+
+
+def _make_template(template_path, ddl):
+    template_path = Path(template_path)
+    for p in (template_path, Path(str(template_path) + ".wal")):
+        if p.exists():
+            p.unlink()
+    con = duckdb.connect(str(template_path))
     try:
         con.execute(ddl)
-        con.execute("CHECKPOINT")
     finally:
         con.close()
+    wal = Path(str(template_path) + ".wal")
+    assert not wal.exists()
 
 
-def write_fake_dmt(path, log_path, template_path, fail_flag):
-    lines = [
-        "#!" + sys.executable,
-        "import os",
-        "import shutil",
-        "import sys",
-        "LOG = " + repr(log_path),
-        "TEMPLATE = " + repr(template_path),
-        "FAIL = " + repr(fail_flag),
-        "cmd = sys.argv[1] if len(sys.argv) > 1 else ''",
-        "with open(LOG, 'a') as f:",
-        "    f.write(cmd + '\\n')",
-        "if cmd == 'apply':",
-        "    if os.path.exists(TEMPLATE):",
-        "        target = None",
-        "        with open('profiles.yml', encoding='utf-8') as f:",
-        "            for line in f:",
-        "                s = line.strip()",
-        "                if s.startswith('path:'):",
-        "                    target = s[5:].strip().strip(chr(39)).strip(chr(34))",
-        "        if target:",
-        "            shutil.copyfile(TEMPLATE, target)",
-        "    if os.path.exists(FAIL):",
-        "        sys.stderr.write('NOT NULL constraint failed: t.extra\\n')",
-        "        sys.stderr.flush()",
-        "        sys.exit(1)",
-        "if cmd == 'test':",
-        "    print('Tests: 1 passed, 0 failed, 0 errored')",
-        "sys.exit(0)",
-        "",
-    ]
-    with open(path, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines))
-    os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+def _write_fake_dmt(tmp_path, log_path, template_path, fail_flag_path):
+    script = tmp_path / "fake_dmt.py"
+    src = (
+        "#!" + sys.executable + "\n"
+        "import os\n"
+        "import shutil\n"
+        "import sys\n"
+        "LOG = " + repr(str(log_path)) + "\n"
+        "TEMPLATE = " + repr(str(template_path)) + "\n"
+        "FAIL_FLAG = " + repr(str(fail_flag_path)) + "\n"
+        "cmd = sys.argv[1] if len(sys.argv) > 1 else ''\n"
+        "with open(LOG, 'a', encoding='utf-8') as f:\n"
+        "    f.write(cmd + '\\n')\n"
+        "if cmd == 'apply':\n"
+        "    if os.path.exists(TEMPLATE):\n"
+        "        target = None\n"
+        "        with open('profiles.yml', encoding='utf-8') as f:\n"
+        "            for line in f:\n"
+        "                s = line.strip()\n"
+        "                if s.startswith('path:'):\n"
+        "                    v = s[len('path:'):].strip()\n"
+        "                    if len(v) >= 2 and v[0] == v[-1] and v[0] in ('\"', \"'\"):\n"
+        "                        v = v[1:-1]\n"
+        "                    target = v\n"
+        "        if target:\n"
+        "            shutil.copyfile(TEMPLATE, target)\n"
+        "    if os.path.exists(FAIL_FLAG):\n"
+        "        sys.stderr.write('NOT NULL constraint failed: t.extra\\n')\n"
+        "        sys.stderr.flush()\n"
+        "        sys.exit(1)\n"
+        "if cmd == 'test':\n"
+        "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
+        "sys.exit(0)\n"
+    )
+    script.write_text(src, encoding="utf-8")
+    script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return script
 
 
-def profiles_path_value(profiles_file):
-    with open(profiles_file, encoding="utf-8") as f:
-        for line in f:
-            s = line.strip()
-            if s.startswith("path:"):
-                return s[5:].strip().strip("'").strip('"')
-    return None
-
-
-def read_rows(db_path):
-    con = duckdb.connect(db_path, read_only=True)
+def _rows(db_path):
+    con = duckdb.connect(str(db_path), read_only=True)
     try:
-        return con.execute("SELECT * FROM main.t ORDER BY id").fetchall()
+        return con.execute("SELECT * FROM main.t ORDER BY 1").fetchall()
     finally:
         con.close()
 
 
-def test_ac_build_014(tmp_path, monkeypatch, capsys):
-    w = tmp_path / "w"
+def _profile_path_value(w):
+    text = (Path(w) / "model" / "profiles.yml").read_text(encoding="utf-8")
+    values = []
+    for line in text.splitlines():
+        s = line.strip()
+        if s.startswith("path:"):
+            v = s[len("path:"):].strip()
+            if len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"'):
+                v = v[1:-1]
+            values.append(v)
+    return values
+
+
+def test_ac_build_014_duckdb_swap_keeps_previous_on_apply_failure(tmp_path, monkeypatch, capfd):
+    w = tmp_path / "ws"
     sources = w / "sources"
     sources.mkdir(parents=True)
-    duckdb_path = str(tmp_path / "out.duckdb")
-    next_path = duckdb_path + ".next"
+    duckdb_path = tmp_path / "factpull.duckdb"
+    next_path = Path(str(duckdb_path) + ".next")
+    template = tmp_path / "template.duckdb"
+    log_path = tmp_path / "dmt.log"
+    fail_flag = tmp_path / "fail_apply.flag"
+
     toml = (
+        "[sources]\n"
+        "paths = [" + json.dumps(str(sources)) + "]\n"
+        "\n"
         "[model]\n"
         "provider = \"none\"\n"
         "\n"
         "[output]\n"
-        "duckdb_path = " + repr(duckdb_path) + "\n"
+        "duckdb_path = " + json.dumps(str(duckdb_path)) + "\n"
     )
     (w / "factpull.toml").write_text(toml, encoding="utf-8")
-    csv_path = sources / "t.csv"
-    csv_path.write_bytes(b"id,x\n1,a\n")
 
-    template = str(tmp_path / "template.duckdb")
-    make_template(template, "CREATE TABLE main.t (id INTEGER, x VARCHAR)")
+    fake = _write_fake_dmt(tmp_path, log_path, template, fail_flag)
+    monkeypatch.setenv("FACTPULL_DMT", str(fake))
 
-    log_path = str(tmp_path / "dmt.log")
-    fail_flag = str(tmp_path / "fail_apply")
-    dmt_path = str(tmp_path / "dmt")
-    write_fake_dmt(dmt_path, log_path, template, fail_flag)
-    monkeypatch.setenv("FACTPULL_DMT", dmt_path)
+    repo_root = _repo_root()
 
-    profiles_file = str(w / "model" / "profiles.yml")
+    # Build 1
+    (sources / "t.csv").write_text("id,x\n1,a\n", encoding="utf-8")
+    _make_template(template, "CREATE TABLE main.t (id INTEGER, x VARCHAR)")
+    capfd.readouterr()
+    rc = build_task.main(["build", "--workspace", str(w)], repo_root=repo_root)
+    out, err = capfd.readouterr()
+    assert rc == 0, (out, err)
+    assert _rows(duckdb_path) == [(1, "a")]
+    assert not next_path.exists()
+    assert str(duckdb_path) in _profile_path_value(w)
 
-    # First build
-    rc = build_task.main(["build", "--workspace", str(w)])
-    assert rc == 0
-    assert read_rows(duckdb_path) == [(1, "a")]
-    assert not os.path.exists(next_path)
-    named = profiles_path_value(profiles_file)
-    assert named is not None
-    assert os.path.realpath(named) == os.path.realpath(duckdb_path)
+    # Build 2: new required column
+    (sources / "t.csv").write_text("id,x,extra\n1,a,q\n", encoding="utf-8")
+    _make_template(template, "CREATE TABLE main.t (id INTEGER, x VARCHAR, extra VARCHAR NOT NULL)")
+    rc = build_task.main(["build", "--workspace", str(w)], repo_root=repo_root)
+    out, err = capfd.readouterr()
+    assert rc == 0, (out, err)
+    assert _rows(duckdb_path) == [(1, "a", "q")]
+    assert not next_path.exists()
 
-    # Second build: new non-null column
-    csv_path.write_bytes(b"id,x,extra\n1,a,q\n")
-    make_template(template, "CREATE TABLE main.t (id INTEGER, x VARCHAR, extra VARCHAR NOT NULL)")
-    rc = build_task.main(["build", "--workspace", str(w)])
-    assert rc == 0
-    assert read_rows(duckdb_path) == [(1, "a", "q")]
-    assert not os.path.exists(next_path)
-
-    # Third build: apply fails
-    csv_path.write_bytes(b"id,x,extra\n1,a,q\n2,b,r\n")
-    with open(fail_flag, "w", encoding="utf-8") as f:
-        f.write("1\n")
-    capsys.readouterr()
-    rc = build_task.main(["build", "--workspace", str(w)])
-    captured = capsys.readouterr()
-    assert rc == 1
-    assert "factpull: dmt apply failed (exit 1)" in captured.err
-    assert "  NOT NULL constraint failed: t.extra" in captured.err
-    assert read_rows(duckdb_path) == [(1, "a", "q")]
-    assert not os.path.exists(next_path)
-    named = profiles_path_value(profiles_file)
-    assert named is not None
-    assert os.path.realpath(named) == os.path.realpath(duckdb_path)
+    # Build 3: apply fails
+    (sources / "t.csv").write_text("id,x,extra\n1,a,q\n2,b,r\n", encoding="utf-8")
+    fail_flag.write_text("1", encoding="utf-8")
+    rc = build_task.main(["build", "--workspace", str(w)], repo_root=repo_root)
+    out, err = capfd.readouterr()
+    assert rc == 1, (out, err)
+    assert "factpull: dmt apply failed (exit 1)" in err
+    assert "  NOT NULL constraint failed: t.extra" in err
+    assert _rows(duckdb_path) == [(1, "a", "q")]
+    assert not next_path.exists()
+    assert str(duckdb_path) in _profile_path_value(w)
