@@ -4,7 +4,8 @@ Covers: R-BUILD-007
 Kind: generated-test
 
 ```gherkin
-Given the workspace, fake dmt and stubs of AC-BUILD-018, t.csv "id,name,city\n1,a,Oslo\n",
+Given the workspace, fake dmt and stubs of AC-BUILD-018, with postgres_url
+  "postgresql://factpull@127.0.0.1:<a port nothing listens on>/factpull" (no password), t.csv "id,name,city\n1,a,Oslo\n",
   and <w>/.factpull/build.json written by the test before each build
 When main(["build", "--workspace", w, "--force"]) runs once with each refused.json of:
   {"refusals": [(notes, x)]}, a table not in the model; {"refusals": [(t, city)]} with "code" "E999";
