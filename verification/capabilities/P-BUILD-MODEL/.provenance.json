@@ -32,8 +32,54 @@
       ]
     }
   },
-  "content_hash": "sha256:8b37660b7dd45b530514d0d260b83a8d8b62c04695cfe80c8f99b5905824f557",
-  "gate_version": "capability_scenario_verifier@4.0.0",
+  "content_hash": "sha256:8bd89d52799610fdece61e4ba8d35820557f6ee37508fe6c45e77f6509d6745f",
+  "environment": {
+    "lockfile_sha256": null,
+    "versions": {
+      "python": {
+        "packages": {
+          "anyio": "4.16.0",
+          "av": "18.1.1",
+          "beautifulsoup4": "4.15.0",
+          "click": "8.5.1",
+          "ctranslate2": "4.9.4",
+          "duckdb": "2.0.0",
+          "et-xmlfile": "2.0.0",
+          "faster-whisper": "1.2.1",
+          "filelock": "4.7.0",
+          "flatbuffers": "26.12.11",
+          "fsspec": "2026.9.0",
+          "h11": "0.16.0",
+          "hf-xet": "1.8.2",
+          "httpcore2": "2.18.1",
+          "httpx2": "2.18.1",
+          "huggingface-hub": "2.8.0",
+          "idna": "3.22",
+          "iniconfig": "2.3.1",
+          "lxml": "6.2.1",
+          "numpy": "2.5.5",
+          "onnxruntime": "1.32.0",
+          "openpyxl": "3.1.5",
+          "packaging": "26.4",
+          "pluggy": "1.7.0",
+          "protobuf": "7.37.1",
+          "psycopg": "3.3.10",
+          "pygments": "2.21.0",
+          "pypdf": "7.4.2",
+          "pytest": "9.2.0",
+          "python-docx": "1.2.0",
+          "pyyaml": "6.0.3",
+          "soupsieve": "4.1.6",
+          "tokenizers": "0.23.3",
+          "tqdm": "4.70.2",
+          "truststore": "0.10.5",
+          "typing-extensions": "4.16.0"
+        },
+        "python": "3.14.10"
+      }
+    }
+  },
+  "gate_version": "capability_scenario_verifier@5.0.0",
   "model": "claude-opus-5-5",
   "realizing_components": [
     "comp-build-task",
