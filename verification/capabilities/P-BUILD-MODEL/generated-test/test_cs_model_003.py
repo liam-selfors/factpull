@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:2f63a09a658629ff65827dd0ed6e4dfb3160951f64e1f862be374004ef2c41b2
+# hotdocs-criterion: sha256:900784b866fb94138a422b5976653553fd3d42d1ff11c974ebd60f7887f9a6c7
 import os
 import socket
 import subprocess
@@ -9,41 +9,37 @@ from pathlib import Path
 import build_task
 
 
+PASSWORD = "a'b\"c\\d#e:f{{ x }}g"
+
+
 def _tool_root():
     gen = next(p for p in Path(build_task.__file__).resolve().parents if p.name == "gen")
     return str(gen.parent)
 
 
-def _free_closed_port():
+def _closed_port():
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    try:
-        s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
-    finally:
-        s.close()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
     return port
 
 
-def test_cs_model_003_real_dmt_postgres_password_reaches_plan(tmp_path, monkeypatch, capsys):
-    # The real dmt: next to the running interpreter, links not resolved.
+def test_cs_model_003_postgres_password_compiles_and_stops_at_connection(tmp_path, monkeypatch, capsys):
     dmt = os.path.join(os.path.dirname(sys.executable), "dmt")
-    assert os.path.isfile(dmt), "real dmt not found at " + dmt
-    assert os.access(dmt, os.X_OK), "real dmt not executable at " + dmt
-    monkeypatch.setenv("FACTPULL_DMT", dmt)
-    monkeypatch.delenv("FACTPULL_PG_PASSWORD", raising=False)
+    assert os.path.isfile(dmt), "real dmt command not found at " + dmt
+    assert os.access(dmt, os.X_OK), "real dmt command is not executable: " + dmt
 
-    password = "pa'ss" + '"' + "wo" + "\\" + "rd#1:2{{ x }}"
-    assert "'" in password and '"' in password and "\\" in password
-    assert "#" in password and ":" in password and "{{ x }}" in password
-    encoded = urllib.parse.quote(password, safe="")
-
-    port = _free_closed_port()
-    url = "postgresql://factpull:" + encoded + "@127.0.0.1:" + str(port) + "/factpull"
+    port = _closed_port()
+    encoded = urllib.parse.quote(PASSWORD, safe="")
+    url = "postgresql://factpull:" + encoded + "@127.0.0.1:" + str(port) + "/factpull_db"
+    # The encoded URL holds no quote, backslash, brace or dollar sign.
+    assert "'" not in url and '"' not in url and "\\" not in url
+    assert "{" not in url and "$" not in url
 
     ws = tmp_path / "ws"
-    sources = ws / "sources"
-    sources.mkdir(parents=True)
-    (sources / "customers.csv").write_text(
+    (ws / "sources").mkdir(parents=True)
+    (ws / "sources" / "customers.csv").write_text(
         "customer_id,name\n1,Alice\n2,Bob\n3,Carol\n", encoding="utf-8"
     )
     toml = (
@@ -52,28 +48,31 @@ def test_cs_model_003_real_dmt_postgres_password_reaches_plan(tmp_path, monkeypa
         + "\n"
         + "[output]\n"
         + "target = \"postgres\"\n"
-        + "postgres_url = \"" + url + "\"\n"
+        + "postgres_url = '" + url + "'\n"
     )
     (ws / "factpull.toml").write_text(toml, encoding="utf-8")
-    monkeypatch.chdir(ws)
 
-    code = build_task.main(["build", "--workspace", str(ws)], repo_root=_tool_root())
-    captured = capsys.readouterr()
+    monkeypatch.setenv("FACTPULL_DMT", dmt)
+    monkeypatch.delenv("FACTPULL_PG_PASSWORD", raising=False)
+    monkeypatch.chdir(tmp_path)
 
-    assert code == 1, "exit " + repr(code) + "\nstdout:\n" + captured.out + "\nstderr:\n" + captured.err
-    assert "factpull: dmt plan failed" in captured.err, captured.err
-    assert "dmt compile failed" not in captured.err, captured.err
+    rc = build_task.main(["build", "--workspace", str(ws)], repo_root=_tool_root())
+    out, err = capsys.readouterr()
+
+    assert rc == 1, "stdout:\n" + out + "\nstderr:\n" + err
+    assert "factpull: dmt plan failed" in err, err
+    assert "dmt compile failed" not in err, err
 
     model_dir = ws / "model"
     assert (model_dir / "dmt_project.yml").is_file()
 
     env_with = dict(os.environ)
-    env_with["FACTPULL_PG_PASSWORD"] = password
+    env_with["FACTPULL_PG_PASSWORD"] = PASSWORD
     r1 = subprocess.run(
         [dmt, "compile"], cwd=str(model_dir), env=env_with,
         capture_output=True, text=True, timeout=600,
     )
-    assert r1.returncode == 0, "with password:\n" + r1.stdout + "\n" + r1.stderr
+    assert r1.returncode == 0, "stdout:\n" + r1.stdout + "\nstderr:\n" + r1.stderr
 
     env_without = dict(os.environ)
     env_without.pop("FACTPULL_PG_PASSWORD", None)
@@ -81,4 +80,4 @@ def test_cs_model_003_real_dmt_postgres_password_reaches_plan(tmp_path, monkeypa
         [dmt, "compile"], cwd=str(model_dir), env=env_without,
         capture_output=True, text=True, timeout=600,
     )
-    assert r2.returncode == 0, "without password:\n" + r2.stdout + "\n" + r2.stderr
+    assert r2.returncode == 0, "stdout:\n" + r2.stdout + "\nstderr:\n" + r2.stderr
