@@ -21,11 +21,19 @@ the tables it builds.
   reading of the file, so builds into PostgreSQL can connect again. A URL
   whose user, password or database name holds an unencoded `/`, `?`, `#`
   or `@` is refused with a message that never shows the password.
+- Rebuilding into PostgreSQL works when tables refer to each other: a
+  build empties its tables in one statement and checks the relationships
+  once every row is loaded, in the same transaction, so a failed load
+  keeps the previous rows. If one of your own tables refers to a table
+  the build replaces, the build stops and names it (#25).
 
 ### Known issues
-- On PostgreSQL, rebuilding fails while the model has relationships, and
-  a first build fails when a table's file sorts before the table it
-  refers to (#25). The rows of the last successful build are kept.
+- On PostgreSQL, a model change that the rows already in a table don't
+  fit (a column that loses its blanks, a new column without blanks, a
+  type the old values don't fit, a renamed column, a changed key or a new
+  relationship) fails until you empty that table; the previous rows are
+  kept (#21). A new column
+  that has blanks fails once and builds on the next run.
 
 ## 0.1.0a2 (2026-12-21)
 
