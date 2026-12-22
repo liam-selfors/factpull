@@ -54,3 +54,4 @@ None.
 
 - Initial draft.
 - Surrogate key names pass through shorten_name (2026-12-21).
+- Table descriptions name the source's file, not its path (2026-12-21).

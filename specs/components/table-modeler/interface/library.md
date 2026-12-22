@@ -16,8 +16,12 @@ through dependency loading with `repo_root`.
 ## Mapping
 
 - Entity types appear in the order of `profiles`, one per profile, named
-  as the profile. `description` is `Rows of <source_id>.`;
-  `source_ids` is `[<source_id>]`.
+  as the profile. `description` is `Rows of <file name>.`, the file name
+  being the part of `source_id` after its last `/` or `\` (`Rows of
+  ext.csv.` for `/Users/me/work/outside/ext.csv`), so the model, the
+  database's comments and the exports name no folder of the machine that
+  built them; the full source id stays in `source_ids` and in
+  provenance. `source_ids` is `[<source_id>]`.
 - Fields appear in the profile's column order, one per column: `name`
   and `type` as profiled; `nullable` is the column's `nullable`, except
   `False` for a primary key column; `description` is
