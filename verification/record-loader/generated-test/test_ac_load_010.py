@@ -1,17 +1,14 @@
-# hotdocs-criterion: sha256:c600a9c6cc92b9d3493813706c72fa49f9cf43bc796d80fbe7e0a9e92fb7859d
-"""AC-LOAD-010: duckdb load keeps None, a literal backslash-N, the empty string and plain text distinct."""
+# hotdocs-criterion: sha256:d3fcfeca90fcd0049c07291a4e590c8672184a4e41fd9771882c97da737dfec4
+import collections
+import os
 
-from collections import Counter
-
-import pytest
+import duckdb
 
 import record_loader
 
-duckdb = pytest.importorskip("duckdb")
 
-
-def test_ac_load_010_duckdb_null_backslash_n_and_empty_string_load_exactly(tmp_path):
-    db_path = str(tmp_path / "build.duckdb")
+def test_ac_load_010_null_backslash_n_and_empty_string_load_exactly(tmp_path):
+    db_path = str(tmp_path / "target.duckdb")
 
     con = duckdb.connect(db_path)
     try:
@@ -19,11 +16,14 @@ def test_ac_load_010_duckdb_null_backslash_n_and_empty_string_load_exactly(tmp_p
     finally:
         con.close()
 
+    backslash_n = "\\N"
+    assert len(backslash_n) == 2 and backslash_n[0] == "\\" and backslash_n[1] == "N"
+
     batch = record_loader.RowBatch(
         entity="tags",
         columns=["value"],
         types=["string"],
-        rows=[[None], ["\\N"], [""], ["x"]],
+        rows=[[None], [backslash_n], [""], ["x"]],
         provenance=[],
     )
 
@@ -37,12 +37,14 @@ def test_ac_load_010_duckdb_null_backslash_n_and_empty_string_load_exactly(tmp_p
     finally:
         con.close()
 
-    values = [row[0] for row in rows]
+    values = [r[0] for r in rows]
     assert len(values) == 4
-    assert Counter(values) == Counter([None, "\\N", "", "x"])
-    # Spell out the distinction the criterion cares about.
+    assert collections.Counter(values) == collections.Counter(
+        [None, backslash_n, "", "x"]
+    )
+    # Distinguish NULL from the literal text \N and from the empty string.
     assert values.count(None) == 1
-    assert values.count("\\N") == 1
+    assert values.count(backslash_n) == 1
     assert values.count("") == 1
     assert values.count("x") == 1
-    assert "\\N" == chr(92) + "N"
+    assert os.path.exists(db_path)

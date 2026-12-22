@@ -1,6 +1,7 @@
-# hotdocs-criterion: sha256:c3de4b21c4bcaef6d53d4c78a8fde55ce6c133b17418b21ef923874cf948d261
+# hotdocs-criterion: sha256:6bd697998a9eb97566422e04ae9b83ef270647ddc8d53892c3350bfeb72938e9
+"""AC-LOAD-002: load into DuckDB replaces entity rows and provenance rows."""
+
 import duckdb
-import pytest
 
 import record_loader
 
@@ -9,17 +10,19 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def test_ac_load_002_duckdb_replaces_rows_and_loads_provenance(tmp_path):
+def test_ac_load_002_duckdb_load_replaces_rows_and_provenance(tmp_path):
     db_path = str(tmp_path / "build.duckdb")
 
     con = duckdb.connect(db_path)
     try:
-        con.execute('CREATE TABLE main.customers (customer_id INTEGER, email VARCHAR)')
+        con.execute(
+            'CREATE TABLE main.customers (customer_id INTEGER, email VARCHAR)'
+        )
         con.execute("INSERT INTO main.customers VALUES (9, 'old@x.io')")
     finally:
         con.close()
 
-    prov = record_loader.ProvenanceRow(
+    provenance_row = record_loader.ProvenanceRow(
         entity="customers",
         entity_key="1",
         field="email",
@@ -33,13 +36,11 @@ def test_ac_load_002_duckdb_replaces_rows_and_loads_provenance(tmp_path):
         columns=["customer_id", "email"],
         types=["integer", "string(16)"],
         rows=[["1", "a@x.io"], ["2", None]],
-        provenance=[prov],
+        provenance=[provenance_row],
     )
 
     result = record_loader.load("duckdb", db_path, "", "main", [batch])
 
-    assert field(result, "customers") == 2
-    assert field(result, "factpull_provenance") == 1
     assert dict(result) == {"customers": 2, "factpull_provenance": 1}
 
     con = duckdb.connect(db_path)
@@ -48,7 +49,8 @@ def test_ac_load_002_duckdb_replaces_rows_and_loads_provenance(tmp_path):
             'SELECT customer_id, email FROM main.customers ORDER BY customer_id'
         ).fetchall()
         provenance = con.execute(
-            'SELECT entity, entity_key, field, confidence FROM main.factpull_provenance'
+            'SELECT entity, entity_key, field, confidence '
+            'FROM main."factpull_provenance"'
         ).fetchall()
     finally:
         con.close()
@@ -60,4 +62,4 @@ def test_ac_load_002_duckdb_replaces_rows_and_loads_provenance(tmp_path):
     assert entity == "customers"
     assert entity_key == "1"
     assert field_name == "email"
-    assert confidence == pytest.approx(1.0)
+    assert confidence == 1.0

@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:ac92bbba724b4eaf0e33b70a85b2d9f816fce2d1c91522255476d46401a414ac",
+  "spec_bundle_hash": "sha256:ace091ea9f531e08152e33dca9d81631b02e28205b03e143931cfaec69081476",
   "spec_bundle_parts": {
-    "spec": "sha256:f127d978b3a4ce530f4e9c0865a97d9e5589d0559a7ac6b278a3f99cf674c214",
+    "spec": "sha256:c09efc78d0d88ab50b6cd8fddca1c4458d3f3974715619d89f6157f5ba998abb",
     "dependency_code": "sha256:5214cafbcfb46bbeb23ec61d87e2d4d88357165f8d6f24ea35b25f54bf78a2f0"
   },
   "model_pin": "claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-21T21:04:10Z",
+  "generated_at": "2026-12-21T21:14:38Z",
   "verification_run_id": "record-loader-attempt-1",
   "verification_report": {
     "component_id": "comp-record-loader",
@@ -106,6 +106,12 @@
         "covers": "R-LOAD-006",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-LOAD-012",
+        "covers": "R-LOAD-007",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -114,19 +120,20 @@
       "R-LOAD-003": "pass",
       "R-LOAD-004": "pass",
       "R-LOAD-005": "pass",
-      "R-LOAD-006": "pass"
+      "R-LOAD-006": "pass",
+      "R-LOAD-007": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.875,
+    "mutation_score": 0.8620689655172413,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 32,
-    "mutation_killed": 28,
+    "mutation_mutants": 29,
+    "mutation_killed": 25,
     "mutation_survivors": [
-      "record_loader.py:29: True -> False",
-      "record_loader.py:29: True -> False",
-      "record_loader.py:40: True -> False",
-      "record_loader.py:175: False -> True"
+      "record_loader.py:43: True -> False",
+      "record_loader.py:43: True -> False",
+      "record_loader.py:54: True -> False",
+      "record_loader.py:370: True -> False"
     ],
     "assets": [
       {

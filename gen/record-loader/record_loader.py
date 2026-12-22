@@ -1,29 +1,43 @@
-"""Record Loader: converts text cells to typed values and loads them, with
-their provenance, into DuckDB or PostgreSQL in one transaction."""
+"""Record loader: converts text cells to typed values and loads them, with
+their provenance, into the tables dmt deployed (DuckDB or PostgreSQL)."""
+
+from __future__ import annotations
 
 import datetime
 import decimal
+import functools
 import os
 import tempfile
-from collections.abc import Iterable
 from dataclasses import dataclass
+from typing import Iterable
 
 import duckdb
-
-PROVENANCE_TABLE = "factpull_provenance"
 
 __all__ = [
     "RowBatch",
     "ProvenanceRow",
     "convert",
     "load",
+    "empty_tables",
     "PROVENANCE_TABLE",
     "LoadError",
 ]
 
+PROVENANCE_TABLE = "factpull_provenance"
+
+_PROVENANCE_COLUMNS = [
+    "entity",
+    "entity_key",
+    "field",
+    "source_id",
+    "location",
+    "quote",
+    "confidence",
+]
+
 
 class LoadError(Exception):
-    """Raised when a conversion or a database operation fails."""
+    """Raised when a value cannot be converted or a load fails."""
 
 
 @dataclass(eq=True, slots=True)
@@ -46,13 +60,18 @@ class RowBatch:
     provenance: Iterable[ProvenanceRow]
 
 
-# ---------------------------------------------------------------- conversion
+# ---------------------------------------------------------------------------
+# Conversion
+# ---------------------------------------------------------------------------
 
 _BOOLEANS = {"true": True, "yes": True, "false": False, "no": False}
 
 
 def _to_bool(text):
-    return _BOOLEANS[text.lower()]
+    value = _BOOLEANS.get(text.lower())
+    if value is None:
+        raise ValueError(text)
+    return value
 
 
 def _to_timestamp(text):
@@ -65,55 +84,39 @@ def _unchanged(text):
     return text
 
 
+_CONVERTERS = {
+    "boolean": _to_bool,
+    "smallint": int,
+    "integer": int,
+    "bigint": int,
+    "decimal": decimal.Decimal,
+    "float32": float,
+    "float64": float,
+    "date": datetime.date.fromisoformat,
+    "timestamp": _to_timestamp,
+    "timestamp_tz": _to_timestamp,
+}
+
+
+@functools.lru_cache(maxsize=None)
 def _converter(logical_type):
-    name = logical_type.split("(", 1)[0]
-    if name == "boolean":
-        return _to_bool
-    if name in ("smallint", "integer", "bigint"):
-        return int
-    if name == "decimal":
-        return decimal.Decimal
-    if name in ("float32", "float64"):
-        return float
-    if name == "date":
-        return datetime.date.fromisoformat
-    if name in ("timestamp", "timestamp_tz"):
-        return _to_timestamp
-    return _unchanged
+    return _CONVERTERS.get(logical_type.split("(", 1)[0], _unchanged)
 
 
-def _apply(fn, text, logical_type):
+def convert(text: str | None, logical_type: str) -> object:
     if text is None:
         return None
     try:
-        return fn(text)
-    except (ValueError, ArithmeticError, KeyError) as exc:
+        return _converter(logical_type)(text)
+    except (ValueError, ArithmeticError) as exc:
         raise LoadError(
-            f"cannot convert '{text}' to type {logical_type}"
+            f"cannot convert '{text}' to {logical_type}: {exc}"
         ) from exc
 
 
-def convert(text, logical_type):
-    return _apply(_converter(logical_type), text, logical_type)
-
-
-# ------------------------------------------------------------------- helpers
-
-_PROVENANCE_COLUMNS = [
-    "entity",
-    "entity_key",
-    "field",
-    "source_id",
-    "location",
-    "quote",
-    "confidence",
-]
-
-_COPY_OPTIONS = (
-    r"""(FORMAT csv, HEADER false, DELIMITER ',', QUOTE '"', ESCAPE '"', """
-    r"""NULL '\N', ALLOW_QUOTED_NULLS false, AUTO_DETECT false, """
-    r"""NEW_LINE '\n', MAX_LINE_SIZE 100000000)"""
-)
+# ---------------------------------------------------------------------------
+# Shared helpers
+# ---------------------------------------------------------------------------
 
 
 def _ident(name):
@@ -124,25 +127,39 @@ def _table(schema, name):
     return _ident(schema) + "." + _ident(name)
 
 
-def _create_provenance_sql(schema):
+def _create_provenance_sql(schema, double_type):
+    columns = ", ".join(
+        f"{_ident(c)} varchar" for c in _PROVENANCE_COLUMNS[:-1]
+    )
     return (
-        f"CREATE TABLE IF NOT EXISTS {_table(schema, PROVENANCE_TABLE)} ("
-        '"entity" varchar, "entity_key" varchar, "field" varchar, '
-        '"source_id" varchar, "location" varchar, "quote" varchar, '
-        '"confidence" double precision)'
+        f"CREATE TABLE IF NOT EXISTS {_table(schema, PROVENANCE_TABLE)} "
+        f"({columns}, {_ident('confidence')} {double_type})"
     )
 
 
 def _converted_rows(batch):
-    fns = [_converter(t) for t in batch.types]
     types = batch.types
     for row in batch.rows:
-        yield [_apply(fn, text, t) for text, fn, t in zip(row, fns, types)]
+        yield [convert(text, typ) for text, typ in zip(row, types)]
 
 
-def _provenance_values(batches):
+def _provenance_rows(batches):
     for batch in batches:
-        for p in batch.provenance:
+        try:
+            it = iter(batch.provenance)
+        except Exception as exc:
+            raise LoadError(
+                f"reading the provenance of {batch.entity} failed: {exc}"
+            ) from exc
+        while True:
+            try:
+                p = next(it)
+            except StopIteration:
+                break
+            except Exception as exc:
+                raise LoadError(
+                    f"reading the provenance of {batch.entity} failed: {exc}"
+                ) from exc
             yield (
                 p.entity,
                 p.entity_key,
@@ -154,189 +171,270 @@ def _provenance_values(batches):
             )
 
 
-class _Counter:
+class _Counted:
     def __init__(self, items):
         self.items = items
-        self.count = 0
+        self.n = 0
 
     def __iter__(self):
         for item in self.items:
-            self.count += 1
+            self.n += 1
             yield item
 
 
-# -------------------------------------------------------------------- duckdb
+# ---------------------------------------------------------------------------
+# DuckDB
+# ---------------------------------------------------------------------------
 
-def _csv_cell(value):
+
+def _cell(value):
     if value is None:
         return "\\N"
-    if value is True:
-        text = "true"
-    elif value is False:
-        text = "false"
-    elif isinstance(value, float):
-        text = repr(value)
+    if isinstance(value, bool):
+        text = "true" if value else "false"
     elif isinstance(value, datetime.datetime):
         text = value.isoformat(sep=" ")
     elif isinstance(value, datetime.date):
         text = value.isoformat()
+    elif isinstance(value, float):
+        text = repr(value)
     else:
         text = str(value)
     return '"' + text.replace('"', '""') + '"'
 
 
-def _copy(con, table, columns, rows, path):
-    count = 0
-    with open(path, "w", encoding="utf-8", newline="") as f:
-        write = f.write
-        for row in rows:
-            write(",".join([_csv_cell(v) for v in row]) + "\n")
-            count += 1
-    if count:
-        cols = ", ".join(_ident(c) for c in columns)
-        file_literal = path.replace("'", "''")
-        con.execute(f"COPY {table} ({cols}) FROM '{file_literal}' {_COPY_OPTIONS}")
-    return count
+def _write_csv(path, rows):
+    n = 0
+    try:
+        with open(path, "w", encoding="utf-8", newline="") as f:
+            for row in rows:
+                f.write(",".join([_cell(v) for v in row]) + "\n")
+                n += 1
+    except UnicodeEncodeError as exc:
+        raise LoadError(f"a cell cannot be written as UTF-8: {exc}") from exc
+    return n
+
+
+def _copy_sql(table, columns, path):
+    cols = ", ".join(_ident(c) for c in columns)
+    file = path.replace("'", "''")
+    return (
+        f"COPY {table} ({cols}) FROM '{file}' "
+        r"""(FORMAT csv, HEADER false, DELIMITER ',', QUOTE '"', ESCAPE '"', """
+        r"NULL '\N', ALLOW_QUOTED_NULLS false, AUTO_DETECT false, "
+        r"NEW_LINE '\n', MAX_LINE_SIZE 100000000)"
+    )
+
+
+def _fill_duckdb(con, schema, batches, tmp):
+    counts = {}
+    con.execute(_create_provenance_sql(schema, "double"))
+    path = os.path.join(tmp, "rows.csv")
+    for batch in batches:
+        table = _table(schema, batch.entity)
+        con.execute(f"DELETE FROM {table}")
+        n = _write_csv(path, _converted_rows(batch))
+        if n:
+            con.execute(_copy_sql(table, batch.columns, path))
+        counts[batch.entity] = n
+    table = _table(schema, PROVENANCE_TABLE)
+    con.execute(f"DELETE FROM {table}")
+    n = _write_csv(path, _provenance_rows(batches))
+    if n:
+        con.execute(_copy_sql(table, _PROVENANCE_COLUMNS, path))
+    counts[PROVENANCE_TABLE] = n
+    return counts
 
 
 def _load_duckdb(duckdb_path, schema, batches):
     try:
         con = duckdb.connect(duckdb_path)
-    except Exception as exc:
+    except duckdb.Error as exc:
         raise LoadError(str(exc)) from exc
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "rows.csv")
-            con.begin()
-            con.execute(_create_provenance_sql(schema))
-            counts = {}
-            for batch in batches:
-                table = _table(schema, batch.entity)
-                con.execute(f"DELETE FROM {table}")
-                counts[batch.entity] = _copy(
-                    con, table, batch.columns, _converted_rows(batch), path
-                )
-            prov_table = _table(schema, PROVENANCE_TABLE)
-            con.execute(f"DELETE FROM {prov_table}")
-            counts[PROVENANCE_TABLE] = _copy(
-                con, prov_table, _PROVENANCE_COLUMNS, _provenance_values(batches), path
-            )
-            con.commit()
-    except Exception as exc:
-        con.rollback()
+            con.execute("BEGIN TRANSACTION")
+            try:
+                counts = _fill_duckdb(con, schema, batches, tmp)
+            except BaseException:
+                con.execute("ROLLBACK")
+                raise
+            con.execute("COMMIT")
+    except duckdb.Error as exc:
         raise LoadError(str(exc)) from exc
     finally:
         con.close()
     return counts
 
 
-# ------------------------------------------------------------------ postgres
+# ---------------------------------------------------------------------------
+# PostgreSQL
+# ---------------------------------------------------------------------------
 
-_OUTSIDE_FK_SQL = """
-SELECT n.nspname, c.relname, con.conname, rn.nspname, r.relname
-FROM pg_constraint con
-JOIN pg_class c ON c.oid = con.conrelid
-JOIN pg_namespace n ON n.oid = c.relnamespace
-JOIN pg_class r ON r.oid = con.confrelid
-JOIN pg_namespace rn ON rn.oid = r.relnamespace
-WHERE con.contype = 'f'
-  AND rn.nspname = %s AND r.relname = ANY(%s)
-  AND NOT (n.nspname = %s AND c.relname = ANY(%s))
-ORDER BY n.nspname, c.relname, con.conname
+_OUTSIDE_FKS_SQL = """
+SELECT sn.nspname, s.relname, c.conname, tn.nspname, t.relname
+FROM pg_constraint c
+JOIN pg_class s ON s.oid = c.conrelid
+JOIN pg_namespace sn ON sn.oid = s.relnamespace
+JOIN pg_class t ON t.oid = c.confrelid
+JOIN pg_namespace tn ON tn.oid = t.relnamespace
+WHERE c.contype = 'f'
+  AND tn.nspname = %s AND t.relname = ANY(%s)
+  AND NOT (sn.nspname = %s AND s.relname = ANY(%s))
+ORDER BY sn.nspname, s.relname, c.conname
 """
 
-_NOT_DEFERRABLE_FK_SQL = """
-SELECT c.relname, con.conname
-FROM pg_constraint con
-JOIN pg_class c ON c.oid = con.conrelid
+_IMMEDIATE_FKS_SQL = """
+SELECT t.relname, c.conname
+FROM pg_constraint c
+JOIN pg_class t ON t.oid = c.conrelid
+JOIN pg_namespace n ON n.oid = t.relnamespace
+WHERE c.contype = 'f' AND NOT c.condeferrable
+  AND n.nspname = %s AND t.relname = ANY(%s)
+ORDER BY t.relname, c.conname
+"""
+
+_EXISTING_SQL = """
+SELECT c.relname
+FROM pg_class c
 JOIN pg_namespace n ON n.oid = c.relnamespace
-WHERE con.contype = 'f'
-  AND n.nspname = %s AND c.relname = ANY(%s)
-  AND NOT con.condeferrable
-ORDER BY c.relname, con.conname
+WHERE n.nspname = %s AND c.relname = ANY(%s) AND c.relkind IN ('r', 'p')
 """
 
 
-def _insert_sql(schema, name, columns):
-    table = _table(schema, name).replace("%", "%%")
-    cols = ", ".join(_ident(c).replace("%", "%%") for c in columns)
+def _refuse_outside_fks(cur, schema, names):
+    cur.execute(_OUTSIDE_FKS_SQL, (schema, names, schema, names))
+    found = cur.fetchall()
+    if found:
+        raise LoadError(
+            " ".join(
+                f"table {s}.{t} refers to {ts}.{tt} (foreign key {c}), and a "
+                f"build replaces every row of that table; drop the foreign "
+                f"key and build again."
+                for s, t, c, ts, tt in found
+            )
+        )
+
+
+def _truncate_sql(schema, names):
+    return "TRUNCATE " + ", ".join(
+        "ONLY " + _table(schema, name) for name in names
+    )
+
+
+def _insert_sql(table, columns):
+    cols = ", ".join(_ident(c) for c in columns)
     marks = ", ".join(["%s"] * len(columns))
     return f"INSERT INTO {table} ({cols}) VALUES ({marks})"
 
 
-def _postgres_steps(conn, schema, batches):
+def _fill_postgres(conn, schema, batches):
     names = list(dict.fromkeys([b.entity for b in batches] + [PROVENANCE_TABLE]))
     counts = {}
     with conn.cursor() as cur:
-        # 1. create the provenance table
-        cur.execute(_create_provenance_sql(schema))
-        # 2. refuse foreign keys from outside the build's tables
-        cur.execute(_OUTSIDE_FK_SQL, (schema, names, schema, names))
-        outside = cur.fetchall()
-        if outside:
-            raise LoadError(
-                " ".join(
-                    f"table {ns}.{rel} refers to {rns}.{target} "
-                    f"(foreign key {con}), and a build replaces every row of "
-                    "that table; drop the foreign key and build again."
-                    for ns, rel, con, rns, target in outside
-                )
-            )
-        # 3. make the build's foreign keys deferred
-        cur.execute(_NOT_DEFERRABLE_FK_SQL, (schema, names))
+        cur.execute(_create_provenance_sql(schema, "double precision"))
+        _refuse_outside_fks(cur, schema, names)
+        cur.execute(_IMMEDIATE_FKS_SQL, (schema, names))
         changed = cur.fetchall()
-        for rel, con in changed:
+        for table, constraint in changed:
             cur.execute(
-                f"ALTER TABLE {_table(schema, rel)} ALTER CONSTRAINT "
-                f"{_ident(con)} DEFERRABLE INITIALLY DEFERRED"
+                f"ALTER TABLE {_table(schema, table)} ALTER CONSTRAINT "
+                f"{_ident(constraint)} DEFERRABLE INITIALLY DEFERRED"
             )
-        # 4. empty all the build's tables in one statement
-        cur.execute(
-            "TRUNCATE " + ", ".join("ONLY " + _table(schema, n) for n in names)
-        )
-        # 5. insert each batch's rows, then the provenance rows
+        cur.execute(_truncate_sql(schema, names))
         for batch in batches:
+            rows = _Counted(_converted_rows(batch))
             cur.executemany(
-                _insert_sql(schema, batch.entity, batch.columns),
-                _converted_rows(batch),
+                _insert_sql(_table(schema, batch.entity), batch.columns), rows
             )
-            counts[batch.entity] = len(batch.rows)
-        provenance = _Counter(_provenance_values(batches))
+            counts[batch.entity] = rows.n
+        provenance = _Counted(_provenance_rows(batches))
         cur.executemany(
-            _insert_sql(schema, PROVENANCE_TABLE, _PROVENANCE_COLUMNS), provenance
+            _insert_sql(_table(schema, PROVENANCE_TABLE), _PROVENANCE_COLUMNS),
+            provenance,
         )
-        counts[PROVENANCE_TABLE] = provenance.count
-        # 6. check every foreign key now and restore them
+        counts[PROVENANCE_TABLE] = provenance.n
         cur.execute("SET CONSTRAINTS ALL IMMEDIATE")
-        for rel, con in changed:
+        for table, constraint in changed:
             cur.execute(
-                f"ALTER TABLE {_table(schema, rel)} ALTER CONSTRAINT "
-                f"{_ident(con)} NOT DEFERRABLE"
+                f"ALTER TABLE {_table(schema, table)} ALTER CONSTRAINT "
+                f"{_ident(constraint)} NOT DEFERRABLE"
             )
     return counts
 
 
-def _load_postgres(postgres_url, schema, batches):
+def _connect_postgres(postgres_url):
     import psycopg
 
     try:
-        conn = psycopg.connect(postgres_url)
-    except Exception as exc:
+        conn = psycopg.connect(postgres_url, autocommit=True)
+    except psycopg.Error as exc:
         raise LoadError(str(exc)) from exc
+    return psycopg, conn
+
+
+def _load_postgres(postgres_url, schema, batches):
+    psycopg, conn = _connect_postgres(postgres_url)
     try:
-        counts = _postgres_steps(conn, schema, batches)
-        conn.commit()
-    except Exception as exc:
-        conn.rollback()
+        with conn.transaction():
+            counts = _fill_postgres(conn, schema, batches)
+    except psycopg.Error as exc:
         raise LoadError(str(exc)) from exc
     finally:
         conn.close()
     return counts
 
 
-# ---------------------------------------------------------------------- load
+def _empty(conn, schema, changed, tables):
+    candidates = list(dict.fromkeys(list(tables) + [PROVENANCE_TABLE]))
+    with conn.cursor() as cur:
+        cur.execute(_EXISTING_SQL, (schema, candidates))
+        present = {r[0] for r in cur.fetchall()}
+        existing = [name for name in candidates if name in present]
+        held = set()
+        for name in existing:
+            cur.execute(f"SELECT EXISTS (SELECT 1 FROM {_table(schema, name)})")
+            if cur.fetchone()[0]:
+                held.add(name)
+        if not any(name in held for name in changed):
+            return []
+        _refuse_outside_fks(cur, schema, existing)
+        cur.execute(_truncate_sql(schema, existing))
+    return sorted(held - {PROVENANCE_TABLE})
 
-def load(target, duckdb_path, postgres_url, schema, batches, *, repo_root="."):
-    if target == "postgres":
-        return _load_postgres(postgres_url, schema, batches)
-    return _load_duckdb(duckdb_path, schema, batches)
+
+# ---------------------------------------------------------------------------
+# Public functions
+# ---------------------------------------------------------------------------
+
+
+def load(
+    target: str,
+    duckdb_path: str,
+    postgres_url: str,
+    schema: str,
+    batches: list[RowBatch],
+    *,
+    repo_root: str = ".",
+) -> dict[str, int]:
+    if target == "duckdb":
+        return _load_duckdb(duckdb_path, schema, batches)
+    return _load_postgres(postgres_url, schema, batches)
+
+
+def empty_tables(
+    postgres_url: str,
+    schema: str,
+    changed: list[str],
+    tables: list[str],
+    *,
+    repo_root: str = ".",
+) -> list[str]:
+    psycopg, conn = _connect_postgres(postgres_url)
+    try:
+        with conn.transaction():
+            return _empty(conn, schema, changed, tables)
+    except psycopg.Error as exc:
+        raise LoadError(str(exc)) from exc
+    finally:
+        conn.close()
