@@ -23,11 +23,16 @@
           "id": "CS-MODEL-004",
           "kind": "generated-test",
           "result": "pass"
+        },
+        {
+          "id": "CS-MODEL-005",
+          "kind": "generated-test",
+          "result": "pass"
         }
       ]
     }
   },
-  "content_hash": "sha256:317338f1d8f902691b3e64e20342c32ef3c2a550453a243fe9f311090e948647",
+  "content_hash": "sha256:b2d77a66db6d1563606fedeed41307ea1cac3a8248039ab210b98fc4242bed5d",
   "gate_version": "capability_scenario_verifier@4.0.0",
   "model": "claude-opus-5-5",
   "realizing_components": [
