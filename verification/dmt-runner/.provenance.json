@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:7c635b353b2d726c50c189ae7098c34faf1ffca447c520f0e108be4d059f435f",
+  "spec_bundle_hash": "sha256:5cac6a6aa28c6a9315a165b7c5b2aef38d61dc5ae141c75dec2b8b20c0bf9cbe",
   "spec_bundle_parts": {
-    "spec": "sha256:7c635b353b2d726c50c189ae7098c34faf1ffca447c520f0e108be4d059f435f",
+    "spec": "sha256:5cac6a6aa28c6a9315a165b7c5b2aef38d61dc5ae141c75dec2b8b20c0bf9cbe",
     "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T00:44:57Z",
+  "generated_at": "2026-12-22T12:24:47Z",
   "verification_run_id": "dmt-runner-attempt-1",
   "verification_report": {
     "component_id": "comp-dmt-runner",
@@ -73,6 +73,7 @@
       "R-RUN-004": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 0.9444444444444444,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -86,7 +87,7 @@
         "kind": "python",
         "path": ".",
         "definition_sha256": null,
-        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+        "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
         "versions": {
           "python": "3.14.10",
           "packages": {
@@ -196,7 +197,7 @@
       "kind": "python",
       "path": ".",
       "definition_sha256": null,
-      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+      "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
       "versions": {
         "python": "3.14.10",
         "packages": {

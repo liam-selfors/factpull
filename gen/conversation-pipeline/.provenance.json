@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:5c8e3c96c96489c64281c30662d1b75ff1fa8ba8710824379941d19969c0a15a",
+  "spec_bundle_hash": "sha256:7ddd64dd8ba4f222ea8d9750dfca4c371c4f95378b3c8605239df1943f1beec6",
   "spec_bundle_parts": {
-    "spec": "sha256:8a3a2cb2373471d6d3da7d5b562953576a976fb19d1689121a4f6cddd857c7a0",
+    "spec": "sha256:7b403cfaadf08c11c12c6418647dab064bbd76b798fb948c4d57862b12e3757f",
     "dependency_code": "sha256:2173ff83265e7710638953cb51af229b49e34956fd5457901b86fb24afedc152"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T00:41:05Z",
+  "generated_at": "2026-12-22T12:20:54Z",
   "verification_run_id": "conversation-pipeline-attempt-21",
   "verification_report": {
     "component_id": "comp-conversation-pipeline",
@@ -97,6 +97,7 @@
       "R-CPIPE-004": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 0.8787878787878788,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -113,7 +114,7 @@
         "kind": "python",
         "path": ".",
         "definition_sha256": null,
-        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+        "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
         "versions": {
           "python": "3.14.10",
           "packages": {
@@ -223,7 +224,7 @@
       "kind": "python",
       "path": ".",
       "definition_sha256": null,
-      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+      "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
       "versions": {
         "python": "3.14.10",
         "packages": {

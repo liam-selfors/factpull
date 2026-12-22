@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:d47510607a86c4c15a0987e625b8e65da92983a72f6c94f3bd1f289689d24299",
+  "spec_bundle_hash": "sha256:3bca5aa4f66f02df23d4445af564fbdabfcafb95ed89a314443611098cfc6f36",
   "spec_bundle_parts": {
-    "spec": "sha256:4a6d908c9f80e00ec25d0730e69325778f5b1d40af3a1b381918e218441c1b74",
+    "spec": "sha256:f57b9487bbeedc91b936a498dc102154433233886d39c5da4a97978d630d412d",
     "dependency_code": "sha256:2120dc1180c04da75ef51c71089af4fe16af9a24b35c75733c56ee14c637db18"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T00:46:42Z",
+  "generated_at": "2026-12-22T12:26:36Z",
   "verification_run_id": "email-reader-attempt-7",
   "verification_report": {
     "component_id": "comp-email-reader",
@@ -97,6 +97,7 @@
       "R-EMAIL-004": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 0.8909090909090909,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -115,7 +116,7 @@
         "kind": "python",
         "path": ".",
         "definition_sha256": null,
-        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+        "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
         "versions": {
           "python": "3.14.10",
           "packages": {
@@ -225,7 +226,7 @@
       "kind": "python",
       "path": ".",
       "definition_sha256": null,
-      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+      "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
       "versions": {
         "python": "3.14.10",
         "packages": {

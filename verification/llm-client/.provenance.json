@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:04cdf32f6097d5e80542c0558202d5208773656633e2d2c3d3925c9f238c57ab",
+  "spec_bundle_hash": "sha256:c81fb4d397d2f30d41f43092badbb0049af374fb2d96514a966d6b32744aa0fc",
   "spec_bundle_parts": {
-    "spec": "sha256:04cdf32f6097d5e80542c0558202d5208773656633e2d2c3d3925c9f238c57ab",
+    "spec": "sha256:c81fb4d397d2f30d41f43092badbb0049af374fb2d96514a966d6b32744aa0fc",
     "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T00:53:08Z",
+  "generated_at": "2026-12-22T12:34:02Z",
   "verification_run_id": "llm-client-attempt-3",
   "verification_report": {
     "component_id": "comp-llm-client",
@@ -72,6 +72,7 @@
       "R-LLM-003": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 0.8,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -89,7 +90,7 @@
         "kind": "python",
         "path": ".",
         "definition_sha256": null,
-        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+        "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
         "versions": {
           "python": "3.14.10",
           "packages": {
@@ -199,7 +200,7 @@
       "kind": "python",
       "path": ".",
       "definition_sha256": null,
-      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+      "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
       "versions": {
         "python": "3.14.10",
         "packages": {

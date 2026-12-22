@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:9d343e389cefb88b652a6b2c68a982dfc2eeff6aa31cc1e500bb3b7b5e57ab5c",
+  "spec_bundle_hash": "sha256:af00589ca7f8a094e107e7bcc28c4fc52adea77889dd19b773badc98f96af98c",
   "spec_bundle_parts": {
-    "spec": "sha256:f7ac3394d30e278f2a0b64fe3c14947462292f0441abd5096240f395a4580563",
+    "spec": "sha256:5f1f1ce4f3827ad4610f4262136853c896bc9f96159e8500f05f4b7a7ed758d6",
     "dependency_code": "sha256:405cf179f1519d9a2022008765a86a07b6f103b079938dc855841dfc02d2e607"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T00:38:39Z",
+  "generated_at": "2026-12-22T12:18:21Z",
   "verification_run_id": "claim-matcher-attempt-3",
   "verification_report": {
     "component_id": "comp-claim-matcher",
@@ -80,6 +80,7 @@
       "R-CMATCH-005": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 0.8901098901098901,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -102,7 +103,7 @@
         "kind": "python",
         "path": ".",
         "definition_sha256": null,
-        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+        "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
         "versions": {
           "python": "3.14.10",
           "packages": {
@@ -212,7 +213,7 @@
       "kind": "python",
       "path": ".",
       "definition_sha256": null,
-      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+      "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
       "versions": {
         "python": "3.14.10",
         "packages": {

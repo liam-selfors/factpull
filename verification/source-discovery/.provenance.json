@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:c20bfc68fca777d7231775293f2f4e80f983d733c9c8a6ad0d3e91e52d977c96",
+  "spec_bundle_hash": "sha256:efaf21d0e99fde5b33369bef5b6221544c6a9aeaa8a9da82c10a8d6195320987",
   "spec_bundle_parts": {
-    "spec": "sha256:1048c56b2b2cac81e76d3e870d29f3da9ff673f3d0d7c7f02e5cd88fedf7bcdd",
+    "spec": "sha256:4e9203c8044911057266259123c42f79691b0a949dbf86da3537cc3de45a62ac",
     "dependency_code": "sha256:5214cafbcfb46bbeb23ec61d87e2d4d88357165f8d6f24ea35b25f54bf78a2f0"
   },
   "model_pin": "claude-cli:claude-fable-5-2",
@@ -52,7 +52,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T00:59:40Z",
+  "generated_at": "2026-12-22T12:40:19Z",
   "verification_run_id": "source-discovery-attempt-7",
   "verification_report": {
     "component_id": "comp-source-discovery",
@@ -101,6 +101,7 @@
       "R-DISC-004": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 0.8125,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -116,7 +117,7 @@
         "kind": "python",
         "path": ".",
         "definition_sha256": null,
-        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+        "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
         "versions": {
           "python": "3.14.10",
           "packages": {
@@ -226,7 +227,7 @@
       "kind": "python",
       "path": ".",
       "definition_sha256": null,
-      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+      "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
       "versions": {
         "python": "3.14.10",
         "packages": {

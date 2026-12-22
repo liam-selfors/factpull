@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:74d3b12f02e3d2b0ddfcf8e6e2979223535ca12a5ef0ec3e9015ef1614d4461b",
+  "spec_bundle_hash": "sha256:38ca945294eeb5dd4f5617da3c090f9ced4aa3d83f90ec644b8d7765ff0b9d60",
   "spec_bundle_parts": {
-    "spec": "sha256:99571752ff6fa5e6e67e8083365898504620161e230fa01b74b746e1812dde8c",
+    "spec": "sha256:9ed6bcf823914a333f8ef4201a4ba52e2a16e1aada2b0d3c89d4cc38c55c8f68",
     "dependency_code": "sha256:2120dc1180c04da75ef51c71089af4fe16af9a24b35c75733c56ee14c637db18"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T01:02:02Z",
+  "generated_at": "2026-12-22T12:42:30Z",
   "verification_run_id": "transcript-reader-attempt-4",
   "verification_report": {
     "component_id": "comp-transcript-reader",
@@ -73,6 +73,7 @@
       "R-TRANS-004": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 0.9696969696969697,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -86,7 +87,7 @@
         "kind": "python",
         "path": ".",
         "definition_sha256": null,
-        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+        "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
         "versions": {
           "python": "3.14.10",
           "packages": {
@@ -196,7 +197,7 @@
       "kind": "python",
       "path": ".",
       "definition_sha256": null,
-      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+      "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
       "versions": {
         "python": "3.14.10",
         "packages": {

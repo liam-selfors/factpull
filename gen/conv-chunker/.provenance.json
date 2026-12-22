@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:723cb3dbd68f90174b902ee544327970cfe843690187dba40aa4ac4630f5234f",
+  "spec_bundle_hash": "sha256:5d0dab8a6bff2257fcfe54fd64916c8b66b6b0c53cccc8075d6aea1e41191547",
   "spec_bundle_parts": {
-    "spec": "sha256:a9e5beb3a9be98d6474d4961b0b96ea6aab5468a72788008f9b7f65922f173e0",
+    "spec": "sha256:ca0f607e49a8a2653f06d5aab80731e31f9a0e2bcea6c3a9ed2d6be4399023fa",
     "dependency_code": "sha256:5214cafbcfb46bbeb23ec61d87e2d4d88357165f8d6f24ea35b25f54bf78a2f0"
   },
   "model_pin": "claude-cli:claude-fable-5-2",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T00:38:56Z",
+  "generated_at": "2026-12-22T12:18:40Z",
   "verification_run_id": "conv-chunker-attempt-3",
   "verification_report": {
     "component_id": "comp-conv-chunker",
@@ -66,6 +66,7 @@
       "R-CCH-003": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 0.95,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -79,7 +80,7 @@
         "kind": "python",
         "path": ".",
         "definition_sha256": null,
-        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+        "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
         "versions": {
           "python": "3.14.10",
           "packages": {
@@ -189,7 +190,7 @@
       "kind": "python",
       "path": ".",
       "definition_sha256": null,
-      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+      "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
       "versions": {
         "python": "3.14.10",
         "packages": {

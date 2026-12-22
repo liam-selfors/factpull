@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:a00f6e475a1c9ac92bf9f51d68bf4e05930d4b04555e856306f78929f88bc61a",
+  "spec_bundle_hash": "sha256:0cc54e0280a58bbd737cd98662cd7e85438c2e5d51fe31b42a21b7022410f103",
   "spec_bundle_parts": {
-    "spec": "sha256:d8ab08d01412726cbaa4684ad406d8f3032a72459b4c391da82a49eb930e7c30",
+    "spec": "sha256:ea357bc7dceb190b08136b6843b80573af90f7fb0be49fa131c4801968eab917",
     "dependency_code": "sha256:11ad99a23fbfff12acab0b9d8a21cdc67e8c95c5e5859d861f3cc5aaa06d8e77"
   },
   "model_pin": "claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T09:20:46Z",
+  "generated_at": "2026-12-22T12:40:47Z",
   "verification_run_id": "table-modeler-attempt-1",
   "verification_report": {
     "component_id": "comp-table-modeler",
@@ -97,6 +97,7 @@
       "R-TMOD-004": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 1.0,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -108,7 +109,7 @@
         "kind": "python",
         "path": ".",
         "definition_sha256": null,
-        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+        "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
         "versions": {
           "python": "3.14.10",
           "packages": {
@@ -167,7 +168,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
@@ -218,7 +219,7 @@
       "kind": "python",
       "path": ".",
       "definition_sha256": null,
-      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+      "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
       "versions": {
         "python": "3.14.10",
         "packages": {

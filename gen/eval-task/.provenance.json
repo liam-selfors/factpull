@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:751ef61a5a1260d4e600c022e84a1a61beac3619c24f62b371828313917f6041",
+  "spec_bundle_hash": "sha256:1dfc335b3aafdb2814d204966c1b0b0f0e9d984b381d99425d17f6d46551d0bd",
   "spec_bundle_parts": {
-    "spec": "sha256:9b634f59f0105d6118439bb210422bb3ecb33555d1dde0c4be1014a2e234e3b0",
+    "spec": "sha256:1207e42132e4cf3d8717912cf3fe9844329d37b01d27f34d761527ebc597e276",
     "dependency_code": "sha256:11106b9d9bdfd69cd8d02b06d097cee116b7cfb5c3e4efa91debee5cca9ec533"
   },
   "model_pin": "claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T09:18:15Z",
+  "generated_at": "2026-12-22T12:29:20Z",
   "verification_run_id": "eval-task-attempt-1",
   "verification_report": {
     "component_id": "comp-eval-task",
@@ -80,6 +80,7 @@
       "R-EVAL-005": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 0.8840579710144928,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -108,7 +109,7 @@
         "kind": "python",
         "path": ".",
         "definition_sha256": null,
-        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+        "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
         "versions": {
           "python": "3.14.10",
           "packages": {
@@ -167,7 +168,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
@@ -218,7 +219,7 @@
       "kind": "python",
       "path": ".",
       "definition_sha256": null,
-      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+      "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
       "versions": {
         "python": "3.14.10",
         "packages": {
