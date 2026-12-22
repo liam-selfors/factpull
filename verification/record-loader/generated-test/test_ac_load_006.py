@@ -1,6 +1,4 @@
-# hotdocs-criterion: sha256:7bfd5f4e4388290303c917d7e59271d7997503420fc550a665cc8369d9d1657f
-import os
-
+# hotdocs-criterion: sha256:14e3c8c23771c6b50c5add6ff638bb017166637ddc3ac941302a13eaec9bc58c
 import duckdb
 import pytest
 
@@ -8,7 +6,7 @@ import record_loader
 
 
 def _make_db(path):
-    con = duckdb.connect(path)
+    con = duckdb.connect(str(path))
     try:
         con.execute('CREATE TABLE main.a (id INTEGER)')
         con.execute('INSERT INTO main.a VALUES (1)')
@@ -28,20 +26,21 @@ def _batch(entity, rows):
     )
 
 
-def test_failed_conversion_leaves_every_table_unchanged(tmp_path):
-    path = str(tmp_path / "db.duckdb")
+def test_ac_load_006_failed_conversion_leaves_tables_unchanged(tmp_path):
+    path = tmp_path / "build.duckdb"
     _make_db(path)
+
     batches = [
         _batch("a", [["2"]]),
         _batch("b", [["not a number"]]),
     ]
 
     with pytest.raises(record_loader.LoadError) as excinfo:
-        record_loader.load("duckdb", path, "", "main", batches, repo_root=str(tmp_path))
+        record_loader.load("duckdb", str(path), "", "main", batches)
 
     assert "not a number" in str(excinfo.value)
 
-    con = duckdb.connect(path)
+    con = duckdb.connect(str(path))
     try:
         a_rows = con.execute('SELECT id FROM main.a ORDER BY id').fetchall()
         b_rows = con.execute('SELECT id FROM main.b ORDER BY id').fetchall()
@@ -57,14 +56,11 @@ def test_failed_conversion_leaves_every_table_unchanged(tmp_path):
     assert prov == 0
 
 
-def test_duckdb_path_in_missing_directory_raises_load_error(tmp_path):
-    missing_dir = tmp_path / "does-not-exist"
-    assert not missing_dir.exists()
-    path = str(missing_dir / "db.duckdb")
+def test_ac_load_006_unreachable_duckdb_path_raises_load_error(tmp_path):
+    path = tmp_path / "does-not-exist" / "nested" / "build.duckdb"
+    assert not path.parent.exists()
+
+    batches = [_batch("a", [["2"]])]
 
     with pytest.raises(record_loader.LoadError):
-        record_loader.load(
-            "duckdb", path, "", "main", [_batch("a", [["2"]])], repo_root=str(tmp_path)
-        )
-
-    assert not os.path.exists(path)
+        record_loader.load("duckdb", str(path), "", "main", batches)

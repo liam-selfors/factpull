@@ -5,6 +5,36 @@ All notable changes to Factpull are listed here. Factpull follows
 alpha (`0.1.0aN`), any release may change commands, `factpull.toml` or
 the tables it builds.
 
+## 0.1.0a3 (2026-12-21)
+
+### Added
+- `factpull export erd` writes the model as a Mermaid ERD (or DBML,
+  PlantUML, DOT or SVG); `factpull export dbt` writes dbt sources,
+  staging models and, with `--contracts`, contracts.
+
+### Fixed
+- Text from sources (column headers, file and sheet names, accepted
+  values) and from the model's answers that contains `{{`, `{%` or `{#`
+  now reaches the model, the database comments and the exports exactly
+  as written.
+- The PostgreSQL password in the generated `profiles.yml` survives dmt's
+  reading of the file, so builds into PostgreSQL can connect again. A URL
+  whose user, password or database name holds an unencoded `/`, `?`, `#`
+  or `@` is refused with a message that never shows the password.
+- Rebuilding into PostgreSQL works when tables refer to each other: a
+  build empties its tables in one statement and checks the relationships
+  once every row is loaded, in the same transaction, so a failed load
+  keeps the previous rows. If one of your own tables refers to a table
+  the build replaces, the build stops and names it (#25).
+
+### Known issues
+- On PostgreSQL, a model change that the rows already in a table don't
+  fit (a column that loses its blanks, a new column without blanks, a
+  type the old values don't fit, a renamed column, a changed key or a new
+  relationship) fails until you empty that table; the previous rows are
+  kept (#21). A new column
+  that has blanks fails once and builds on the next run.
+
 ## 0.1.0a2 (2026-12-21)
 
 ### Added

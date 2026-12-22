@@ -6,7 +6,7 @@ Kind: generated-test
 ```gherkin
 Given an empty temporary tool root (with an empty gen/ directory)
 When main(["-V"]) is called
-Then it prints "factpull 0.1.0a2" and returns 0
+Then it prints "factpull 0.1.0a3" and returns 0
 
 When main([]) is called
 Then stdout's first line is "usage: factpull <verb> [args]", a later line is

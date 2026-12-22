@@ -1,11 +1,17 @@
-# hotdocs-criterion: sha256:1be7f4af4713c981125ba97cc2fb0d7048d5069a43d674e0f2d9722672f78676
-import duckdb
+# hotdocs-criterion: sha256:c600a9c6cc92b9d3493813706c72fa49f9cf43bc796d80fbe7e0a9e92fb7859d
+"""AC-LOAD-010: duckdb load keeps None, a literal backslash-N, the empty string and plain text distinct."""
+
+from collections import Counter
+
+import pytest
 
 import record_loader
 
+duckdb = pytest.importorskip("duckdb")
 
-def test_ac_load_010_duckdb_null_backslash_n_empty_and_text_load_exactly(tmp_path):
-    db_path = str(tmp_path / "test.duckdb")
+
+def test_ac_load_010_duckdb_null_backslash_n_and_empty_string_load_exactly(tmp_path):
+    db_path = str(tmp_path / "build.duckdb")
 
     con = duckdb.connect(db_path)
     try:
@@ -23,7 +29,7 @@ def test_ac_load_010_duckdb_null_backslash_n_empty_and_text_load_exactly(tmp_pat
 
     result = record_loader.load("duckdb", db_path, "", "main", [batch])
 
-    assert result == {"tags": 4, "factpull_provenance": 0}
+    assert dict(result) == {"tags": 4, "factpull_provenance": 0}
 
     con = duckdb.connect(db_path)
     try:
@@ -31,19 +37,12 @@ def test_ac_load_010_duckdb_null_backslash_n_empty_and_text_load_exactly(tmp_pat
     finally:
         con.close()
 
-    values = [r[0] for r in rows]
+    values = [row[0] for row in rows]
     assert len(values) == 4
-
-    def sort_key(v):
-        return (0, "") if v is None else (1, v)
-
-    expected = [None, "\\N", "", "x"]
-    assert sorted(values, key=sort_key) == sorted(expected, key=sort_key)
-
-    # Make the distinctions explicit: exactly one NULL, and the text cells
-    # are the literal two characters backslash + N, the empty string, and x.
+    assert Counter(values) == Counter([None, "\\N", "", "x"])
+    # Spell out the distinction the criterion cares about.
     assert values.count(None) == 1
     assert values.count("\\N") == 1
-    assert "\\N" == chr(92) + "N"
     assert values.count("") == 1
     assert values.count("x") == 1
+    assert "\\N" == chr(92) + "N"

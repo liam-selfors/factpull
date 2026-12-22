@@ -1,11 +1,16 @@
-# hotdocs-criterion: sha256:fc8cbb14630cca07ccbbe7d19c5a77614574189af1c8363444217eeffee604c9
+# hotdocs-criterion: sha256:c3de4b21c4bcaef6d53d4c78a8fde55ce6c133b17418b21ef923874cf948d261
 import duckdb
+import pytest
 
 import record_loader
 
 
-def test_ac_load_002_load_replaces_entity_rows_and_provenance(tmp_path):
-    db_path = str(tmp_path / "target.duckdb")
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def test_ac_load_002_duckdb_replaces_rows_and_loads_provenance(tmp_path):
+    db_path = str(tmp_path / "build.duckdb")
 
     con = duckdb.connect(db_path)
     try:
@@ -33,23 +38,26 @@ def test_ac_load_002_load_replaces_entity_rows_and_provenance(tmp_path):
 
     result = record_loader.load("duckdb", db_path, "", "main", [batch])
 
+    assert field(result, "customers") == 2
+    assert field(result, "factpull_provenance") == 1
     assert dict(result) == {"customers": 2, "factpull_provenance": 1}
 
     con = duckdb.connect(db_path)
     try:
         customers = con.execute(
-            'SELECT customer_id, email FROM "main"."customers" ORDER BY customer_id'
+            'SELECT customer_id, email FROM main.customers ORDER BY customer_id'
         ).fetchall()
-        assert customers == [(1, "a@x.io"), (2, None)]
-
-        prov_rows = con.execute(
-            'SELECT entity, entity_key, field, confidence FROM "main"."factpull_provenance"'
+        provenance = con.execute(
+            'SELECT entity, entity_key, field, confidence FROM main.factpull_provenance'
         ).fetchall()
-        assert len(prov_rows) == 1
-        entity, entity_key, field_name, confidence = prov_rows[0]
-        assert entity == "customers"
-        assert entity_key == "1"
-        assert field_name == "email"
-        assert confidence == 1.0
     finally:
         con.close()
+
+    assert customers == [(1, "a@x.io"), (2, None)]
+
+    assert len(provenance) == 1
+    entity, entity_key, field_name, confidence = provenance[0]
+    assert entity == "customers"
+    assert entity_key == "1"
+    assert field_name == "email"
+    assert confidence == pytest.approx(1.0)
