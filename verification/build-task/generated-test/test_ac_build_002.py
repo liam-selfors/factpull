@@ -1,4 +1,5 @@
-# hotdocs-criterion: sha256:5f619861ed31efef1c5dc0d8ed96938a4f496f5da2a4c069922a80daa79b56db
+# hotdocs-criterion: sha256:44a1ccaf03b519496dd0c0d48fdf8c54a333dfc1a4d00270b4dbbbd893aab89a
+import json
 import os
 import stat
 import sys
@@ -18,29 +19,29 @@ def _write_fake_dmt(tmp_path):
     script_path = tmp_path / "fake_dmt"
     source = (
         "#!" + sys.executable + "\n"
-        "import os\n"
-        "import shutil\n"
-        "import sys\n"
-        "log = " + repr(log_path) + "\n"
-        "template = " + repr(template_path) + "\n"
-        "arg = sys.argv[1] if len(sys.argv) > 1 else ''\n"
-        "with open(log, 'a', encoding='utf-8') as f:\n"
-        "    f.write(arg + '\\n')\n"
-        "if arg == 'apply' and os.path.exists(template):\n"
-        "    path = None\n"
-        "    if os.path.exists('profiles.yml'):\n"
-        "        with open('profiles.yml', encoding='utf-8') as f:\n"
-        "            for line in f:\n"
-        "                s = line.strip()\n"
-        "                if s.startswith('path:'):\n"
-        "                    path = s[len('path:'):].strip()\n"
-        "                    if len(path) >= 2 and path[0] == path[-1] and path[0] in ('\"', \"'\"):\n"
-        "                        path = path[1:-1]\n"
-        "    if path:\n"
-        "        shutil.copyfile(template, path)\n"
-        "if arg == 'test':\n"
-        "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
-        "sys.exit(0)\n"
+        + "import os\n"
+        + "import shutil\n"
+        + "import sys\n"
+        + "LOG = " + repr(log_path) + "\n"
+        + "TEMPLATE = " + repr(template_path) + "\n"
+        + "arg = sys.argv[1] if len(sys.argv) > 1 else ''\n"
+        + "with open(LOG, 'a', encoding='utf-8') as f:\n"
+        + "    f.write(arg + '\\n')\n"
+        + "if arg == 'apply' and os.path.exists(TEMPLATE):\n"
+        + "    target = None\n"
+        + "    with open('profiles.yml', encoding='utf-8') as f:\n"
+        + "        for line in f:\n"
+        + "            s = line.strip()\n"
+        + "            if s.startswith('path:'):\n"
+        + "                target = s[len('path:'):].strip()\n"
+        + "                if len(target) >= 2 and target[0] == target[-1] and target[0] in ('\"', \"'\"):\n"
+        + "                    target = target[1:-1]\n"
+        + "                break\n"
+        + "    if target:\n"
+        + "        shutil.copyfile(TEMPLATE, target)\n"
+        + "if arg == 'test':\n"
+        + "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
+        + "sys.exit(0)\n"
     )
     script_path.write_text(source, encoding="utf-8")
     mode = os.stat(script_path).st_mode
@@ -48,27 +49,24 @@ def _write_fake_dmt(tmp_path):
     return str(script_path), log_path
 
 
-def test_ac_build_002_rows_and_provenance(tmp_path, monkeypatch, capsys):
+def test_ac_build_002_rows_and_provenance(tmp_path, monkeypatch):
     workspace = tmp_path / "ws"
     sources = workspace / "sources"
     sources.mkdir(parents=True)
     (sources / "events.csv").write_bytes(b"what,who\nopen,Ada\nclose,\n")
 
     duckdb_path = str(tmp_path / "out.duckdb")
-    project_dir = str(tmp_path / "model")
-    toml_text = (
+    toml = (
         "[sources]\n"
-        "paths = [\"sources\"]\n"
-        "\n"
-        "[model]\n"
-        "provider = \"none\"\n"
-        "\n"
-        "[output]\n"
-        "project_dir = " + repr(project_dir) + "\n"
-        "target = \"duckdb\"\n"
-        "duckdb_path = " + repr(duckdb_path) + "\n"
+        + "paths = [\"sources\"]\n"
+        + "\n"
+        + "[model]\n"
+        + "provider = \"none\"\n"
+        + "\n"
+        + "[output]\n"
+        + "duckdb_path = " + json.dumps(duckdb_path) + "\n"
     )
-    (workspace / "factpull.toml").write_text(toml_text, encoding="utf-8")
+    (workspace / "factpull.toml").write_text(toml, encoding="utf-8")
 
     template = str(tmp_path / "template.duckdb")
     con = duckdb.connect(template)
@@ -82,11 +80,19 @@ def test_ac_build_002_rows_and_provenance(tmp_path, monkeypatch, capsys):
     dmt_path, log_path = _write_fake_dmt(tmp_path)
     monkeypatch.setenv("FACTPULL_DMT", dmt_path)
 
-    code = build_task.main(["build", "--workspace", str(workspace)])
-    captured = capsys.readouterr()
-    assert code == 0, "stdout:\n" + captured.out + "\nstderr:\n" + captured.err
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
 
-    assert os.path.exists(duckdb_path)
+    code = build_task.main(
+        ["build", "--workspace", str(workspace)], repo_root=str(repo_root)
+    )
+    assert code == 0
+
+    with open(log_path, encoding="utf-8") as f:
+        logged = [line.strip() for line in f if line.strip()]
+    assert "apply" in logged
+    assert "test" in logged
+
     con = duckdb.connect(duckdb_path, read_only=True)
     try:
         rows = con.execute(
@@ -99,9 +105,10 @@ def test_ac_build_002_rows_and_provenance(tmp_path, monkeypatch, capsys):
     finally:
         con.close()
 
-    assert [tuple(r) for r in rows] == [(1, "open", "Ada"), (2, "close", None)]
+    assert sorted(rows, key=lambda r: r[0]) == [(1, "open", "Ada"), (2, "close", None)]
+    assert len(rows) == 2
 
-    assert len(prov) == 3, prov
+    assert len(prov) == 3
     expected = (
         "events",
         "1",
@@ -111,5 +118,8 @@ def test_ac_build_002_rows_and_provenance(tmp_path, monkeypatch, capsys):
         "Ada",
         1.0,
     )
-    matches = [tuple(r) for r in prov if tuple(r) == expected]
-    assert len(matches) == 1, prov
+    matches = [
+        r for r in prov
+        if tuple(r[:6]) == expected[:6] and float(r[6]) == 1.0
+    ]
+    assert len(matches) == 1

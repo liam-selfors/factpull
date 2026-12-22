@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:577a49e30da130756692d9ca47176e4577f9165b826db7bc8ffe8a9d56593663",
+  "spec_bundle_hash": "sha256:8345fcd6900b9e79f12199266ff9c07d8e0b58abe13c568f53c463656b02c027",
   "spec_bundle_parts": {
-    "spec": "sha256:0b08eed2b4ccf2045bf931157d14bf1e9bf20f157103bad67f9e3595917f2dff",
-    "dependency_code": "sha256:d91881b19fbae48817cb2abdebcf2ad2d95a50d7b527d910aaaae6c7875c7a85"
+    "spec": "sha256:03bc1ab97ea14401b475fd41b7378b29b54939b1054cd0f50a7459134d2dab05",
+    "dependency_code": "sha256:081d19a03907c1ce8033b2b634bc6dcdcb5b20d32820979b3599d18a22dd0c9d"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T00:37:28Z",
+  "generated_at": "2026-12-22T09:15:37Z",
   "verification_run_id": "build-task-attempt-1",
   "verification_report": {
     "component_id": "comp-build-task",
@@ -130,36 +130,54 @@
         "covers": "R-BUILD-004",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-BUILD-016",
+        "covers": "R-BUILD-005",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-BUILD-017",
+        "covers": "R-BUILD-006",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
       "R-BUILD-001": "pass",
       "R-BUILD-002": "pass",
       "R-BUILD-003": "pass",
-      "R-BUILD-004": "pass"
+      "R-BUILD-004": "pass",
+      "R-BUILD-005": "pass",
+      "R-BUILD-006": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.84375,
+    "mutation_score": 0.8376068376068376,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 96,
-    "mutation_killed": 81,
+    "mutation_mutants": 117,
+    "mutation_killed": 98,
     "mutation_survivors": [
-      "build_task.py:76: not argv or argv[0] != 'build' -> not argv and argv[0] != 'build'",
-      "build_task.py:132: isinstance(record, dict) and all((isinstance(record.get(key), str) for key in _BUILD_KEYS)) -> isinstance(record, dict) or all((isinstance(record.get(key), str) for key in _BUILD_KEYS))",
-      "build_task.py:265: not isinstance(plan, dict) or not isinstance(plan.get('steps'), list) -> not isinstance(plan, dict) and (not isinstance(plan.get('steps'), list))",
-      "build_task.py:53: os.path.realpath(existing) == os.path.realpath(path) -> os.path.realpath(existing) != os.path.realpath(path)",
-      "build_task.py:142: False -> True",
-      "build_task.py:150: target != 'duckdb' -> target == 'duckdb'",
-      "build_task.py:295: name not in changed -> name in changed",
-      "build_task.py:301: step.get('kind') == 'drop_table' and step.get('relation_key') -> step.get('kind') == 'drop_table' or step.get('relation_key')",
-      "build_task.py:334: cls.__name__ == 'LlmError' -> cls.__name__ != 'LlmError'",
-      "build_task.py:301: step.get('kind') == 'drop_table' -> step.get('kind') != 'drop_table'",
-      "build_task.py:382: kind == 'tree' and os.path.splitext(_get(source, 'path'))[1].lower() in _TREE_EXTENSIONS -> kind == 'tree' or os.path.splitext(_get(source, 'path'))[1].lower() in _TREE_EXTENSIONS",
-      "build_task.py:540: True -> False",
-      "build_task.py:586: db_path + '.wal' -> db_path - '.wal'",
-      "build_task.py:586: duckdb_path + '.wal' -> duckdb_path - '.wal'",
-      "build_task.py:602: True -> False"
+      "build_task.py:131: isinstance(data, dict) and all((isinstance(data.get(k), str) for k in _BUILD_KEYS)) -> isinstance(data, dict) or all((isinstance(data.get(k), str) for k in _BUILD_KEYS))",
+      "build_task.py:217: not isinstance(plan, dict) or not isinstance(plan.get('steps'), list) -> not isinstance(plan, dict) and (not isinstance(plan.get('steps'), list))",
+      "build_task.py:44: existing is not None -> existing is None",
+      "build_task.py:45: os.path.realpath(existing.__file__) == os.path.realpath(path) -> os.path.realpath(existing.__file__) != os.path.realpath(path)",
+      "build_task.py:230: _g(res, 'stdout') or '' -> _g(res, 'stdout') and ''",
+      "build_task.py:346: True -> False",
+      "build_task.py:486: not conv_sources and tables -> not conv_sources or tables",
+      "build_task.py:163: True -> False",
+      "build_task.py:184: r['function_type'] in ('macro', 'table_macro') -> r['function_type'] not in ('macro', 'table_macro')",
+      "build_task.py:326: step.get('kind') == 'drop_table' and table -> step.get('kind') == 'drop_table' or table",
+      "build_task.py:345: True -> False",
+      "build_task.py:392: prev is not None and os.path.exists(state_path) -> prev is not None or os.path.exists(state_path)",
+      "build_task.py:326: step.get('kind') == 'drop_table' -> step.get('kind') != 'drop_table'",
+      "build_task.py:330: table and table not in changed -> table or table not in changed",
+      "build_task.py:330: table not in changed -> table in changed",
+      "build_task.py:372: kind == 'tree' and os.path.splitext(_g(s, 'path'))[1].lower() in _TREE_EXTS -> kind == 'tree' or os.path.splitext(_g(s, 'path'))[1].lower() in _TREE_EXTS",
+      "build_task.py:563: db_path + '.wal' -> db_path - '.wal'",
+      "build_task.py:563: duckdb_path + '.wal' -> duckdb_path - '.wal'",
+      "build_task.py:576: True -> False"
     ],
     "assets": [
       {
@@ -225,7 +243,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
