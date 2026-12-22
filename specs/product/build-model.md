@@ -133,3 +133,22 @@ Then it exits 1, the last line of stderr is
 When the view is dropped and "factpull build" runs
 Then it exits 0, zones holds (5, 'abc') and (6, 'def'), and public.mine holds (7)
 ```
+
+### CS-MODEL-006
+Covers: P-BUILD-MODEL
+Kind: generated-test
+
+```gherkin
+Given the real dmt and a real PostgreSQL server, found, started and stopped as in CS-MODEL-005,
+  and for each shape below a new workspace with the model provider "none" and the target "postgres"
+  on a database the test creates for it
+When the shape's first sources are built with "factpull build", a table public.mine (x integer)
+  holding (7) is created, the sources are rewritten as the shape's second ones, and "factpull build" runs once:
+  | new column, no blanks | t.csv "id,name\n1,a\n2,b\n"                  | t.csv "id,name,city\n1,a,Oslo\n2,b,Rome\n" |
+  | generated key needed  | t.csv "id,name\n1,a\n2,b\n"                  | t.csv "id,name\n1,a\n1,b\n"                 |
+  | renamed column        | t.csv "id,v\n1,abc\n"                         | t.csv "id,w\n1,abc\n"                       |
+  | new relationship      | orders.csv "order_id,cust\n10,1\n", customers.csv "customer_id,name\n1,a\n" | orders.csv "order_id,customer_id\n10,1\n", the same customers.csv |
+Then the first build and the second each exit 0, the second's stdout has a line starting
+  "Emptied " and containing " to apply the new model: ", the rewritten table holds one row
+  per data line of its rewritten source, with that line's values, and public.mine still holds (7)
+```
