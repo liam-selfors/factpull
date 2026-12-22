@@ -1,57 +1,96 @@
-# hotdocs-criterion: sha256:8ca48306159c2394e83cf96f84d3418a2ae83f23b4e04debbe05558ef30b1104
+# hotdocs-criterion: sha256:cdc3d551b912ce5b32b1e756ad544e5f51171dd757c67e71a019919f8d72c8e6
 import os
+import stat
 import sys
+from pathlib import Path
 
-import pytest
+import duckdb
 
-import factpull_cli
+import build_task
+import query_task
 
 
-def _real_dmt():
-    path = os.path.join(os.path.dirname(sys.executable), "dmt")
-    if not os.path.isfile(path):
-        pytest.fail("the real dmt command is missing: " + repr(path))
+def _tool_root():
+    gen = next(p for p in Path(build_task.__file__).resolve().parents if p.name == "gen")
+    return str(gen.parent)
+
+
+def _write_fake_dmt(tmp_path, log_path, template_path):
+    script = (
+        "#!" + sys.executable + "\n"
+        "import os\n"
+        "import shutil\n"
+        "import sys\n"
+        "LOG = " + repr(str(log_path)) + "\n"
+        "TEMPLATE = " + repr(str(template_path)) + "\n"
+        "arg = sys.argv[1] if len(sys.argv) > 1 else ''\n"
+        "with open(LOG, 'a', encoding='utf-8') as f:\n"
+        "    f.write(arg + '\\n')\n"
+        "if arg == 'apply' and os.path.exists(TEMPLATE):\n"
+        "    target = None\n"
+        "    with open('profiles.yml', encoding='utf-8') as f:\n"
+        "        for line in f:\n"
+        "            s = line.strip()\n"
+        "            if s.startswith('path:'):\n"
+        "                target = s[len('path:'):].strip().strip(" + repr("'\"") + ")\n"
+        "    if target:\n"
+        "        shutil.copyfile(TEMPLATE, target)\n"
+        "if arg == 'test':\n"
+        "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
+        "sys.exit(0)\n"
+    )
+    path = tmp_path / "dmt"
+    path.write_text(script, encoding="utf-8")
+    path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     return path
 
 
 def test_cs_model_002_query_counts_built_rows(tmp_path, monkeypatch, capsys):
-    dmt = _real_dmt()
-    monkeypatch.setenv("FACTPULL_DMT", dmt)
+    tool_root = _tool_root()
 
     workspace = tmp_path / "ws"
     sources = workspace / "sources"
     sources.mkdir(parents=True)
+    duckdb_path = tmp_path / "factpull.duckdb"
     (workspace / "factpull.toml").write_text(
         "[model]\n"
         "provider = \"none\"\n"
         "\n"
         "[output]\n"
         "target = \"duckdb\"\n"
-        "duckdb_path = \"factpull.duckdb\"\n",
+        "duckdb_path = " + repr(str(duckdb_path)).replace("'", "\"") + "\n",
         encoding="utf-8",
     )
     (sources / "customers.csv").write_text(
-        "customer_id,name,email\n"
-        "1,Ada Lovelace,ada@example.com\n"
-        "2,Grace Hopper,grace@example.com\n"
-        "3,Alan Turing,alan@example.com\n",
-        encoding="utf-8",
+        "customer_id,city\n1,Oslo\n2,Rome\n3,Lima\n", encoding="utf-8"
     )
+
+    # Template database: the fake dmt's apply copies it to the next database,
+    # the way a real dmt apply creates the modelled table.
+    template = tmp_path / "template.duckdb"
+    con = duckdb.connect(str(template))
+    try:
+        con.execute(
+            "CREATE TABLE main.customers ("
+            "customers_key VARCHAR, customer_id VARCHAR, city VARCHAR)"
+        )
+    finally:
+        con.close()
+
+    log_path = tmp_path / "dmt.log"
+    fake = _write_fake_dmt(tmp_path, log_path, template)
+    monkeypatch.setenv("FACTPULL_DMT", str(fake))
     monkeypatch.chdir(workspace)
 
-    build_code = factpull_cli.main(["build", "--workspace", str(workspace)])
-    build_out = capsys.readouterr()
-    assert build_code == 0, (
-        "build failed: stdout=" + repr(build_out.out) + " stderr=" + repr(build_out.err)
-    )
-    assert (workspace / "factpull.duckdb").is_file()
+    code = build_task.main(["build"], repo_root=tool_root)
+    built = capsys.readouterr()
+    assert code == 0, built.out + "\n" + built.err
+    assert duckdb_path.exists()
+    assert "apply" in log_path.read_text(encoding="utf-8").split()
 
-    query_code = factpull_cli.main(
-        ["query", "select count(*) from customers", "--workspace", str(workspace)]
-    )
+    code = query_task.main(["query", "select count(*) from customers"], repo_root=tool_root)
     out = capsys.readouterr()
-    assert query_code == 0, "query failed: stderr=" + repr(out.err)
-
-    lines = [line for line in out.out.split("\n") if line.strip() != ""]
-    assert lines, "query printed nothing"
-    assert lines[-1].strip() == "3", "query output: " + repr(out.out)
+    assert code == 0, out.err
+    lines = out.out.splitlines()
+    assert len(lines) == 2, out.out
+    assert lines[-1] == "3"

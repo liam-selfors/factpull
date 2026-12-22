@@ -5,6 +5,19 @@ All notable changes to Factpull are listed here. Factpull follows
 alpha (`0.1.0aN`), any release may change commands, `factpull.toml` or
 the tables it builds.
 
+## Unreleased
+
+### Changed
+- Requires biform-dmt 0.1.0a7.
+
+### Fixed
+- On PostgreSQL, a build whose sources gained a column with no blanks,
+  now need a generated key, renamed a column or gained a relationship
+  builds in one run again. dmt now refuses to add a required column to
+  a table that has rows; the build empties Factpull's tables, which it
+  reloads anyway, plans again and goes on, printing
+  `Emptied <n> table(s) to apply the new model: ...`.
+
 ## 0.1.0a4 (2026-12-22)
 
 ### Changed

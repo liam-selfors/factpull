@@ -135,6 +135,16 @@ dependency is reached through dependency loading with `repo_root`. The
    (D4: every table is reloaded on each build, so a destructive plan
    loses nothing), in that order, with `env`
    `{"FACTPULL_PG_PASSWORD": <password from postgres_url, or "">}`.
+7r. Replan, `postgres` only. When `plan` exits 2 and
+   `<project_dir>/target/plan.json` has a non-empty `refusals` list, each
+   item with `code` `E501` and `relation_key` `public.<table>` naming a
+   model entity: remove `.factpull/build.json` if it exists, call
+   `empty_tables(postgres_url, "public", changed, tables)` (`changed` the
+   refused tables, unique, in order; `tables` the entity names), print
+   its names, if any, as the 7r `Emptied` line (the tables are then
+   *emptied*; `LoadError` is a load failure), and run `plan` once more,
+   going on with that result. Any other failed `plan` fails the build
+   with nothing emptied.
 7a. Make room, for `postgres` only, after `plan` and before `apply`.
    PostgreSQL refuses a new required column, or text that becomes a
    number, while the previous build's rows are there. D4 allows emptying
@@ -248,6 +258,7 @@ stdout, one line each, in this order:
   `<o>` is not 0, ` (<kind> <n>, ...)` from `open_by_kind`, in its key
   order, joined by `, `, follows `<o> open`
 - `Model: <e> entities, <r> relationships -> <project_dir>`
+- `Emptied <n> table(s) to apply the new model: <name>, <name>`, from step 7r
 - `Emptied <n> table(s) whose rows may not fit the new model: <name>, <name>; they stay empty until a build succeeds`,
   only when step 7a emptied tables, with the names it returned
 - `Loaded <n> rows into <entity>` per entity, in model order
@@ -256,7 +267,7 @@ stdout, one line each, in this order:
 
 Each line is printed as soon as the step it reports is done (the
 `Read` lines after step 5a, before step 6; `Model:` after step 6;
-`Emptied` after step 7a, before `apply` runs; each
+each `Emptied` line after its step (7r or 7a); each
 `Loaded` line after step 8), so the lines of completed steps are on
 stdout when a later step fails. For each source the pipeline skipped,
 `factpull: skipped <source_id>: <message>` goes to stderr after the
@@ -270,8 +281,8 @@ failed (exit <code>)` and each of its diagnostics as `  <path>:<line>:
 <severity> <code>: <message>` to stderr, or, when it has no
 diagnostic, its last 20 non-empty lines of stderr then stdout, each
 indented by two spaces, so dmt's reason is shown (for a load failure,
-`factpull: load failed: <message>`), and stop. When step 7a has emptied
-the tables and `apply` or the load then fails, or `dmt` is not found,
+`factpull: load failed: <message>`), and stop. When step 7r or 7a has emptied
+the tables and the second `plan`, `apply` or the load then fails, or `dmt` is not found,
 `factpull: the tables are empty until the next successful build` is the
 last line on stderr. 3 for a configuration,
 discovery, table-reading, tree-reading (`TreeReadError`) or
@@ -303,3 +314,10 @@ one a criterion describes with other behavior, does this) (when it exists) to th
 that `profiles.yml` in its working directory gives, the way a real
 `dmt apply` creates the tables in the next database. Criteria that read
 rows back read them from `duckdb_path`.
+
+A criterion may replace `record-loader`'s `empty_tables` or `load` with
+a stub recording its calls, patched with `monkeypatch.setattr` on the
+module dependency loading gives for the build's `repo_root`. A fake `dmt`
+that *refuses once* copies `<tmp_path>/refused.json`, while it exists,
+to `target/plan.json` on `plan`, deletes it and exits 2; other `plan`s
+write `{"steps": []}` and exit 0.
