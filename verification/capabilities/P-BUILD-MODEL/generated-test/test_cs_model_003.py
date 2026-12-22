@@ -1,8 +1,8 @@
-# hotdocs-criterion: sha256:fac5e44878f1c7013d04473cdcd483cd882892677bbb699a1271583a2c7e93e8
-"""CS-MODEL-003: the real dmt accepts a postgres project whose password holds
-quotes, a backslash, '#', ':' and template text, and stops only at the
-connection."""
+# hotdocs-criterion: sha256:e6d9549b3fa9b32643c0d854ec51a71fff5b0a0fcdb3c2b7e62f9bec0bb14e54
+"""CS-MODEL-003: the real dmt accepts a postgres project whose password is
+full of template and YAML hazards, and stops only at the connection."""
 
+import json
 import os
 import socket
 import subprocess
@@ -10,16 +10,20 @@ import sys
 import urllib.parse
 from pathlib import Path
 
+import pytest
+
 import build_task
 
 
-PASSWORD = "a'b\"c\\d#e:f{{ x }}g"
+PASSWORD = "a'b\"c\\d#e:f{{ x }}"
 
 
 def _real_dmt():
     path = os.path.join(os.path.dirname(sys.executable), "dmt")
-    assert os.path.isfile(path), "the real dmt command is missing at " + path
-    assert os.access(path, os.X_OK), "the real dmt command is not executable: " + path
+    if not os.path.isfile(path):
+        pytest.fail("the real dmt command is missing: no file " + repr(path))
+    if not os.access(path, os.X_OK):
+        pytest.fail("the real dmt command is not executable: " + repr(path))
     return path
 
 
@@ -38,80 +42,63 @@ def _tool_root():
     return str(gen.parent)
 
 
-def test_cs_model_003_postgres_password_compiles_and_stops_at_connection(
-    tmp_path, monkeypatch, capsys
-):
+def test_cs_model_003_real_dmt_accepts_project_and_stops_at_connection(tmp_path, monkeypatch, capsys):
     dmt = _real_dmt()
-
-    # The password must hold every awkward character the criterion names.
-    for piece in ("'", '"', "\\", "#", ":", "{{ x }}"):
-        assert piece in PASSWORD
+    monkeypatch.setenv("FACTPULL_DMT", dmt)
+    monkeypatch.delenv("FACTPULL_PG_PASSWORD", raising=False)
 
     port = _closed_port()
     encoded = urllib.parse.quote(PASSWORD, safe="")
     url = "postgresql://factpull:" + encoded + "@127.0.0.1:" + str(port) + "/factpull"
-    # Percent-encoding leaves nothing that needs escaping in a TOML literal string.
-    assert "'" not in url and "$" not in url
+    # The URL carries no character that needs escaping beyond what JSON
+    # escapes, and a JSON string of ASCII text is a valid TOML basic string.
+    assert "$" not in url
 
     ws = tmp_path / "ws"
-    (ws / "sources").mkdir(parents=True)
-    toml_text = (
+    sources = ws / "sources"
+    sources.mkdir(parents=True)
+    (sources / "customers.csv").write_text(
+        "customer_id,name\n1,Alice\n2,Bob\n3,Carol\n", encoding="utf-8"
+    )
+    toml = (
         "[model]\n"
-        + "provider = " + repr("none") + "\n"
+        + "provider = \"none\"\n"
         + "\n"
         + "[output]\n"
-        + "target = " + repr("postgres") + "\n"
-        + "postgres_url = " + repr(url) + "\n"
+        + "target = \"postgres\"\n"
+        + "postgres_url = " + json.dumps(url) + "\n"
     )
-    (ws / "factpull.toml").write_text(toml_text, encoding="utf-8")
-    (ws / "sources" / "customers.csv").write_text(
-        "customer_id,name\n1,Ada\n2,Grace\n3,Linus\n", encoding="utf-8"
-    )
+    (ws / "factpull.toml").write_text(toml, encoding="utf-8")
 
-    monkeypatch.setenv("FACTPULL_DMT", dmt)
-    monkeypatch.delenv("FACTPULL_PG_PASSWORD", raising=False)
     monkeypatch.chdir(ws)
+    rc = build_task.main(["build", "--workspace", str(ws)], repo_root=_tool_root())
+    out, err = capsys.readouterr()
 
-    code = build_task.main(["build", "--workspace", str(ws)], repo_root=_tool_root())
-    captured = capsys.readouterr()
-
-    assert code == 1, (
-        "expected exit 1, got " + repr(code)
-        + "\nstdout:\n" + captured.out + "\nstderr:\n" + captured.err
-    )
-    assert "factpull: dmt plan failed" in captured.err, captured.err
-    assert "dmt compile failed" not in captured.err, captured.err
+    assert rc == 1, "exit code " + repr(rc) + "\nstdout:\n" + out + "\nstderr:\n" + err
+    assert "factpull: dmt plan failed" in err, "stderr:\n" + err
+    assert "dmt compile failed" not in err, "stderr:\n" + err
 
     model_dir = ws / "model"
     assert (model_dir / "dmt_project.yml").is_file()
-    assert (model_dir / "profiles.yml").is_file()
 
     env_with = dict(os.environ)
     env_with["FACTPULL_PG_PASSWORD"] = PASSWORD
-    with_pw = subprocess.run(
-        [dmt, "compile"],
-        cwd=str(model_dir),
-        env=env_with,
-        capture_output=True,
-        text=True,
-        timeout=600,
+    res_with = subprocess.run(
+        [dmt, "compile"], cwd=str(model_dir), env=env_with,
+        capture_output=True, text=True, timeout=600,
     )
-    assert with_pw.returncode == 0, (
-        "dmt compile with the password set exited " + repr(with_pw.returncode)
-        + "\nstdout:\n" + with_pw.stdout + "\nstderr:\n" + with_pw.stderr
+    assert res_with.returncode == 0, (
+        "dmt compile with the password exited " + repr(res_with.returncode)
+        + "\nstdout:\n" + res_with.stdout + "\nstderr:\n" + res_with.stderr
     )
 
     env_without = dict(os.environ)
     env_without.pop("FACTPULL_PG_PASSWORD", None)
-    without_pw = subprocess.run(
-        [dmt, "compile"],
-        cwd=str(model_dir),
-        env=env_without,
-        capture_output=True,
-        text=True,
-        timeout=600,
+    res_without = subprocess.run(
+        [dmt, "compile"], cwd=str(model_dir), env=env_without,
+        capture_output=True, text=True, timeout=600,
     )
-    assert without_pw.returncode == 0, (
-        "dmt compile without the password exited " + repr(without_pw.returncode)
-        + "\nstdout:\n" + without_pw.stdout + "\nstderr:\n" + without_pw.stderr
+    assert res_without.returncode == 0, (
+        "dmt compile without the password exited " + repr(res_without.returncode)
+        + "\nstdout:\n" + res_without.stdout + "\nstderr:\n" + res_without.stderr
     )

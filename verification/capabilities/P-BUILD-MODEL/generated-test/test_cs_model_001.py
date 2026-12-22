@@ -1,12 +1,12 @@
-# hotdocs-criterion: sha256:1ffb816dde42428ec336fe97170037f9f1a743e4cfac038ffb24eb4844597b93
-import csv
+# hotdocs-criterion: sha256:41263d1f761edf9288c65237fc9e0db056b71779369921576368e49d93c73db8
+"""CS-MODEL-001: factpull build infers a foreign key and the real dmt's tests pass."""
+
 import os
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
-import yaml
 
 import build_task
 
@@ -23,16 +23,13 @@ def _tool_root():
 def _real_dmt():
     path = os.path.join(os.path.dirname(sys.executable), "dmt")
     if not os.path.isfile(path):
-        pytest.fail("real dmt command not found at " + path)
+        pytest.fail("the real dmt command is missing: " + path)
     return path
 
 
-def _write_csv(path, header, rows):
-    with open(path, "w", newline="", encoding="utf-8") as f:
-        w = csv.writer(f)
-        w.writerow(header)
-        for r in rows:
-            w.writerow(r)
+def _write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
 
 
 def test_cs_model_001_build_with_real_dmt(tmp_path, monkeypatch, capsys):
@@ -41,48 +38,39 @@ def test_cs_model_001_build_with_real_dmt(tmp_path, monkeypatch, capsys):
 
     ws = tmp_path / "ws"
     ws.mkdir()
-    sources = ws / "sources"
-    sources.mkdir()
-    toml = (
-        "[sources]\n"
-        "paths = [" + '"sources"' + "]\n"
-        "\n"
+    _write(
+        ws / "factpull.toml",
         "[model]\n"
-        "provider = " + '"none"' + "\n"
-        "\n"
-        "[output]\n"
-        "target = " + '"duckdb"' + "\n"
-        "duckdb_path = " + '"factpull.duckdb"' + "\n"
+        + "provider = " + '"none"' + "\n"
+        + "\n"
+        + "[output]\n"
+        + "target = " + '"duckdb"' + "\n"
+        + "duckdb_path = " + '"factpull.duckdb"' + "\n",
     )
-    (ws / "factpull.toml").write_text(toml, encoding="utf-8")
-
-    _write_csv(
-        sources / "customers.csv",
-        ["customer_id", "name", "email"],
-        [
-            ["1", "Ada Lovelace", "ada@example.com"],
-            ["2", "Grace Hopper", "grace@example.com"],
-            ["3", "Alan Turing", "alan@example.com"],
-        ],
+    _write(
+        ws / "sources" / "customers.csv",
+        "customer_id,name,email\n"
+        "1,Ann,ann@example.com\n"
+        "2,Bob,bob@example.com\n"
+        "3,Cy,cy@example.com\n"
+        "4,Dee,dee@example.com\n",
     )
-    _write_csv(
-        sources / "orders.csv",
-        ["order_id", "customer_id", "total"],
-        [
-            ["10", "1", "12.50"],
-            ["11", "2", "7.25"],
-            ["12", "1", "99.00"],
-            ["13", "3", "3.10"],
-        ],
+    _write(
+        ws / "sources" / "orders.csv",
+        "order_id,customer_id,total\n"
+        "10,1,9.50\n"
+        "11,2,20.00\n"
+        "12,1,5.25\n"
+        "13,3,7.00\n",
     )
 
-    monkeypatch.chdir(ws)
     code = build_task.main(["build", "--workspace", str(ws)], repo_root=_tool_root())
     captured = capsys.readouterr()
     assert code == 0, "stdout:\n" + captured.out + "\nstderr:\n" + captured.err
 
-    model_dir = ws / "model"
-    model_file = model_dir / "models" / "factpull.yml"
+    import yaml
+
+    model_file = ws / "model" / "models" / "factpull.yml"
     assert model_file.is_file()
     doc = yaml.safe_load(model_file.read_text(encoding="utf-8"))
     entities = doc["entities"]
@@ -90,7 +78,8 @@ def test_cs_model_001_build_with_real_dmt(tmp_path, monkeypatch, capsys):
     assert "customers" in by_name
     assert "orders" in by_name
 
-    fks = by_name["orders"].get("foreign_keys")
+    orders = by_name["orders"]
+    fks = orders.get("foreign_keys")
     assert isinstance(fks, list)
     assert len(fks) == 1
     fk = fks[0]
@@ -100,10 +89,14 @@ def test_cs_model_001_build_with_real_dmt(tmp_path, monkeypatch, capsys):
 
     result = subprocess.run(
         [dmt, "test"],
-        cwd=str(model_dir),
+        cwd=str(ws / "model"),
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=600,
     )
     assert result.returncode == 0, "stdout:\n" + result.stdout + "\nstderr:\n" + result.stderr
-    assert "0 failed, 0 errored" in result.stdout, result.stdout
+    assert "0 failed, 0 errored" in result.stdout, (
+        "stdout:\n" + result.stdout + "\nstderr:\n" + result.stderr
+    )

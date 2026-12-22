@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:94297fbd853e93ac26505fe9dd0a717cb88dc6ea62c8e08c1e7eeabf2fba3302
+# hotdocs-criterion: sha256:107c36a570383946a02197438b0b4b731471042bcd64179dffaacc71fa590ffa
 import importlib.util
 import sys
 from pathlib import Path
@@ -18,15 +18,14 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _tool_root():
-    gen = next(
+def _tool_gen():
+    return next(
         p for p in Path(table_modeler.__file__).resolve().parents if p.name == "gen"
     )
-    return gen.parent
 
 
-def _load_table_profiler(tool_root):
-    base = tool_root / "gen" / "table-profiler"
+def _load_table_profiler():
+    base = _tool_gen() / "table-profiler"
     flat = base / "table_profiler.py"
     path = flat if flat.is_file() else base / "table_profiler" / "__init__.py"
     existing = sys.modules.get("table_profiler")
@@ -37,10 +36,11 @@ def _load_table_profiler(tool_root):
     return load_module(str(path), "table_profiler")
 
 
-def test_ac_tmod_002_surrogate_key_inserted_first_and_primary_key():
-    tool_root = _tool_root()
-    repo_root = str(tool_root)
-    table_profiler = _load_table_profiler(tool_root)
+def test_ac_tmod_002_surrogate_key_inserted_first_and_named(tmp_path):
+    # A fresh repo_root with no gen/ directory, so every dependency comes
+    # from the tool's own copy, the same file loaded here.
+    repo_root = str(tmp_path)
+    table_profiler = _load_table_profiler()
 
     profile = table_profiler.profile_table(
         "events",
@@ -53,9 +53,9 @@ def test_ac_tmod_002_surrogate_key_inserted_first_and_primary_key():
     model = table_modeler.build_model([profile], [], repo_root=repo_root)
 
     entity_types = list(field(model, "entity_types"))
-    events = [e for e in entity_types if field(e, "name") == "events"]
-    assert len(events) == 1
-    entity = events[0]
+    matching = [e for e in entity_types if field(e, "name") == "events"]
+    assert len(matching) == 1
+    entity = matching[0]
 
     fields = list(field(entity, "fields"))
     assert [field(f, "name") for f in fields] == [
