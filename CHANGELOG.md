@@ -5,7 +5,7 @@ All notable changes to Factpull are listed here. Factpull follows
 alpha (`0.1.0aN`), any release may change commands, `factpull.toml` or
 the tables it builds.
 
-## 0.1.0a4
+## 0.1.0a4 (2026-12-22)
 
 ### Changed
 - The DuckDB database is Factpull's alone (D7). A build deploys and loads
