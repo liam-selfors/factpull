@@ -140,8 +140,8 @@ dependency is reached through dependency loading with `repo_root`. The
    then `write_project` runs again with `config.output.duckdb_path`, so
    the project points at the real file.
    When any step before 9 fails, `<next>` and `<next>.wal` are removed,
-   `write_project` runs again with `config.output.duckdb_path`, and the
-   previous database is untouched.
+   the previous database is untouched, and the project is put back, as
+   "Project on failure" states.
 10. State: `source-discovery` `save_state(sources, <workspace>/.factpull/state.json)`
     with every discovered source, then write `<workspace>/.factpull/build.json`
     as `json.dumps({"config_sha256": ..., "factpull": ..., "ledger_sha256":
@@ -150,7 +150,25 @@ dependency is reached through dependency loading with `repo_root`. The
     sort_keys=True) + "\n"`. Neither is written when an earlier step
     fails, so a failed build is never treated as up to date.
 
-## Rows and provenance
+## Project on failure
+
+The project describes the database, so `factpull export` and `factpull
+query` never describe tables the database does not have. Before step 6,
+the build copies `config.output.project_dir`, when it exists, to a new
+temporary folder beside it (`tempfile.mkdtemp(dir=<its parent>)`). To
+*put the project back*: delete `project_dir`, then move the copy to
+`project_dir` with `os.replace`, or, when there was no project before the
+build, leave `project_dir` deleted. The copy is deleted when the build
+ends, whether it was used or not.
+
+- `duckdb`: when any step from 6 to 8 fails, the project is put back,
+  since the previous database is untouched.
+- `postgres`: when step 6 fails, or `compile` or `plan` in step 7 fails,
+  the project is put back, since nothing was applied. Once `apply` has
+  run, the database may already have the new shape, so the new project
+  stays.
+
+
 
 An entity's `RowBatch` has the entity's field names as `columns`, their
 types as `types`, and one row per table row: the table's cells in column

@@ -19,5 +19,16 @@ When t.csv is rewritten as "id,x,extra\n1,a,q\n2,b,r\n", the fake dmt is made to
   and main(["build", "--workspace", w]) is called
 Then it returns 1, stderr contains "factpull: dmt apply failed (exit 1)" and
   "  NOT NULL constraint failed: t.extra", main.t at duckdb_path still holds exactly (1, 'a', 'q'),
-  no file <duckdb_path>.next exists, and <w>/model/profiles.yml names duckdb_path as the path
+  no file <duckdb_path>.next exists, <w>/model/profiles.yml names duckdb_path as the path,
+  every file under <w>/model has the bytes it had after the second build, no file under <w>/model
+  was added, and <w>/model's parent holds no folder the build created
+
+When t.csv is rewritten as "id,x,extra,city\n1,a,q,Oslo\n", the fake dmt is made to exit 1 on "compile",
+  and main(["build", "--workspace", w]) is called
+Then it returns 1, every file under <w>/model has the bytes it had after the second build,
+  and no file under <w>/model mentions "city"
+
+Given a workspace w2 with no model folder, t.csv ("id\n1\n"), and the fake dmt made to exit 1 on "compile"
+When main(["build", "--workspace", w2]) is called
+Then it returns 1 and <w2>/model does not exist
 ```

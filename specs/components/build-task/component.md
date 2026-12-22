@@ -61,3 +61,4 @@ None.
 - Workspaces with only tables resolve parties too (2026-12-21).
 - A provenance location for the whole JSON document reads `document root` (2026-12-21).
 - Log provenance quotes the text the line wrote, from `LogRead.written` (2026-12-21).
+- A failed build puts the previous project back, so exports describe the database (2026-12-21).
