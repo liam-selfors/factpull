@@ -64,11 +64,12 @@ The export changes only the files it wrote itself. It knows them from its
 *manifest*, `<out>/.factpull-dbt.json`, a JSON object `{"files": {<path>:
 <sha256>}}`: each file it wrote at the last export, by its path relative
 to `<out>` with `/` separators, and the lowercase hex SHA-256 of the
-bytes it wrote. A missing manifest, or one that is not such an object,
-counts as empty, except in the default folder `<workspace>/exports/dbt`
-(no `--out`): earlier versions wrote only there, so when it has no
-manifest, every file already in it counts as written with its current
-SHA-256. A manifest path that is absolute, has an empty, `.` or `..`
+bytes it wrote. A manifest that is not such an object counts as empty.
+A missing manifest counts as empty too, except in the default folder
+`<workspace>/exports/dbt` (no `--out`), which earlier versions wrote
+without a manifest: there, *upgrade mode* applies, as the steps below
+state, so the first export after upgrading replaces the files it writes,
+as `--overwrite` did, and deletes nothing. A manifest path that is absolute, has an empty, `.` or `..`
 part, or contains `\` is ignored, so the export never reaches outside
 `<out>`.
 
@@ -77,14 +78,16 @@ its current SHA-256 equals the recorded one. A file Factpull wrote and a
 person then changed is not Factpull's any more.
 
 1. *New files*: every file under T, by path relative to T.
-2. *Conflicts*: new files whose path under `<out>` already exists and is
+2. *Conflicts*: none in upgrade mode. Otherwise, new files whose path under `<out>` already exists and is
    not Factpull's. When there is any, print `factpull: not replacing
    files in <out> that Factpull did not write or that changed since:
    <paths>` (sorted, joined by `, `) to stderr, change nothing under
    `<out>`, and return 3.
 3. Copy each new file to `<out>`, creating directories, replacing the
    file there.
-4. Each path in the manifest that is not a new file: when the file is
+4. In upgrade mode, delete nothing; each existing file under `<out>`
+   that is not a new file is *not removed*. Otherwise, each path in the
+   manifest that is not a new file: when the file is
    Factpull's, delete it, then delete each directory above it, up to but
    not including `<out>`, that is now empty; when it exists but is not
    Factpull's, keep it.
@@ -92,7 +95,8 @@ person then changed is not Factpull's any more.
    copied, keys sorted, `indent=2`, and a final newline.
 6. Print to stdout, in this order: `Wrote <out>`; `Kept <path>: changed
    since Factpull wrote it` for each file step 4 kept, sorted by path;
-   and, when step 4 deleted any file, `Removed <n> file(s) no longer
+   `Not removed <path>: written before Factpull kept a manifest` for
+   each file step 4 found not removed, sorted by path; and, when step 4 deleted any file, `Removed <n> file(s) no longer
    exported: <paths>` (sorted, joined by `, `). Return 0.
 
 ## Test fixtures

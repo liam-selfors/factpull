@@ -15,8 +15,15 @@ Given a workspace w2 whose <w2>/exports/dbt holds sources/main.yml ("old\n") and
   ("old\n") and no manifest, and FAKE_DBT_FILES "sources/main.yml"
 When main(["export", "dbt", "--workspace", w2]) is called
 Then it returns 0, stdout is
-  "Wrote <w2>/exports/dbt\nRemoved 1 file(s) no longer exported: models/main/stg_gone.sql\n",
-  and <w2>/exports/dbt/sources/main.yml holds "generated sources/main.yml\n"
+  "Wrote <w2>/exports/dbt\nNot removed models/main/stg_gone.sql: written before Factpull kept a manifest\n",
+  <w2>/exports/dbt/sources/main.yml holds "generated sources/main.yml\n",
+  models/main/stg_gone.sql still holds "old\n", and the manifest lists only sources/main.yml
+
+Given a workspace w4 whose <w4>/exports/dbt holds sources/main.yml ("old\n") and a person's README.md
+  ("# notes\n") and no manifest, and FAKE_DBT_FILES "sources/main.yml"
+When main(["export", "dbt", "--workspace", w4]) is called twice
+Then each call returns 0, the second call's stdout is "Wrote <w4>/exports/dbt\n",
+  and <w4>/exports/dbt/README.md still holds "# notes\n"
 
 Given a workspace w3 with a project directory, the fake dmt, FAKE_DBT_FILES "sources/main.yml",
   a directory d3 beside a file outside.txt ("x\n"), and d3/.factpull-dbt.json listing
