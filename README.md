@@ -37,6 +37,19 @@ factpull export dbt         # dbt sources; --contracts adds staging models and c
 
 Sources can be CSV and Excel tables; JSON, JSON Lines and XML files; log files; email (`.eml`, `.mbox`); Slack exports; meeting transcripts (`.vtt`, `.srt`); PDF, Word and HTML documents; and audio recordings (`.wav`, `.mp3`, `.m4a`, `.flac`, `.ogg`, `.opus`, `.webm`). Recordings are transcribed locally with faster-whisper. Its voice-activity filter needs onnxruntime, which has no wheels for Python 3.15 yet, so audio needs Python 3.14 or earlier.
 
+### Your own tables and views
+
+The DuckDB file (`factpull.duckdb` by default) belongs to Factpull: every build replaces it. Keep your own tables, views and macros in a separate DuckDB file that attaches Factpull's read-only:
+
+```sql
+-- in mine.duckdb, e.g. duckdb mine.duckdb
+ATTACH 'factpull.duckdb' AS factpull (READ_ONLY);
+CREATE VIEW big_deals AS
+  SELECT * FROM factpull.main.enron_originations WHERE orig_value_usd > 1000000;
+```
+
+A build that finds objects Factpull didn't create in its own file stops before changing anything and lists them. Move them to your file, or run `factpull build --replace` to drop them. With PostgreSQL, tables you add to the schema are left alone.
+
 Samples with their licenses are in `examples/`. `factpull eval`, run from a
 checkout, builds them several times and scores fact extraction and
 disagreement flags against the answer keys there (`examples/eval/`), writing

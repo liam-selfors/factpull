@@ -9,8 +9,8 @@ main(argv: list[str], *, repo_root: str = ".") -> int
 DMT_ENV = "FACTPULL_DMT"
 ```
 
-`argv` is `["build"]` optionally followed by `--workspace DIR` and
-`--force`, in any order. Every
+`argv` is `["build"]` optionally followed by `--workspace DIR`,
+`--force` and `--replace`, in any order. Every
 dependency is reached through dependency loading with `repo_root`. The
 `dmt` command run is `os.environ["FACTPULL_DMT"]` when set, else `dmt`.
 
@@ -47,6 +47,36 @@ dependency is reached through dependency loading with `repo_root`. The
    `factpull resolve` appends makes the next build run in full. A
    `build.json` that is not a JSON object with those three string keys
    counts as missing.
+2b. Own database (D7), for `duckdb`, when the file
+   `config.output.duckdb_path` exists: open it read-only with the
+   `duckdb` module and list its *other objects*, the objects Factpull
+   did not create. Factpull's objects are the schema `main`; the table
+   `main.factpull_provenance`; dmt's own tables, `main` tables whose name
+   starts with `dmt_`; and the table `<schema>.<name>` of each entry of
+   `entities` in `<config.output.project_dir>/models/factpull.yml` (read
+   with `yaml.safe_load`; a missing or unreadable file, or one without
+   such a list, names none), the model of the last build, which the
+   project describes. Every other table, view, sequence, macro, index,
+   type or schema of the file (`duckdb_tables()`, `duckdb_views()`,
+   `duckdb_sequences()`, `duckdb_functions()` of type `macro` or
+   `table_macro`, `duckdb_indexes()`, `duckdb_types()` and
+   `duckdb_schemas()`, each without internal entries and limited to that
+   file's database) is an other object, written `<schema>.<name>
+   (<kind>)`, or `<schema> (schema)` for a schema, `<kind>` one of
+   `table`, `view`, `sequence`, `macro`, `index`, `type`. When there is
+   any and `--replace` was not given, print to stderr
+   `factpull: <duckdb_path> holds objects Factpull did not create:
+   <objects>` (sorted, joined by `, `), then `factpull: keep your own
+   tables and views in a separate database file that attaches this one
+   read-only, ATTACH '<duckdb_path>' AS factpull (READ_ONLY), or run
+   factpull build --replace to drop them`, and return 3, before any
+   other step, so nothing is changed: no ledger, project, database or
+   state file. With `--replace`, print `Replacing <n> object(s) Factpull
+   did not create: <objects>` to stdout and go on; the swap in step 9a
+   replaces the file, so they are gone after it, and a build that fails
+   before step 9 leaves them as they were. PostgreSQL is not checked:
+   a table a person adds to its schema stays outside dmt's model, as D4
+   states.
 3. Tables: for a table source, `tabular-reader` `read_table(path)` for
    `.csv` and `.tsv`; for `.xlsx`, `read_table(path, sheet)` for each
    name of `list_sheets(path)`. For a tree source, `tree-flattener`
@@ -199,6 +229,9 @@ has one, else the cell text (`quote` `30/Mar/2001:09:19:58 -0600` for a
 
 stdout, one line each, in this order:
 
+- `Replacing <n> object(s) Factpull did not create: <objects>`, only
+  with `--replace` when step 2b found any
+
 - `Read <t> table(s) from <s> source(s); skipped <k> source(s) of other kinds`,
   where `<t>` counts the tables of step 3, `<s>` table, tree and log
   sources, and `<k>` sources that are none of table, tree, log or
@@ -239,7 +272,9 @@ the tables and `apply` or the load then fails, or `dmt` is not found,
 `factpull: the tables are empty until the next successful build` is the
 last line on stderr. 3 for a configuration,
 discovery, table-reading, tree-reading (`TreeReadError`) or
-log-reading (`LogReadError`) error, `dmt` not found, or a bad argument:
+log-reading (`LogReadError`) error, `dmt` not found, a bad argument, or
+other objects in the DuckDB file without `--replace` (step 2b, which
+prints its own two lines):
 print `factpull: <message>` to stderr. When no table, tree, log or conversation source exists, print
 `factpull: no table or conversation sources found` to stderr and return
 1. A model call that fails (`llm-client` `LlmError`) prints
