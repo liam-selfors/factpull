@@ -13,13 +13,23 @@
           "id": "CS-MODEL-002",
           "kind": "generated-test",
           "result": "pass"
+        },
+        {
+          "id": "CS-MODEL-003",
+          "kind": "generated-test",
+          "result": "pass"
+        },
+        {
+          "id": "CS-MODEL-004",
+          "kind": "generated-test",
+          "result": "pass"
         }
       ]
     }
   },
-  "content_hash": "sha256:0baaa9b4ed52d371b09d38d7fd440717b058d10d9ef6330ae90ded6d0add2d84",
+  "content_hash": "sha256:5852d0292def9dea59d31c86b882022f618cfae3a384c16212a241517341b8d1",
   "gate_version": "capability_scenario_verifier@4.0.0",
-  "model": "claude-cli:claude-opus-5-5",
+  "model": "claude-opus-5-5",
   "realizing_components": [
     "comp-build-task",
     "comp-claim-matcher",

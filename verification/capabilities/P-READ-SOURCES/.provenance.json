@@ -17,9 +17,9 @@
       ]
     }
   },
-  "content_hash": "sha256:1a4047d0c48567b90e03f47f57c9acd4698a20bc958d6f812bc2abc02d3ea9ff",
+  "content_hash": "sha256:95b908afcefdd5757cb6a90dc1a1fe4f050ce30154678ac9e701bc3bc72dd289",
   "gate_version": "capability_scenario_verifier@4.0.0",
-  "model": "claude-cli:claude-opus-5-5",
+  "model": "claude-opus-5-5",
   "realizing_components": [
     "comp-audio-reader",
     "comp-chat-reader",
