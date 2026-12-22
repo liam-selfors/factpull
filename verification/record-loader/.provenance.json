@@ -1,12 +1,14 @@
 {
-  "spec_bundle_hash": "sha256:d6363ad4c2cb05d355225325eb7563b738834981c0adcaae9b74ee7f27c64007",
+  "spec_bundle_hash": "sha256:af7f93c3a0678f2bbca82efd3c17108c9e06088f5e2803dbafc74f6045808158",
   "spec_bundle_parts": {
-    "spec": "sha256:0d84559b165ed1e49a62175f1c32633501ced16783712fb6f5d197727eeb8db9",
+    "spec": "sha256:e5e4abd0e3766e8312b0eaee3bc24cdac9c4e1a6d647b2fb7d2fdf17036656b3",
     "dependency_code": "sha256:5214cafbcfb46bbeb23ec61d87e2d4d88357165f8d6f24ea35b25f54bf78a2f0"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
-  "retry_feedback": null,
+  "retry_feedback": [
+    "R-LOAD-006"
+  ],
   "generation": {
     "mode": "single",
     "generator_version": "generator@3.2.0+v12",
@@ -15,12 +17,24 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 1,
+  "attempts": 2,
   "attempt_history": [
     {
       "number": 1,
-      "outcome": "passed",
+      "outcome": "verification_failed",
       "retry_feedback": [],
+      "error_category": null,
+      "failed_requirements": [
+        "R-LOAD-006"
+      ],
+      "transcript_sha256": null
+    },
+    {
+      "number": 2,
+      "outcome": "passed",
+      "retry_feedback": [
+        "R-LOAD-006"
+      ],
       "error_category": null,
       "failed_requirements": [],
       "transcript_sha256": null
@@ -36,8 +50,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T12:37:43Z",
-  "verification_run_id": "record-loader-attempt-1",
+  "generated_at": "2026-12-22T18:10:10Z",
+  "verification_run_id": "record-loader-attempt-2",
   "verification_report": {
     "component_id": "comp-record-loader",
     "criteria": [
@@ -112,6 +126,12 @@
         "covers": "R-LOAD-007",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-LOAD-013",
+        "covers": "R-LOAD-008",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -121,20 +141,25 @@
       "R-LOAD-004": "pass",
       "R-LOAD-005": "pass",
       "R-LOAD-006": "pass",
-      "R-LOAD-007": "pass"
+      "R-LOAD-007": "pass",
+      "R-LOAD-008": "pass"
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.8620689655172413,
+    "mutation_score": 0.8181818181818182,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 29,
-    "mutation_killed": 25,
+    "mutation_mutants": 44,
+    "mutation_killed": 36,
     "mutation_survivors": [
-      "record_loader.py:43: True -> False",
-      "record_loader.py:43: True -> False",
-      "record_loader.py:54: True -> False",
-      "record_loader.py:370: True -> False"
+      "record_loader.py:72: len(text) > 10 and text[10] == ' ' -> len(text) > 10 or text[10] == ' '",
+      "record_loader.py:37: True -> False",
+      "record_loader.py:37: True -> False",
+      "record_loader.py:37: True -> False",
+      "record_loader.py:48: True -> False",
+      "record_loader.py:48: True -> False",
+      "record_loader.py:72: len(text) > 10 -> len(text) <= 10",
+      "record_loader.py:72: text[10] == ' ' -> text[10] != ' '"
     ],
     "assets": [
       {
@@ -200,7 +225,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",

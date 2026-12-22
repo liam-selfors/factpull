@@ -1,11 +1,10 @@
-# hotdocs-criterion: sha256:9805ff8f32828c2446568f89a3a266e1ec53c3ee66d99fa28ccdba7749c891f7
+# hotdocs-criterion: sha256:0e964b6b576c2f3445b12ea938322ded1549235add2978491491b36d35555c3b
 import datetime
 import os
 import tempfile
 from decimal import Decimal
 
 import duckdb
-import pytest
 
 import record_loader
 
@@ -17,7 +16,7 @@ def field(value, name):
 def test_ac_load_007_duckdb_copy_round_trips_every_cell_and_leaves_no_temp_file(tmp_path, monkeypatch):
     db_dir = tmp_path / "db"
     db_dir.mkdir()
-    path = str(db_dir / "notes.duckdb")
+    path = str(db_dir / "build.duckdb")
 
     con = duckdb.connect(path)
     try:
@@ -28,7 +27,12 @@ def test_ac_load_007_duckdb_copy_round_trips_every_cell_and_leaves_no_temp_file(
     finally:
         con.close()
 
-    prov = [
+    x_dir = tmp_path / "X"
+    x_dir.mkdir()
+    assert os.listdir(str(x_dir)) == []
+    monkeypatch.setattr(tempfile, "tempdir", str(x_dir))
+
+    provenance = [
         record_loader.ProvenanceRow(
             entity="notes",
             entity_key="2",
@@ -48,12 +52,8 @@ def test_ac_load_007_duckdb_copy_round_trips_every_cell_and_leaves_no_temp_file(
             ["2", "", None, None, "no", None],
             ["3", None, "0.10", "2025-03-01 11:30:00+02:00", None, "2025-12-31"],
         ],
-        provenance=prov,
+        provenance=provenance,
     )
-
-    x = tmp_path / "X"
-    x.mkdir()
-    monkeypatch.setattr(tempfile, "tempdir", str(x))
 
     result = record_loader.load("duckdb", path, "", "main", [batch])
 
@@ -66,7 +66,10 @@ def test_ac_load_007_duckdb_copy_round_trips_every_cell_and_leaves_no_temp_file(
         rows = con.execute(
             'SELECT note_id, body, amount, epoch(seen), ok, day FROM main.notes ORDER BY note_id'
         ).fetchall()
-        quotes = con.execute('SELECT quote FROM main.factpull_provenance').fetchall()
+        prov = con.execute(
+            'SELECT entity, entity_key, field, source_id, location, quote, confidence '
+            'FROM main.factpull_provenance'
+        ).fetchall()
     finally:
         con.close()
 
@@ -75,13 +78,14 @@ def test_ac_load_007_duckdb_copy_round_trips_every_cell_and_leaves_no_temp_file(
     r1, r2, r3 = rows
     assert r1[0] == 1
     assert r1[1] == 'say "hi", then\nleave'
-    assert r1[2] == Decimal("12.50")
-    assert r1[3] is not None and float(r1[3]) == pytest.approx(expected_epoch)
+    assert isinstance(r1[2], Decimal) and r1[2] == Decimal("12.50")
+    assert r1[3] is not None and float(r1[3]) == expected_epoch
     assert r1[4] is True
     assert r1[5] == datetime.date(2025, 3, 1)
 
     assert r2[0] == 2
     assert r2[1] == ""
+    assert r2[1] is not None
     assert r2[2] is None
     assert r2[3] is None
     assert r2[4] is False
@@ -89,13 +93,13 @@ def test_ac_load_007_duckdb_copy_round_trips_every_cell_and_leaves_no_temp_file(
 
     assert r3[0] == 3
     assert r3[1] is None
-    assert r3[2] == Decimal("0.10")
-    assert r3[3] is not None and float(r3[3]) == pytest.approx(expected_epoch)
+    assert isinstance(r3[2], Decimal) and r3[2] == Decimal("0.10")
+    assert r3[3] is not None and float(r3[3]) == expected_epoch
     assert r3[4] is None
     assert r3[5] == datetime.date(2025, 12, 31)
 
-    assert len(quotes) == 1
-    assert quotes[0][0] is not None
-    assert quotes[0][0] == ""
+    assert len(prov) == 1
+    assert prov[0][5] is not None
+    assert prov[0][5] == ""
 
-    assert os.listdir(str(x)) == []
+    assert os.listdir(str(x_dir)) == []

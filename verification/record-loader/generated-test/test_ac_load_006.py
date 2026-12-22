@@ -1,25 +1,13 @@
-# hotdocs-criterion: sha256:717c2d92364ccbebe5538ce7eca516d4bdf2f2f58298ee11919a7cb57ec9bd11
+# hotdocs-criterion: sha256:39b7e2dd92909cf1fa422ba37f16adf544f8e4f5b2e4cff967d263b64de4c752
 import os
 
+import duckdb
 import pytest
 
 import record_loader
 
-duckdb = pytest.importorskip("duckdb")
 
-
-def _make_db(path):
-    con = duckdb.connect(path)
-    try:
-        con.execute('CREATE TABLE main."a" (id INTEGER)')
-        con.execute('INSERT INTO main."a" VALUES (1)')
-        con.execute('CREATE TABLE main."b" (id INTEGER)')
-        con.execute('INSERT INTO main."b" VALUES (5)')
-    finally:
-        con.close()
-
-
-def _batch(entity, rows):
+def make_batch(entity, rows):
     return record_loader.RowBatch(
         entity=entity,
         columns=["id"],
@@ -29,41 +17,56 @@ def _batch(entity, rows):
     )
 
 
-def test_failed_conversion_leaves_every_table_unchanged(tmp_path):
-    path = str(tmp_path / "build.duckdb")
-    _make_db(path)
-
-    batches = [
-        _batch("a", [["2"]]),
-        _batch("b", [["not a number"]]),
-    ]
-
-    with pytest.raises(record_loader.LoadError) as excinfo:
-        record_loader.load("duckdb", path, "", "main", batches)
-    assert "not a number" in str(excinfo.value)
-
+def table_ids(path, table):
     con = duckdb.connect(path)
     try:
-        a_rows = con.execute('SELECT id FROM main."a" ORDER BY id').fetchall()
-        b_rows = con.execute('SELECT id FROM main."b" ORDER BY id').fetchall()
-        prov = con.execute(
-            "SELECT count(*) FROM information_schema.tables "
-            "WHERE table_name = ?",
-            [record_loader.PROVENANCE_TABLE],
-        ).fetchone()[0]
+        return [r[0] for r in con.execute('SELECT id FROM main."' + table + '" ORDER BY id').fetchall()]
     finally:
         con.close()
 
-    assert a_rows == [(1,)]
-    assert b_rows == [(5,)]
-    assert prov == 0
-    assert record_loader.PROVENANCE_TABLE == "factpull_provenance"
+
+def provenance_exists(path):
+    con = duckdb.connect(path)
+    try:
+        n = con.execute(
+            "SELECT count(*) FROM information_schema.tables "
+            "WHERE table_name = 'factpull_provenance'"
+        ).fetchone()[0]
+        return n > 0
+    finally:
+        con.close()
+
+
+def test_failed_conversion_leaves_every_table_unchanged(tmp_path):
+    path = str(tmp_path / "build.duckdb")
+    con = duckdb.connect(path)
+    try:
+        con.execute("CREATE TABLE main.a (id INTEGER)")
+        con.execute("INSERT INTO main.a VALUES (1)")
+        con.execute("CREATE TABLE main.b (id INTEGER)")
+        con.execute("INSERT INTO main.b VALUES (5)")
+    finally:
+        con.close()
+
+    batches = [
+        make_batch("a", [["2"]]),
+        make_batch("b", [["not a number"]]),
+    ]
+
+    with pytest.raises(record_loader.LoadError) as excinfo:
+        record_loader.load("duckdb", path, "", "main", batches, repo_root=str(tmp_path))
+
+    assert "not a number" in str(excinfo.value)
+    assert table_ids(path, "a") == [1]
+    assert table_ids(path, "b") == [5]
+    assert not provenance_exists(path)
 
 
 def test_duckdb_path_in_missing_directory_raises_load_error(tmp_path):
-    missing_dir = tmp_path / "does" / "not" / "exist"
-    assert not os.path.exists(str(missing_dir))
-    path = str(missing_dir / "build.duckdb")
+    path = os.path.join(str(tmp_path), "no", "such", "directory", "build.duckdb")
+    assert not os.path.exists(os.path.dirname(path))
+
+    batches = [make_batch("a", [["2"]])]
 
     with pytest.raises(record_loader.LoadError):
-        record_loader.load("duckdb", path, "", "main", [_batch("a", [["2"]])])
+        record_loader.load("duckdb", path, "", "main", batches, repo_root=str(tmp_path))
