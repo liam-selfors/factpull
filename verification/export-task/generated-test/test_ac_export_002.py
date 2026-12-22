@@ -1,97 +1,109 @@
-# hotdocs-criterion: sha256:e2aef281d6c52e34077de1b481313fa2c904b604fb2b7dcfa46c1d508ba0cee5
+# hotdocs-criterion: sha256:546e8d4b3de9dcccc6b3d8acb338bf398e8bf1e96df25161788463dd163170df
 import os
 import stat
 import sys
-from pathlib import Path
 
 import export_task
 
 
-def _repo_root():
-    gen = next(p for p in Path(export_task.__file__).resolve().parents if p.name == "gen")
-    return str(gen.parent)
-
-
-def _make_fake_dmt(tmp_path, log_path):
-    script = tmp_path / "fake_dmt.py"
+def write_fake_dmt(directory, log_path):
+    script = directory / "fake_dmt.py"
     source = (
         "#!" + sys.executable + "\n"
-        "import os\n"
-        "import sys\n"
-        "args = sys.argv[1:]\n"
-        "with open(" + repr(str(log_path)) + ", 'a', encoding='utf-8') as fh:\n"
-        "    fh.write(' '.join(args) + '\\n')\n"
-        "if '--out' in args:\n"
-        "    out = args[args.index('--out') + 1]\n"
-        "    if args and args[0] == 'erd':\n"
-        "        parent = os.path.dirname(out)\n"
-        "        if parent:\n"
-        "            os.makedirs(parent, exist_ok=True)\n"
-        "        with open(out, 'w', encoding='utf-8') as fh:\n"
-        "            fh.write('diagram')\n"
-        "    elif args and args[0] == 'dbt':\n"
-        "        os.makedirs(out, exist_ok=True)\n"
-        "sys.exit(0)\n"
+        + "import os\n"
+        + "import sys\n"
+        + "LOG = " + repr(str(log_path)) + "\n"
+        + "args = sys.argv[1:]\n"
+        + "with open(LOG, 'a', encoding='utf-8') as f:\n"
+        + "    f.write(' '.join(args) + '\\n')\n"
+        + "out = args[args.index('--out') + 1] if '--out' in args else None\n"
+        + "if args[:1] == ['erd'] and out is not None:\n"
+        + "    with open(out, 'w', encoding='utf-8') as f:\n"
+        + "        f.write('diagram')\n"
+        + "elif args[:1] == ['dbt'] and out is not None:\n"
+        + "    os.makedirs(out, exist_ok=True)\n"
+        + "    files = os.environ.get('FAKE_DBT_FILES', 'sources/main.yml')\n"
+        + "    for rel in files.split(','):\n"
+        + "        if not rel:\n"
+        + "            continue\n"
+        + "        full = os.path.join(out, rel)\n"
+        + "        parent = os.path.dirname(full)\n"
+        + "        if parent:\n"
+        + "            os.makedirs(parent, exist_ok=True)\n"
+        + "        with open(full, 'w', encoding='utf-8') as f:\n"
+        + "            f.write('generated ' + rel + '\\n')\n"
+        + "sys.exit(0)\n"
     )
     script.write_text(source, encoding="utf-8")
-    script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    mode = os.stat(script).st_mode
+    os.chmod(script, mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     return script
 
 
-def _log_lines(log_path):
-    if not log_path.exists():
-        return []
-    return [line for line in log_path.read_text(encoding="utf-8").splitlines() if line != ""]
+def read_log_lines(log_path):
+    with open(log_path, encoding="utf-8") as f:
+        return [line for line in f.read().split("\n") if line != ""]
 
 
 def test_ac_export_002(tmp_path, monkeypatch, capsys):
-    repo_root = _repo_root()
+    tmp = tmp_path.resolve()
 
-    w_path = tmp_path / "w"
+    w_path = tmp / "w"
     w_path.mkdir()
     (w_path / "factpull.toml").write_text("", encoding="utf-8")
-    (w_path / "model").mkdir()
-    (w_path / "model" / "dmt_project.yml").write_text("", encoding="utf-8")
+    model = w_path / "model"
+    model.mkdir()
+    (model / "dmt_project.yml").write_text("", encoding="utf-8")
     w = str(w_path)
 
-    log_path = tmp_path / "dmt.log"
-    fake = _make_fake_dmt(tmp_path, log_path)
-    monkeypatch.setenv("FACTPULL_DMT", str(fake))
+    log_path = tmp / "dmt.log"
+    script = write_fake_dmt(tmp, log_path)
+    monkeypatch.setenv("FACTPULL_DMT", str(script))
+    monkeypatch.delenv("FAKE_DBT_FILES", raising=False)
 
-    c_path = tmp_path / "c"
+    c_path = tmp / "c"
     c_path.mkdir()
     monkeypatch.chdir(c_path)
-
-    # Scenario 1: default erd export
-    capsys.readouterr()
-    rc = export_task.main(["export", "erd", "--workspace", w], repo_root=repo_root)
-    out = capsys.readouterr().out
-    expected_path = os.path.join(w, "exports", "erd.mmd")
-    assert rc == 0
-    assert out == "Wrote " + expected_path + "\n"
-    assert Path(expected_path).read_text(encoding="utf-8") == "diagram"
-    lines = _log_lines(log_path)
-    assert len(lines) == 1
-    assert lines[0] == "erd export --format mermaid --out " + expected_path
-
-    # Scenario 2: --format dbml and relative --out from current directory c
     c = os.getcwd()
+
+    # First: default erd export
     capsys.readouterr()
+    rc = export_task.main(["export", "erd", "--workspace", w])
+    out = capsys.readouterr().out
+    erd_path = os.path.join(w, "exports", "erd.mmd")
+    assert rc == 0
+    assert out == "Wrote " + erd_path + "\n"
+    with open(erd_path, encoding="utf-8") as f:
+        assert f.read() == "diagram"
+    assert read_log_lines(log_path) == [
+        "erd export --format mermaid --out " + erd_path
+    ]
+
+    # Second: dbml with relative --out, from current directory c
     rc = export_task.main(
-        ["export", "erd", "--format", "dbml", "--out", "out/d.dbml", "--workspace", w],
-        repo_root=repo_root,
+        ["export", "erd", "--format", "dbml", "--out", "out/d.dbml", "--workspace", w]
     )
     capsys.readouterr()
     assert rc == 0
-    lines = _log_lines(log_path)
-    assert lines[-1] == "erd export --format dbml --out " + os.path.join(c, "out", "d.dbml")
+    expected_out = os.path.join(c, "out", "d.dbml")
+    assert read_log_lines(log_path)[-1] == (
+        "erd export --format dbml --out " + expected_out
+    )
 
-    # Scenario 3: dbt export with --contracts
-    capsys.readouterr()
-    rc = export_task.main(["export", "dbt", "--contracts", "--workspace", w], repo_root=repo_root)
+    # Third: dbt export with contracts
+    rc = export_task.main(["export", "dbt", "--contracts", "--workspace", w])
     out = capsys.readouterr().out
-    dbt_path = os.path.join(w, "exports", "dbt")
+    dbt_dir = os.path.join(w, "exports", "dbt")
     assert rc == 0
-    assert out == "Wrote " + dbt_path + "\n"
-    lines = _log_lines(log_path)
-    assert lines[-1] == "dbt export --out " + dbt_path + " --overwrite --contracts"
+    assert out == "Wrote " + dbt_dir + "\n"
+    last = read_log_lines(log_path)[-1]
+    prefix = "dbt export --out "
+    suffix = " --contracts"
+    assert last.startswith(prefix)
+    assert last.endswith(suffix)
+    temp_dir = last[len(prefix):len(last) - len(suffix)]
+    assert temp_dir != ""
+    assert os.path.abspath(temp_dir) != os.path.abspath(dbt_dir)
+    assert not os.path.exists(temp_dir)
+    with open(os.path.join(dbt_dir, "sources", "main.yml"), encoding="utf-8") as f:
+        assert f.read() == "generated sources/main.yml\n"
