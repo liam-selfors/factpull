@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:739dafdab3b5f024761b0154492a9e1474aab63496eaa59300f2a711a9058338",
+  "spec_bundle_hash": "sha256:1a8753115c66f3066c779a8d480446257916697f754b765d14b730e1cee793e3",
   "spec_bundle_parts": {
-    "spec": "sha256:739dafdab3b5f024761b0154492a9e1474aab63496eaa59300f2a711a9058338",
+    "spec": "sha256:1a8753115c66f3066c779a8d480446257916697f754b765d14b730e1cee793e3",
     "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
   },
   "model_pin": "claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T00:50:23Z",
+  "generated_at": "2026-12-22T09:41:54Z",
   "verification_run_id": "factpull-cli-attempt-1",
   "verification_report": {
     "component_id": "comp-factpull-cli",
@@ -59,13 +59,13 @@
       "R-FPCLI-002": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8888888888888888,
+    "mutation_score": 0.875,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 9,
-    "mutation_killed": 8,
+    "mutation_mutants": 8,
+    "mutation_killed": 7,
     "mutation_survivors": [
-      "factpull_cli.py:33: p.name == 'gen' -> p.name != 'gen'"
+      "factpull_cli.py:32: os.path.basename(path) != 'gen' -> os.path.basename(path) == 'gen'"
     ],
     "assets": [
       {
