@@ -1,0 +1,77 @@
+# Hand-authored CI workflow (not generated). Checks every pull request
+# without a model and without secrets: the spec corpus lints, every
+# component and capability record is current (running the committed tests
+# again where the runner's environment differs from the recorded one), and
+# every generated test passes with plain pytest.
+name: ci
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  # No model is ever called: verify runs with --no-model, the tests fake
+  # the model command, and the runner has neither a key nor the claude CLI.
+  ANTHROPIC_API_KEY: ""
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  specs:
+    name: hotdocs lint and verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install
+        run: |
+          python -m pip install -e '.[dev,postgres,audio]'
+          python -m pip show hotdocs biform-dmt | grep -E '^(Name|Version)'
+      - name: hotdocs lint
+        run: hotdocs lint
+      # The runner's environment differs from the one each record was made
+      # in, so every component's gates and every capability's committed
+      # scenario tests run again here (no model, nothing written). This is
+      # the slow job: about 45 minutes.
+      - name: hotdocs verify
+        run: hotdocs verify --no-model --rerun-on-env-drift
+
+  tests:
+    name: Generated tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install
+        run: |
+          python -m pip install -e '.[dev,postgres,audio]' pytest-xdist
+          python -m pip show hotdocs biform-dmt | grep -E '^(Name|Version)'
+      # CS-MODEL-005 and CS-MODEL-006 start and stop their own PostgreSQL
+      # server with initdb and pg_ctl from the runner's preinstalled
+      # PostgreSQL, so no service container is needed.
+      - name: PostgreSQL server binaries
+        run: ls /usr/lib/postgresql/*/bin/initdb /usr/lib/postgresql/*/bin/pg_ctl
+      - name: All suites, in parallel
+        run: >-
+          PYTHONPATH=tools python -m pytest -q -n auto -p no:cacheprovider
+          -p ci_pytest_plugin --import-mode=importlib verification
