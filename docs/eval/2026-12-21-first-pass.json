@@ -1,0 +1,2403 @@
+{
+  "factpull": "0.1.0a2",
+  "started_at": "2026-12-21T17:09:25Z",
+  "finished_at": "2026-12-21T19:13:57Z",
+  "runs_per_case": 3,
+  "cases": [
+    {
+      "id": "conversations",
+      "sources": [
+        "sources/enron-brazil.mbox",
+        "sources/ami-ES2002d.vtt",
+        "sources/pythondev-help.zip",
+        "sources/enron-originations.csv",
+        "sources/enron-people.csv",
+        "sources/ami-design-spec.csv"
+      ],
+      "runs": [
+        {
+          "run": 1,
+          "ok": true,
+          "extraction": {
+            "expected": 53,
+            "found": 35,
+            "recall": 0.660377358490566,
+            "missing": [
+              "ami-snowman-shape",
+              "ami-no-talk-back",
+              "ami-kinetic-power",
+              "ami-does-not-open",
+              "ami-number-pad",
+              "ami-channel-buttons",
+              "ami-dial-functions",
+              "ami-sound-settings",
+              "ami-width-3.5",
+              "ami-four-buttons",
+              "ami-button-special-colour",
+              "ami-button-normal-colour",
+              "ami-one-button-panel",
+              "ami-tv-feedback",
+              "ami-deep-not-flat",
+              "enron-cmp-allocation",
+              "enron-tour",
+              "enron-kathy-session"
+            ],
+            "found_ids": [
+              "ami-battery",
+              "ami-double-curved",
+              "ami-no-rubber",
+              "ami-jog-volume",
+              "ami-red-power",
+              "ami-remove-lcd",
+              "ami-regular-chip",
+              "ami-plastic",
+              "ami-height-10",
+              "ami-width-3",
+              "ami-thickness-2.5",
+              "ami-over-budget",
+              "ami-yellow-risk",
+              "ami-final-report",
+              "ami-lcd-superseded",
+              "ami-chip-superseded",
+              "ami-backlit-buttons",
+              "ami-jog-dial",
+              "ami-slogan",
+              "ami-lcd-screen",
+              "ami-lcd-menu",
+              "ami-yellow-colour",
+              "ami-confirm-button",
+              "ami-advanced-chip",
+              "ami-case-one-colour",
+              "ami-push-scroll-wheel",
+              "ami-button-special-form",
+              "ami-thickness-2",
+              "enron-action-plan",
+              "enron-mae-flood",
+              "enron-mae-settling",
+              "enron-dpr-update",
+              "enron-orig-overstate",
+              "enron-presentations",
+              "slack-answer-linked"
+            ],
+            "noise": 0,
+            "noise_by_item": {
+              "rating-as-decision": 0,
+              "process-risk": 0,
+              "meeting-entity": 0,
+              "passing-name": 0,
+              "chat-personal-intent": 0
+            },
+            "facts": 315,
+            "entities": 197,
+            "precision_entities": 20,
+            "precision_matched": 17,
+            "precision": 0.85
+          },
+          "disagreements": {
+            "expected": 7,
+            "found": 5,
+            "recall": 0.7142857142857143,
+            "missing": [
+              "ami-rubber-buttons",
+              "ami-cost-corrected"
+            ],
+            "totals": {
+              "flags": 8,
+              "real": 6,
+              "noise": 0,
+              "unlabelled": 2,
+              "precision": 1.0,
+              "precision_floor": 0.75
+            },
+            "by_kind": {
+              "value_conflict": {
+                "flags": 0,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 0,
+                "precision": null,
+                "precision_floor": null
+              },
+              "superseded": {
+                "flags": 5,
+                "real": 4,
+                "noise": 0,
+                "unlabelled": 1,
+                "precision": 1.0,
+                "precision_floor": 0.8
+              },
+              "contradiction": {
+                "flags": 0,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 0,
+                "precision": null,
+                "precision_floor": null
+              },
+              "cross_source": {
+                "flags": 3,
+                "real": 2,
+                "noise": 0,
+                "unlabelled": 1,
+                "precision": 1.0,
+                "precision_floor": 0.6666666666666666
+              },
+              "dropped": {
+                "flags": 0,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 0,
+                "precision": null,
+                "precision_floor": null
+              }
+            },
+            "flags": [
+              {
+                "discrepancy_id": "flag-01",
+                "kind": "superseded",
+                "label": "real",
+                "matches": [
+                  "ami-lcd-dropped"
+                ],
+                "text": "decision | remove lcd display | supersedes | interface | true | true",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-02",
+                "kind": "superseded",
+                "label": "unlabelled",
+                "matches": [],
+                "text": "decision | normal coloured buttons | supersedes | button colour | true | true",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-03",
+                "kind": "superseded",
+                "label": "real",
+                "matches": [
+                  "ami-chip-regular"
+                ],
+                "text": "decision | replace advanced chip with regular chip | supersedes | electronics | true | true",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-04",
+                "kind": "superseded",
+                "label": "real",
+                "matches": [
+                  "ami-thickness-changed"
+                ],
+                "text": "decision | height | supersedes | remote control height | true | true",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-05",
+                "kind": "superseded",
+                "label": "real",
+                "matches": [
+                  "ami-lcd-dropped"
+                ],
+                "text": "decision | remove lcd display | supersedes | lcd screen | true | true",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-06",
+                "kind": "cross_source",
+                "label": "unlabelled",
+                "matches": [],
+                "text": "decision | power source | value | battery | ami_design_spec row 2: choice = kinetic and battery / decision \"power source\": value = battery",
+                "sources": [
+                  "sources/ami-ES2002d.vtt",
+                  "sources/ami-design-spec.csv"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-07",
+                "kind": "cross_source",
+                "label": "real",
+                "matches": [
+                  "enron-cmp-sheet"
+                ],
+                "text": "risk | central maine power deal value misallocated to jeff ader | true | enron_originations row 1: originator = ader, jeff / risk \"central maine power deal value misallocated to jeff ader\"",
+                "sources": [
+                  "sources/enron-brazil.mbox",
+                  "sources/enron-originations.csv"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-08",
+                "kind": "cross_source",
+                "label": "real",
+                "matches": [
+                  "ami-case-sheet"
+                ],
+                "text": "decision | case material | value | mostly plastic | ami_design_spec row 1: choice = rubber / decision \"case material\": value = mostly plastic",
+                "sources": [
+                  "sources/ami-ES2002d.vtt",
+                  "sources/ami-design-spec.csv"
+                ]
+              }
+            ],
+            "other": {
+              "unstable": 52
+            }
+          }
+        },
+        {
+          "run": 2,
+          "ok": true,
+          "extraction": {
+            "expected": 53,
+            "found": 33,
+            "recall": 0.6226415094339622,
+            "missing": [
+              "ami-snowman-shape",
+              "ami-no-talk-back",
+              "ami-kinetic-power",
+              "ami-backlit-buttons",
+              "ami-lcd-menu",
+              "ami-does-not-open",
+              "ami-yellow-colour",
+              "ami-number-pad",
+              "ami-channel-buttons",
+              "ami-dial-functions",
+              "ami-sound-settings",
+              "ami-width-3.5",
+              "ami-push-scroll-wheel",
+              "ami-four-buttons",
+              "ami-button-special-colour",
+              "ami-one-button-panel",
+              "ami-tv-feedback",
+              "ami-deep-not-flat",
+              "enron-tour",
+              "enron-kathy-session"
+            ],
+            "found_ids": [
+              "ami-battery",
+              "ami-double-curved",
+              "ami-no-rubber",
+              "ami-jog-volume",
+              "ami-red-power",
+              "ami-remove-lcd",
+              "ami-regular-chip",
+              "ami-plastic",
+              "ami-height-10",
+              "ami-width-3",
+              "ami-thickness-2.5",
+              "ami-over-budget",
+              "ami-yellow-risk",
+              "ami-final-report",
+              "ami-lcd-superseded",
+              "ami-chip-superseded",
+              "ami-jog-dial",
+              "ami-slogan",
+              "ami-lcd-screen",
+              "ami-confirm-button",
+              "ami-advanced-chip",
+              "ami-case-one-colour",
+              "ami-button-normal-colour",
+              "ami-button-special-form",
+              "ami-thickness-2",
+              "enron-action-plan",
+              "enron-mae-flood",
+              "enron-mae-settling",
+              "enron-dpr-update",
+              "enron-cmp-allocation",
+              "enron-orig-overstate",
+              "enron-presentations",
+              "slack-answer-linked"
+            ],
+            "noise": 0,
+            "noise_by_item": {
+              "rating-as-decision": 0,
+              "process-risk": 0,
+              "meeting-entity": 0,
+              "passing-name": 0,
+              "chat-personal-intent": 0
+            },
+            "facts": 306,
+            "entities": 191,
+            "precision_entities": 19,
+            "precision_matched": 17,
+            "precision": 0.8947368421052632
+          },
+          "disagreements": {
+            "expected": 7,
+            "found": 5,
+            "recall": 0.7142857142857143,
+            "missing": [
+              "ami-rubber-buttons",
+              "ami-cost-corrected"
+            ],
+            "totals": {
+              "flags": 10,
+              "real": 7,
+              "noise": 0,
+              "unlabelled": 3,
+              "precision": 1.0,
+              "precision_floor": 0.7
+            },
+            "by_kind": {
+              "value_conflict": {
+                "flags": 1,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 1,
+                "precision": null,
+                "precision_floor": 0.0
+              },
+              "superseded": {
+                "flags": 5,
+                "real": 4,
+                "noise": 0,
+                "unlabelled": 1,
+                "precision": 1.0,
+                "precision_floor": 0.8
+              },
+              "contradiction": {
+                "flags": 0,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 0,
+                "precision": null,
+                "precision_floor": null
+              },
+              "cross_source": {
+                "flags": 4,
+                "real": 3,
+                "noise": 0,
+                "unlabelled": 1,
+                "precision": 1.0,
+                "precision_floor": 0.75
+              },
+              "dropped": {
+                "flags": 0,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 0,
+                "precision": null,
+                "precision_floor": null
+              }
+            },
+            "flags": [
+              {
+                "discrepancy_id": "flag-09",
+                "kind": "value_conflict",
+                "label": "unlabelled",
+                "matches": [],
+                "text": "decision | case material | value | mostly plastic | mostly plastic / plastic",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-10",
+                "kind": "superseded",
+                "label": "real",
+                "matches": [
+                  "ami-lcd-dropped"
+                ],
+                "text": "decision | remove lcd display | supersedes | include small lcd screen | true | true",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-01",
+                "kind": "superseded",
+                "label": "real",
+                "matches": [
+                  "ami-lcd-dropped"
+                ],
+                "text": "decision | remove lcd display | supersedes | interface | true | true",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-03",
+                "kind": "superseded",
+                "label": "real",
+                "matches": [
+                  "ami-chip-regular"
+                ],
+                "text": "decision | replace advanced chip with regular chip | supersedes | electronics | true | true",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-04",
+                "kind": "superseded",
+                "label": "real",
+                "matches": [
+                  "ami-thickness-changed"
+                ],
+                "text": "decision | height | supersedes | remote control height | true | true",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-11",
+                "kind": "superseded",
+                "label": "unlabelled",
+                "matches": [],
+                "text": "decision | normal coloured buttons | supersedes | case colours | true | true",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-06",
+                "kind": "cross_source",
+                "label": "unlabelled",
+                "matches": [],
+                "text": "decision | power source | value | battery only | ami_design_spec row 2: choice = kinetic and battery / decision \"power source\": value = battery only",
+                "sources": [
+                  "sources/ami-ES2002d.vtt",
+                  "sources/ami-design-spec.csv"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-08",
+                "kind": "cross_source",
+                "label": "real",
+                "matches": [
+                  "ami-case-sheet"
+                ],
+                "text": "decision | case material | value | mostly plastic | ami_design_spec row 1: choice = rubber / decision \"case material\": value = mostly plastic",
+                "sources": [
+                  "sources/ami-ES2002d.vtt",
+                  "sources/ami-design-spec.csv"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-12",
+                "kind": "cross_source",
+                "label": "real",
+                "matches": [
+                  "ami-case-sheet"
+                ],
+                "text": "decision | rubber buttons | value | no rubber | ami_design_spec row 1: choice = rubber / decision \"rubber buttons\": value = no rubber",
+                "sources": [
+                  "sources/ami-ES2002d.vtt",
+                  "sources/ami-design-spec.csv"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-13",
+                "kind": "cross_source",
+                "label": "real",
+                "matches": [
+                  "enron-cmp-sheet"
+                ],
+                "text": "open_question | central maine power deal value allocation | orig_value | $5 mm | enron_originations row 1: originator = ader, jeff / open_question \"central maine power deal value allocation\": orig_value = $5 mm",
+                "sources": [
+                  "sources/enron-brazil.mbox",
+                  "sources/enron-originations.csv"
+                ]
+              }
+            ],
+            "other": {
+              "unstable": 56
+            }
+          }
+        },
+        {
+          "run": 3,
+          "ok": true,
+          "extraction": {
+            "expected": 53,
+            "found": 31,
+            "recall": 0.5849056603773585,
+            "missing": [
+              "ami-width-3",
+              "ami-yellow-risk",
+              "ami-snowman-shape",
+              "ami-no-talk-back",
+              "ami-kinetic-power",
+              "ami-backlit-buttons",
+              "ami-slogan",
+              "ami-lcd-menu",
+              "ami-does-not-open",
+              "ami-yellow-colour",
+              "ami-number-pad",
+              "ami-channel-buttons",
+              "ami-dial-functions",
+              "ami-sound-settings",
+              "ami-width-3.5",
+              "ami-four-buttons",
+              "ami-button-special-colour",
+              "ami-button-normal-colour",
+              "ami-button-special-form",
+              "ami-tv-feedback",
+              "ami-deep-not-flat",
+              "enron-kathy-session"
+            ],
+            "found_ids": [
+              "ami-battery",
+              "ami-double-curved",
+              "ami-no-rubber",
+              "ami-jog-volume",
+              "ami-red-power",
+              "ami-remove-lcd",
+              "ami-regular-chip",
+              "ami-plastic",
+              "ami-height-10",
+              "ami-thickness-2.5",
+              "ami-over-budget",
+              "ami-final-report",
+              "ami-lcd-superseded",
+              "ami-chip-superseded",
+              "ami-jog-dial",
+              "ami-lcd-screen",
+              "ami-confirm-button",
+              "ami-advanced-chip",
+              "ami-case-one-colour",
+              "ami-push-scroll-wheel",
+              "ami-one-button-panel",
+              "ami-thickness-2",
+              "enron-action-plan",
+              "enron-mae-flood",
+              "enron-mae-settling",
+              "enron-dpr-update",
+              "enron-cmp-allocation",
+              "enron-orig-overstate",
+              "enron-presentations",
+              "enron-tour",
+              "slack-answer-linked"
+            ],
+            "noise": 1,
+            "noise_by_item": {
+              "rating-as-decision": 0,
+              "process-risk": 0,
+              "meeting-entity": 0,
+              "passing-name": 1,
+              "chat-personal-intent": 0
+            },
+            "facts": 315,
+            "entities": 198,
+            "precision_entities": 18,
+            "precision_matched": 16,
+            "precision": 0.8888888888888888
+          },
+          "disagreements": {
+            "expected": 7,
+            "found": 4,
+            "recall": 0.5714285714285714,
+            "missing": [
+              "ami-thickness-changed",
+              "ami-rubber-buttons",
+              "ami-cost-corrected"
+            ],
+            "totals": {
+              "flags": 9,
+              "real": 7,
+              "noise": 0,
+              "unlabelled": 2,
+              "precision": 1.0,
+              "precision_floor": 0.7777777777777778
+            },
+            "by_kind": {
+              "value_conflict": {
+                "flags": 1,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 1,
+                "precision": null,
+                "precision_floor": 0.0
+              },
+              "superseded": {
+                "flags": 5,
+                "real": 5,
+                "noise": 0,
+                "unlabelled": 0,
+                "precision": 1.0,
+                "precision_floor": 1.0
+              },
+              "contradiction": {
+                "flags": 0,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 0,
+                "precision": null,
+                "precision_floor": null
+              },
+              "cross_source": {
+                "flags": 3,
+                "real": 2,
+                "noise": 0,
+                "unlabelled": 1,
+                "precision": 1.0,
+                "precision_floor": 0.6666666666666666
+              },
+              "dropped": {
+                "flags": 0,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 0,
+                "precision": null,
+                "precision_floor": null
+              }
+            },
+            "flags": [
+              {
+                "discrepancy_id": "flag-09",
+                "kind": "value_conflict",
+                "label": "unlabelled",
+                "matches": [],
+                "text": "decision | case material | value | mostly plastic | mostly plastic / plastic",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-10",
+                "kind": "superseded",
+                "label": "real",
+                "matches": [
+                  "ami-lcd-dropped"
+                ],
+                "text": "decision | remove lcd display | supersedes | include basic lcd screen | true | true",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-01",
+                "kind": "superseded",
+                "label": "real",
+                "matches": [
+                  "ami-lcd-dropped"
+                ],
+                "text": "decision | remove lcd display | supersedes | interface | true | true",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-14",
+                "kind": "superseded",
+                "label": "real",
+                "matches": [
+                  "ami-lcd-dropped",
+                  "ami-chip-regular"
+                ],
+                "text": "decision | remove lcd display and advanced chip | supersedes | include small lcd screen | true | true",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-03",
+                "kind": "superseded",
+                "label": "real",
+                "matches": [
+                  "ami-chip-regular"
+                ],
+                "text": "decision | replace advanced chip with regular chip | supersedes | electronics | true | true",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-15",
+                "kind": "superseded",
+                "label": "real",
+                "matches": [
+                  "ami-lcd-dropped"
+                ],
+                "text": "decision | include basic lcd screen | supersedes | no lcd display | true | true",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-06",
+                "kind": "cross_source",
+                "label": "unlabelled",
+                "matches": [],
+                "text": "decision | power source | value | battery | ami_design_spec row 2: choice = kinetic and battery / decision \"power source\": value = battery",
+                "sources": [
+                  "sources/ami-ES2002d.vtt",
+                  "sources/ami-design-spec.csv"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-07",
+                "kind": "cross_source",
+                "label": "real",
+                "matches": [
+                  "enron-cmp-sheet"
+                ],
+                "text": "risk | central maine power deal value misallocated to jeff ader | true | enron_originations row 1: originator = ader, jeff / risk \"central maine power deal value misallocated to jeff ader\"",
+                "sources": [
+                  "sources/enron-brazil.mbox",
+                  "sources/enron-originations.csv"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-08",
+                "kind": "cross_source",
+                "label": "real",
+                "matches": [
+                  "ami-case-sheet"
+                ],
+                "text": "decision | case material | value | mostly plastic | ami_design_spec row 1: choice = rubber / decision \"case material\": value = mostly plastic",
+                "sources": [
+                  "sources/ami-ES2002d.vtt",
+                  "sources/ami-design-spec.csv"
+                ]
+              }
+            ],
+            "other": {
+              "unstable": 74
+            }
+          }
+        }
+      ],
+      "summary": {
+        "ok_runs": 3,
+        "extraction": {
+          "recall": {
+            "mean": 0.6226,
+            "min": 0.5849,
+            "max": 0.6604,
+            "stdev": 0.0308
+          },
+          "noise": {
+            "mean": 0.3333,
+            "min": 0,
+            "max": 1,
+            "stdev": 0.4714
+          },
+          "precision": {
+            "mean": 0.8779,
+            "min": 0.85,
+            "max": 0.8947,
+            "stdev": 0.0199
+          },
+          "facts": {
+            "mean": 312,
+            "min": 306,
+            "max": 315,
+            "stdev": 4.2426
+          },
+          "entities": {
+            "mean": 195.3333,
+            "min": 191,
+            "max": 198,
+            "stdev": 3.0912
+          },
+          "found_in_runs": {
+            "ami-battery": 3,
+            "ami-double-curved": 3,
+            "ami-no-rubber": 3,
+            "ami-jog-volume": 3,
+            "ami-red-power": 3,
+            "ami-remove-lcd": 3,
+            "ami-regular-chip": 3,
+            "ami-plastic": 3,
+            "ami-height-10": 3,
+            "ami-width-3": 2,
+            "ami-thickness-2.5": 3,
+            "ami-over-budget": 3,
+            "ami-yellow-risk": 2,
+            "ami-final-report": 3,
+            "ami-lcd-superseded": 3,
+            "ami-chip-superseded": 3,
+            "ami-backlit-buttons": 1,
+            "ami-jog-dial": 3,
+            "ami-slogan": 2,
+            "ami-lcd-screen": 3,
+            "ami-lcd-menu": 1,
+            "ami-yellow-colour": 1,
+            "ami-confirm-button": 3,
+            "ami-advanced-chip": 3,
+            "ami-case-one-colour": 3,
+            "ami-push-scroll-wheel": 2,
+            "ami-button-special-form": 2,
+            "ami-thickness-2": 3,
+            "enron-action-plan": 3,
+            "enron-mae-flood": 3,
+            "enron-mae-settling": 3,
+            "enron-dpr-update": 3,
+            "enron-orig-overstate": 3,
+            "enron-presentations": 3,
+            "slack-answer-linked": 3,
+            "ami-snowman-shape": 0,
+            "ami-no-talk-back": 0,
+            "ami-kinetic-power": 0,
+            "ami-does-not-open": 0,
+            "ami-number-pad": 0,
+            "ami-channel-buttons": 0,
+            "ami-dial-functions": 0,
+            "ami-sound-settings": 0,
+            "ami-width-3.5": 0,
+            "ami-four-buttons": 0,
+            "ami-button-special-colour": 0,
+            "ami-button-normal-colour": 1,
+            "ami-one-button-panel": 1,
+            "ami-tv-feedback": 0,
+            "ami-deep-not-flat": 0,
+            "enron-cmp-allocation": 2,
+            "enron-tour": 1,
+            "enron-kathy-session": 0
+          }
+        },
+        "disagreements": {
+          "recall": {
+            "mean": 0.6667,
+            "min": 0.5714,
+            "max": 0.7143,
+            "stdev": 0.0673
+          },
+          "flags": {
+            "mean": 9,
+            "min": 8,
+            "max": 10,
+            "stdev": 0.8165
+          },
+          "precision": {
+            "mean": 1.0,
+            "min": 1.0,
+            "max": 1.0,
+            "stdev": 0.0
+          },
+          "precision_floor": {
+            "mean": 0.7426,
+            "min": 0.7,
+            "max": 0.7778,
+            "stdev": 0.0322
+          }
+        },
+        "stability": {
+          "flags_seen": 15,
+          "in_every_run": 4,
+          "changed": 11,
+          "changed_share": 0.7333
+        },
+        "baselines": {
+          "every_flag": {
+            "flags": 15,
+            "real": 11,
+            "noise": 0,
+            "unlabelled": 4,
+            "precision": 1.0,
+            "precision_floor": 0.7333,
+            "recall": 0.7143
+          },
+          "majority": {
+            "flags": 8,
+            "real": 6,
+            "noise": 0,
+            "unlabelled": 2,
+            "precision": 1.0,
+            "precision_floor": 0.75,
+            "recall": 0.7143
+          }
+        },
+        "unlabelled": [
+          {
+            "discrepancy_id": "flag-09",
+            "kind": "value_conflict",
+            "text": "decision | case material | value | mostly plastic | mostly plastic / plastic",
+            "runs": 2
+          },
+          {
+            "discrepancy_id": "flag-02",
+            "kind": "superseded",
+            "text": "decision | normal coloured buttons | supersedes | button colour | true | true",
+            "runs": 1
+          },
+          {
+            "discrepancy_id": "flag-11",
+            "kind": "superseded",
+            "text": "decision | normal coloured buttons | supersedes | case colours | true | true",
+            "runs": 1
+          },
+          {
+            "discrepancy_id": "flag-06",
+            "kind": "cross_source",
+            "text": "decision | power source | value | battery | ami_design_spec row 2: choice = kinetic and battery / decision \"power source\": value = battery",
+            "runs": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "documents",
+      "sources": [
+        "sources/ami-final-design-report.docx",
+        "sources/senate-levin-2002-05-07.pdf",
+        "sources/wikipedia-sherron-watkins.html",
+        "sources/ami-ES2002d.vtt"
+      ],
+      "runs": [
+        {
+          "run": 1,
+          "ok": true,
+          "extraction": {
+            "expected": 36,
+            "found": 25,
+            "recall": 0.6944444444444444,
+            "missing": [
+              "ami-doc-normal-buttons",
+              "ami-doc-budget-12.5",
+              "ami-doc-product",
+              "ami-doc-project-manager",
+              "ami-doc-meeting",
+              "levin-collapse-date",
+              "levin-64-percent",
+              "watkins-tomball",
+              "watkins-andersen-1982",
+              "watkins-power-failure",
+              "watkins-time-2002"
+            ],
+            "found_ids": [
+              "ami-doc-height",
+              "ami-doc-width",
+              "ami-doc-thickness-2",
+              "ami-doc-battery",
+              "ami-doc-plastic",
+              "ami-doc-regular-chip",
+              "ami-doc-jog-volume",
+              "ami-doc-no-lcd",
+              "ami-doc-red-power",
+              "ami-doc-over-budget",
+              "ami-doc-yellow",
+              "ami-doc-report",
+              "ami-doc-double-curved",
+              "ami-doc-approval",
+              "ami-doc-send-report",
+              "ami-doc-the-report",
+              "ami-doc-management",
+              "levin-ljm",
+              "levin-fastow",
+              "levin-whitewing",
+              "levin-27-billion",
+              "levin-andersen-fees",
+              "levin-raptor",
+              "watkins-born",
+              "watkins-alerted-lay"
+            ],
+            "noise": 0,
+            "noise_by_item": {
+              "document-participant": 0,
+              "page-locations": 0
+            },
+            "facts": 126,
+            "entities": 67,
+            "precision_entities": 13,
+            "precision_matched": 13,
+            "precision": 1.0
+          },
+          "disagreements": {
+            "expected": 6,
+            "found": 3,
+            "recall": 0.5,
+            "missing": [
+              "ami-report-thickness",
+              "ami-rubber-buttons",
+              "ami-cost-corrected"
+            ],
+            "totals": {
+              "flags": 9,
+              "real": 6,
+              "noise": 0,
+              "unlabelled": 3,
+              "precision": 1.0,
+              "precision_floor": 0.6666666666666666
+            },
+            "by_kind": {
+              "value_conflict": {
+                "flags": 3,
+                "real": 1,
+                "noise": 0,
+                "unlabelled": 2,
+                "precision": 1.0,
+                "precision_floor": 0.3333333333333333
+              },
+              "superseded": {
+                "flags": 6,
+                "real": 5,
+                "noise": 0,
+                "unlabelled": 1,
+                "precision": 1.0,
+                "precision_floor": 0.8333333333333334
+              },
+              "contradiction": {
+                "flags": 0,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 0,
+                "precision": null,
+                "precision_floor": null
+              },
+              "cross_source": {
+                "flags": 0,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 0,
+                "precision": null,
+                "precision_floor": null
+              },
+              "dropped": {
+                "flags": 0,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 0,
+                "precision": null,
+                "precision_floor": null
+              }
+            },
+            "flags": [
+              {
+                "discrepancy_id": "flag-16",
+                "kind": "value_conflict",
+                "label": "unlabelled",
+                "matches": [],
+                "text": "decision | number of buttons | value | 12 | 12 / four",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-17",
+                "kind": "value_conflict",
+                "label": "unlabelled",
+                "matches": [],
+                "text": "decision | case colours | value | one special colour | one special colour / yellow",
+                "sources": [
+                  "sources/ami-ES2002d.vtt",
+                  "sources/ami-final-design-report.docx"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-18",
+                "kind": "value_conflict",
+                "label": "real",
+                "matches": [
+                  "ami-thickness-changed"
+                ],
+                "text": "decision | height | value | 10 cm | 10 cm / 2.5 cm",
+                "sources": [
+                  "sources/ami-ES2002d.vtt",
+                  "sources/ami-final-design-report.docx"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-01",
+                "kind": "superseded",
+                "label": "real",
+                "matches": [
+                  "ami-lcd-dropped"
+                ],
+                "text": "decision | remove lcd display | supersedes | interface | true | true",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-19",
+                "kind": "superseded",
+                "label": "real",
+                "matches": [
+                  "ami-chip-regular"
+                ],
+                "text": "decision | electronics | value | regular chip | advanced chip / regular chip",
+                "sources": [
+                  "sources/ami-ES2002d.vtt",
+                  "sources/ami-final-design-report.docx"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-03",
+                "kind": "superseded",
+                "label": "real",
+                "matches": [
+                  "ami-chip-regular"
+                ],
+                "text": "decision | replace advanced chip with regular chip | supersedes | electronics | true | true",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-04",
+                "kind": "superseded",
+                "label": "real",
+                "matches": [
+                  "ami-thickness-changed"
+                ],
+                "text": "decision | height | supersedes | remote control height | true | true",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-05",
+                "kind": "superseded",
+                "label": "real",
+                "matches": [
+                  "ami-lcd-dropped"
+                ],
+                "text": "decision | remove lcd display | supersedes | lcd screen | true | true",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-20",
+                "kind": "superseded",
+                "label": "unlabelled",
+                "matches": [],
+                "text": "decision | normal coloured buttons | supersedes | button colour | true | true",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              }
+            ],
+            "other": {
+              "unstable": 34
+            }
+          }
+        },
+        {
+          "run": 2,
+          "ok": true,
+          "extraction": {
+            "expected": 36,
+            "found": 27,
+            "recall": 0.75,
+            "missing": [
+              "ami-doc-normal-buttons",
+              "ami-doc-budget-12.5",
+              "ami-doc-meeting",
+              "levin-collapse-date",
+              "levin-64-percent",
+              "watkins-tomball",
+              "watkins-andersen-1982",
+              "watkins-power-failure",
+              "watkins-time-2002"
+            ],
+            "found_ids": [
+              "ami-doc-height",
+              "ami-doc-width",
+              "ami-doc-thickness-2",
+              "ami-doc-battery",
+              "ami-doc-plastic",
+              "ami-doc-regular-chip",
+              "ami-doc-jog-volume",
+              "ami-doc-no-lcd",
+              "ami-doc-red-power",
+              "ami-doc-over-budget",
+              "ami-doc-yellow",
+              "ami-doc-report",
+              "ami-doc-double-curved",
+              "ami-doc-approval",
+              "ami-doc-send-report",
+              "ami-doc-the-report",
+              "ami-doc-product",
+              "ami-doc-project-manager",
+              "ami-doc-management",
+              "levin-ljm",
+              "levin-fastow",
+              "levin-whitewing",
+              "levin-27-billion",
+              "levin-andersen-fees",
+              "levin-raptor",
+              "watkins-born",
+              "watkins-alerted-lay"
+            ],
+            "noise": 0,
+            "noise_by_item": {
+              "document-participant": 0,
+              "page-locations": 0
+            },
+            "facts": 129,
+            "entities": 72,
+            "precision_entities": 14,
+            "precision_matched": 14,
+            "precision": 1.0
+          },
+          "disagreements": {
+            "expected": 6,
+            "found": 3,
+            "recall": 0.5,
+            "missing": [
+              "ami-report-thickness",
+              "ami-rubber-buttons",
+              "ami-cost-corrected"
+            ],
+            "totals": {
+              "flags": 8,
+              "real": 7,
+              "noise": 0,
+              "unlabelled": 1,
+              "precision": 1.0,
+              "precision_floor": 0.875
+            },
+            "by_kind": {
+              "value_conflict": {
+                "flags": 3,
+                "real": 2,
+                "noise": 0,
+                "unlabelled": 1,
+                "precision": 1.0,
+                "precision_floor": 0.6666666666666666
+              },
+              "superseded": {
+                "flags": 5,
+                "real": 5,
+                "noise": 0,
+                "unlabelled": 0,
+                "precision": 1.0,
+                "precision_floor": 1.0
+              },
+              "contradiction": {
+                "flags": 0,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 0,
+                "precision": null,
+                "precision_floor": null
+              },
+              "cross_source": {
+                "flags": 0,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 0,
+                "precision": null,
+                "precision_floor": null
+              },
+              "dropped": {
+                "flags": 0,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 0,
+                "precision": null,
+                "precision_floor": null
+              }
+            },
+            "flags": [
+              {
+                "discrepancy_id": "flag-21",
+                "kind": "value_conflict",
+                "label": "unlabelled",
+                "matches": [],
+                "text": "decision | interface | value | lcd display with jog-dial | lcd display with jog-dial / lcd display with push buttons",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-18",
+                "kind": "value_conflict",
+                "label": "real",
+                "matches": [
+                  "ami-thickness-changed"
+                ],
+                "text": "decision | height | value | 10 cm | 10 cm / 2.5 cm",
+                "sources": [
+                  "sources/ami-ES2002d.vtt",
+                  "sources/ami-final-design-report.docx"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-22",
+                "kind": "value_conflict",
+                "label": "real",
+                "matches": [
+                  "ami-thickness-changed"
+                ],
+                "text": "decision | remote control height | value | 10 cm | 10 cm / 2.5 cm",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-10",
+                "kind": "superseded",
+                "label": "real",
+                "matches": [
+                  "ami-lcd-dropped"
+                ],
+                "text": "decision | remove lcd display | supersedes | include small lcd screen | true | true",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-01",
+                "kind": "superseded",
+                "label": "real",
+                "matches": [
+                  "ami-lcd-dropped"
+                ],
+                "text": "decision | remove lcd display | supersedes | interface | true | true",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-19",
+                "kind": "superseded",
+                "label": "real",
+                "matches": [
+                  "ami-chip-regular"
+                ],
+                "text": "decision | electronics | value | regular chip | advanced chip / regular chip",
+                "sources": [
+                  "sources/ami-ES2002d.vtt",
+                  "sources/ami-final-design-report.docx"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-03",
+                "kind": "superseded",
+                "label": "real",
+                "matches": [
+                  "ami-chip-regular"
+                ],
+                "text": "decision | replace advanced chip with regular chip | supersedes | electronics | true | true",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-15",
+                "kind": "superseded",
+                "label": "real",
+                "matches": [
+                  "ami-lcd-dropped"
+                ],
+                "text": "decision | include small lcd screen | supersedes | no lcd display | true | true",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              }
+            ],
+            "other": {
+              "unstable": 33
+            }
+          }
+        },
+        {
+          "run": 3,
+          "ok": true,
+          "extraction": {
+            "expected": 36,
+            "found": 27,
+            "recall": 0.75,
+            "missing": [
+              "ami-doc-normal-buttons",
+              "ami-doc-budget-12.5",
+              "ami-doc-the-report",
+              "ami-doc-meeting",
+              "levin-collapse-date",
+              "levin-64-percent",
+              "watkins-andersen-1982",
+              "watkins-power-failure",
+              "watkins-time-2002"
+            ],
+            "found_ids": [
+              "ami-doc-height",
+              "ami-doc-width",
+              "ami-doc-thickness-2",
+              "ami-doc-battery",
+              "ami-doc-plastic",
+              "ami-doc-regular-chip",
+              "ami-doc-jog-volume",
+              "ami-doc-no-lcd",
+              "ami-doc-red-power",
+              "ami-doc-over-budget",
+              "ami-doc-yellow",
+              "ami-doc-report",
+              "ami-doc-double-curved",
+              "ami-doc-approval",
+              "ami-doc-send-report",
+              "ami-doc-product",
+              "ami-doc-project-manager",
+              "ami-doc-management",
+              "levin-ljm",
+              "levin-fastow",
+              "levin-whitewing",
+              "levin-27-billion",
+              "levin-andersen-fees",
+              "levin-raptor",
+              "watkins-born",
+              "watkins-tomball",
+              "watkins-alerted-lay"
+            ],
+            "noise": 0,
+            "noise_by_item": {
+              "document-participant": 0,
+              "page-locations": 0
+            },
+            "facts": 124,
+            "entities": 71,
+            "precision_entities": 14,
+            "precision_matched": 14,
+            "precision": 1.0
+          },
+          "disagreements": {
+            "expected": 6,
+            "found": 3,
+            "recall": 0.5,
+            "missing": [
+              "ami-report-thickness",
+              "ami-rubber-buttons",
+              "ami-cost-corrected"
+            ],
+            "totals": {
+              "flags": 10,
+              "real": 7,
+              "noise": 0,
+              "unlabelled": 3,
+              "precision": 1.0,
+              "precision_floor": 0.7
+            },
+            "by_kind": {
+              "value_conflict": {
+                "flags": 4,
+                "real": 2,
+                "noise": 0,
+                "unlabelled": 2,
+                "precision": 1.0,
+                "precision_floor": 0.5
+              },
+              "superseded": {
+                "flags": 6,
+                "real": 5,
+                "noise": 0,
+                "unlabelled": 1,
+                "precision": 1.0,
+                "precision_floor": 0.8333333333333334
+              },
+              "contradiction": {
+                "flags": 0,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 0,
+                "precision": null,
+                "precision_floor": null
+              },
+              "cross_source": {
+                "flags": 0,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 0,
+                "precision": null,
+                "precision_floor": null
+              },
+              "dropped": {
+                "flags": 0,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 0,
+                "precision": null,
+                "precision_floor": null
+              }
+            },
+            "flags": [
+              {
+                "discrepancy_id": "flag-17",
+                "kind": "value_conflict",
+                "label": "unlabelled",
+                "matches": [],
+                "text": "decision | case colours | value | one special colour | one special colour / yellow",
+                "sources": [
+                  "sources/ami-ES2002d.vtt",
+                  "sources/ami-final-design-report.docx"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-23",
+                "kind": "value_conflict",
+                "label": "unlabelled",
+                "matches": [],
+                "text": "decision | red button function | value | red, hold for two seconds for stand-by | power/stand-by on two-second hold, and confirm button for lcd / red, hold for two seconds for stand-by",
+                "sources": [
+                  "sources/ami-ES2002d.vtt",
+                  "sources/ami-final-design-report.docx"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-18",
+                "kind": "value_conflict",
+                "label": "real",
+                "matches": [
+                  "ami-thickness-changed"
+                ],
+                "text": "decision | height | value | 10 cm | 10 cm / 2.5 cm",
+                "sources": [
+                  "sources/ami-ES2002d.vtt",
+                  "sources/ami-final-design-report.docx"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-22",
+                "kind": "value_conflict",
+                "label": "real",
+                "matches": [
+                  "ami-thickness-changed"
+                ],
+                "text": "decision | remote control height | value | 10 cm | 10 cm / 2.5 cm",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-01",
+                "kind": "superseded",
+                "label": "real",
+                "matches": [
+                  "ami-lcd-dropped"
+                ],
+                "text": "decision | remove lcd display | supersedes | interface | true | true",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-24",
+                "kind": "superseded",
+                "label": "real",
+                "matches": [
+                  "ami-lcd-dropped"
+                ],
+                "text": "decision | lcd screen | supersedes | no lcd display | true | true",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-19",
+                "kind": "superseded",
+                "label": "real",
+                "matches": [
+                  "ami-chip-regular"
+                ],
+                "text": "decision | electronics | value | regular chip | advanced chip / regular chip",
+                "sources": [
+                  "sources/ami-ES2002d.vtt",
+                  "sources/ami-final-design-report.docx"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-03",
+                "kind": "superseded",
+                "label": "real",
+                "matches": [
+                  "ami-chip-regular"
+                ],
+                "text": "decision | replace advanced chip with regular chip | supersedes | electronics | true | true",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-05",
+                "kind": "superseded",
+                "label": "real",
+                "matches": [
+                  "ami-lcd-dropped"
+                ],
+                "text": "decision | remove lcd display | supersedes | lcd screen | true | true",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-20",
+                "kind": "superseded",
+                "label": "unlabelled",
+                "matches": [],
+                "text": "decision | normal coloured buttons | supersedes | button colour | true | true",
+                "sources": [
+                  "sources/ami-ES2002d.vtt"
+                ]
+              }
+            ],
+            "other": {
+              "unstable": 39
+            }
+          }
+        }
+      ],
+      "summary": {
+        "ok_runs": 3,
+        "extraction": {
+          "recall": {
+            "mean": 0.7315,
+            "min": 0.6944,
+            "max": 0.75,
+            "stdev": 0.0262
+          },
+          "noise": {
+            "mean": 0,
+            "min": 0,
+            "max": 0,
+            "stdev": 0.0
+          },
+          "precision": {
+            "mean": 1.0,
+            "min": 1.0,
+            "max": 1.0,
+            "stdev": 0.0
+          },
+          "facts": {
+            "mean": 126.3333,
+            "min": 124,
+            "max": 129,
+            "stdev": 2.0548
+          },
+          "entities": {
+            "mean": 70,
+            "min": 67,
+            "max": 72,
+            "stdev": 2.1602
+          },
+          "found_in_runs": {
+            "ami-doc-height": 3,
+            "ami-doc-width": 3,
+            "ami-doc-thickness-2": 3,
+            "ami-doc-battery": 3,
+            "ami-doc-plastic": 3,
+            "ami-doc-regular-chip": 3,
+            "ami-doc-jog-volume": 3,
+            "ami-doc-no-lcd": 3,
+            "ami-doc-red-power": 3,
+            "ami-doc-over-budget": 3,
+            "ami-doc-yellow": 3,
+            "ami-doc-report": 3,
+            "ami-doc-double-curved": 3,
+            "ami-doc-approval": 3,
+            "ami-doc-send-report": 3,
+            "ami-doc-the-report": 2,
+            "ami-doc-management": 3,
+            "levin-ljm": 3,
+            "levin-fastow": 3,
+            "levin-whitewing": 3,
+            "levin-27-billion": 3,
+            "levin-andersen-fees": 3,
+            "levin-raptor": 3,
+            "watkins-born": 3,
+            "watkins-alerted-lay": 3,
+            "ami-doc-normal-buttons": 0,
+            "ami-doc-budget-12.5": 0,
+            "ami-doc-product": 2,
+            "ami-doc-project-manager": 2,
+            "ami-doc-meeting": 0,
+            "levin-collapse-date": 0,
+            "levin-64-percent": 0,
+            "watkins-tomball": 1,
+            "watkins-andersen-1982": 0,
+            "watkins-power-failure": 0,
+            "watkins-time-2002": 0
+          }
+        },
+        "disagreements": {
+          "recall": {
+            "mean": 0.5,
+            "min": 0.5,
+            "max": 0.5,
+            "stdev": 0.0
+          },
+          "flags": {
+            "mean": 9,
+            "min": 8,
+            "max": 10,
+            "stdev": 0.8165
+          },
+          "precision": {
+            "mean": 1.0,
+            "min": 1.0,
+            "max": 1.0,
+            "stdev": 0.0
+          },
+          "precision_floor": {
+            "mean": 0.7472,
+            "min": 0.6667,
+            "max": 0.875,
+            "stdev": 0.0914
+          }
+        },
+        "stability": {
+          "flags_seen": 15,
+          "in_every_run": 4,
+          "changed": 11,
+          "changed_share": 0.7333
+        },
+        "baselines": {
+          "every_flag": {
+            "flags": 15,
+            "real": 10,
+            "noise": 0,
+            "unlabelled": 5,
+            "precision": 1.0,
+            "precision_floor": 0.6667,
+            "recall": 0.5
+          },
+          "majority": {
+            "flags": 8,
+            "real": 6,
+            "noise": 0,
+            "unlabelled": 2,
+            "precision": 1.0,
+            "precision_floor": 0.75,
+            "recall": 0.5
+          }
+        },
+        "unlabelled": [
+          {
+            "discrepancy_id": "flag-16",
+            "kind": "value_conflict",
+            "text": "decision | number of buttons | value | 12 | 12 / four",
+            "runs": 1
+          },
+          {
+            "discrepancy_id": "flag-21",
+            "kind": "value_conflict",
+            "text": "decision | interface | value | lcd display with jog-dial | lcd display with jog-dial / lcd display with push buttons",
+            "runs": 1
+          },
+          {
+            "discrepancy_id": "flag-17",
+            "kind": "value_conflict",
+            "text": "decision | case colours | value | one special colour | one special colour / yellow",
+            "runs": 2
+          },
+          {
+            "discrepancy_id": "flag-23",
+            "kind": "value_conflict",
+            "text": "decision | red button function | value | red, hold for two seconds for stand-by | power/stand-by on two-second hold, and confirm button for lcd / red, hold for two seconds for stand-by",
+            "runs": 1
+          },
+          {
+            "discrepancy_id": "flag-20",
+            "kind": "superseded",
+            "text": "decision | normal coloured buttons | supersedes | button colour | true | true",
+            "runs": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "audio",
+      "sources": [
+        "sources/ami-ES2002d-first20.ogg"
+      ],
+      "runs": [
+        {
+          "run": 1,
+          "ok": true,
+          "extraction": {
+            "expected": 8,
+            "found": 6,
+            "recall": 0.75,
+            "missing": [
+              "audio-red-power",
+              "audio-jog-volume"
+            ],
+            "found_ids": [
+              "audio-height-10",
+              "audio-battery",
+              "audio-no-rubber",
+              "audio-regular-chip",
+              "audio-thickness-2.5",
+              "audio-plastic"
+            ],
+            "noise": 0,
+            "noise_by_item": {
+              "audio-participant": 0
+            },
+            "facts": 44,
+            "entities": 26,
+            "precision_entities": 0,
+            "precision_matched": 0,
+            "precision": null
+          },
+          "disagreements": {
+            "expected": 0,
+            "found": 0,
+            "recall": null,
+            "missing": [],
+            "totals": {
+              "flags": 5,
+              "real": 0,
+              "noise": 0,
+              "unlabelled": 5,
+              "precision": null,
+              "precision_floor": 0.0
+            },
+            "by_kind": {
+              "value_conflict": {
+                "flags": 0,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 0,
+                "precision": null,
+                "precision_floor": null
+              },
+              "superseded": {
+                "flags": 5,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 5,
+                "precision": null,
+                "precision_floor": 0.0
+              },
+              "contradiction": {
+                "flags": 0,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 0,
+                "precision": null,
+                "precision_floor": null
+              },
+              "cross_source": {
+                "flags": 0,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 0,
+                "precision": null,
+                "precision_floor": null
+              },
+              "dropped": {
+                "flags": 0,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 0,
+                "precision": null,
+                "precision_floor": null
+              }
+            },
+            "flags": [
+              {
+                "discrepancy_id": "flag-25",
+                "kind": "superseded",
+                "label": "unlabelled",
+                "matches": [],
+                "text": "decision | emboss logo on one special button | supersedes | number of buttons | true | true",
+                "sources": [
+                  "sources/ami-ES2002d-first20.ogg"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-26",
+                "kind": "superseded",
+                "label": "unlabelled",
+                "matches": [],
+                "text": "decision | replace advanced chip with regular chip | supersedes | electronics chip | true | true",
+                "sources": [
+                  "sources/ami-ES2002d-first20.ogg"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-04",
+                "kind": "superseded",
+                "label": "unlabelled",
+                "matches": [],
+                "text": "decision | height | supersedes | remote control height | true | true",
+                "sources": [
+                  "sources/ami-ES2002d-first20.ogg"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-27",
+                "kind": "superseded",
+                "label": "unlabelled",
+                "matches": [],
+                "text": "decision | remove lcd | supersedes | lcd screen | true | true",
+                "sources": [
+                  "sources/ami-ES2002d-first20.ogg"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-28",
+                "kind": "superseded",
+                "label": "unlabelled",
+                "matches": [],
+                "text": "decision | remove lcd and advanced chip | supersedes | lcd screen | true | true",
+                "sources": [
+                  "sources/ami-ES2002d-first20.ogg"
+                ]
+              }
+            ],
+            "other": {
+              "unstable": 14
+            }
+          }
+        },
+        {
+          "run": 2,
+          "ok": true,
+          "extraction": {
+            "expected": 8,
+            "found": 6,
+            "recall": 0.75,
+            "missing": [
+              "audio-jog-volume",
+              "audio-plastic"
+            ],
+            "found_ids": [
+              "audio-height-10",
+              "audio-red-power",
+              "audio-battery",
+              "audio-no-rubber",
+              "audio-regular-chip",
+              "audio-thickness-2.5"
+            ],
+            "noise": 0,
+            "noise_by_item": {
+              "audio-participant": 0
+            },
+            "facts": 43,
+            "entities": 28,
+            "precision_entities": 0,
+            "precision_matched": 0,
+            "precision": null
+          },
+          "disagreements": {
+            "expected": 0,
+            "found": 0,
+            "recall": null,
+            "missing": [],
+            "totals": {
+              "flags": 6,
+              "real": 0,
+              "noise": 0,
+              "unlabelled": 6,
+              "precision": null,
+              "precision_floor": 0.0
+            },
+            "by_kind": {
+              "value_conflict": {
+                "flags": 0,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 0,
+                "precision": null,
+                "precision_floor": null
+              },
+              "superseded": {
+                "flags": 6,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 6,
+                "precision": null,
+                "precision_floor": 0.0
+              },
+              "contradiction": {
+                "flags": 0,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 0,
+                "precision": null,
+                "precision_floor": null
+              },
+              "cross_source": {
+                "flags": 0,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 0,
+                "precision": null,
+                "precision_floor": null
+              },
+              "dropped": {
+                "flags": 0,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 0,
+                "precision": null,
+                "precision_floor": null
+              }
+            },
+            "flags": [
+              {
+                "discrepancy_id": "flag-26",
+                "kind": "superseded",
+                "label": "unlabelled",
+                "matches": [],
+                "text": "decision | regular chip replaces advanced chip | supersedes | electronics chip | true | true",
+                "sources": [
+                  "sources/ami-ES2002d-first20.ogg"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-29",
+                "kind": "superseded",
+                "label": "unlabelled",
+                "matches": [],
+                "text": "decision | remove lcd and advanced chip | supersedes | electronics chip | true | true",
+                "sources": [
+                  "sources/ami-ES2002d-first20.ogg"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-04",
+                "kind": "superseded",
+                "label": "unlabelled",
+                "matches": [],
+                "text": "decision | height | supersedes | remote control height | true | true",
+                "sources": [
+                  "sources/ami-ES2002d-first20.ogg"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-27",
+                "kind": "superseded",
+                "label": "unlabelled",
+                "matches": [],
+                "text": "decision | remove lcd | supersedes | lcd screen | true | true",
+                "sources": [
+                  "sources/ami-ES2002d-first20.ogg"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-28",
+                "kind": "superseded",
+                "label": "unlabelled",
+                "matches": [],
+                "text": "decision | remove lcd and advanced chip | supersedes | lcd screen | true | true",
+                "sources": [
+                  "sources/ami-ES2002d-first20.ogg"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-30",
+                "kind": "superseded",
+                "label": "unlabelled",
+                "matches": [],
+                "text": "decision | logo placement | supersedes | embossed logo on one special button | true | true",
+                "sources": [
+                  "sources/ami-ES2002d-first20.ogg"
+                ]
+              }
+            ],
+            "other": {
+              "unstable": 11
+            }
+          }
+        },
+        {
+          "run": 3,
+          "ok": true,
+          "extraction": {
+            "expected": 8,
+            "found": 6,
+            "recall": 0.75,
+            "missing": [
+              "audio-red-power",
+              "audio-jog-volume"
+            ],
+            "found_ids": [
+              "audio-height-10",
+              "audio-battery",
+              "audio-no-rubber",
+              "audio-regular-chip",
+              "audio-thickness-2.5",
+              "audio-plastic"
+            ],
+            "noise": 0,
+            "noise_by_item": {
+              "audio-participant": 0
+            },
+            "facts": 48,
+            "entities": 29,
+            "precision_entities": 0,
+            "precision_matched": 0,
+            "precision": null
+          },
+          "disagreements": {
+            "expected": 0,
+            "found": 0,
+            "recall": null,
+            "missing": [],
+            "totals": {
+              "flags": 4,
+              "real": 0,
+              "noise": 0,
+              "unlabelled": 4,
+              "precision": null,
+              "precision_floor": 0.0
+            },
+            "by_kind": {
+              "value_conflict": {
+                "flags": 0,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 0,
+                "precision": null,
+                "precision_floor": null
+              },
+              "superseded": {
+                "flags": 4,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 4,
+                "precision": null,
+                "precision_floor": 0.0
+              },
+              "contradiction": {
+                "flags": 0,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 0,
+                "precision": null,
+                "precision_floor": null
+              },
+              "cross_source": {
+                "flags": 0,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 0,
+                "precision": null,
+                "precision_floor": null
+              },
+              "dropped": {
+                "flags": 0,
+                "real": 0,
+                "noise": 0,
+                "unlabelled": 0,
+                "precision": null,
+                "precision_floor": null
+              }
+            },
+            "flags": [
+              {
+                "discrepancy_id": "flag-04",
+                "kind": "superseded",
+                "label": "unlabelled",
+                "matches": [],
+                "text": "decision | height | supersedes | remote control height | true | true",
+                "sources": [
+                  "sources/ami-ES2002d-first20.ogg"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-27",
+                "kind": "superseded",
+                "label": "unlabelled",
+                "matches": [],
+                "text": "decision | remove lcd screen | supersedes | lcd screen | true | true",
+                "sources": [
+                  "sources/ami-ES2002d-first20.ogg"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-28",
+                "kind": "superseded",
+                "label": "unlabelled",
+                "matches": [],
+                "text": "decision | remove lcd and advanced chip | supersedes | lcd screen | true | true",
+                "sources": [
+                  "sources/ami-ES2002d-first20.ogg"
+                ]
+              },
+              {
+                "discrepancy_id": "flag-31",
+                "kind": "superseded",
+                "label": "unlabelled",
+                "matches": [],
+                "text": "decision | logo placement | supersedes | embossed logo on one button | true | true",
+                "sources": [
+                  "sources/ami-ES2002d-first20.ogg"
+                ]
+              }
+            ],
+            "other": {
+              "unstable": 12
+            }
+          }
+        }
+      ],
+      "summary": {
+        "ok_runs": 3,
+        "extraction": {
+          "recall": {
+            "mean": 0.75,
+            "min": 0.75,
+            "max": 0.75,
+            "stdev": 0.0
+          },
+          "noise": {
+            "mean": 0,
+            "min": 0,
+            "max": 0,
+            "stdev": 0.0
+          },
+          "precision": {
+            "mean": null,
+            "min": null,
+            "max": null,
+            "stdev": null
+          },
+          "facts": {
+            "mean": 45,
+            "min": 43,
+            "max": 48,
+            "stdev": 2.1602
+          },
+          "entities": {
+            "mean": 27.6667,
+            "min": 26,
+            "max": 29,
+            "stdev": 1.2472
+          },
+          "found_in_runs": {
+            "audio-height-10": 3,
+            "audio-battery": 3,
+            "audio-no-rubber": 3,
+            "audio-regular-chip": 3,
+            "audio-thickness-2.5": 3,
+            "audio-plastic": 2,
+            "audio-red-power": 1,
+            "audio-jog-volume": 0
+          }
+        },
+        "disagreements": {
+          "recall": {
+            "mean": null,
+            "min": null,
+            "max": null,
+            "stdev": null
+          },
+          "flags": {
+            "mean": 5,
+            "min": 4,
+            "max": 6,
+            "stdev": 0.8165
+          },
+          "precision": {
+            "mean": null,
+            "min": null,
+            "max": null,
+            "stdev": null
+          },
+          "precision_floor": {
+            "mean": 0.0,
+            "min": 0.0,
+            "max": 0.0,
+            "stdev": 0.0
+          }
+        },
+        "stability": {
+          "flags_seen": 8,
+          "in_every_run": 3,
+          "changed": 5,
+          "changed_share": 0.625
+        },
+        "baselines": {
+          "every_flag": {
+            "flags": 8,
+            "real": 0,
+            "noise": 0,
+            "unlabelled": 8,
+            "precision": null,
+            "precision_floor": 0.0,
+            "recall": null
+          },
+          "majority": {
+            "flags": 4,
+            "real": 0,
+            "noise": 0,
+            "unlabelled": 4,
+            "precision": null,
+            "precision_floor": 0.0,
+            "recall": null
+          }
+        },
+        "unlabelled": [
+          {
+            "discrepancy_id": "flag-25",
+            "kind": "superseded",
+            "text": "decision | emboss logo on one special button | supersedes | number of buttons | true | true",
+            "runs": 1
+          },
+          {
+            "discrepancy_id": "flag-26",
+            "kind": "superseded",
+            "text": "decision | replace advanced chip with regular chip | supersedes | electronics chip | true | true",
+            "runs": 2
+          },
+          {
+            "discrepancy_id": "flag-29",
+            "kind": "superseded",
+            "text": "decision | remove lcd and advanced chip | supersedes | electronics chip | true | true",
+            "runs": 1
+          },
+          {
+            "discrepancy_id": "flag-04",
+            "kind": "superseded",
+            "text": "decision | height | supersedes | remote control height | true | true",
+            "runs": 3
+          },
+          {
+            "discrepancy_id": "flag-27",
+            "kind": "superseded",
+            "text": "decision | remove lcd | supersedes | lcd screen | true | true",
+            "runs": 3
+          },
+          {
+            "discrepancy_id": "flag-28",
+            "kind": "superseded",
+            "text": "decision | remove lcd and advanced chip | supersedes | lcd screen | true | true",
+            "runs": 3
+          },
+          {
+            "discrepancy_id": "flag-31",
+            "kind": "superseded",
+            "text": "decision | logo placement | supersedes | embossed logo on one button | true | true",
+            "runs": 1
+          },
+          {
+            "discrepancy_id": "flag-30",
+            "kind": "superseded",
+            "text": "decision | logo placement | supersedes | embossed logo on one special button | true | true",
+            "runs": 1
+          }
+        ]
+      }
+    }
+  ],
+  "not_scored": [
+    {
+      "path": "../tables/",
+      "why": "Synthetic tables with no fact key. They are built with the conversations only as the other side of the cross-source checks."
+    },
+    {
+      "path": "../trees/",
+      "why": "Synthetic JSON and XML read deterministically; no answer key."
+    },
+    {
+      "path": "../logs/",
+      "why": "Synthetic logs read deterministically; no answer key."
+    },
+    {
+      "path": "../conversations/pythondev-help.zip",
+      "why": "Built and scored with the conversations, but its key has one item, so its share of the recall says little."
+    },
+    {
+      "path": "../audio/ami-ES2002d-first20.ogg",
+      "why": "Its disagreements with the transcript come from speech recognition and have no key yet, so the audio case scores extraction only."
+    },
+    {
+      "path": "fact precision",
+      "why": "Measured only where a key marks a complete scope: the decisions of ../conversations/ami-ES2002d.vtt in the conversations case, and every fact of ../documents/ami-final-design-report.docx in the documents case. Elsewhere noise counts stand in for it."
+    }
+  ]
+}

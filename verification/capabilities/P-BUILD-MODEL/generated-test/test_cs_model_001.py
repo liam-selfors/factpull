@@ -1,9 +1,12 @@
-# hotdocs-criterion: sha256:31b86713d9a0bcfe3b2c9192335a22d5c2c73c16ba152bd79cec925bd971d100
-import csv
+# hotdocs-criterion: sha256:68a0f0aee6b11b7759b35a7ec05f039817a1da090728b520a87137019758eaaf
+"""CS-MODEL-001: factpull build with the real dmt writes a model whose
+orders entity has a foreign key to customers, and dmt's tests pass."""
+
 import os
 import subprocess
 import sys
-from pathlib import Path
+
+import yaml
 
 import build_task
 
@@ -14,33 +17,26 @@ def field(value, name):
 
 def _real_dmt():
     path = os.path.join(os.path.dirname(sys.executable), "dmt")
-    assert os.path.isfile(path), "the real dmt command is missing at " + path
-    assert os.access(path, os.X_OK), "the real dmt command is not executable: " + path
+    assert os.path.isfile(path), "real dmt not found at " + path
     return path
 
 
-def _tool_root():
-    gen = next(p for p in Path(build_task.__file__).resolve().parents if p.name == "gen")
-    return str(gen.parent)
+def _write(path, text):
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        handle.write(text)
 
 
-def _write_csv(path, header, rows):
-    with open(path, "w", newline="", encoding="utf-8") as f:
-        writer = csv.writer(f)
-        writer.writerow(header)
-        for row in rows:
-            writer.writerow(row)
-
-
-def test_cs_model_001_build_with_real_dmt_models_foreign_key_and_tests_pass(tmp_path, monkeypatch):
+def test_cs_model_001_build_with_real_dmt(tmp_path, monkeypatch, capsys):
     dmt = _real_dmt()
     monkeypatch.setenv("FACTPULL_DMT", dmt)
 
-    ws = tmp_path / "ws"
-    sources = ws / "sources"
+    workspace = tmp_path / "ws"
+    sources = workspace / "sources"
     sources.mkdir(parents=True)
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
 
-    toml_text = (
+    toml = (
         "[model]\n"
         "provider = " + '"none"' + "\n"
         "\n"
@@ -48,44 +44,42 @@ def test_cs_model_001_build_with_real_dmt_models_foreign_key_and_tests_pass(tmp_
         "target = " + '"duckdb"' + "\n"
         "duckdb_path = " + '"factpull.duckdb"' + "\n"
     )
-    (ws / "factpull.toml").write_text(toml_text, encoding="utf-8")
+    _write(str(workspace / "factpull.toml"), toml)
 
-    customers = [
-        ["1", "Alice Anders", "alice@example.com"],
-        ["2", "Bob Brown", "bob@example.com"],
-        ["3", "Carol Clark", "carol@example.com"],
-        ["4", "Dan Dunn", "dan@example.com"],
-        ["5", "Eve Evans", "eve@example.com"],
-    ]
-    orders = [
-        ["101", "1", "10.50"],
-        ["102", "2", "20.00"],
-        ["103", "1", "5.25"],
-        ["104", "3", "99.99"],
-        ["105", "5", "12.00"],
-        ["106", "4", "7.75"],
-        ["107", "2", "3.10"],
-        ["108", "5", "42.00"],
-    ]
-    _write_csv(sources / "customers.csv", ["customer_id", "name", "email"], customers)
-    _write_csv(sources / "orders.csv", ["order_id", "customer_id", "total"], orders)
+    _write(
+        str(sources / "customers.csv"),
+        "customer_id,name,email\n"
+        "101,Alice Archer,alice@example.com\n"
+        "102,Bob Baker,bob@example.com\n"
+        "103,Carol Cooper,carol@example.com\n",
+    )
+    _write(
+        str(sources / "orders.csv"),
+        "order_id,customer_id,total\n"
+        "5001,101,10.50\n"
+        "5002,102,20.00\n"
+        "5003,101,7.25\n",
+    )
 
-    monkeypatch.chdir(ws)
-    code = build_task.main(["build", "--workspace", str(ws)], repo_root=_tool_root())
-    assert code == 0
+    monkeypatch.chdir(str(workspace))
+    code = build_task.main(
+        ["build", "--workspace", str(workspace)], repo_root=str(repo_root)
+    )
+    captured = capsys.readouterr()
+    assert code == 0, "build failed:\nstdout:\n" + captured.out + "\nstderr:\n" + captured.err
 
-    model_file = ws / "model" / "models" / "factpull.yml"
-    assert model_file.is_file()
+    model_path = workspace / "model" / "models" / "factpull.yml"
+    assert model_path.is_file()
+    with open(str(model_path), encoding="utf-8") as handle:
+        doc = yaml.safe_load(handle)
 
-    import yaml  # needed by the criterion: read with yaml.safe_load
-
-    doc = yaml.safe_load(model_file.read_text(encoding="utf-8"))
     entities = doc["entities"]
-    by_name = {e["name"]: e for e in entities}
+    by_name = {field(e, "name"): e for e in entities}
     assert "customers" in by_name
     assert "orders" in by_name
 
-    fks = by_name["orders"].get("foreign_keys")
+    orders = by_name["orders"]
+    fks = orders["foreign_keys"]
     assert isinstance(fks, list)
     assert len(fks) == 1
     fk = fks[0]
@@ -95,12 +89,16 @@ def test_cs_model_001_build_with_real_dmt_models_foreign_key_and_tests_pass(tmp_
 
     result = subprocess.run(
         [dmt, "test"],
-        cwd=str(ws / "model"),
+        cwd=str(workspace / "model"),
         capture_output=True,
         text=True,
         encoding="utf-8",
         errors="replace",
         timeout=600,
     )
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "0 failed, 0 errored" in result.stdout, result.stdout + result.stderr
+    assert result.returncode == 0, (
+        "dmt test failed:\nstdout:\n" + result.stdout + "\nstderr:\n" + result.stderr
+    )
+    assert "0 failed, 0 errored" in result.stdout, (
+        "stdout:\n" + result.stdout + "\nstderr:\n" + result.stderr
+    )

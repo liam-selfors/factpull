@@ -30,12 +30,12 @@ And a key k = {"expected": [
   "complete": [{"source": "sources/a.vtt", "types": ["decision"]}, {"source": "sources/c.pdf", "types": ["*"]}]}
 When score_extraction(db, [k], ["sources/a.vtt", "sources/b.mbox"]) is called
 Then it returns exactly
-  {"expected": 4, "found": 3, "recall": 0.75, "missing": ["e3"], "noise": 2, "noise_by_item": {"n1": 1, "n2": 1, "n3": 0},
+  {"expected": 4, "found": 3, "recall": 0.75, "missing": ["e3"], "found_ids": ["e1", "e2", "e5"], "noise": 2, "noise_by_item": {"n1": 1, "n2": 1, "n3": 0},
    "facts": 7, "entities": 5, "precision_entities": 4, "precision_matched": 2, "precision": 0.5}
   with its keys in that order
 
 When score_extraction(db, [{"expected": [], "noise": []}], ["sources/a.vtt"]) is called
-Then its "expected" is 0, "recall" None, "missing" [], "noise" 0 and "precision" None
+Then its "expected" is 0, "recall" None, "missing" [], "found_ids" [], "noise" 0 and "precision" None
 
 Given a DuckDB file empty holding only main.t (x INTEGER)
 When score_extraction(empty, [k], ["sources/a.vtt"]) is called

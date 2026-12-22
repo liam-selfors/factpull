@@ -1,5 +1,5 @@
 {
- "about": "Answer key for the AMI recording excerpt, with the rules of examples/conversations/answer-key.json. Decisions made in the first 20 minutes of ES2002d, written from the manual transcript.",
+ "about": "Answer key for the AMI recording excerpt, with the rules of examples/conversations/answer-key.json. Decisions made in the first 20 minutes of ES2002d, written from the AMI corpus's manual transcript. The key has not been checked by a person yet.",
  "expected": [
   {
    "id": "audio-height-10",

@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:c46ae2690ca20a4fd965131f8619c1e20a644a7a221d9771ac0ed2d25bb975bc",
+  "spec_bundle_hash": "sha256:0a19cd62ae46243b3ab0fc54f22d1d4af054f943d9806420c13d86b60cddccb3",
   "spec_bundle_parts": {
-    "spec": "sha256:d756f78878308bc1cb85d98f5d58f46be41497b9752ed7326bcdb4b172e113ea",
+    "spec": "sha256:ba361206a8da0ded12a8f4f6a78fe864706dfb82ed7e3abe888f1a82a86fc56c",
     "dependency_code": "sha256:469f86e7f43a11918d244c9d2b88fc7e4e017a0752673b9dbb63a944c64bfa1c"
   },
   "model_pin": "claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T00:08:31Z",
+  "generated_at": "2026-12-22T01:15:48Z",
   "verification_run_id": "eval-task-attempt-1",
   "verification_report": {
     "component_id": "comp-eval-task",
@@ -80,28 +80,30 @@
       "R-EVAL-005": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8805970149253731,
+    "mutation_score": 0.8686131386861314,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 134,
-    "mutation_killed": 118,
+    "mutation_mutants": 137,
+    "mutation_killed": 119,
     "mutation_survivors": [
-      "eval_task.py:51: existing_file and os.path.realpath(existing_file) == os.path.realpath(path) -> existing_file or os.path.realpath(existing_file) == os.path.realpath(path)",
-      "eval_task.py:68: not isinstance(data, dict) or not isinstance(data.get('cases'), list) -> not isinstance(data, dict) and (not isinstance(data.get('cases'), list))",
-      "eval_task.py:542: not argv or argv[0] != 'eval' -> not argv and argv[0] != 'eval'",
-      "eval_task.py:50: existing is not None -> existing is None",
-      "eval_task.py:51: os.path.realpath(existing_file) == os.path.realpath(path) -> os.path.realpath(existing_file) != os.path.realpath(path)",
-      "eval_task.py:120: types == ['*'] -> types != ['*']",
-      "eval_task.py:181: False -> True",
-      "eval_task.py:134: True -> False",
-      "eval_task.py:170: False -> True",
-      "eval_task.py:258: True -> False",
-      "eval_task.py:179: target is not None and _groups_match(link['all'], target['text']) -> target is not None or _groups_match(link['all'], target['text'])",
-      "eval_task.py:215: _fits(scope['types'], e['entity_type']) and scope['source'] in e['sources'] -> _fits(scope['types'], e['entity_type']) or scope['source'] in e['sources']",
-      "eval_task.py:624: result or 0 -> result and 0",
-      "eval_task.py:200: not item.get('no_participant') or e['participant_id'] is None -> not item.get('no_participant') and e['participant_id'] is None",
-      "eval_task.py:200: e['participant_id'] is None -> e['participant_id'] is not None",
-      "eval_task.py:682: False -> True"
+      "eval_task.py:56: existing_file and os.path.realpath(existing_file) == os.path.realpath(path) -> existing_file or os.path.realpath(existing_file) == os.path.realpath(path)",
+      "eval_task.py:75: not isinstance(data, dict) or not isinstance(data.get('cases'), list) -> not isinstance(data, dict) and (not isinstance(data.get('cases'), list))",
+      "eval_task.py:229: False -> True",
+      "eval_task.py:568: not argv or argv[0] != 'eval' -> not argv and argv[0] != 'eval'",
+      "eval_task.py:56: os.path.realpath(existing_file) == os.path.realpath(path) -> os.path.realpath(existing_file) != os.path.realpath(path)",
+      "eval_task.py:92: not isinstance(sources, list) or not sources -> not isinstance(sources, list) and (not sources)",
+      "eval_task.py:131: types == ['*'] -> types != ['*']",
+      "eval_task.py:188: False -> True",
+      "eval_task.py:617: result is None -> result is not None",
+      "eval_task.py:139: True -> False",
+      "eval_task.py:177: False -> True",
+      "eval_task.py:185: relation == link['relation'] and target is not None and _groups_match(link['all'], target['text']) -> relation == link['relation'] or target is not None or _groups_match(link['all'], target['text'])",
+      "eval_task.py:286: True -> False",
+      "eval_task.py:219: item.get('no_participant') and e['participant'] is not None -> item.get('no_participant') or e['participant'] is not None",
+      "eval_task.py:238: _fits(scope['types'], e['type']) and source in e['sources'] -> _fits(scope['types'], e['type']) or source in e['sources']",
+      "eval_task.py:219: e['participant'] is not None -> e['participant'] is None",
+      "eval_task.py:417: hit / len(applying) -> hit * len(applying)",
+      "eval_task.py:716: False -> True"
     ],
     "assets": [
       {
@@ -176,42 +178,42 @@
     "matches": [],
     "allowed": [
       {
-        "rule_id": "Hex High Entropy String",
         "file": "specs/components/fact-ledger/acceptance/AC-LED-003.md",
-        "line": 14
+        "line": 14,
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "Hex High Entropy String",
         "file": "specs/components/ledger-pipeline/acceptance/AC-LPIPE-001.md",
-        "line": 27
+        "line": 27,
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/fact-ledger/generated-test/test_ac_led_003.py",
-        "line": 59
+        "line": 59,
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/fp-records/generated-test/test_ac_rec_007.py",
-        "line": 54
+        "line": 54,
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 133
+        "line": 133,
+        "rule_id": "Hex High Entropy String"
       }
     ],
     "digests": [
       {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/fp-records/generated-test/test_ac_rec_005.py",
-        "line": 45
+        "line": 45,
+        "rule_id": "Hex High Entropy String"
       }
     ],
     "unused_allowlist_entries": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "assets": [
     {

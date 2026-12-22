@@ -170,7 +170,8 @@ counts as having no rows.
 
 It returns, with keys in this order: `expected` (the number of items),
 `found`, `recall` (`found / expected`, or `None` when `expected` is 0),
-`missing` (ids of the items not found, in order), `noise` (the sum),
+`missing` (ids of the items not found, in order), `found_ids` (ids of
+the items found, in order), `noise` (the sum),
 `noise_by_item` (`{id: count}` in item order), `facts` (the number of
 `fact` rows), `entities` (the number of `entity` rows),
 `precision_entities`, `precision_matched` and `precision`
@@ -227,9 +228,9 @@ when there is no value. It returns, with keys in this order:
 - `ok_runs`: `n`.
 - `extraction`: summaries of `recall`, `noise`, `precision`, `facts`
   and `entities`, under those keys, and `found_in_runs` (`{item id:
-  number of ok runs in which it was found}`, in the item order of the
-  first ok run, counting every item of that run's `missing` and found
-  items).
+  number of ok runs whose `found_ids` hold it}`, with every id of the
+  first ok run's `found_ids`, in order, then every id of its `missing`,
+  in order; an item found in every run is there with the count `n`).
 - `disagreements`: summaries of `recall`, `flags` (the `totals`
   `flags`), `precision` and `precision_floor` (from `totals`).
 - `stability`: with `U` the union and `I` the intersection of the sets

@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:0f4a2f1e2e9bc2c67911ec54fd1ff542423d121bae2d1e828d455844e748f508
+# hotdocs-criterion: sha256:e90153dbb729c1e775ea2c5238034fd8da8c650e107a0c78e033861359fada74
 import duckdb
 import pytest
 
@@ -46,7 +46,7 @@ KEY = {
 
 @pytest.fixture
 def db(tmp_path):
-    path = str(tmp_path / "scored.duckdb")
+    path = str(tmp_path / "eval.duckdb")
     con = duckdb.connect(path)
     try:
         con.execute(
@@ -64,16 +64,10 @@ def db(tmp_path):
     return path
 
 
-def _keys(value):
-    if isinstance(value, dict):
-        return list(value.keys())
-    return list(vars(value).keys())
-
-
-def test_score_disagreements_with_key_for_case_c(db):
+def test_score_disagreements_with_key(db):
     result = eval_task.score_disagreements(db, KEY, "c")
-
-    assert _keys(result) == [
+    assert isinstance(result, dict)
+    assert list(result.keys()) == [
         "expected", "found", "recall", "missing", "totals", "by_kind", "flags", "other",
     ]
     assert field(result, "expected") == 4
@@ -81,16 +75,17 @@ def test_score_disagreements_with_key_for_case_c(db):
     assert field(result, "recall") == pytest.approx(0.75)
     assert list(field(result, "missing")) == ["x4"]
 
-    assert field(result, "totals") == {
+    totals = field(result, "totals")
+    assert dict(totals) == {
         "flags": 5, "real": 3, "noise": 1, "unlabelled": 1,
-        "precision": 0.75, "precision_floor": 0.6,
+        "precision": pytest.approx(0.75), "precision_floor": pytest.approx(0.6),
     }
 
     by_kind = field(result, "by_kind")
     assert list(by_kind.keys()) == [
         "value_conflict", "superseded", "contradiction", "cross_source", "dropped",
     ]
-    assert by_kind == {
+    expected_by_kind = {
         "value_conflict": {"flags": 2, "real": 1, "noise": 1, "unlabelled": 0,
                            "precision": 0.5, "precision_floor": 0.5},
         "superseded": {"flags": 1, "real": 1, "noise": 0, "unlabelled": 0,
@@ -102,6 +97,16 @@ def test_score_disagreements_with_key_for_case_c(db):
         "dropped": {"flags": 0, "real": 0, "noise": 0, "unlabelled": 0,
                     "precision": None, "precision_floor": None},
     }
+    for kind, want in expected_by_kind.items():
+        got = dict(by_kind[kind])
+        assert set(got.keys()) == set(want.keys()), kind
+        for name, value in want.items():
+            if value is None:
+                assert got[name] is None, (kind, name)
+            elif isinstance(value, float):
+                assert got[name] == pytest.approx(value), (kind, name)
+            else:
+                assert got[name] == value, (kind, name)
 
     flags = list(field(result, "flags"))
     assert [field(f, "discrepancy_id") for f in flags] == ["d2", "d3", "d4", "d6", "d1"]
@@ -116,31 +121,28 @@ def test_score_disagreements_with_key_for_case_c(db):
     assert list(field(first, "sources")) == ["sources/a.vtt", "sources/r.docx"]
     if isinstance(first, dict):
         assert first == {
-            "discrepancy_id": "d2", "kind": "value_conflict", "label": "real",
-            "matches": ["x2"],
+            "discrepancy_id": "d2", "kind": "value_conflict", "label": "real", "matches": ["x2"],
             "text": "decision | case thickness | value | 2.5 cm | 2 cm / 2.5 cm",
             "sources": ["sources/a.vtt", "sources/r.docx"],
         }
 
-    assert field(result, "other") == {"unstable": 1}
+    assert dict(field(result, "other")) == {"unstable": 1}
 
 
 def test_score_disagreements_without_key(db):
     result = eval_task.score_disagreements(db, None, "c")
-
     assert field(result, "expected") == 0
     assert field(result, "recall") is None
     assert list(field(result, "missing")) == []
     flags = list(field(result, "flags"))
-    assert len(flags) == 5
-    for flag in flags:
-        assert field(flag, "label") == "unlabelled"
-        assert list(field(flag, "matches")) == []
+    assert flags
+    for f in flags:
+        assert field(f, "label") == "unlabelled"
+        assert list(field(f, "matches")) == []
 
 
-def test_score_disagreements_with_key_for_other_case(db):
+def test_score_disagreements_other_case(db):
     result = eval_task.score_disagreements(db, KEY, "other")
-
     assert field(result, "expected") == 1
     assert field(result, "found") == 1
     flags = list(field(result, "flags"))

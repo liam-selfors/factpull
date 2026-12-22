@@ -36,7 +36,7 @@
     {"path": "../trees/", "why": "Synthetic JSON and XML read deterministically; no answer key."},
     {"path": "../logs/", "why": "Synthetic logs read deterministically; no answer key."},
     {"path": "../conversations/pythondev-help.zip", "why": "Built and scored with the conversations, but its key has one item, so its share of the recall says little."},
-    {"path": "../audio/ami-ES2002d-first20.ogg", "why": "Its disagreements with the transcript come from speech recognition and have no key yet, so the audio case scores extraction only."},
-    {"path": "fact precision", "why": "No key marks a complete scope yet, so fact precision is not measured; noise counts stand in for it."}
+    {"path": "../audio/ami-ES2002d-first20.ogg", "why": "Scored alone, so differences between the recording and the transcript that come from speech recognition are not scored."},
+    {"path": "fact precision", "why": "Measured only where a key marks a complete scope: the decisions of ../conversations/ami-ES2002d.vtt in the conversations case, and every fact of ../documents/ami-final-design-report.docx in the documents case. Elsewhere noise counts stand in for it."}
   ]
 }
