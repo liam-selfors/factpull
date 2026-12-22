@@ -57,3 +57,4 @@ None.
 ## Change log
 
 - Initial draft (2026-12-20).
+- Access and leveled times in ISO 8601 form, with the time as written in `time_text`; syslog times stay as written (2026-12-21).
