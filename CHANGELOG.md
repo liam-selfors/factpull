@@ -5,7 +5,7 @@ All notable changes to Factpull are listed here. Factpull follows
 alpha (`0.1.0aN`), any release may change commands, `factpull.toml` or
 the tables it builds.
 
-## 0.1.0a3 (unreleased)
+## 0.1.0a3 (2026-12-21)
 
 ### Added
 - `factpull export erd` writes the model as a Mermaid ERD (or DBML,
