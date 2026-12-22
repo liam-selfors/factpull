@@ -10,7 +10,7 @@ class LogReadError(Exception)
 
 `LogRead` is a dataclass (`eq=True`) defined in this module, with the
 fields of `interface/data/LogRead.md` (`format: str`, `records:
-list[dict]`), built by keyword. `read_log` raises `LogReadError` only
+list[dict]`, `written: list[dict]`), built by keyword. `read_log` raises `LogReadError` only
 when the file cannot be opened.
 
 ## Lines
@@ -37,6 +37,33 @@ Each format matches one line at a time. Matching uses Python's `re` with
 (`\|` in the table is a literal `|` in the pattern.) In `access`, a field
 whose text is `-` is `None`; in every regex format a group that did not
 take part is `None`.
+
+## Times
+
+In `access` and `leveled`, `time` is written in ISO 8601 form, so the
+table profiler types it as a timestamp:
+
+- `access`: `DD/Mon/YYYY:HH:MM:SS ±HHMM`, `Mon` one of `Jan` … `Dec`,
+  becomes `YYYY-MM-DDTHH:MM:SS±HH:MM` (`10/Oct/2000:13:55:36 -0700` is
+  `2000-10-10T13:55:36-07:00`).
+- `leveled`: a `,` before the fraction becomes `.` and an offset `±HHMM`
+  becomes `±HH:MM`; everything else stays as written (`2001-03-30
+  09:14:02,120` is `2001-03-30 09:14:02.120`).
+
+A time that does not have that shape, or is not a valid date-time (a
+valid calendar date, hour 00–23, minute and second 00–59, offset hour
+00–23 and minute 00–59), stays as written in `time` too.
+
+`written` has one `dict` per record, at the same index: for each field
+whose value in the record is not the text the line wrote, the field name
+and that text (`{"time": "10/Oct/2000:13:55:36 -0700"}`); `{}` when every
+value is as written. It is not part of the record, so it is never loaded
+as a column; it lets provenance quote the line.
+
+`syslog` times stay as written. They have no year and no zone, and a
+build must produce the same rows from the same file, so neither the
+file's date nor today's date may supply the year; the column stays
+text.
 
 ## Detection
 

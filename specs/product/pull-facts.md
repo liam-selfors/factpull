@@ -54,10 +54,9 @@ Kind: generated-test
 
 ```gherkin
 Given a workspace whose config sets the model provider to "none" and whose
-  sources folder holds three real files: "customers.csv" with a "company"
-  column naming "ACME Corporation", "accounts.csv" with a "company_name"
-  column naming "Acme Corp", and "note.vtt", a WebVTT transcript with one
-  cue that mentions neither company
+  sources folder holds only two real files: "customers.csv" with a
+  "company" column naming "ACME Corporation" and "accounts.csv" with a
+  "company_name" column naming "Acme Corp"
   And no reader, pipeline or party component is replaced by a fake
   And the real dmt command: the file "dmt" in the folder of the running
   Python interpreter (os.path.dirname(sys.executable), links not

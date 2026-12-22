@@ -100,3 +100,36 @@ Then it exits 0, and in the DuckDB file the comments of table t's four
   "--format", "mermaid", "--out", <workspace>/erd.mmd, which exits 0, no file under the
   workspace, read as bytes, contains b"leaked-value-123"
 ```
+
+### CS-MODEL-005
+Covers: P-BUILD-MODEL
+Kind: generated-test
+
+```gherkin
+Given the real dmt command, found as in CS-MODEL-003, with no fake dmt
+  And a real PostgreSQL server the test starts and stops itself: "initdb" and "pg_ctl" found with
+  shutil.which, or else as glob matches of /usr/lib/postgresql/*/bin/; when neither finds them the
+  test fails, it is not skipped, and psycopg is not faked. The cluster is made with
+  initdb -D <dir> -U factpull -A trust -E UTF8 --no-sync, in a directory from tempfile.mkdtemp(dir="/tmp"),
+  and started with pg_ctl -w and the options "-h 127.0.0.1 -p <a free port> -k <that directory> -F",
+  both with LC_ALL=C in their environment (without it the macOS server does not start);
+  it is stopped with -m immediate and its directory removed even when the test fails
+  And a workspace with the model provider "none", the target "postgres" on that server's database
+  "postgres", accounts.csv ("account_id,zone_id\n1,5\n2,6\n") and zones.csv ("zone_id,label\n5,abc\n6,def\n")
+When "factpull build" runs, a table public.mine (x integer) holding (7) is created by the test,
+  and "factpull build --force" runs
+Then both exit 0 with no "Emptied" on stdout, accounts holds 2 rows and zones holds (5, 'abc') and (6, 'def'),
+  and factpull_provenance holds 8 rows
+
+When zones.csv is rewritten as "zone_id,label\n5,10\n6,20\n" and "factpull build" runs
+Then it exits 0, stdout has a line starting "Emptied 2 table(s) " that names accounts and zones,
+  zones holds (5, 10) and (6, 20), accounts holds 2 rows, and public.mine holds (7)
+
+When a view public.v (select label from public.zones) is created, zones.csv is rewritten as
+  "zone_id,label\n5,abc\n6,def\n" and "factpull build" runs
+Then it exits 1, the last line of stderr is
+  "factpull: the tables are empty until the next successful build", and zones holds no row
+
+When the view is dropped and "factpull build" runs
+Then it exits 0, zones holds (5, 'abc') and (6, 'def'), and public.mine holds (7)
+```

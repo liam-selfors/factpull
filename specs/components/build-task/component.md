@@ -3,7 +3,7 @@ id: comp-build-task
 title: Build Task
 status: draft
 owners: [factpull]
-depends_on: [comp-fp-config, comp-source-discovery, comp-tabular-reader, comp-tree-reader, comp-tree-flattener, comp-log-reader, comp-table-profiler, comp-table-modeler, comp-dmt-writer, comp-dmt-runner, comp-record-loader, comp-conversation-pipeline]
+depends_on: [comp-fp-config, comp-source-discovery, comp-tabular-reader, comp-tree-reader, comp-tree-flattener, comp-log-reader, comp-table-profiler, comp-table-modeler, comp-dmt-writer, comp-dmt-runner, comp-record-loader, comp-conversation-pipeline, comp-party-resolver]
 realizes: [P-BUILD-MODEL]
 sealed: false
 ---
@@ -56,3 +56,10 @@ None.
 - Log sources load as tables through log-reader and tree-flattener, located by line (2026-12-20).
 - Skips the whole build when no source, the config and the factpull version changed since the last successful build; `--force` rebuilds (2026-12-21).
 - Table provenance locations use the file's own line (delimited) or worksheet row (Excel) (2026-12-21).
+- DuckDB builds deploy and load into <db>.next and swap it in after the tests, so changed source shapes don't break apply; dmt's own message is shown when it gives no diagnostic (2026-12-21).
+- PostgreSQL tables are emptied before apply when the plan changes them in a way their rows may not survive (D4, 2026-12-21).
+- Workspaces with only tables resolve parties too (2026-12-21).
+- A provenance location for the whole JSON document reads `document root` (2026-12-21).
+- Log provenance quotes the text the line wrote, from `LogRead.written` (2026-12-21).
+- A failed build puts the previous project back, so exports describe the database (2026-12-21).
+- A DuckDB build stops and lists objects Factpull did not create; `--replace` drops them (D7, 2026-12-22).

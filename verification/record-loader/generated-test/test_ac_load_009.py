@@ -1,13 +1,10 @@
-# hotdocs-criterion: sha256:7df511d91dcf18dd5390507710ad9863712221459e9b69af2ace02e37e74713f
+# hotdocs-criterion: sha256:a400c7ed4021217ca798437ca51f6b3be17cda776e130df611fbfb408fdda284
 import os
 
 import duckdb
 import pytest
 
 import record_loader
-
-
-N = 50000
 
 
 def _make_table(path, rows=()):
@@ -20,15 +17,16 @@ def _make_table(path, rows=()):
         con.close()
 
 
-def test_ac_load_009_generator_provenance_streamed_once(tmp_path):
+def test_ac_load_009_streams_provenance_generator_once(tmp_path):
     path = str(tmp_path / "db.duckdb")
     _make_table(path)
 
+    n = 50000
     starts = {"count": 0}
 
-    def provenance():
+    def gen():
         starts["count"] += 1
-        for i in range(1, N + 1):
+        for i in range(1, n + 1):
             yield record_loader.ProvenanceRow(
                 entity="t",
                 entity_key=str(i),
@@ -43,36 +41,35 @@ def test_ac_load_009_generator_provenance_streamed_once(tmp_path):
         entity="t",
         columns=["id", "v"],
         types=["integer", "string(16)"],
-        rows=[[str(i), "v" + str(i)] for i in range(1, N + 1)],
-        provenance=provenance(),
+        rows=[[str(i), "v" + str(i)] for i in range(1, n + 1)],
+        provenance=gen(),
     )
 
     result = record_loader.load("duckdb", path, "", "main", [batch])
 
-    assert dict(result) == {"t": N, "factpull_provenance": N}
+    assert dict(result) == {"t": n, "factpull_provenance": n}
     assert starts["count"] == 1
 
     con = duckdb.connect(path)
     try:
-        total = con.execute(
-            'SELECT count(*) FROM main."factpull_provenance"'
-        ).fetchone()[0]
-        assert total == N
-        matches = con.execute(
-            'SELECT count(*) FROM main."factpull_provenance" '
-            "WHERE entity_key = '777' AND quote = 'v777'"
-        ).fetchone()[0]
-        assert matches == 1
-        assert con.execute('SELECT count(*) FROM main.t').fetchone()[0] == N
+        total = con.execute('SELECT count(*) FROM main."factpull_provenance"').fetchone()[0]
+        assert total == n
+        match = con.execute(
+            'SELECT entity_key, quote FROM main."factpull_provenance" WHERE entity_key = ?',
+            ["777"],
+        ).fetchall()
+        assert match == [("777", "v777")]
+        t_count = con.execute('SELECT count(*) FROM main.t').fetchone()[0]
+        assert t_count == n
     finally:
         con.close()
 
 
-def test_ac_load_009_provenance_error_rolls_back(tmp_path):
+def test_ac_load_009_failing_provenance_generator_leaves_tables(tmp_path):
     path = str(tmp_path / "db.duckdb")
     _make_table(path, rows=[(9, "keep")])
 
-    def provenance():
+    def gen():
         yield record_loader.ProvenanceRow(
             entity="t",
             entity_key="1",
@@ -89,7 +86,7 @@ def test_ac_load_009_provenance_error_rolls_back(tmp_path):
         columns=["id", "v"],
         types=["integer", "string(16)"],
         rows=[["1", "a"]],
-        provenance=provenance(),
+        provenance=gen(),
     )
 
     with pytest.raises(record_loader.LoadError) as excinfo:
@@ -98,7 +95,7 @@ def test_ac_load_009_provenance_error_rolls_back(tmp_path):
 
     con = duckdb.connect(path)
     try:
-        rows = con.execute('SELECT id, v FROM main.t ORDER BY id').fetchall()
+        rows = con.execute('SELECT id, v FROM main.t').fetchall()
     finally:
         con.close()
-    assert [tuple(r) for r in rows] == [(9, "keep")]
+    assert rows == [(9, "keep")]

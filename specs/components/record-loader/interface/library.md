@@ -9,6 +9,7 @@ class RowBatch
 class ProvenanceRow
 convert(text: str | None, logical_type: str) -> object
 load(target: str, duckdb_path: str, postgres_url: str, schema: str, batches: list[RowBatch], *, repo_root: str = ".") -> dict[str, int]
+empty_tables(postgres_url: str, schema: str, changed: list[str], tables: list[str], *, repo_root: str = ".") -> list[str]
 PROVENANCE_TABLE = "factpull_provenance"
 class LoadError(Exception)
 ```
@@ -113,3 +114,24 @@ A step that fails rolls everything back, so the previous rows stay.
 A failure to connect or any database error raises
 `LoadError` whose message contains the database's message; the
 transaction is rolled back.
+
+## Emptying tables before a model change
+
+`empty_tables` is for PostgreSQL only and is called before a model change
+that the rows of the tables `changed` may not survive. `tables` are all
+the tables Factpull made, table names without a schema. In one
+transaction on `postgres_url`:
+
+1. The *existing tables* are those of `tables`, and
+   `factpull_provenance`, that exist in `schema`.
+2. When no table of `changed` exists there and holds a row, nothing is
+   changed and `[]` is returned.
+3. Otherwise refuse foreign keys from any table that is not an existing
+   table, as step 2 of "Loading into PostgreSQL" does, with the same
+   message.
+4. Empty the existing tables with one `TRUNCATE ONLY <table>, ONLY
+   <table>, …`, never with `CASCADE`, and return the names of those that
+   held a row, without `factpull_provenance`, sorted.
+
+A failure to connect or any database error raises `LoadError` whose
+message contains the database's message, and changes nothing.

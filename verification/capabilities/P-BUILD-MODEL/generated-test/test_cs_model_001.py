@@ -1,10 +1,14 @@
-# hotdocs-criterion: sha256:5953372ca348410a1e8197605e78804174a2757fa5699808434f423d165c2bb8
+# hotdocs-criterion: sha256:10efec83d7af6ede1007698e847d25fe4d45d52300d17148dea785e234972075
 import os
 import subprocess
 import sys
 from pathlib import Path
 
 import build_task
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def _tool_root():
@@ -14,17 +18,15 @@ def _tool_root():
 
 def _real_dmt():
     path = os.path.join(os.path.dirname(sys.executable), "dmt")
-    assert os.path.isfile(path), "real dmt command missing at " + path
-    assert os.access(path, os.X_OK), "real dmt command not executable at " + path
+    assert os.path.isfile(path), "the real dmt command is missing at " + path
+    assert os.access(path, os.X_OK), "the real dmt command is not executable at " + path
     return path
 
 
-def _field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-def _write_workspace(ws):
-    (ws / "sources").mkdir(parents=True)
+def _make_workspace(root):
+    ws = root / "ws"
+    sources = ws / "sources"
+    sources.mkdir(parents=True)
     toml = (
         "[sources]\n"
         "paths = [\"sources\"]\n"
@@ -37,32 +39,32 @@ def _write_workspace(ws):
         "duckdb_path = \"factpull.duckdb\"\n"
     )
     (ws / "factpull.toml").write_text(toml, encoding="utf-8")
+    (sources / "customers.csv").write_text(
+        "customer_id,name,email\n"
+        "1,Ada Lovelace,ada@example.com\n"
+        "2,Grace Hopper,grace@example.com\n"
+        "3,Alan Turing,alan@example.com\n",
+        encoding="utf-8",
+    )
+    (sources / "orders.csv").write_text(
+        "order_id,customer_id,total\n"
+        "100,1,10.50\n"
+        "101,2,20.00\n"
+        "102,1,5.25\n"
+        "103,3,7.75\n"
+        "104,2,12.00\n",
+        encoding="utf-8",
+    )
+    return ws
 
-    customers = ["customer_id,name,email"]
-    names = ["Alice Adams", "Bob Brown", "Carol Clark", "Dan Davis", "Eve Evans", "Frank Fox"]
-    for i, name in enumerate(names, start=1):
-        email = name.split()[0].lower() + "@example.com"
-        customers.append(str(i) + "," + name + "," + email)
-    (ws / "sources" / "customers.csv").write_text("\n".join(customers) + "\n", encoding="utf-8")
 
-    orders = ["order_id,customer_id,total"]
-    order_customers = [1, 2, 2, 3, 1, 4, 5, 3, 6, 2]
-    totals = ["10.50", "20.00", "7.25", "99.99", "15.00", "42.10", "3.50", "60.00", "12.75", "8.40"]
-    for i, (cid, total) in enumerate(zip(order_customers, totals), start=101):
-        orders.append(str(i) + "," + str(cid) + "," + total)
-    (ws / "sources" / "orders.csv").write_text("\n".join(orders) + "\n", encoding="utf-8")
-
-
-def test_cs_model_001_build_writes_foreign_key_and_dmt_tests_pass(tmp_path, monkeypatch, capsys):
+def test_cs_model_001_build_with_real_dmt(tmp_path, monkeypatch, capsys):
     import yaml
 
     dmt = _real_dmt()
     monkeypatch.setenv("FACTPULL_DMT", dmt)
-
-    ws = tmp_path / "ws"
-    ws.mkdir()
-    _write_workspace(ws)
-    monkeypatch.chdir(ws)
+    ws = _make_workspace(tmp_path)
+    monkeypatch.chdir(tmp_path)
 
     code = build_task.main(["build", "--workspace", str(ws)], repo_root=_tool_root())
     captured = capsys.readouterr()
@@ -72,6 +74,7 @@ def test_cs_model_001_build_writes_foreign_key_and_dmt_tests_pass(tmp_path, monk
     assert model_file.is_file()
     doc = yaml.safe_load(model_file.read_text(encoding="utf-8"))
     entities = doc["entities"]
+    assert isinstance(entities, list)
     by_name = {e["name"]: e for e in entities}
     assert "customers" in by_name, list(by_name)
     assert "orders" in by_name, list(by_name)
@@ -89,8 +92,6 @@ def test_cs_model_001_build_writes_foreign_key_and_dmt_tests_pass(tmp_path, monk
         cwd=str(ws / "model"),
         capture_output=True,
         text=True,
-        encoding="utf-8",
-        errors="replace",
         timeout=600,
     )
     assert result.returncode == 0, "dmt test failed:\n" + result.stdout + "\n" + result.stderr

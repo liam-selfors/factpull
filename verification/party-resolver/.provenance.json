@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:cae5c4fe54644c406ba0f409a3cd45dadc7bb86e14d42eade03466d692d3a960",
+  "spec_bundle_hash": "sha256:6e51abf648e996a9db3a9e9f95176ef73c06f56f06071effe1e7e246f291a95d",
   "spec_bundle_parts": {
-    "spec": "sha256:43da97d55bcb730a952ad8f41051f3e803cdd82cf527cc1ba9321547d03fb6a4",
-    "dependency_code": "sha256:7400ac6cff8e635332fb68f2582e8d6b9e336b818f70c55c97cb3ddfad6cd853"
+    "spec": "sha256:0fbd817849652b9e676c49de272e65f9608db707c87c1ecf9c0e71c51c1b8301",
+    "dependency_code": "sha256:bf3415e4e8051d890de9d56a5e0f91e73adbf18a561d6e92530e3c53e77c1989"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T00:23:11Z",
+  "generated_at": "2026-12-22T00:54:32Z",
   "verification_run_id": "party-resolver-attempt-7",
   "verification_report": {
     "component_id": "comp-party-resolver",
@@ -145,7 +145,7 @@
             "packaging": "26.4",
             "pluggy": "1.7.0",
             "protobuf": "7.37.1",
-            "psycopg": "3.3.9",
+            "psycopg": "3.3.10",
             "pygments": "2.21.0",
             "pypdf": "7.4.2",
             "pytest": "9.2.0",
@@ -175,7 +175,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
@@ -255,7 +255,7 @@
           "packaging": "26.4",
           "pluggy": "1.7.0",
           "protobuf": "7.37.1",
-          "psycopg": "3.3.9",
+          "psycopg": "3.3.10",
           "pygments": "2.21.0",
           "pypdf": "7.4.2",
           "pytest": "9.2.0",

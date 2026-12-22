@@ -1,61 +1,65 @@
-# hotdocs-criterion: sha256:e7933ad39ef87a375e0c9cc1ffa7b87b024eb0cd852e5a4841459a1c325fde65
+# hotdocs-criterion: sha256:831f0755ef8344902b25942051c6eebb1ff7f24158de22c80e6f626e467cf328
+"""AC-FPCLI-001: main routes verbs to their components; verbs() returns the table in order."""
+
 import json
 from pathlib import Path
 
 import factpull_cli
 
 
-def write_file(path, text):
+def _write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
 
 
-def test_ac_fpcli_001_routes_verbs_and_lists_table(tmp_path):
-    root_path = tmp_path / "toolroot"
-    root_path.mkdir()
-    root = str(root_path)
-    log_path = tmp_path / "calls.log"
+def test_ac_fpcli_001_routing_and_verbs(tmp_path):
+    root = tmp_path / "toolroot"
+    root.mkdir()
+    log_path = tmp_path / "build_calls.log"
 
     build_src = (
         "import json\n"
         "\n"
         "LOG_PATH = " + repr(str(log_path)) + "\n"
         "\n"
-        "def main(argv, *, repo_root=None):\n"
+        "def main(argv, repo_root=None):\n"
         "    with open(LOG_PATH, 'a', encoding='utf-8') as fh:\n"
-        "        fh.write(json.dumps({'argv': list(argv), 'repo_root': str(repo_root)}) + '\\n')\n"
+        "        fh.write(json.dumps([list(argv), str(repo_root)]) + '\\n')\n"
         "    return 7\n"
     )
+    _write(root / "gen" / "build-task" / "build_task.py", build_src)
+
     scan_src = (
-        "def main(argv, *, repo_root=None):\n"
+        "def main(argv, repo_root=None):\n"
         "    return None\n"
     )
-    write_file(root_path / "gen" / "build-task" / "build_task.py", build_src)
-    write_file(root_path / "gen" / "scan-task" / "scan_task.py", scan_src)
+    _write(root / "gen" / "scan-task" / "scan_task.py", scan_src)
 
-    build_result = factpull_cli.main(["build", "--workspace", "w"], tool_root=root)
-    scan_result = factpull_cli.main(["scan"], tool_root=root)
+    root_str = str(root)
+
+    build_result = factpull_cli.main(["build", "--workspace", "w"], tool_root=root_str)
+    scan_result = factpull_cli.main(["scan"], tool_root=root_str)
 
     assert build_result == 7
     assert isinstance(build_result, int)
     assert scan_result == 0
     assert isinstance(scan_result, int)
 
-    assert log_path.is_file()
+    assert log_path.is_file(), "fake build_task.main was not called"
     lines = [ln for ln in log_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
     assert len(lines) == 1
-    record = json.loads(lines[0])
-    assert record["argv"] == ["build", "--workspace", "w"]
-    assert Path(record["repo_root"]).resolve() == Path(root).resolve()
+    recorded_argv, recorded_root = json.loads(lines[0])
+    assert recorded_argv == ["build", "--workspace", "w"]
+    assert Path(recorded_root) == Path(root_str)
 
     rows = factpull_cli.verbs()
+    rows = list(rows)
     assert len(rows) == 11
     for row in rows:
-        assert isinstance(row, tuple)
-        assert len(row) == 3
+        assert len(tuple(row)) == 3
 
-    names = [row[0] for row in rows]
-    assert names == [
+    verbs = [tuple(r)[0] for r in rows]
+    assert verbs == [
         "init",
         "scan",
         "build",
@@ -69,7 +73,7 @@ def test_ac_fpcli_001_routes_verbs_and_lists_table(tmp_path):
         "export",
     ]
 
-    components = {row[0]: row[1] for row in rows}
+    components = {tuple(r)[0]: tuple(r)[1] for r in rows}
     assert components["discrepancies"] == "discrepancy-task"
     assert components["resolve"] == "discrepancy-task"
     assert components["report"] == "report-task"

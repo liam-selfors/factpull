@@ -1,5 +1,5 @@
-# hotdocs-criterion: sha256:2352d58532a4b1c9ee2ae7d3fe1c7d5780d06e6958510c3a6daca78f7c0100c1
-import json
+# hotdocs-criterion: sha256:6e4e82a49a1ce62d9795d886305b294b2af0ef42f74ef0bdd9d4258b609850a6
+import datetime
 import os
 import stat
 import sys
@@ -10,52 +10,55 @@ import build_task
 
 
 LOG_TEXT = (
-    "2001-03-30 09:14:02 INFO deal D-101 approved\n"
+    "2001-03-30 09:14:02,250 INFO deal D-101 approved\n"
     "2001-03-30 09:14:03 ERROR pricing failed\n"
     "  at quote()\n"
 )
 
 
-def _make_fake_dmt(tmp_path):
-    log_path = tmp_path / "dmt_calls.log"
+def _write_fake_dmt(tmp_path):
+    log_path = str(tmp_path / "dmt_calls.log")
+    template = str(tmp_path / "template.duckdb")
     script_path = tmp_path / "fake_dmt"
     source = (
         "#!" + sys.executable + "\n"
+        "import os\n"
+        "import shutil\n"
         "import sys\n"
-        "with open(" + repr(str(log_path)) + ", 'a', encoding='utf-8') as f:\n"
-        "    f.write((sys.argv[1] if len(sys.argv) > 1 else '') + '\\n')\n"
-        "if len(sys.argv) > 1 and sys.argv[1] == 'test':\n"
+        "LOG = " + repr(log_path) + "\n"
+        "TEMPLATE = " + repr(template) + "\n"
+        "cmd = sys.argv[1] if len(sys.argv) > 1 else ''\n"
+        "with open(LOG, 'a', encoding='utf-8') as f:\n"
+        "    f.write(cmd + '\\n')\n"
+        "if cmd == 'apply' and os.path.exists(TEMPLATE):\n"
+        "    path = None\n"
+        "    with open('profiles.yml', encoding='utf-8') as f:\n"
+        "        for line in f:\n"
+        "            s = line.strip()\n"
+        "            if s.startswith('path:'):\n"
+        "                v = s[len('path:'):].strip()\n"
+        "                if len(v) >= 2 and v[0] == \"'\" and v[-1] == \"'\":\n"
+        "                    v = v[1:-1].replace(\"''\", \"'\")\n"
+        "                elif len(v) >= 2 and v[0] == '\"' and v[-1] == '\"':\n"
+        "                    v = v[1:-1]\n"
+        "                path = v\n"
+        "    if path:\n"
+        "        shutil.copyfile(TEMPLATE, path)\n"
+        "if cmd == 'test':\n"
         "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
         "sys.exit(0)\n"
     )
     script_path.write_text(source, encoding="utf-8")
     os.chmod(
-        str(script_path),
-        os.stat(str(script_path)).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH,
+        script_path,
+        os.stat(script_path).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH,
     )
-    return script_path, log_path
+    return str(script_path), log_path
 
 
-def test_log_source_rows_and_provenance(tmp_path, monkeypatch, capsys):
-    workspace = tmp_path / "ws"
-    sources = workspace / "sources"
-    sources.mkdir(parents=True)
-    (sources / "desk.log").write_bytes(LOG_TEXT.encode("utf-8"))
-
-    duckdb_path = tmp_path / "out.duckdb"
-    toml_text = (
-        "[model]\n"
-        "provider = \"none\"\n"
-        "\n"
-        "[output]\n"
-        "duckdb_path = " + json.dumps(str(duckdb_path)) + "\n"
-    )
-    (workspace / "factpull.toml").write_text(toml_text, encoding="utf-8")
-
-    dmt_path, dmt_log = _make_fake_dmt(tmp_path)
-    monkeypatch.setenv("FACTPULL_DMT", str(dmt_path))
-
-    con = duckdb.connect(str(duckdb_path))
+def _make_template(tmp_path):
+    template = str(tmp_path / "template.duckdb")
+    con = duckdb.connect(template)
     try:
         con.execute(
             "CREATE TABLE main.desk (desk_key BIGINT, log_line INTEGER, "
@@ -63,36 +66,59 @@ def test_log_source_rows_and_provenance(tmp_path, monkeypatch, capsys):
         )
     finally:
         con.close()
+    return template
 
-    rc = build_task.main(["build", "--workspace", str(workspace)])
+
+def test_ac_build_012_log_source_rows_and_provenance(tmp_path, monkeypatch, capsys):
+    w = tmp_path / "w"
+    (w / "sources").mkdir(parents=True)
+    (w / "sources" / "desk.log").write_bytes(LOG_TEXT.encode("utf-8"))
+
+    duckdb_path = str(tmp_path / "factpull.duckdb")
+    toml = (
+        "[sources]\n"
+        "paths = [\"sources\"]\n"
+        "\n"
+        "[model]\n"
+        "provider = \"none\"\n"
+        "\n"
+        "[output]\n"
+        "duckdb_path = " + repr(duckdb_path) + "\n"
+    )
+    (w / "factpull.toml").write_text(toml, encoding="utf-8")
+
+    _make_template(tmp_path)
+    dmt_path, _log_path = _write_fake_dmt(tmp_path)
+    monkeypatch.setenv("FACTPULL_DMT", dmt_path)
+
+    code = build_task.main(["build", "--workspace", str(w)])
     captured = capsys.readouterr()
 
-    assert rc == 0, captured.err
+    assert code == 0, captured.err
     lines = captured.out.splitlines()
     assert lines, captured.err
     assert lines[0] == "Read 1 table(s) from 1 source(s); skipped 0 source(s) of other kinds"
 
-    con = duckdb.connect(str(duckdb_path))
+    con = duckdb.connect(duckdb_path, read_only=True)
     try:
         rows = con.execute(
-            "SELECT log_line, level, message FROM main.desk ORDER BY log_line"
+            "SELECT desk_key, log_line, time, level, message FROM main.desk ORDER BY desk_key"
         ).fetchall()
-        assert len(rows) == 2
-        second = rows[1]
-        assert second[0] == 2
-        assert second[1] == "ERROR"
-        assert second[2] == "pricing failed\n  at quote()"
-
         prov = con.execute(
             "SELECT entity, entity_key, field, source_id, location, quote, confidence "
-            "FROM main.factpull_provenance "
-            "WHERE entity = 'desk' AND entity_key = '2' AND field = 'message'"
+            "FROM main.factpull_provenance"
         ).fetchall()
     finally:
         con.close()
 
-    assert len(prov) >= 1
-    expected = (
+    assert len(rows) == 2
+    first, second = rows
+    assert first[2] == datetime.datetime(2001, 3, 30, 9, 14, 2, 250000)
+    assert second[1] == 2
+    assert second[3] == "ERROR"
+    assert second[4] == "pricing failed\n  at quote()"
+
+    expected_message = (
         "desk",
         "2",
         "message",
@@ -101,4 +127,12 @@ def test_log_source_rows_and_provenance(tmp_path, monkeypatch, capsys):
         "pricing failed\n  at quote()",
         1.0,
     )
-    assert any(tuple(r) == expected for r in prov), prov
+    assert expected_message in prov, prov
+
+    time_rows = [
+        r for r in prov
+        if r[1] == "1" and r[2] == "time"
+        and r[4] == "line 1, field time"
+        and r[5] == "2001-03-30 09:14:02,250"
+    ]
+    assert time_rows, prov
