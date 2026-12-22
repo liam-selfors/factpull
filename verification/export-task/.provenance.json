@@ -1,10 +1,10 @@
 {
-  "spec_bundle_hash": "sha256:9a8172f0654e02e63d8a2026cf6131a6b65d808a75a8a157930f7755fe75affc",
+  "spec_bundle_hash": "sha256:8ec9ddaaa407ad849e7a3794dc1b6915aba3d65d07ad4ec82a1a7f546159ca8b",
   "spec_bundle_parts": {
-    "spec": "sha256:854077fd65cd2f3e8e0315e7770dd0af64e5ac9c87d3f40626c2d3b4c889f508",
+    "spec": "sha256:b83ec9406ac0b0228e13c41d355452b6f0469231318be5680490fa6805fdf5de",
     "dependency_code": "sha256:d56fd1a2446a9016a0ab14d1bd3eca2056ac230c0e9f8029617b6e7bd0113b54"
   },
-  "model_pin": "claude-cli:claude-opus-5-5",
+  "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
   "retry_feedback": null,
   "generation": {
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T00:49:32Z",
+  "generated_at": "2026-12-22T02:35:15Z",
   "verification_run_id": "export-task-attempt-1",
   "verification_report": {
     "component_id": "comp-export-task",
@@ -58,25 +58,43 @@
         "covers": "R-EXPORT-003",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-EXPORT-004",
+        "covers": "R-EXPORT-004",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-EXPORT-005",
+        "covers": "R-EXPORT-004",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
       "R-EXPORT-001": "pass",
       "R-EXPORT-002": "pass",
-      "R-EXPORT-003": "pass"
+      "R-EXPORT-003": "pass",
+      "R-EXPORT-004": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8611111111111112,
+    "mutation_score": 0.8484848484848485,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 36,
-    "mutation_killed": 31,
+    "mutation_mutants": 66,
+    "mutation_killed": 56,
     "mutation_survivors": [
-      "export_task.py:51: os.path.realpath(existing_file) == os.path.realpath(file_path) -> os.path.realpath(existing_file) != os.path.realpath(file_path)",
-      "export_task.py:78: True -> False",
-      "export_task.py:102: 'factpull: %s\\n' % exc -> 'factpull: %s\\n' // exc",
-      "export_task.py:120: True -> False",
-      "export_task.py:123: True -> False"
+      "export_task.py:89: os.path.isabs(rel) or '\\\\' in rel -> os.path.isabs(rel) and '\\\\' in rel",
+      "export_task.py:101: not isinstance(files, dict) or not all((isinstance(v, str) for v in files.values())) -> not isinstance(files, dict) and (not all((isinstance(v, str) for v in files.values())))",
+      "export_task.py:49: os.path.realpath(existing_file) == os.path.realpath(path) -> os.path.realpath(existing_file) != os.path.realpath(path)",
+      "export_task.py:90: False -> True",
+      "export_task.py:76: True -> False",
+      "export_task.py:206: 'factpull: %s\\n' % e -> 'factpull: %s\\n' // e",
+      "export_task.py:225: True -> False",
+      "export_task.py:256: True -> False",
+      "export_task.py:250: 'factpull: %s\\n' % e -> 'factpull: %s\\n' // e",
+      "export_task.py:178: True -> False"
     ],
     "assets": [
       {
@@ -112,7 +130,7 @@
             "packaging": "26.4",
             "pluggy": "1.7.0",
             "protobuf": "7.37.1",
-            "psycopg": "3.3.10",
+            "psycopg": "3.3.9",
             "pygments": "2.21.0",
             "pypdf": "7.4.2",
             "pytest": "9.2.0",
@@ -142,7 +160,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -222,7 +240,7 @@
           "packaging": "26.4",
           "pluggy": "1.7.0",
           "protobuf": "7.37.1",
-          "psycopg": "3.3.10",
+          "psycopg": "3.3.9",
           "pygments": "2.21.0",
           "pypdf": "7.4.2",
           "pytest": "9.2.0",

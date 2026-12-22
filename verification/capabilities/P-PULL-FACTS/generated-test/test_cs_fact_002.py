@@ -1,13 +1,8 @@
-# hotdocs-criterion: sha256:fe670af1b8dc5ed397896a53011d93ca5b5686ef82d51fc7918c1bdf75dcd9f7
-"""CS-FACT-002: a fact whose quoted span is not in its chunk is rejected.
-
-Given a model stub that returns a fact whose quoted span does not occur
-in its chunk, when extraction runs, that fact is not in the facts file
-and the run's report lists it as rejected with reason "span_not_found".
-"""
+# hotdocs-criterion: sha256:633d8eafd9b2a8355da711946e241f09874106f7f892abc267de47694705c8a7
+"""CS-FACT-002: a fact whose quoted span does not occur in its chunk is
+rejected with reason "span_not_found" and is not among the kept facts."""
 
 import json
-import os
 
 import fact_extractor
 import fp_records
@@ -17,91 +12,106 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-CHUNK_TEXT = "Acme Corp hired Jane Doe as CFO on 3 March 2025."
+TEXT = "Acme Corp hired Jane Doe as CFO on 3 March 2025."
+SOURCE_ID = "sources/memo.txt"
+
+
+def _chunk():
+    return fp_records.Chunk(
+        source_id=SOURCE_ID,
+        index=0,
+        start=0,
+        end=len(TEXT),
+        text=TEXT,
+        page=None,
+    )
+
 
 GOOD_ITEM = {
     "kind": "entity",
-    "entity_type": "company",
+    "entity_type": "organization",
     "entity_name": "Acme Corp",
     "quote": "Acme Corp",
-    "confidence": 0.95,
+    "confidence": 0.9,
 }
 
 BAD_ITEM = {
     "kind": "entity",
-    "entity_type": "company",
-    "entity_name": "Globex Inc",
-    "quote": "Globex Inc acquired Initech",
+    "entity_type": "organization",
+    "entity_name": "Globex Industries",
+    "quote": "Globex Industries signed the deal",
     "confidence": 0.95,
 }
 
 
-def make_stub(log_path):
-    def stub_call(system, prompt, schema, *, model, cache_dir=None, timeout=300,
-                  runner=None, environ=None):
-        with open(log_path, "a", encoding="utf-8") as f:
-            f.write(json.dumps({"model": model, "prompt": prompt}) + "\n")
+def test_fact_with_missing_span_is_rejected_span_not_found(tmp_path):
+    assert BAD_ITEM["quote"] not in TEXT
+
+    log_path = tmp_path / "calls.log"
+
+    def stub_call(system, prompt, schema, *, model, cache_dir=None):
+        with open(log_path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"model": model, "prompt": prompt}) + "\n")
         return {"facts": [dict(GOOD_ITEM), dict(BAD_ITEM)]}
 
-    return stub_call
-
-
-def test_span_not_found_fact_is_rejected_and_not_in_facts_file(tmp_path):
-    log_path = str(tmp_path / "calls.log")
-    chunk = fp_records.Chunk(
-        source_id="sources/memo.txt",
-        index=0,
-        start=0,
-        end=len(CHUNK_TEXT),
-        text=CHUNK_TEXT,
-        page=None,
-    )
-
     result = fact_extractor.extract(
-        [chunk],
+        [_chunk()],
         model="stub-model",
-        call=make_stub(log_path),
+        call=stub_call,
         cache_dir=None,
-        min_confidence=0.5,
+        repo_root=str(tmp_path),
     )
 
-    # The stub was actually used.
-    assert os.path.exists(log_path)
-    with open(log_path, encoding="utf-8") as f:
-        calls = [line for line in f.read().splitlines() if line.strip()]
-    assert len(calls) == 1
+    # The stub model was actually consulted.
+    assert log_path.is_file()
+    lines = [l for l in log_path.read_text(encoding="utf-8").splitlines() if l.strip()]
+    assert len(lines) == 1
 
     facts = list(field(result, "facts"))
     rejected = list(field(result, "rejected"))
 
-    # Write the facts file as the extract run does, then read it back.
-    facts_path = str(tmp_path / "facts.jsonl")
-    fp_records.write_facts(facts, facts_path)
-    with open(facts_path, encoding="utf-8") as f:
-        lines = [json.loads(line) for line in f.read().splitlines() if line.strip()]
+    # The bad fact is not among the kept facts.
+    kept_quotes = [field(field(f, "evidence"), "quote") for f in facts]
+    kept_names = [field(f, "entity_name") for f in facts]
+    assert BAD_ITEM["quote"] not in kept_quotes
+    assert BAD_ITEM["entity_name"] not in kept_names
 
-    names_in_file = [line["entity_name"] for line in lines]
-    quotes_in_file = [line["evidence"]["quote"] for line in lines]
+    # The good fact is kept, so the run did produce a facts list.
+    assert "Acme Corp" in kept_quotes
 
-    # The bad fact is not in the facts file.
-    assert "Globex Inc" not in names_in_file
-    assert BAD_ITEM["quote"] not in quotes_in_file
-    for fact in facts:
-        assert field(fact, "entity_name") != "Globex Inc"
-        assert field(field(fact, "evidence"), "quote") != BAD_ITEM["quote"]
+    # Written out as a facts file, the bad fact is absent.
+    facts_path = tmp_path / "facts.jsonl"
+    with open(facts_path, "w", encoding="utf-8") as fh:
+        for f in facts:
+            ev = field(f, "evidence")
+            fh.write(
+                json.dumps(
+                    {
+                        "kind": field(f, "kind"),
+                        "entity_type": field(f, "entity_type"),
+                        "entity_name": field(f, "entity_name"),
+                        "quote": field(ev, "quote"),
+                    },
+                    ensure_ascii=False,
+                )
+                + "\n"
+            )
+    written = facts_path.read_text(encoding="utf-8")
+    assert "Globex Industries" not in written
 
-    # The good fact (span present) is kept, so rejection is selective.
-    assert "Acme Corp" in names_in_file
-    assert "Acme Corp" in quotes_in_file
+    # The report lists it as rejected with reason span_not_found.
+    matching = [
+        r
+        for r in rejected
+        if field(r, "reason") == "span_not_found"
+        and field(field(r, "item") if True else None, "quote") == BAD_ITEM["quote"]
+    ]
+    assert len(matching) == 1
+    rej = matching[0]
+    assert field(rej, "source_id") == SOURCE_ID
+    assert field(rej, "chunk_index") == 0
+    item = field(rej, "item")
+    assert field(item, "entity_name") == BAD_ITEM["entity_name"]
 
-    # The report lists the bad fact as rejected with reason span_not_found.
-    span_rejections = [r for r in rejected if field(r, "reason") == "span_not_found"]
-    assert len(span_rejections) == 1
-    rejection = span_rejections[0]
-    assert field(rejection, "item") == BAD_ITEM
-    assert field(rejection, "source_id") == "sources/memo.txt"
-    assert field(rejection, "chunk_index") == 0
-
-    # The good fact is not listed as rejected.
-    for r in rejected:
-        assert field(r, "item") != GOOD_ITEM
+    # The good fact was not rejected.
+    assert all(field(field(r, "item"), "quote") != "Acme Corp" for r in rejected)

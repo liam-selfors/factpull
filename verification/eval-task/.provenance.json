@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:ee93883fb6c4d11890f71262e83b747a30d60de6ac4bede781df8a53aaac3dd3",
+  "spec_bundle_hash": "sha256:5d5b95fc582e189fce9301014bbbd8cfe4a7ccf180c5e268913d8642f7278c21",
   "spec_bundle_parts": {
-    "spec": "sha256:321878f238e668368ed9501f9647ecb6ec5980317bdb142b265d1e7a7d16ac01",
-    "dependency_code": "sha256:29d2809182e46a6f2ca482b3f535a2dabf1e41e8ec73b62bfe8392302a8ddb95"
+    "spec": "sha256:801288dc714f7214ac224cd6261e50d2e3c9bab96e0985bd2e16b22203643b67",
+    "dependency_code": "sha256:469f86e7f43a11918d244c9d2b88fc7e4e017a0752673b9dbb63a944c64bfa1c"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T00:49:02Z",
+  "generated_at": "2026-12-22T02:58:29Z",
   "verification_run_id": "eval-task-attempt-1",
   "verification_report": {
     "component_id": "comp-eval-task",
@@ -80,28 +80,28 @@
       "R-EVAL-005": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8805970149253731,
+    "mutation_score": 0.8840579710144928,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 134,
-    "mutation_killed": 118,
+    "mutation_mutants": 138,
+    "mutation_killed": 122,
     "mutation_survivors": [
-      "eval_task.py:51: existing_file and os.path.realpath(existing_file) == os.path.realpath(path) -> existing_file or os.path.realpath(existing_file) == os.path.realpath(path)",
-      "eval_task.py:68: not isinstance(data, dict) or not isinstance(data.get('cases'), list) -> not isinstance(data, dict) and (not isinstance(data.get('cases'), list))",
-      "eval_task.py:542: not argv or argv[0] != 'eval' -> not argv and argv[0] != 'eval'",
-      "eval_task.py:50: existing is not None -> existing is None",
-      "eval_task.py:51: os.path.realpath(existing_file) == os.path.realpath(path) -> os.path.realpath(existing_file) != os.path.realpath(path)",
-      "eval_task.py:120: types == ['*'] -> types != ['*']",
-      "eval_task.py:181: False -> True",
+      "eval_task.py:43: existing is not None and getattr(existing, '__file__', None) and (os.path.realpath(existing.__file__) == os.path.realpath(path)) -> existing is not None or getattr(existing, '__file__', None) or os.path.realpath(existing.__file__) == os.path.realpath(path)",
+      "eval_task.py:63: isinstance(value, list) and all((isinstance(v, str) for v in value)) -> isinstance(value, list) or all((isinstance(v, str) for v in value))",
+      "eval_task.py:72: not isinstance(data, dict) or not isinstance(data.get('cases'), list) -> not isinstance(data, dict) and (not isinstance(data.get('cases'), list))",
+      "eval_task.py:43: existing is not None -> existing is None",
+      "eval_task.py:43: os.path.realpath(existing.__file__) == os.path.realpath(path) -> os.path.realpath(existing.__file__) != os.path.realpath(path)",
+      "eval_task.py:128: types == ['*'] -> types != ['*']",
+      "eval_task.py:471: code is None -> code is not None",
       "eval_task.py:134: True -> False",
-      "eval_task.py:170: False -> True",
-      "eval_task.py:258: True -> False",
-      "eval_task.py:179: target is not None and _groups_match(link['all'], target['text']) -> target is not None or _groups_match(link['all'], target['text'])",
-      "eval_task.py:215: _fits(scope['types'], e['entity_type']) and scope['source'] in e['sources'] -> _fits(scope['types'], e['entity_type']) or scope['source'] in e['sources']",
-      "eval_task.py:624: result or 0 -> result and 0",
-      "eval_task.py:200: not item.get('no_participant') or e['participant_id'] is None -> not item.get('no_participant') and e['participant_id'] is None",
-      "eval_task.py:200: e['participant_id'] is None -> e['participant_id'] is not None",
-      "eval_task.py:682: False -> True"
+      "eval_task.py:169: False -> True",
+      "eval_task.py:281: True -> False",
+      "eval_task.py:176: frm == entity['key'] and relation == link['relation'] and (to in by_key) and _groups_match(link['all'], by_key[to]['text']) -> frm == entity['key'] or relation == link['relation'] or to in by_key or _groups_match(link['all'], by_key[to]['text'])",
+      "eval_task.py:226: _types_fit(scope['types'], e['type']) and source in e['sources'] -> _types_fit(scope['types'], e['type']) or source in e['sources']",
+      "eval_task.py:386: hit / len(applying) -> hit * len(applying)",
+      "eval_task.py:210: not item.get('no_participant') or e['participant'] is None -> not item.get('no_participant') and e['participant'] is None",
+      "eval_task.py:210: e['participant'] is None -> e['participant'] is not None",
+      "eval_task.py:667: False -> True"
     ],
     "assets": [
       {
@@ -137,7 +137,7 @@
             "packaging": "26.4",
             "pluggy": "1.7.0",
             "protobuf": "7.37.1",
-            "psycopg": "3.3.10",
+            "psycopg": "3.3.9",
             "pygments": "2.21.0",
             "pypdf": "7.4.2",
             "pytest": "9.2.0",
@@ -167,7 +167,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -247,7 +247,7 @@
           "packaging": "26.4",
           "pluggy": "1.7.0",
           "protobuf": "7.37.1",
-          "psycopg": "3.3.10",
+          "psycopg": "3.3.9",
           "pygments": "2.21.0",
           "pypdf": "7.4.2",
           "pytest": "9.2.0",

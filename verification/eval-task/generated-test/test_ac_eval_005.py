@@ -1,42 +1,51 @@
-# hotdocs-criterion: sha256:ec5f435830ec7ebe75eb47102c417ef997b6d184fa4a59b9db00910cd32f62dc
+# hotdocs-criterion: sha256:dbb10ba49d1d74361d837564750684f776943fb23e5567d861875c256f319f7e
 import json
 import os
 
-import duckdb
+import pytest
 
 import eval_task
+
+duckdb = pytest.importorskip("duckdb")
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-CLAIMS = [
-    ("k1", "decision", "Case", "material", None, "rubber"),
-    ("k2", "decision", "Power", "battery", None, "battery only"),
-    ("k7", "decision", "Case", "colour", None, "red"),
-]
-
-FLAG_D1 = ("d1", "cross_source", "k1", "rubber / plastic", "sources/a.txt")
-FLAG_D2 = ("d2", "value_conflict", "k2", "battery only / battery", "sources/a.txt")
-FLAG_D7 = ("d7", "contradiction", "k7", "red / blue", "sources/a.txt")
-
-FLAGS_BY_RUN = {
-    1: [FLAG_D1, FLAG_D2],
-    2: [FLAG_D1, FLAG_D7],
-    3: [FLAG_D1],
+# Per-run discrepancy rows: (discrepancy_id, kind, claim_key, observed_values, source_ids)
+DISCREPANCIES = {
+    1: [("d1", "cross_source", "k1", "red / green", "sources/a.txt")],
+    2: [
+        ("d1", "cross_source", "k1", "red / green", "sources/a.txt"),
+        ("d5", "value_conflict", "k2", "big / small", "sources/a.txt"),
+    ],
+    3: [
+        ("d1", "cross_source", "k1", "red / green", "sources/a.txt"),
+        ("d7", "contradiction", "k3", "red / blue", "sources/a.txt"),
+    ],
 }
 
-COLOUR_BY_RUN = {1: "red", 2: "red", 3: "blue"}
+# Per-run entity names: the expected item ("colour") is found in runs 1 and 2 only.
+ENTITY_NAMES = {1: "colour choice", 2: "colour choice", 3: "budget"}
+
+CLAIMS = [
+    ("k1", "decision", "case", "colour", None, "red"),
+    ("k2", "decision", "case", "size", None, "big"),
+    ("k3", "decision", "case", "colour", None, "red"),
+]
 
 
-def write_db(workspace, k):
-    path = os.path.join(workspace, "factpull.duckdb")
-    con = duckdb.connect(path)
+def write_db(db_path, run):
+    con = duckdb.connect(db_path)
     try:
         con.execute(
             "CREATE TABLE entity (entity_key VARCHAR, entity_type VARCHAR, "
             "name VARCHAR, participant_id VARCHAR)"
+        )
+        con.execute(
+            "INSERT INTO entity VALUES (?, ?, ?, ?)",
+            ["e1", "decision", ENTITY_NAMES[run], None],
         )
         con.execute(
             "CREATE TABLE fact (entity_type VARCHAR, entity_name VARCHAR, kind VARCHAR, "
@@ -47,116 +56,97 @@ def write_db(workspace, k):
             "to_entity_key VARCHAR)"
         )
         con.execute(
-            "CREATE TABLE discrepancy (discrepancy_id VARCHAR, kind VARCHAR, "
-            "claim_key VARCHAR, observed_values VARCHAR, source_ids VARCHAR)"
-        )
-        con.execute(
-            "CREATE TABLE claim (claim_key VARCHAR, entity_type VARCHAR, "
-            "entity_name VARCHAR, subject VARCHAR, target_name VARCHAR, "
-            "current_value VARCHAR)"
-        )
-        con.execute(
-            "INSERT INTO entity VALUES (?, ?, ?, ?)",
-            ["case", "decision", "Case", None],
-        )
-        con.execute(
-            "INSERT INTO fact VALUES (?, ?, ?, ?, ?, ?)",
-            ["decision", "Case", "attribute", "colour", COLOUR_BY_RUN[k], "sources/a.txt"],
+            "CREATE TABLE claim (claim_key VARCHAR, entity_type VARCHAR, entity_name VARCHAR, "
+            "subject VARCHAR, target_name VARCHAR, current_value VARCHAR)"
         )
         for row in CLAIMS:
             con.execute("INSERT INTO claim VALUES (?, ?, ?, ?, ?, ?)", list(row))
-        for row in FLAGS_BY_RUN[k]:
+        con.execute(
+            "CREATE TABLE discrepancy (discrepancy_id VARCHAR, kind VARCHAR, "
+            "claim_key VARCHAR, observed_values VARCHAR, source_ids VARCHAR)"
+        )
+        for row in DISCREPANCIES[run]:
             con.execute("INSERT INTO discrepancy VALUES (?, ?, ?, ?, ?)", list(row))
     finally:
         con.close()
 
 
-def run_number(workspace):
-    base = os.path.basename(os.path.normpath(workspace))
-    assert base.startswith("run-")
-    return int(base[len("run-"):])
-
-
-def make_build(fail_on_call=None):
+def make_build(fail_call=None, fail_code=2):
     calls = {"n": 0}
 
     def build(workspace):
         calls["n"] += 1
-        write_db(workspace, run_number(workspace))
-        if fail_on_call is not None and calls["n"] == fail_on_call:
-            return 2
+        run = int(os.path.basename(workspace).split("-")[1])
+        write_db(os.path.join(workspace, "factpull.duckdb"), run)
+        if fail_call is not None and calls["n"] == fail_call:
+            return fail_code
         return 0
 
     return build
 
 
-def setup(tmp_path, monkeypatch):
-    t = tmp_path / "t"
-    t.mkdir()
-    (t / "a.txt").write_text("Case colour notes\n", encoding="utf-8")
-    xkey = {
+def build_no_db(workspace):
+    return 0
+
+
+@pytest.fixture
+def t(tmp_path, monkeypatch):
+    d = tmp_path / "t"
+    d.mkdir()
+    (d / "a.txt").write_text("Colour: red.\n", encoding="utf-8")
+    key = {
         "about": "extraction key",
-        "expected": [{"id": "colour", "types": ["decision"], "all": [["red"]]}],
+        "expected": [{"id": "e1", "types": ["decision"], "all": [["colour"]]}],
         "noise": [],
     }
+    (d / "key.json").write_text(json.dumps(key), encoding="utf-8")
     dkey = {
         "about": "disagreement key",
         "expected": [
-            {"id": "sheet", "cases": ["c"], "kinds": ["cross_source"], "all": [["rubber"]]}
+            {"id": "x1", "cases": ["c"], "kinds": ["cross_source"], "all": [["colour"]]}
         ],
-        "false_alarms": [
-            {"id": "wording", "kinds": ["value_conflict"], "all": [["battery"]]}
-        ],
+        "false_alarms": [{"id": "fa1", "kinds": ["value_conflict"], "all": [["size"]]}],
     }
+    (d / "dkey.json").write_text(json.dumps(dkey), encoding="utf-8")
     cases = {
         "cases": [
             {
                 "id": "c",
                 "sources": ["a.txt"],
-                "extraction_keys": ["xkey.json"],
+                "extraction_keys": ["key.json"],
                 "disagreement_key": "dkey.json",
             }
         ],
         "not_scored": [{"path": "logs/x.log", "why": "No key."}],
     }
-    (t / "xkey.json").write_text(json.dumps(xkey), encoding="utf-8")
-    (t / "dkey.json").write_text(json.dumps(dkey), encoding="utf-8")
-    (t / "cases.json").write_text(json.dumps(cases), encoding="utf-8")
-    monkeypatch.chdir(t)
-    return t
+    (d / "cases.json").write_text(json.dumps(cases), encoding="utf-8")
+    monkeypatch.chdir(d)
+    return d
 
 
-def read_lines(path):
-    with open(path, encoding="utf-8") as f:
-        text = f.read()
-    return text.split("\n")
-
-
-def assert_in_order(lines, expected):
+def assert_in_order(lines, wanted):
     pos = 0
-    for want in expected:
-        found = None
+    for w in wanted:
+        idx = None
         for i in range(pos, len(lines)):
-            if lines[i] == want:
-                found = i
+            if lines[i] == w:
+                idx = i
                 break
-        assert found is not None, "missing or out of order: " + repr(want) + "\n" + "\n".join(lines)
-        pos = found + 1
+        assert idx is not None, "missing or out of order: " + repr(w) + "\n" + "\n".join(lines)
+        pos = idx + 1
 
 
-def test_results_markdown_all_ok(tmp_path, monkeypatch, capsys):
-    t = setup(tmp_path, monkeypatch)
-    rc = eval_task.main(
+def test_results_markdown_all_ok(t, capsys):
+    eval_task.main(
         ["eval", "--cases", "cases.json", "--out", "out"],
         build=make_build(),
         now=lambda: "2026-12-21T16:00:00Z",
     )
     capsys.readouterr()
-    assert rc == 0
-    with open(t / "out" / "results.json", encoding="utf-8") as f:
-        results = json.load(f)
-    version = results["factpull"]
-    lines = read_lines(t / "out" / "results.md")
+    results = json.loads((t / "out" / "results.json").read_text(encoding="utf-8"))
+    version = field(results, "factpull")
+    text = (t / "out" / "results.md").read_text(encoding="utf-8")
+    lines = text.split("\n")
     assert_in_order(
         lines,
         [
@@ -176,45 +166,37 @@ def test_results_markdown_all_ok(tmp_path, monkeypatch, capsys):
     assert not any(line.startswith("Failed runs:") for line in lines)
 
 
-def test_failed_run_reported(tmp_path, monkeypatch, capsys):
-    t = setup(tmp_path, monkeypatch)
+def test_failed_second_run(t, capsys):
     rc = eval_task.main(
         ["eval", "--cases", "cases.json", "--out", "out2"],
-        build=make_build(fail_on_call=2),
+        build=make_build(fail_call=2, fail_code=2),
     )
     out = capsys.readouterr().out
     assert rc == 1
     assert "c run 2/3: failed (exit 2)" in out.splitlines()
-    with open(t / "out2" / "results.json", encoding="utf-8") as f:
-        results = json.load(f)
+    results = json.loads((t / "out2" / "results.json").read_text(encoding="utf-8"))
     case = results["cases"][0]
     assert case["runs"][1] == {"run": 2, "ok": False, "exit_code": 2}
     assert case["summary"]["ok_runs"] == 2
-    lines = read_lines(t / "out2" / "results.md")
-    idx = next(i for i, line in enumerate(lines) if line.startswith("Factpull "))
+    version = results["factpull"]
+    lines = (t / "out2" / "results.md").read_text(encoding="utf-8").split("\n")
+    prefix = "Factpull " + str(version) + ", 3 runs per case, finished "
+    idx = next(i for i, line in enumerate(lines) if line.startswith(prefix))
     assert lines[idx + 1] == ""
     assert lines[idx + 2] == "Failed runs: c run 2 (exit 2)"
+    assert lines[idx + 3] == ""
 
 
-def test_no_database_counts_as_failed(tmp_path, monkeypatch, capsys):
-    t = setup(tmp_path, monkeypatch)
-
-    def build(workspace):
-        return 0
-
+def test_no_database_run(t, capsys):
     rc = eval_task.main(
         ["eval", "--cases", "cases.json", "--out", "out3", "--runs", "1", "--case", "c"],
-        build=build,
+        build=build_no_db,
     )
     out = capsys.readouterr().out
     assert rc == 1
     assert "c run 1/1: failed (exit 0)" in out.splitlines()
-    lines = read_lines(t / "out3" / "results.md")
-    idx = lines.index("## Unlabelled flags")
-    body = []
-    for line in lines[idx + 1:]:
-        if line.startswith("## "):
-            break
-        if line != "":
-            body.append(line)
-    assert body == ["None."]
+    lines = (t / "out3" / "results.md").read_text(encoding="utf-8").split("\n")
+    i = lines.index("## Unlabelled flags")
+    assert lines[i + 1] == ""
+    assert lines[i + 2] == "None."
+    assert lines[i + 3] == ""

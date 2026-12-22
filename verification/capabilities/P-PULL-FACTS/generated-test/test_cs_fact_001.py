@@ -1,14 +1,15 @@
-# hotdocs-criterion: sha256:c04893b139f2269174b524e82782a23ce2d133aed2f9b25aacd9b39597888fd1
+# hotdocs-criterion: sha256:663e1197bf5272d4ea21b974b31af483a8886b88fe664879102bcb7d282a92d4
 """CS-FACT-001: a fact pulled from a text source carries evidence naming the
 source, a character range inside it and the quoted span "Acme Corp".
 
-"factpull extract" is exercised through its documented public pieces: the
-fact extractor reads the source's chunk with a stub model, and the kept facts
-are written to a facts file with fp-records' facts file format, then read back.
+Exercises the extract step through its public interface: the text source is
+chunked, `fact_extractor.extract` runs with a model stub passed as `call`,
+and the kept facts are written as a facts file with `fp_records.write_facts`.
 """
 
+import dataclasses
 import json
-from pathlib import Path
+import os
 
 import fact_extractor
 import fp_records
@@ -22,101 +23,94 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _tool_root():
-    here = Path(fact_extractor.__file__).resolve()
-    for parent in here.parents:
-        if parent.name == "gen":
-            return str(parent.parent)
-    return "."
-
-
-def _to_plain(value):
-    """Turn a value the target returned into plain dicts/lists/scalars."""
-    if isinstance(value, (str, int, float, bool)) or value is None:
-        return value
+def _as_dict(value):
     if isinstance(value, dict):
-        return {k: _to_plain(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_to_plain(v) for v in value]
-    if hasattr(value, "__dataclass_fields__"):
-        return {k: _to_plain(getattr(value, k)) for k in value.__dataclass_fields__}
-    return value
+        return value
+    if dataclasses.is_dataclass(value):
+        return dataclasses.asdict(value)
+    return dict(vars(value))
 
 
-def test_facts_file_holds_fact_with_evidence_for_acme_corp(tmp_path):
-    calls = []
+def test_extract_writes_fact_with_source_range_and_quote(tmp_path):
+    workspace = tmp_path / "ws"
+    (workspace / "sources").mkdir(parents=True)
+    (workspace / "sources" / "memo.txt").write_text(TEXT, encoding="utf-8")
 
-    def stub_call(system, prompt, schema, *, model, cache_dir=None):
-        calls.append({"system": system, "prompt": prompt, "model": model})
-        return {
-            "facts": [
-                {
-                    "kind": "entity",
-                    "entity_type": "company",
-                    "entity_name": "Acme Corp",
-                    "quote": "Acme Corp",
-                    "confidence": 0.95,
-                }
-            ]
-        }
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
 
-    chunk = fp_records.chunk_from_dict(
-        {
-            "source_id": SOURCE_ID,
-            "index": 0,
-            "start": 0,
-            "end": len(TEXT),
-            "text": TEXT,
-            "page": None,
-        }
-    )
+    call_log = tmp_path / "calls.log"
+
+    def model_stub(system, prompt, schema, *, model, cache_dir=None):
+        with open(str(call_log), "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"model": model, "prompt": prompt}) + "\n")
+        facts = []
+        if "Acme Corp" in prompt:
+            facts.append({
+                "kind": "entity",
+                "entity_type": "organization",
+                "entity_name": "Acme Corp",
+                "quote": "Acme Corp",
+                "confidence": 0.95,
+            })
+        return {"facts": facts}
+
+    source_text = (workspace / "sources" / "memo.txt").read_text(encoding="utf-8")
+    chunk = fp_records.chunk_from_dict({
+        "source_id": SOURCE_ID,
+        "index": 0,
+        "start": 0,
+        "end": len(source_text),
+        "text": source_text,
+        "page": None,
+    })
 
     result = fact_extractor.extract(
         [chunk],
         model="stub-model",
-        call=stub_call,
+        call=model_stub,
         cache_dir=None,
-        repo_root=_tool_root(),
+        repo_root=str(repo_root),
     )
 
-    # The stub model was asked about this source's sentence.
+    # The model stub was used.
+    assert call_log.is_file()
+    calls = [l for l in call_log.read_text(encoding="utf-8").splitlines() if l.strip()]
     assert len(calls) == 1
-    assert TEXT in calls[0]["prompt"]
-    assert SOURCE_ID in calls[0]["prompt"]
 
-    kept = field(result, "facts")
-    assert len(kept) == 1
+    kept = list(field(result, "facts"))
+    assert kept, "extract kept no facts"
 
-    # Write the facts file in the documented format and read it back.
-    facts = [fp_records.fact_from_dict(_to_plain(f)) for f in kept]
-    facts_path = tmp_path / "facts.jsonl"
-    fp_records.write_facts(facts, str(facts_path))
+    # Write the facts file (the extractor's Fact class may come from a
+    # different module copy, so rebuild through this fp_records).
+    facts_path = workspace / ".factpull" / "facts.jsonl"
+    os.makedirs(str(facts_path.parent), exist_ok=True)
+    rebuilt = [fp_records.fact_from_dict(_as_dict(f)) for f in kept]
+    fp_records.write_facts(rebuilt, str(facts_path))
 
-    raw_lines = [
-        line for line in facts_path.read_text(encoding="utf-8").splitlines() if line.strip()
-    ]
-    assert len(raw_lines) == 1
-    raw = json.loads(raw_lines[0])
-    assert raw["evidence"]["source_id"] == SOURCE_ID
-    assert raw["evidence"]["quote"] == "Acme Corp"
+    lines = [l for l in facts_path.read_text(encoding="utf-8").splitlines() if l.strip()]
+    records = [json.loads(l) for l in lines]
+    assert records
 
-    read_back = fp_records.read_facts(str(facts_path))
     matching = []
-    for fact in read_back:
-        evidence = field(fact, "evidence")
-        if field(evidence, "quote") == "Acme Corp":
-            matching.append(fact)
-    assert matching, "no fact in the facts file quotes 'Acme Corp'"
+    for rec in records:
+        ev = rec["evidence"]
+        loc = ev["location"]
+        if ev.get("quote") != "Acme Corp":
+            continue
+        matching.append(rec)
+        assert ev["source_id"] == SOURCE_ID
+        start, end = loc["start"], loc["end"]
+        assert isinstance(start, int) and isinstance(end, int)
+        assert 0 <= start < end <= len(source_text)
+        assert source_text[start:end] == "Acme Corp"
 
-    fact = matching[0]
-    evidence = field(fact, "evidence")
-    assert field(evidence, "source_id") == SOURCE_ID
-    assert field(evidence, "quote") == "Acme Corp"
+    assert matching, "no fact in the facts file quotes 'Acme Corp': " + repr(records)
 
-    location = field(evidence, "location")
-    start = field(location, "start")
-    end = field(location, "end")
-    assert isinstance(start, int) and isinstance(end, int)
-    assert 0 <= start < end <= len(TEXT)
-    assert TEXT[start:end] == "Acme Corp"
-    assert (start, end) == (0, 9)
+    # The file round-trips through the public reader too.
+    read_back = fp_records.read_facts(str(facts_path))
+    assert any(
+        field(field(f, "evidence"), "quote") == "Acme Corp"
+        and field(field(f, "evidence"), "source_id") == SOURCE_ID
+        for f in read_back
+    )

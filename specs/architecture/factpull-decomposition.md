@@ -57,7 +57,7 @@ Components are a flat namespace; the layers below are for reading only.
 | tasks | `export-task` | `export` verb: ERD (Mermaid, DBML, PlantUML, dot, SVG) and dbt YAML from the built dmt project, through dmt's CLI. | `fp-config`, `dmt-runner` |
 | tasks | `discrepancy-task` | `discrepancies` and `resolve` verbs: discrepancies with evidence as text or JSON; decisions as ledger audit events. | `fp-config`, `fact-ledger` |
 | tasks | `report-task` | `report` and `review` verbs: decisions in a window of days and open action items, each with evidence and open discrepancies; claims stated with low confidence; `history`: every value an entity's claims have had, when and where. | `fp-config`, `fact-ledger` |
-| tasks | `eval-task` | `eval` verb: builds each case of sample sources several times in fresh workspaces and scores fact extraction and disagreement flags against hand-written answer keys; writes `results.json` and `results.md`. | `fp-config`, `build-task` |
+| tasks | `eval-task` | `eval` verb: builds each case of sample sources several times in fresh workspaces and scores fact extraction and disagreement flags against answer keys; writes `results.json` and `results.md`. | `fp-config`, `build-task` |
 | entry | `factpull-cli` | The `factpull` command: routes verbs to task `main`s by path. | — |
 
 ## Rules

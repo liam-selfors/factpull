@@ -1,9 +1,17 @@
-# hotdocs-criterion: sha256:dbc2fae51b0caed8d9c214affb54f10cb0126f8cabcfba866870bfde62fa1b4f
+# hotdocs-criterion: sha256:84aeee9eb16b144fdacbd3214f77d3a979d971100cef0386592a5aafdd3ada4f
+"""AC-TMOD-007: build_model loads fp-records and table-profiler by file path,
+falling back to the tool root and reusing a module already in sys.modules
+for the same file (R-TMOD-004)."""
+
 import importlib.util
 import sys
 from pathlib import Path
 
 import table_modeler
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def load_module(path, module_name):
@@ -14,31 +22,28 @@ def load_module(path, module_name):
     return module
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
+def _gen_dir():
+    return next(
+        p for p in Path(table_modeler.__file__).resolve().parents if p.name == "gen"
+    )
 
 
-def tool_root():
-    gen = next(p for p in Path(table_modeler.__file__).resolve().parents if p.name == "gen")
-    return gen.parent
-
-
-def dependency_path(slug, module_name):
-    base = tool_root() / "gen" / slug
+def _dependency_path(slug, module_name):
+    base = _gen_dir() / slug
     flat = base / (module_name + ".py")
     if flat.is_file():
         return flat
     return base / module_name / "__init__.py"
 
 
-_MISSING = object()
-
-
-def make_profile():
-    table_profiler = load_module(
-        str(dependency_path("table-profiler", "table_profiler")), "table_profiler"
+def _load_tool_table_profiler():
+    return load_module(
+        str(_dependency_path("table-profiler", "table_profiler")), "table_profiler"
     )
-    column = table_profiler.ColumnProfile(
+
+
+def _make_profile(tp):
+    column = tp.ColumnProfile(
         name="a_id",
         source_name="a_id",
         type="integer",
@@ -48,7 +53,7 @@ def make_profile():
         max_length=1,
         unique=True,
     )
-    return table_profiler.TableProfile(
+    return tp.TableProfile(
         name="a",
         source_id="sources/a.csv",
         row_count=1,
@@ -57,41 +62,39 @@ def make_profile():
     )
 
 
-def test_ac_tmod_007_falls_back_to_tool_root_and_reuses_loaded_module(tmp_path, monkeypatch):
-    saved = {
-        name: sys.modules.get(name, _MISSING)
-        for name in ("fp_records", "table_profiler")
-    }
-    try:
-        # Scenario 1: repo_root has no gen directory -> tool root is used.
-        d = tmp_path / "empty"
-        d.mkdir()
-        assert not (d / "gen").exists()
+def _entity_names(model):
+    return [field(e, "name") for e in field(model, "entity_types")]
 
-        profile = make_profile()
-        result = table_modeler.build_model([profile], [], repo_root=str(d))
-        entity_types = list(field(result, "entity_types"))
-        assert [field(e, "name") for e in entity_types] == ["a"]
 
-        # Scenario 2: a fresh fp_records module already in sys.modules is reused.
-        cwd = tmp_path / "cwd"
-        cwd.mkdir()
-        monkeypatch.chdir(cwd)
+def test_falls_back_to_tool_root_when_repo_root_has_no_gen(tmp_path):
+    d = tmp_path / "d"
+    d.mkdir()
+    assert not (d / "gen").exists()
+    assert list(d.iterdir()) == []
 
-        profile = make_profile()
-        fp_records = load_module(
-            str(dependency_path("fp-records", "fp_records")), "fp_records"
-        )
-        assert sys.modules["fp_records"] is fp_records
+    tp = _load_tool_table_profiler()
+    profile = _make_profile(tp)
 
-        result2 = table_modeler.build_model([profile], [])
+    model = table_modeler.build_model([profile], [], repo_root=str(d))
 
-        assert sys.modules["fp_records"] is fp_records
-        assert isinstance(result2, fp_records.LogicalModel)
-        assert [field(e, "name") for e in field(result2, "entity_types")] == ["a"]
-    finally:
-        for name, value in saved.items():
-            if value is _MISSING:
-                sys.modules.pop(name, None)
-            else:
-                sys.modules[name] = value
+    assert _entity_names(model) == ["a"]
+
+
+def test_reuses_module_already_in_sys_modules_for_same_file(tmp_path, monkeypatch):
+    d = tmp_path / "work"
+    d.mkdir()
+    # Default repo_root is the current working directory; make it one with no gen.
+    monkeypatch.chdir(d)
+
+    tp = _load_tool_table_profiler()
+    profile = _make_profile(tp)
+
+    fp_path = _dependency_path("fp-records", "fp_records")
+    fresh = load_module(str(fp_path), "fp_records")
+    sys.modules["fp_records"] = fresh
+
+    result = table_modeler.build_model([profile], [])
+
+    assert sys.modules["fp_records"] is fresh
+    assert isinstance(result, fresh.LogicalModel)
+    assert _entity_names(result) == ["a"]

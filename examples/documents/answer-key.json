@@ -1,5 +1,5 @@
 {
- "about": "Hand-written answer key for the document samples in this folder, with the matching rules of examples/conversations/answer-key.json. Types [\"*\"] match any entity type, since documents have no fixed entity types. Written from the source text, not from Factpull's output.",
+ "about": "Answer key for the document samples in this folder, with the matching rules of examples/conversations/answer-key.json. The key has not been checked by a person yet. Types [\"*\"] match any entity type, since documents have no fixed entity types. Written from the source text, not from Factpull's output. The complete scope lists every fact of ami-final-design-report.docx, of any type: each table row, each sentence of the budget and next steps, and the product, people and meeting it names.",
  "expected": [
   {
    "id": "ami-doc-height",
@@ -163,6 +163,138 @@
     [
      "report",
      "management"
+    ]
+   ]
+  },
+  {
+   "id": "ami-doc-double-curved",
+   "source": "sources/ami-final-design-report.docx",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "double-curved",
+     "double curved"
+    ]
+   ]
+  },
+  {
+   "id": "ami-doc-normal-buttons",
+   "source": "sources/ami-final-design-report.docx",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "normal"
+    ],
+    [
+     "button"
+    ]
+   ]
+  },
+  {
+   "id": "ami-doc-budget-12.5",
+   "source": "sources/ami-final-design-report.docx",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "12.5"
+    ]
+   ]
+  },
+  {
+   "id": "ami-doc-approval",
+   "source": "sources/ami-final-design-report.docx",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "approv"
+    ]
+   ]
+  },
+  {
+   "id": "ami-doc-send-report",
+   "source": "sources/ami-final-design-report.docx",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "report"
+    ],
+    [
+     "friday",
+     "management",
+     "project manager",
+     "send"
+    ]
+   ]
+  },
+  {
+   "id": "ami-doc-the-report",
+   "source": "sources/ami-final-design-report.docx",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "design report",
+     "final report"
+    ]
+   ]
+  },
+  {
+   "id": "ami-doc-product",
+   "source": "sources/ami-final-design-report.docx",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "remote control",
+     "real reactions"
+    ]
+   ]
+  },
+  {
+   "id": "ami-doc-project-manager",
+   "source": "sources/ami-final-design-report.docx",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "project manager"
+    ]
+   ]
+  },
+  {
+   "id": "ami-doc-management",
+   "source": "sources/ami-final-design-report.docx",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "management"
+    ]
+   ]
+  },
+  {
+   "id": "ami-doc-meeting",
+   "source": "sources/ami-final-design-report.docx",
+   "types": [
+    "*"
+   ],
+   "all": [
+    [
+     "design meeting"
     ]
    ]
   },
@@ -360,6 +492,14 @@
     "page 1",
     "paragraph 1",
     "table 1"
+   ]
+  }
+ ],
+ "complete": [
+  {
+   "source": "sources/ami-final-design-report.docx",
+   "types": [
+    "*"
    ]
   }
  ]

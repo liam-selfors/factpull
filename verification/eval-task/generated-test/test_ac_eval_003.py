@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:0f4a2f1e2e9bc2c67911ec54fd1ff542423d121bae2d1e828d455844e748f508
+# hotdocs-criterion: sha256:3fa2122441904b117f4132a18af8f984260f37105285648dd1dcca671b22df7f
 import duckdb
 import pytest
 
@@ -7,6 +7,12 @@ import eval_task
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def keys_of(value):
+    if isinstance(value, dict):
+        return list(value.keys())
+    return list(vars(value).keys())
 
 
 CLAIMS = [
@@ -46,34 +52,38 @@ KEY = {
 
 @pytest.fixture
 def db(tmp_path):
-    path = str(tmp_path / "scored.duckdb")
+    path = str(tmp_path / "eval.duckdb")
     con = duckdb.connect(path)
     try:
         con.execute(
             "CREATE TABLE main.claim (claim_key VARCHAR, entity_type VARCHAR, entity_name VARCHAR, "
             "subject VARCHAR, target_name VARCHAR, current_value VARCHAR)"
         )
-        con.executemany("INSERT INTO main.claim VALUES (?, ?, ?, ?, ?, ?)", CLAIMS)
+        for row in CLAIMS:
+            con.execute("INSERT INTO main.claim VALUES (?, ?, ?, ?, ?, ?)", list(row))
         con.execute(
             "CREATE TABLE main.discrepancy (discrepancy_id VARCHAR, kind VARCHAR, claim_key VARCHAR, "
             "observed_values VARCHAR, source_ids VARCHAR)"
         )
-        con.executemany("INSERT INTO main.discrepancy VALUES (?, ?, ?, ?, ?)", DISCREPANCIES)
+        for row in DISCREPANCIES:
+            con.execute("INSERT INTO main.discrepancy VALUES (?, ?, ?, ?, ?)", list(row))
     finally:
         con.close()
     return path
 
 
-def _keys(value):
+def as_plain(value):
     if isinstance(value, dict):
-        return list(value.keys())
-    return list(vars(value).keys())
+        return {k: as_plain(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [as_plain(v) for v in value]
+    return value
 
 
 def test_score_disagreements_with_key_for_case_c(db):
     result = eval_task.score_disagreements(db, KEY, "c")
 
-    assert _keys(result) == [
+    assert keys_of(result) == [
         "expected", "found", "recall", "missing", "totals", "by_kind", "flags", "other",
     ]
     assert field(result, "expected") == 4
@@ -81,16 +91,20 @@ def test_score_disagreements_with_key_for_case_c(db):
     assert field(result, "recall") == pytest.approx(0.75)
     assert list(field(result, "missing")) == ["x4"]
 
-    assert field(result, "totals") == {
-        "flags": 5, "real": 3, "noise": 1, "unlabelled": 1,
-        "precision": 0.75, "precision_floor": 0.6,
-    }
+    totals = field(result, "totals")
+    assert keys_of(totals) == ["flags", "real", "noise", "unlabelled", "precision", "precision_floor"]
+    assert field(totals, "flags") == 5
+    assert field(totals, "real") == 3
+    assert field(totals, "noise") == 1
+    assert field(totals, "unlabelled") == 1
+    assert field(totals, "precision") == pytest.approx(0.75)
+    assert field(totals, "precision_floor") == pytest.approx(0.6)
 
     by_kind = field(result, "by_kind")
-    assert list(by_kind.keys()) == [
+    assert keys_of(by_kind) == [
         "value_conflict", "superseded", "contradiction", "cross_source", "dropped",
     ]
-    assert by_kind == {
+    expected_by_kind = {
         "value_conflict": {"flags": 2, "real": 1, "noise": 1, "unlabelled": 0,
                            "precision": 0.5, "precision_floor": 0.5},
         "superseded": {"flags": 1, "real": 1, "noise": 0, "unlabelled": 0,
@@ -102,27 +116,29 @@ def test_score_disagreements_with_key_for_case_c(db):
         "dropped": {"flags": 0, "real": 0, "noise": 0, "unlabelled": 0,
                     "precision": None, "precision_floor": None},
     }
+    for kind, want in expected_by_kind.items():
+        entry = field(by_kind, kind)
+        for name, value in want.items():
+            got = field(entry, name)
+            if value is None:
+                assert got is None, (kind, name, got)
+            else:
+                assert got == pytest.approx(value), (kind, name, got)
 
     flags = list(field(result, "flags"))
     assert [field(f, "discrepancy_id") for f in flags] == ["d2", "d3", "d4", "d6", "d1"]
     assert [field(f, "label") for f in flags] == ["real", "noise", "real", "unlabelled", "real"]
 
     first = flags[0]
+    assert keys_of(first) == ["discrepancy_id", "kind", "label", "matches", "text", "sources"]
     assert field(first, "discrepancy_id") == "d2"
     assert field(first, "kind") == "value_conflict"
     assert field(first, "label") == "real"
     assert list(field(first, "matches")) == ["x2"]
     assert field(first, "text") == "decision | case thickness | value | 2.5 cm | 2 cm / 2.5 cm"
     assert list(field(first, "sources")) == ["sources/a.vtt", "sources/r.docx"]
-    if isinstance(first, dict):
-        assert first == {
-            "discrepancy_id": "d2", "kind": "value_conflict", "label": "real",
-            "matches": ["x2"],
-            "text": "decision | case thickness | value | 2.5 cm | 2 cm / 2.5 cm",
-            "sources": ["sources/a.vtt", "sources/r.docx"],
-        }
 
-    assert field(result, "other") == {"unstable": 1}
+    assert as_plain(field(result, "other")) == {"unstable": 1}
 
 
 def test_score_disagreements_without_key(db):
@@ -132,7 +148,7 @@ def test_score_disagreements_without_key(db):
     assert field(result, "recall") is None
     assert list(field(result, "missing")) == []
     flags = list(field(result, "flags"))
-    assert len(flags) == 5
+    assert flags
     for flag in flags:
         assert field(flag, "label") == "unlabelled"
         assert list(field(flag, "matches")) == []

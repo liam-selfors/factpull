@@ -1,15 +1,18 @@
-# hotdocs-criterion: sha256:cd654cb1f02ade2446a071d14ccd2b76391c5b518892242eb8b22e0c7e8e1c3e
-"""CS-FACT-003: two sources naming the same company differently ("ACME
-Corporation" and "Acme Corp") end up as one company row, and the
-provenance links that row to both sources.
+# hotdocs-criterion: sha256:198ba3eb322aca8b161d633ebaf3e73065684df720f529adfbb89b89c1d7c97c
+import contextlib
+import importlib.util
+import io
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
 
-Exercised through party_resolver.resolve_parties, which joins
-organization members whose org_key is equal. Its `party` table holds the
-one row, and `party_member` links that row to the source of each member.
-"""
+import pytest
 
-import hashlib
-
+import claim_matcher
+import conversation_pipeline
+import ledger_pipeline
 import party_resolver
 
 
@@ -17,91 +20,151 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-SOURCE_A = "sources/customers.csv"
-SOURCE_B = "sources/accounts.csv"
+def load_module(path, module_name):
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
-def _tables():
-    return [
-        {
-            "source_id": SOURCE_A,
-            "entity": "customers",
-            "columns": ["company"],
-            "rows": [["ACME Corporation"]],
-        },
-        {
-            "source_id": SOURCE_B,
-            "entity": "accounts",
-            "columns": ["company_name"],
-            "rows": [["Acme Corp"]],
-        },
-    ]
+def gen_dir():
+    return next(p for p in Path(claim_matcher.__file__).resolve().parents if p.name == "gen")
 
 
-def test_org_keys_agree_for_both_spellings():
-    assert party_resolver.org_key("ACME Corporation") == "acme"
-    assert party_resolver.org_key("Acme Corp") == "acme"
+def find_gen_module(slug):
+    base = gen_dir() / slug
+    module_name = slug.replace("-", "_")
+    flat = base / (module_name + ".py")
+    if flat.is_file():
+        return flat, module_name
+    pkg = base / module_name / "__init__.py"
+    if pkg.is_file():
+        return pkg, module_name
+    return None, module_name
 
 
-def test_same_company_from_two_sources_is_one_row_linked_to_both(tmp_path):
-    build = party_resolver.resolve_parties(
-        [], [], _tables(), model=None, repo_root=str(tmp_path)
+def set_provider_none(text):
+    lines = text.splitlines()
+    section = None
+    candidates = []
+    model_header_index = None
+    for i, line in enumerate(lines):
+        m = re.match(r"^\s*\[([^\]]+)\]\s*$", line)
+        if m:
+            section = m.group(1).strip()
+            if section in ("model", "llm") and model_header_index is None:
+                model_header_index = i
+            continue
+        if re.match(r"^\s*#?\s*provider\s*=", line):
+            candidates.append((i, section))
+    chosen = None
+    for i, sec in candidates:
+        if sec is not None and ("model" in sec or "llm" in sec):
+            chosen = i
+            break
+    if chosen is None and candidates:
+        chosen = candidates[0][0]
+    if chosen is not None:
+        lines[chosen] = 'provider = "none"'
+    elif model_header_index is not None:
+        lines.insert(model_header_index + 1, 'provider = "none"')
+    else:
+        lines.append("")
+        lines.append("[model]")
+        lines.append('provider = "none"')
+    return "\n".join(lines) + "\n"
+
+
+def test_cs_fact_003_tables_naming_one_company_give_one_party(tmp_path, monkeypatch):
+    bin_dir = os.path.dirname(sys.executable)
+    dmt = os.path.join(bin_dir, "dmt")
+    assert os.path.isfile(dmt), "the real dmt command is missing at " + dmt
+    monkeypatch.setenv("FACTPULL_DMT", dmt)
+
+    fp_config_path, fp_config_name = find_gen_module("fp-config")
+    assert fp_config_path is not None, "fp-config module not found under gen"
+    fp_config = load_module(str(fp_config_path), fp_config_name)
+
+    ws = tmp_path / "ws"
+    (ws / "sources").mkdir(parents=True)
+    config_text = set_provider_none(fp_config.default_config_text())
+    (ws / "factpull.toml").write_text(config_text, encoding="utf-8")
+
+    (ws / "sources" / "customers.csv").write_text(
+        "customer_id,company\n1,ACME Corporation\n", encoding="utf-8"
+    )
+    (ws / "sources" / "accounts.csv").write_text(
+        "account_id,company_name\n10,Acme Corp\n", encoding="utf-8"
+    )
+    (ws / "sources" / "note.vtt").write_text(
+        "WEBVTT\n\n00:00:00.000 --> 00:00:04.000\n<v Dana>We will meet again next week.\n",
+        encoding="utf-8",
     )
 
-    parties = field(build, "parties")
-    orgs = [p for p in parties if field(p, "kind") == "organization"]
+    cfg = fp_config.load_config(str(ws))
+    try:
+        model_section = field(cfg, "model")
+        provider = field(model_section, "provider")
+    except (AttributeError, KeyError, TypeError):
+        provider = None
+    if provider is not None:
+        assert provider == "none"
 
-    # The company table holds one row for both spellings.
-    assert len(orgs) == 1, parties
-    assert len(parties) == 1, parties
-    company = orgs[0]
+    monkeypatch.chdir(ws)
+    repo_root = str(gen_dir().parent)
 
-    expected_id = "p" + hashlib.sha256("organization|acme".encode("utf-8")).hexdigest()[:12]
-    assert field(company, "party_id") == expected_id
-    assert field(company, "name") == "ACME Corporation"
+    build_path, build_name = find_gen_module("build-task")
+    out = io.StringIO()
+    err = io.StringIO()
+    if build_path is not None:
+        build_task = load_module(str(build_path), build_name)
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = build_task.main(["build", "--workspace", str(ws)], repo_root=repo_root)
+        rc = 0 if rc is None else int(rc)
+        log = out.getvalue() + err.getvalue()
+    else:
+        factpull = os.path.join(bin_dir, "factpull")
+        assert os.path.isfile(factpull), "no build-task module and no factpull command"
+        proc = subprocess.run(
+            [factpull, "build", "--workspace", str(ws)],
+            cwd=str(ws),
+            capture_output=True,
+            text=True,
+            env=dict(os.environ),
+        )
+        rc = proc.returncode
+        log = proc.stdout + proc.stderr
 
-    # Provenance: the row's members link it to both sources.
-    members = field(company, "members")
-    assert len(members) == 2
-    assert [field(m, "source_id") for m in members] == [SOURCE_A, SOURCE_B]
-    assert [field(m, "name") for m in members] == ["ACME Corporation", "Acme Corp"]
-    assert [field(m, "member_ref") for m in members] == ["customers:1:org", "accounts:1:org"]
-    for m in members:
-        assert field(m, "kind") == "organization"
-        assert field(m, "member_kind") == "table_row"
+    assert rc == 0, "factpull build failed: " + log
 
-    # The model's party table lists both sources.
-    model = field(build, "model")
-    entity_types = field(model, "entity_types")
-    names = [field(et, "name") for et in entity_types]
-    assert names == ["party", "party_member"]
-    for et in entity_types:
-        assert list(field(et, "source_ids")) == sorted([SOURCE_A, SOURCE_B])
+    db_path = field(field(fp_config.load_config(str(ws)), "output"), "duckdb_path")
+    if not os.path.isabs(db_path):
+        db_path = os.path.join(str(ws), db_path)
+    assert os.path.isfile(db_path), "no database at " + db_path
 
-    # The member batch links the one party_id to both sources.
-    batches = field(build, "batches")
-    assert len(batches) == 2
-    member_batch = batches[1]
-    columns = list(field(member_batch, "columns"))
-    assert columns == ["member_kind", "member_ref", "party_id", "source_id", "name", "email"]
-    party_batch = batches[0]
-    assert list(field(party_batch, "columns")) == ["party_id", "kind", "name", "email", "members"]
+    import duckdb
 
-    rows_attr = None
-    for candidate in ("rows",):
-        try:
-            rows_attr = field(member_batch, candidate)
-            break
-        except (KeyError, AttributeError):
-            rows_attr = None
-    if rows_attr is not None:
-        member_rows = [list(r) for r in rows_attr]
-        pid = columns.index("party_id")
-        sid = columns.index("source_id")
-        assert {r[pid] for r in member_rows} == {expected_id}
-        assert sorted(r[sid] for r in member_rows) == sorted([SOURCE_A, SOURCE_B])
-        party_rows = [list(r) for r in field(party_batch, "rows")]
-        assert len(party_rows) == 1
-        assert party_rows[0][0] == expected_id
-        assert party_rows[0][1] == "organization"
-        assert party_rows[0][4] == "2"
+    con = duckdb.connect(db_path, read_only=True)
+    try:
+        orgs = con.execute(
+            "SELECT party_id, name, members FROM main.party WHERE kind = 'organization'"
+        ).fetchall()
+        assert len(orgs) == 1, orgs
+        party_id, name, members = orgs[0]
+        assert int(members) == 2
+        assert name in ("ACME Corporation", "Acme Corp")
+
+        rows = con.execute(
+            "SELECT member_kind, member_ref, source_id, name FROM main.party_member WHERE party_id = ?",
+            [party_id],
+        ).fetchall()
+    finally:
+        con.close()
+
+    assert len(rows) == 2, rows
+    assert all(r[0] == "table_row" for r in rows), rows
+    by_source = sorted(r[2] for r in rows)
+    assert by_source == ["sources/accounts.csv", "sources/customers.csv"], rows
+    names = sorted(r[3] for r in rows)
+    assert names == ["ACME Corporation", "Acme Corp"], rows

@@ -1,6 +1,5 @@
-# hotdocs-criterion: sha256:87aaca433a90e7770263c2ec4d504d89a4948566c68d1db88f4a10bcf4d7ad78
+# hotdocs-criterion: sha256:7c086cc9e028bb733d89ca29953296e1e1d20ba4126ca45d6b55a8d995b7ab22
 import importlib.util
-import os
 import sys
 from pathlib import Path
 
@@ -20,20 +19,17 @@ def field(value, name):
 
 
 def _tool_root():
-    gen = next(
-        p for p in Path(table_modeler.__file__).resolve().parents if p.name == "gen"
-    )
+    gen = next(p for p in Path(table_modeler.__file__).resolve().parents if p.name == "gen")
     return gen.parent
 
 
-def _load_table_profiler(repo_root):
-    base = Path(repo_root) / "gen" / "table-profiler"
+def _load_table_profiler(tool_root):
+    base = tool_root / "gen" / "table-profiler"
     flat = base / "table_profiler.py"
     path = flat if flat.is_file() else base / "table_profiler" / "__init__.py"
     existing = sys.modules.get("table_profiler")
-    if existing is not None:
-        existing_file = getattr(existing, "__file__", None)
-        if existing_file and os.path.realpath(existing_file) == os.path.realpath(str(path)):
+    if existing is not None and getattr(existing, "__file__", None):
+        if Path(existing.__file__).resolve() == path.resolve():
             return existing
     return load_module(str(path), "table_profiler")
 
@@ -51,9 +47,9 @@ def _column(tp, name, type_, nullable):
     )
 
 
-def test_relationships_follow_inclusion_order_and_skip_unprofiled_tables():
-    repo_root = str(_tool_root())
-    tp = _load_table_profiler(repo_root)
+def test_ac_tmod_006_relationships_follow_inclusions_and_skip_unprofiled_tables():
+    tool_root = _tool_root()
+    tp = _load_table_profiler(tool_root)
 
     profile_a = tp.TableProfile(
         name="a",
@@ -73,14 +69,15 @@ def test_relationships_follow_inclusion_order_and_skip_unprofiled_tables():
         ],
         primary_key=["b_id"],
     )
-    profiles = [profile_a, profile_b]
     inclusions = [
         tp.Inclusion(from_table="b", from_column="a2", to_table="a", to_column="a_id"),
         tp.Inclusion(from_table="ghost", from_column="x", to_table="a", to_column="a_id"),
         tp.Inclusion(from_table="b", from_column="a_id", to_table="a", to_column="a_id"),
     ]
 
-    model = table_modeler.build_model(profiles, inclusions, repo_root=repo_root)
+    model = table_modeler.build_model(
+        [profile_a, profile_b], inclusions, repo_root=str(tool_root)
+    )
 
     relationships = list(field(model, "relationships"))
     actual = [
