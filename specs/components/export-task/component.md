@@ -54,3 +54,4 @@ None.
 ## Change log
 
 - Initial draft (2026-12-21).
+- dbt export changes only its own files, known from a manifest, and removes those it no longer writes (2026-12-21).
