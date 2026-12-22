@@ -1,9 +1,8 @@
-# hotdocs-criterion: sha256:71f02c2e656f2917dabf74d896674d5148ae946e3098a839a50a3f8aed1cd88e
+# hotdocs-criterion: sha256:10efec83d7af6ede1007698e847d25fe4d45d52300d17148dea785e234972075
 import os
 import subprocess
 import sys
-
-import yaml
+from pathlib import Path
 
 import build_task
 
@@ -12,68 +11,77 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
+def _tool_root():
+    gen = next(p for p in Path(build_task.__file__).resolve().parents if p.name == "gen")
+    return str(gen.parent)
+
+
 def _real_dmt():
     path = os.path.join(os.path.dirname(sys.executable), "dmt")
-    assert os.path.isfile(path), "real dmt command not found at " + repr(path)
-    assert os.access(path, os.X_OK), "real dmt command is not executable: " + repr(path)
+    assert os.path.isfile(path), "the real dmt command is missing at " + path
+    assert os.access(path, os.X_OK), "the real dmt command is not executable at " + path
     return path
 
 
-def test_cs_model_001_build_with_real_dmt(tmp_path, monkeypatch, capsys):
-    dmt = _real_dmt()
-
-    ws = tmp_path / "ws"
-    ws.mkdir()
-    (ws / "sources").mkdir()
-    (ws / "factpull.toml").write_text(
+def _make_workspace(root):
+    ws = root / "ws"
+    sources = ws / "sources"
+    sources.mkdir(parents=True)
+    toml = (
+        "[sources]\n"
+        "paths = [\"sources\"]\n"
+        "\n"
         "[model]\n"
         "provider = \"none\"\n"
         "\n"
         "[output]\n"
         "target = \"duckdb\"\n"
-        "duckdb_path = \"factpull.duckdb\"\n",
-        encoding="utf-8",
+        "duckdb_path = \"factpull.duckdb\"\n"
     )
-    (ws / "sources" / "customers.csv").write_text(
+    (ws / "factpull.toml").write_text(toml, encoding="utf-8")
+    (sources / "customers.csv").write_text(
         "customer_id,name,email\n"
-        "1,Alice Anders,alice@example.com\n"
-        "2,Bob Brown,bob@example.com\n"
-        "3,Carol Clark,carol@example.com\n",
+        "1,Ada Lovelace,ada@example.com\n"
+        "2,Grace Hopper,grace@example.com\n"
+        "3,Alan Turing,alan@example.com\n",
         encoding="utf-8",
     )
-    (ws / "sources" / "orders.csv").write_text(
+    (sources / "orders.csv").write_text(
         "order_id,customer_id,total\n"
-        "10,1,19.99\n"
-        "11,2,5.50\n"
-        "12,1,7.25\n"
-        "13,3,100.00\n",
+        "100,1,10.50\n"
+        "101,2,20.00\n"
+        "102,1,5.25\n"
+        "103,3,7.75\n"
+        "104,2,12.00\n",
         encoding="utf-8",
     )
+    return ws
 
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
 
+def test_cs_model_001_build_with_real_dmt(tmp_path, monkeypatch, capsys):
+    import yaml
+
+    dmt = _real_dmt()
     monkeypatch.setenv("FACTPULL_DMT", dmt)
-    monkeypatch.chdir(ws)
+    ws = _make_workspace(tmp_path)
+    monkeypatch.chdir(tmp_path)
 
-    code = build_task.main(["build", "--workspace", str(ws)], repo_root=str(repo_root))
+    code = build_task.main(["build", "--workspace", str(ws)], repo_root=_tool_root())
     captured = capsys.readouterr()
-    assert code == 0, "build failed:\nSTDOUT:\n" + captured.out + "\nSTDERR:\n" + captured.err
+    assert code == 0, "build failed:\nstdout:\n" + captured.out + "\nstderr:\n" + captured.err
 
     model_file = ws / "model" / "models" / "factpull.yml"
     assert model_file.is_file()
-    with open(model_file, encoding="utf-8") as fh:
-        doc = yaml.safe_load(fh)
-
+    doc = yaml.safe_load(model_file.read_text(encoding="utf-8"))
     entities = doc["entities"]
     assert isinstance(entities, list)
     by_name = {e["name"]: e for e in entities}
-    assert "customers" in by_name
-    assert "orders" in by_name
+    assert "customers" in by_name, list(by_name)
+    assert "orders" in by_name, list(by_name)
 
     fks = by_name["orders"].get("foreign_keys")
     assert isinstance(fks, list)
-    assert len(fks) == 1
+    assert len(fks) == 1, fks
     fk = fks[0]
     assert fk["columns"] == ["customer_id"]
     assert fk["references"] == "ref('customers')"
@@ -86,7 +94,5 @@ def test_cs_model_001_build_with_real_dmt(tmp_path, monkeypatch, capsys):
         text=True,
         timeout=600,
     )
-    assert result.returncode == 0, (
-        "dmt test failed:\nSTDOUT:\n" + result.stdout + "\nSTDERR:\n" + result.stderr
-    )
-    assert "0 failed, 0 errored" in result.stdout, result.stdout
+    assert result.returncode == 0, "dmt test failed:\n" + result.stdout + "\n" + result.stderr
+    assert "0 failed, 0 errored" in result.stdout, result.stdout + "\n" + result.stderr
