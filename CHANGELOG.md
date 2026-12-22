@@ -17,10 +17,15 @@ the tables it builds.
   values) and from the model's answers that contains `{{`, `{%` or `{#`
   now reaches the model, the database comments and the exports exactly
   as written.
-- Building into PostgreSQL works again: the password in the generated
-  `profiles.yml` survives dmt's reading of the file, and a URL whose user,
-  password or database name holds an unencoded `/`, `?`, `#` or `@` is
-  refused with a message that never shows the password.
+- The PostgreSQL password in the generated `profiles.yml` survives dmt's
+  reading of the file, so builds into PostgreSQL can connect again. A URL
+  whose user, password or database name holds an unencoded `/`, `?`, `#`
+  or `@` is refused with a message that never shows the password.
+
+### Known issues
+- On PostgreSQL, rebuilding fails while the model has relationships, and
+  a first build fails when a table's file sorts before the table it
+  refers to (#25). The rows of the last successful build are kept.
 
 ## 0.1.0a2 (2026-12-21)
 
