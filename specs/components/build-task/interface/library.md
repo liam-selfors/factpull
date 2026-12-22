@@ -112,8 +112,11 @@ dependency is reached through dependency loading with `repo_root`. The
    <the tables argument step 5a states>, model=None when
    config.model.provider is "none", else config.model.extract_model,
    cache_dir=<workspace>/.factpull/llm, reserved=<the table model's
-   entity names>)`. Its model's entity types and relationships follow
-   the table model's, and its batches follow the table batches, so
+   entity names>)`. When it finds at least one party (`parties` not
+   empty), its model's entity types and relationships follow the table
+   model's, and its batches follow the table batches; with none, nothing
+   is added, so a workspace whose tables name no person or organization
+   gets no empty `party` tables. So
    the same company or person named in two tables is joined whether or
    not there is a conversation source; with a conversation source,
    `ledger-pipeline` resolves parties instead.
