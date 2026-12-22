@@ -1,6 +1,8 @@
-# hotdocs-criterion: sha256:d3fcfeca90fcd0049c07291a4e590c8672184a4e41fd9771882c97da737dfec4
-import collections
-import os
+# hotdocs-criterion: sha256:3908084d4c89a256e850674ace89569fe177f1dd1c889cdae2787b52351529dd
+"""AC-LOAD-010 (covers R-LOAD-004): a DuckDB load through the CSV file and
+COPY keeps None, the text \\N, the empty string and an ordinary value apart."""
+
+from collections import Counter
 
 import duckdb
 
@@ -37,14 +39,10 @@ def test_ac_load_010_null_backslash_n_and_empty_string_load_exactly(tmp_path):
     finally:
         con.close()
 
-    values = [r[0] for r in rows]
+    values = [row[0] for row in rows]
     assert len(values) == 4
-    assert collections.Counter(values) == collections.Counter(
-        [None, backslash_n, "", "x"]
-    )
-    # Distinguish NULL from the literal text \N and from the empty string.
+    assert Counter(values) == Counter([None, backslash_n, "", "x"])
     assert values.count(None) == 1
     assert values.count(backslash_n) == 1
     assert values.count("") == 1
     assert values.count("x") == 1
-    assert os.path.exists(db_path)

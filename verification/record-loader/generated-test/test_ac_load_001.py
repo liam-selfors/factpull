@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:809cb4e0d5162636f2008c1bd5020e830a48267fedd4f51467f2660a69828171
+# hotdocs-criterion: sha256:12e9b98d720702c198592db1ca8900456fb20f0cecd03a8e2c4624acac7537d5
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
@@ -21,26 +21,23 @@ CASES = [
 ]
 
 
-@pytest.mark.parametrize("args, expected", CASES, ids=[repr(c[0]) for c in CASES])
+@pytest.mark.parametrize("args,expected", CASES)
 def test_convert_returns_documented_value(args, expected):
     text, logical_type = args
     result = record_loader.convert(text, logical_type)
-
     if expected is None:
         assert result is None
         return
-    if isinstance(expected, bool):
-        assert result is expected
-        return
-
-    assert result == expected
     assert type(result) is type(expected)
-
+    assert result == expected
     if isinstance(expected, Decimal):
         assert str(result) == str(expected)
     if isinstance(expected, datetime):
-        assert result.tzinfo is not None
         assert result.utcoffset() == expected.utcoffset()
+
+
+def test_convert_boolean_yes_is_true_identity():
+    assert record_loader.convert("Yes", "boolean") is True
 
 
 def test_convert_unconvertible_raises_load_error_naming_text_and_type():
@@ -51,5 +48,5 @@ def test_convert_unconvertible_raises_load_error_naming_text_and_type():
     assert "integer" in message
 
 
-def test_load_error_is_exception_subclass():
+def test_load_error_is_exception():
     assert issubclass(record_loader.LoadError, Exception)

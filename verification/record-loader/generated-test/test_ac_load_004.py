@@ -1,5 +1,5 @@
-# hotdocs-criterion: sha256:fcc7e1c15fe0c16e0beaa0d17a4632e76c42204869002703ea1f07b7725e8edf
-"""AC-LOAD-004: convert returns the documented value per logical type and
+# hotdocs-criterion: sha256:2b9a04547a519780d11438c2d2ac23dd33556c2f3d56a8fc31d3612cc713a739
+"""AC-LOAD-004: convert returns the documented value per logical type, and
 raises LoadError naming the text and the type when it cannot convert."""
 
 from datetime import datetime, timedelta, timezone
@@ -10,51 +10,54 @@ import pytest
 import record_loader
 
 
-CASES = [
-    (("No", "boolean"), False),
-    (("FALSE", "boolean"), False),
-    (("true", "boolean"), True),
-    (("7", "smallint"), 7),
-    (("7", "integer"), 7),
-    (("2.5", "float64"), 2.5),
-    (("2.5", "float32"), 2.5),
-    (("12", "decimal(38,0)"), Decimal("12")),
-    (("2025-03-01T09:30:00", "timestamp"), datetime(2025, 3, 1, 9, 30)),
+CONVERSIONS = [
+    ("No", "boolean", False, bool),
+    ("FALSE", "boolean", False, bool),
+    ("true", "boolean", True, bool),
+    ("7", "smallint", 7, int),
+    ("7", "integer", 7, int),
+    ("2.5", "float64", 2.5, float),
+    ("2.5", "float32", 2.5, float),
+    ("12", "decimal(38,0)", Decimal("12"), Decimal),
+    ("2025-03-01T09:30:00", "timestamp", datetime(2025, 3, 1, 9, 30), datetime),
     (
-        ("2025-03-01 09:30:00+02:00", "timestamp_tz"),
+        "2025-03-01 09:30:00+02:00",
+        "timestamp_tz",
         datetime(2025, 3, 1, 9, 30, tzinfo=timezone(timedelta(hours=2))),
+        datetime,
     ),
-    (('{"a": 1}', "json"), '{"a": 1}'),
-    (("x", "string"), "x"),
+    ('{"a": 1}', "json", '{"a": 1}', str),
+    ("x", "string", "x", str),
 ]
 
 
 @pytest.mark.parametrize(
-    "args,expected", CASES, ids=[a[1] + ":" + a[0] for a, _ in CASES]
+    "text,logical_type,expected,expected_type",
+    CONVERSIONS,
+    ids=[repr((c[0], c[1])) for c in CONVERSIONS],
 )
-def test_convert_returns_documented_value(args, expected):
-    text, logical_type = args
+def test_convert_returns_documented_value(text, logical_type, expected, expected_type):
     result = record_loader.convert(text, logical_type)
-
-    assert type(result) is type(expected), (
+    assert isinstance(result, expected_type), (
         "convert(" + repr(text) + ", " + repr(logical_type) + ") returned "
         + repr(result) + " of type " + type(result).__name__
-        + ", expected type " + type(expected).__name__
     )
-    if isinstance(expected, bool):
+    if expected_type is int:
+        # A bool is an int subclass; an integer type must not yield a bool.
+        assert not isinstance(result, bool)
+    if expected_type is bool:
         assert result is expected
     else:
         assert result == expected
-
-    if isinstance(expected, datetime):
-        if expected.tzinfo is None:
-            assert result.tzinfo is None
-        else:
-            assert result.tzinfo is not None
+    if expected_type is datetime:
+        assert result.tzinfo == expected.tzinfo
+        if expected.tzinfo is not None:
             assert result.utcoffset() == expected.utcoffset()
+        else:
+            assert result.utcoffset() is None
 
 
-BAD_CASES = [
+FAILURES = [
     ("maybe", "boolean"),
     ("2025-13-01", "date"),
     ("1.5", "integer"),
@@ -62,23 +65,16 @@ BAD_CASES = [
 ]
 
 
-@pytest.mark.parametrize(
-    "text,logical_type", BAD_CASES, ids=[t + ":" + lt for t, lt in BAD_CASES]
-)
+@pytest.mark.parametrize("text,logical_type", FAILURES, ids=[repr(f) for f in FAILURES])
 def test_convert_raises_load_error_naming_text_and_type(text, logical_type):
     with pytest.raises(record_loader.LoadError) as excinfo:
         record_loader.convert(text, logical_type)
-
     message = str(excinfo.value)
-    assert text in message, (
-        "LoadError message " + repr(message) + " does not contain the text "
-        + repr(text)
-    )
+    assert text in message, "message " + repr(message) + " lacks text " + repr(text)
     assert logical_type in message, (
-        "LoadError message " + repr(message) + " does not contain the type "
-        + repr(logical_type)
+        "message " + repr(message) + " lacks type " + repr(logical_type)
     )
 
 
-def test_load_error_is_an_exception():
+def test_load_error_is_exception():
     assert issubclass(record_loader.LoadError, Exception)

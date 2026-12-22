@@ -11,6 +11,9 @@ the tables it builds.
 - Requires biform-dmt 0.1.0a7.
 
 ### Fixed
+- A DuckDB build keeps dmt's apply history (`dmt_audit`) across builds
+  again: the rows of the previous database are copied into the new one
+  before it is swapped in.
 - On PostgreSQL, a build whose sources gained a column with no blanks,
   now need a generated key, renamed a column or gained a relationship
   builds in one run again. dmt now refuses to add a required column to

@@ -74,7 +74,10 @@ When "factpull build" runs
 Then it exits 1, its stderr has "factpull: dmt plan failed" and not
   "dmt compile failed": the real dmt accepted the project and stopped only
   at the connection
-  And running that dmt with the one argument "compile" in model/, once with
+  And a failed first build leaves no model/ (the project is put back to
+  none), so the test writes the same project again with dmt-writer's
+  write_project, for the model of customers.csv and the same target and URL;
+  running that dmt with the one argument "compile" in model/, once with
   FACTPULL_PG_PASSWORD set to the password and once without the variable,
   exits 0 both times
 ```

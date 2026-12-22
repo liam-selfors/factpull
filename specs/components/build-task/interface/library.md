@@ -74,9 +74,7 @@ dependency is reached through dependency loading with `repo_root`. The
    state file. With `--replace`, print `Replacing <n> object(s) Factpull
    did not create: <objects>` to stdout and go on; the swap in step 9a
    replaces the file, so they are gone after it, and a build that fails
-   before step 9 leaves them as they were. PostgreSQL is not checked:
-   a table a person adds to its schema stays outside dmt's model, as D4
-   states.
+   before step 9 leaves them as they were. PostgreSQL is not checked (D4).
 3. Tables: for a table source, `tabular-reader` `read_table(path)` for
    `.csv` and `.tsv`; for `.xlsx`, `read_table(path, sheet)` for each
    name of `list_sheets(path)`. For a tree source, `tree-flattener`
@@ -125,15 +123,12 @@ dependency is reached through dependency loading with `repo_root`. The
    `duckdb`, `<db path>` is the *next database*,
    `<config.output.duckdb_path>.next`, removed first (with any
    `<next>.wal`) when it exists: the build deploys and loads into a new
-   file, so a source whose shape changed (a new column without blanks, a
-   column that lost its last blank, a table that now needs a generated
-   key) never meets the previous build's rows, and the previous database
-   stays as it was until the swap in step 9a. For `postgres`, `<db path>`
+   file, so a changed source never meets the previous build's rows, and
+   the previous database stays as it was until the swap in step 9a. For `postgres`, `<db path>`
    is `config.output.duckdb_path` (unused).
 7. Deploy: `dmt-runner` `run_dmt(project_dir, args)` with `args`
    `["compile"]`, `["plan"]` and `["apply", "--allow-destructive"]`
-   (D4: every table is reloaded on each build, so a destructive plan
-   loses nothing), in that order, with `env`
+   (D4), in that order, with `env`
    `{"FACTPULL_PG_PASSWORD": <password from postgres_url, or "">}`.
 7r. Replan, `postgres` only. When `plan` exits 2 and
    `<project_dir>/target/plan.json` has a non-empty `refusals` list, each
@@ -146,10 +141,8 @@ dependency is reached through dependency loading with `repo_root`. The
    going on with that result. Any other failed `plan` fails the build
    with nothing emptied.
 7a. Make room, for `postgres` only, after `plan` and before `apply`.
-   PostgreSQL refuses a new required column, or text that becomes a
-   number, while the previous build's rows are there. D4 allows emptying
-   them, since every row is rebuilt from the sources, but a build does it
-   only when the plan needs it. The plan is the JSON object in
+   D4 allows emptying Factpull's tables; a build does it only when the
+   plan needs it. The plan is the JSON object in
    `<project_dir>/target/plan.json`, with a list `steps` whose items have
    a `kind`, a `relation_key` (`<schema>.<table>` or null) and `reasons`,
    a list whose items have a `detail` object; when the file is missing or
@@ -178,11 +171,13 @@ dependency is reached through dependency loading with `repo_root`. The
    followed by the conversation pipeline's batches.
 9. Test: `run_dmt(project_dir, ["test"])`.
 9a. Swap, for `duckdb`, once step 9 has run (whether or not the tests
-   pass): `os.replace(<next>, config.output.duckdb_path)`, removing any
+   pass): `record-loader` `carry_audit(config.output.duckdb_path,
+   <next>)`, so dmt's apply history carries over (a `LoadError` is a load
+   failure, as before step 9), then `os.replace(<next>, config.output.duckdb_path)`, removing any
    `<duckdb_path>.wal` first and moving `<next>.wal` too when it exists;
    then `write_project` runs again with `config.output.duckdb_path`, so
    the project points at the real file.
-   When any step before 9 fails, `<next>` and `<next>.wal` are removed,
+   When any step before 9, or `carry_audit`, fails, `<next>` and `<next>.wal` are removed,
    the previous database is untouched, and the project is put back, as
    "Project on failure" states.
 10. State: `source-discovery` `save_state(sources, <workspace>/.factpull/state.json)`
@@ -195,8 +190,7 @@ dependency is reached through dependency loading with `repo_root`. The
 
 ## Project on failure
 
-The project describes the database, so `factpull export` and `factpull
-query` never describe tables the database does not have. Before step 6,
+The project must describe the database. Before step 6,
 the build copies `config.output.project_dir`, when it exists, to a new
 temporary folder beside it (`tempfile.mkdtemp(dir=<its parent>)`). To
 *put the project back*: delete `project_dir`, then move the copy to
@@ -204,12 +198,9 @@ temporary folder beside it (`tempfile.mkdtemp(dir=<its parent>)`). To
 build, leave `project_dir` deleted. The copy is deleted when the build
 ends, whether it was used or not.
 
-- `duckdb`: when any step from 6 to 8 fails, the project is put back,
-  since the previous database is untouched.
+- `duckdb`: when any step from 6 to 8 fails, the project is put back.
 - `postgres`: when step 6 fails, or `compile` or `plan` in step 7 fails,
-  the project is put back, since nothing was applied. Once `apply` has
-  run, the database may already have the new shape, so the new project
-  stays.
+  the project is put back. Once `apply` has run, the new project stays.
 
 
 
