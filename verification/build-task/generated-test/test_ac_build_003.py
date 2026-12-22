@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:62fde933b1c634b64450f0dc7655e8281ce2194edfb504fc130bb9eef2a6c3ab
+# hotdocs-criterion: sha256:366c9240e8fc76c102f70cf6f551cf1c1ea66a0bb85190cd6ff3fc8a44d17cdc
 import json
 import os
 import stat
@@ -7,103 +7,99 @@ import sys
 import build_task
 
 
-DIAG = "models/factpull.yml:3: error E104: bad thing"
+def make_fake_dmt(tmp_path, compile_fails):
+    log_path = tmp_path / "dmt.log"
+    template = tmp_path / "template.duckdb"
+    script = tmp_path / "fake_dmt.py"
+    lines = []
+    lines.append("#!" + sys.executable)
+    lines.append("import os, sys, shutil")
+    lines.append("log = " + repr(str(log_path)))
+    lines.append("template = " + repr(str(template)))
+    lines.append("arg = sys.argv[1] if len(sys.argv) > 1 else ''")
+    lines.append("with open(log, 'a', encoding='utf-8') as f:")
+    lines.append("    f.write(arg + '\\n')")
+    lines.append("if arg == 'apply' and os.path.exists(template):")
+    lines.append("    target = None")
+    lines.append("    with open('profiles.yml', encoding='utf-8') as pf:")
+    lines.append("        for line in pf:")
+    lines.append("            s = line.strip()")
+    lines.append("            if s.startswith('path:'):")
+    lines.append("                target = s[len('path:'):].strip().strip(\"'\").strip('\"')")
+    lines.append("    if target:")
+    lines.append("        shutil.copyfile(template, target)")
+    if compile_fails:
+        lines.append("if arg == 'compile':")
+        lines.append("    print(" + repr("models/factpull.yml:3: error E104: bad thing") + ")")
+        lines.append("    sys.exit(1)")
+    lines.append("if arg == 'plan':")
+    lines.append("    os.makedirs('target', exist_ok=True)")
+    lines.append("    with open(os.path.join('target', 'plan.json'), 'w', encoding='utf-8') as pf:")
+    lines.append("        pf.write('{\"steps\": []}')")
+    lines.append("if arg == 'test':")
+    lines.append("    print(" + repr("Tests: 1 passed, 0 failed, 0 errored") + ")")
+    lines.append("sys.exit(0)")
+    script.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return script, log_path
 
 
 def make_workspace(tmp_path, files):
-    w = tmp_path / "ws"
-    w.mkdir()
+    w = tmp_path / "w"
+    (w / "sources").mkdir(parents=True)
     toml = (
-        "[model]\n"
-        + "provider = " + json.dumps("none") + "\n"
+        "[sources]\n"
+        + "paths = [\"sources\"]\n"
+        + "\n"
+        + "[model]\n"
+        + "provider = \"none\"\n"
         + "\n"
         + "[output]\n"
-        + "duckdb_path = " + json.dumps(str(tmp_path / "factpull.duckdb")) + "\n"
+        + "duckdb_path = " + json.dumps(str(tmp_path / "out.duckdb")) + "\n"
     )
     (w / "factpull.toml").write_text(toml, encoding="utf-8")
-    src = w / "sources"
-    src.mkdir()
     for name, text in files.items():
-        (src / name).write_text(text, encoding="utf-8")
-    return w
+        (w / "sources" / name).write_text(text, encoding="utf-8")
+    return str(w)
 
 
-def make_fake_dmt(tmp_path, fail_compile=False):
-    log = tmp_path / "dmt.log"
-    template = tmp_path / "template.duckdb"
-    script = tmp_path / "fake_dmt"
-    src = (
-        "#!" + sys.executable + "\n"
-        + "import os\n"
-        + "import shutil\n"
-        + "import sys\n"
-        + "LOG = " + repr(str(log)) + "\n"
-        + "TEMPLATE = " + repr(str(template)) + "\n"
-        + "FAIL_COMPILE = " + repr(bool(fail_compile)) + "\n"
-        + "DIAG = " + repr(DIAG) + "\n"
-        + "arg = sys.argv[1] if len(sys.argv) > 1 else ''\n"
-        + "with open(LOG, 'a', encoding='utf-8') as f:\n"
-        + "    f.write(arg + '\\n')\n"
-        + "if arg == 'apply' and os.path.exists(TEMPLATE):\n"
-        + "    target = None\n"
-        + "    if os.path.exists('profiles.yml'):\n"
-        + "        with open('profiles.yml', encoding='utf-8') as f:\n"
-        + "            for line in f:\n"
-        + "                s = line.strip()\n"
-        + "                if s.startswith('path:'):\n"
-        + "                    target = s[len('path:'):].strip().strip(chr(39)).strip(chr(34))\n"
-        + "                    break\n"
-        + "    if target:\n"
-        + "        shutil.copyfile(TEMPLATE, target)\n"
-        + "if arg == 'compile' and FAIL_COMPILE:\n"
-        + "    print(DIAG)\n"
-        + "    sys.exit(1)\n"
-        + "if arg == 'test':\n"
-        + "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
-        + "sys.exit(0)\n"
-    )
-    script.write_text(src, encoding="utf-8")
-    os.chmod(script, os.stat(script).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-    return script, log
-
-
-def test_failing_compile_stops_build_and_reports(tmp_path, monkeypatch, capsys):
-    w = make_workspace(tmp_path, {"t.csv": "id\n1\n"})
-    script, log = make_fake_dmt(tmp_path, fail_compile=True)
-    monkeypatch.setenv(build_task.DMT_ENV, str(script))
+def test_compile_failure_reports_diagnostics_and_stops(tmp_path, monkeypatch, capsys):
+    script, log_path = make_fake_dmt(tmp_path, compile_fails=True)
     monkeypatch.setenv("FACTPULL_DMT", str(script))
+    w = make_workspace(tmp_path, {"t.csv": "id\n1\n"})
 
-    rc = build_task.main(["build", "--workspace", str(w)])
-    captured = capsys.readouterr()
+    rc = build_task.main(["build", "--workspace", w])
+    out, err = capsys.readouterr()
 
     assert rc == 1
-    assert "factpull: dmt compile failed (exit 1)" in captured.err
-    assert "  " + DIAG in captured.err
-    assert log.read_text(encoding="utf-8").splitlines() == ["compile"]
-    lines = captured.out.splitlines()
-    assert len(lines) >= 2
-    assert lines[0] == "Read 1 table(s) from 1 source(s); skipped 0 source(s) of other kinds"
-    assert lines[1].startswith("Model: 1 entities, 0 relationships -> ")
+    assert "factpull: dmt compile failed (exit 1)" in err
+    assert "  models/factpull.yml:3: error E104: bad thing" in err
+    logged = log_path.read_text(encoding="utf-8").splitlines()
+    assert logged == ["compile"]
+    out_lines = out.splitlines()
+    assert len(out_lines) >= 2, out
+    assert out_lines[0] == "Read 1 table(s) from 1 source(s); skipped 0 source(s) of other kinds"
+    assert out_lines[1].startswith("Model: 1 entities, 0 relationships -> ")
 
 
 def test_no_table_or_conversation_sources(tmp_path, monkeypatch, capsys):
-    w = make_workspace(tmp_path, {"memo.md": "# Memo\n\nSome text.\n"})
-    script, log = make_fake_dmt(tmp_path)
+    script, log_path = make_fake_dmt(tmp_path, compile_fails=False)
     monkeypatch.setenv("FACTPULL_DMT", str(script))
+    w = make_workspace(tmp_path, {"memo.md": "# Memo\n\nSome notes.\n"})
 
-    rc = build_task.main(["build", "--workspace", str(w)])
-    captured = capsys.readouterr()
+    rc = build_task.main(["build", "--workspace", w])
+    out, err = capsys.readouterr()
 
     assert rc == 1
-    assert "factpull: no table or conversation sources found" in captured.err
+    assert "factpull: no table or conversation sources found" in err
 
 
 def test_dmt_not_found_returns_3(tmp_path, monkeypatch, capsys):
-    w = make_workspace(tmp_path, {"t.csv": "id\n1\n"})
     monkeypatch.setenv("FACTPULL_DMT", "/no/such/dmt")
+    w = make_workspace(tmp_path, {"t.csv": "id\n1\n"})
 
-    rc = build_task.main(["build", "--workspace", str(w)])
-    captured = capsys.readouterr()
+    rc = build_task.main(["build", "--workspace", w])
+    out, err = capsys.readouterr()
 
     assert rc == 3
-    assert captured.err.startswith("factpull: ")
+    assert err.startswith("factpull: "), err

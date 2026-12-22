@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:635af6482f181a0dd5af5d0712001e97caef3f94a26096d6ead9a9c87f296555
+# hotdocs-criterion: sha256:0b25febd2c328aafd80da741c54e486c5d14bb1e91d3313b5dc2f9e4aef3e6eb
 import os
 import stat
 import sys
@@ -8,16 +8,8 @@ import duckdb
 import build_task
 
 
-def make_duckdb_with_t(path):
-    con = duckdb.connect(str(path))
-    try:
-        con.execute("CREATE TABLE t (id BIGINT)")
-    finally:
-        con.close()
-
-
-def write_fake_dmt(script_path, log_path, template_path):
-    source = (
+def _write_fake_dmt(tmp_path, log_path, template_path):
+    script = (
         "#!" + sys.executable + "\n"
         "import os\n"
         "import shutil\n"
@@ -34,59 +26,47 @@ def write_fake_dmt(script_path, log_path, template_path):
         "            for line in f:\n"
         "                s = line.strip()\n"
         "                if s.startswith('path:'):\n"
-        "                    target = s[len('path:'):].strip().strip(" + repr("'\"") + ")\n"
+        "                    v = s[len('path:'):].strip()\n"
+        "                    if len(v) >= 2 and v[0] == v[-1] and v[0] in ('\\'', '\"'):\n"
+        "                        v = v[1:-1]\n"
+        "                    target = v\n"
         "    if target:\n"
         "        shutil.copyfile(TEMPLATE, target)\n"
         "if args and args[0] == 'test':\n"
         "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
         "sys.exit(0)\n"
     )
-    script_path.write_text(source, encoding="utf-8")
-    mode = os.stat(script_path).st_mode
-    os.chmod(script_path, mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    dmt_path = tmp_path / "fake_dmt"
+    dmt_path.write_text(script, encoding="utf-8")
+    mode = os.stat(dmt_path).st_mode
+    os.chmod(dmt_path, mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return dmt_path
 
 
-def test_ac_build_009_build_runs_dmt_commands_in_order(tmp_path, monkeypatch):
+def test_ac_build_009_runs_dmt_commands_in_order(tmp_path, monkeypatch):
     w = tmp_path / "w"
-    w.mkdir()
-    (w / "factpull.toml").write_text(
-        "[output]\n" + "duckdb_path = " + repr("factpull.duckdb") + "\n",
-        encoding="utf-8",
-    )
     sources = w / "sources"
-    sources.mkdir()
+    sources.mkdir(parents=True)
     (sources / "t.csv").write_text("id\n1\n", encoding="utf-8")
 
-    # The DuckDB file already has table t, from a previous build whose
-    # project describes it, so it is one of Factpull's own objects.
-    make_duckdb_with_t(w / "factpull.duckdb")
-    models = w / "model" / "models"
-    models.mkdir(parents=True)
-    (models / "factpull.yml").write_text(
-        "version: 1\n"
-        "entities:\n"
-        "- name: t\n"
-        "  schema: main\n"
-        "  description: ''\n"
-        "  columns:\n"
-        "  - name: id\n"
-        "    type: bigint\n"
-        "    nullable: false\n"
-        "    description: ''\n"
-        "  primary_key:\n"
-        "  - id\n",
+    duckdb_path = w / "factpull.duckdb"
+    (w / "factpull.toml").write_text(
+        "[output]\nduckdb_path = " + repr(str(duckdb_path)).replace("'", '"') + "\n"
+        if "\\" not in str(duckdb_path) and '"' not in str(duckdb_path)
+        else "[output]\nduckdb_path = 'factpull.duckdb'\n",
         encoding="utf-8",
     )
 
-    # Template that the fake dmt copies on apply, as a real apply would
-    # create the tables in the next database.
     template = tmp_path / "template.duckdb"
-    make_duckdb_with_t(template)
+    con = duckdb.connect(str(template))
+    try:
+        con.execute("CREATE TABLE t (id BIGINT)")
+    finally:
+        con.close()
 
     log_path = tmp_path / "dmt.log"
-    dmt = tmp_path / "fake_dmt.py"
-    write_fake_dmt(dmt, log_path, template)
-    monkeypatch.setenv("FACTPULL_DMT", str(dmt))
+    dmt_path = _write_fake_dmt(tmp_path, log_path, template)
+    monkeypatch.setenv("FACTPULL_DMT", str(dmt_path))
 
     rc = build_task.main(["build", "--workspace", str(w)])
 
