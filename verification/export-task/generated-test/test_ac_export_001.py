@@ -1,7 +1,6 @@
-# hotdocs-criterion: sha256:c692b3b3115e5b70a36c4fcefc6433ced9b3ae2b5347b1670da348e5f8ce70a9
+# hotdocs-criterion: sha256:bc938d56185ed29066cf0ce4d35984c4ce0c38c9faf574bfd787cd075c211538
 import os
 import stat
-import sys
 
 import pytest
 
@@ -9,12 +8,12 @@ import export_task
 
 
 USAGE = (
-    "factpull: usage: factpull export erd [--format mermaid|dbml|plantuml|dot|svg]"
-    " [--out FILE] [--workspace DIR] | factpull export dbt [--out DIR]"
-    " [--contracts] [--workspace DIR]\n"
+    "factpull: usage: factpull export erd [--format mermaid|dbml|plantuml|dot|svg] "
+    "[--out FILE] [--workspace DIR] | factpull export dbt [--out DIR] [--contracts] "
+    "[--workspace DIR]\n"
 )
 
-BAD_ARGVS = [
+ARGV_CASES = [
     ["export"],
     ["export", "pdf"],
     ["export", "erd", "--format", "png"],
@@ -25,70 +24,106 @@ BAD_ARGVS = [
 ]
 
 
-def _write_fake_dmt(tmp_path, log_path):
-    script = tmp_path / "fake_dmt.py"
-    source = (
-        "#!" + sys.executable + "\n"
-        "import os\n"
-        "import sys\n"
-        "args = sys.argv[1:]\n"
-        "with open(" + repr(str(log_path)) + ", 'a', encoding='utf-8') as f:\n"
-        "    f.write(' '.join(args) + '\\n')\n"
-        "out = None\n"
-        "if '--out' in args:\n"
-        "    i = args.index('--out')\n"
-        "    if i + 1 < len(args):\n"
-        "        out = args[i + 1]\n"
-        "if out is not None and args and args[0] == 'erd':\n"
-        "    parent = os.path.dirname(out)\n"
-        "    if parent:\n"
-        "        os.makedirs(parent, exist_ok=True)\n"
-        "    with open(out, 'w', encoding='utf-8') as f:\n"
-        "        f.write('diagram')\n"
-        "if out is not None and args and args[0] == 'dbt':\n"
-        "    os.makedirs(out, exist_ok=True)\n"
-        "    files = os.environ.get('FAKE_DBT_FILES', 'sources/main.yml')\n"
-        "    for rel in [p for p in files.split(',') if p]:\n"
-        "        target = os.path.join(out, rel)\n"
-        "        os.makedirs(os.path.dirname(target) or out, exist_ok=True)\n"
-        "        with open(target, 'w', encoding='utf-8') as f:\n"
-        "            f.write('generated ' + rel + '\\n')\n"
-        "sys.exit(0)\n"
+def _write_fake_dependencies(repo_root, log_path):
+    """Fake fp-config and dmt-runner that log every call, so the test can
+    confirm main reads nothing before rejecting its arguments."""
+    fp_dir = repo_root / "gen" / "fp-config"
+    fp_dir.mkdir(parents=True)
+    fp_src = (
+        "LOG_PATH = " + repr(str(log_path)) + "\n"
+        "\n"
+        "def _log(line):\n"
+        "    with open(LOG_PATH, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(line + '\\n')\n"
+        "\n"
+        "class ConfigError(ValueError):\n"
+        "    pass\n"
+        "\n"
+        "def find_workspace(start):\n"
+        "    _log('find_workspace ' + str(start))\n"
+        "    raise ConfigError('factpull.toml: no workspace found')\n"
+        "\n"
+        "def load_config(workspace, environ=None):\n"
+        "    _log('load_config ' + str(workspace))\n"
+        "    raise ConfigError('factpull.toml: no workspace found')\n"
+        "\n"
+        "def default_config_text():\n"
+        "    _log('default_config_text')\n"
+        "    return ''\n"
     )
-    script.write_text(source, encoding="utf-8")
+    (fp_dir / "fp_config.py").write_text(fp_src, encoding="utf-8")
+
+    dr_dir = repo_root / "gen" / "dmt-runner"
+    dr_dir.mkdir(parents=True)
+    dr_src = (
+        "LOG_PATH = " + repr(str(log_path)) + "\n"
+        "\n"
+        "def _log(line):\n"
+        "    with open(LOG_PATH, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(line + '\\n')\n"
+        "\n"
+        "class DmtNotFound(Exception):\n"
+        "    pass\n"
+        "\n"
+        "def run_dmt(project_dir, args, *, dmt_command='dmt', env=None, timeout=600):\n"
+        "    _log('run_dmt ' + ' '.join(args))\n"
+        "    raise DmtNotFound('cannot start ' + str(dmt_command))\n"
+        "\n"
+        "def parse_diagnostics(text):\n"
+        "    _log('parse_diagnostics')\n"
+        "    return []\n"
+        "\n"
+        "def parse_test_summary(text):\n"
+        "    _log('parse_test_summary')\n"
+        "    return None\n"
+        "\n"
+        "def build(project_dir, *, dmt_command='dmt', env=None):\n"
+        "    _log('build')\n"
+        "    return []\n"
+    )
+    (dr_dir / "dmt_runner.py").write_text(dr_src, encoding="utf-8")
+
+
+def _write_fake_dmt(tmp_path, log_path):
+    script = tmp_path / "fake_dmt"
+    src = (
+        "#!/bin/sh\n"
+        "echo \"$*\" >> " + repr(str(log_path)) + "\n"
+        "exit 0\n"
+    )
+    script.write_text(src, encoding="utf-8")
     script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     return script
 
 
-@pytest.fixture
-def workspace(tmp_path, monkeypatch):
-    ws = tmp_path / "ws"
-    ws.mkdir()
-    (ws / "factpull.toml").write_text("", encoding="utf-8")
-    project = ws / "model"
-    project.mkdir()
-    (project / "dmt_project.yml").write_text("", encoding="utf-8")
-    log_path = tmp_path / "dmt.log"
-    fake = _write_fake_dmt(tmp_path, log_path)
-    monkeypatch.setenv("FACTPULL_DMT", str(fake))
-    monkeypatch.delenv("FAKE_DBT_FILES", raising=False)
-    monkeypatch.chdir(ws)
-    return {"ws": ws, "log": log_path}
+@pytest.mark.parametrize("argv", ARGV_CASES, ids=[" ".join(a) for a in ARGV_CASES])
+def test_bad_arguments_print_usage_and_return_3(argv, tmp_path, monkeypatch, capsys):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    dep_log = tmp_path / "deps.log"
+    dmt_log = tmp_path / "dmt.log"
+    _write_fake_dependencies(repo_root, dep_log)
+    fake_dmt = _write_fake_dmt(tmp_path, dmt_log)
 
+    # A valid workspace with a model, so only argument checking can fail.
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    (workspace / "factpull.toml").write_text("", encoding="utf-8")
+    (workspace / "model").mkdir()
+    (workspace / "model" / "dmt_project.yml").write_text("", encoding="utf-8")
 
-@pytest.mark.parametrize("argv", BAD_ARGVS, ids=[" ".join(a) for a in BAD_ARGVS])
-def test_rejected_arguments_print_usage_and_return_3(argv, workspace, capsys):
-    ws = workspace["ws"]
-    before = sorted(str(p.relative_to(ws)) for p in ws.rglob("*"))
+    monkeypatch.chdir(workspace)
+    monkeypatch.setenv("FACTPULL_DMT", str(fake_dmt))
 
-    result = export_task.main(list(argv), repo_root=os.getcwd())
-
+    capsys.readouterr()
+    result = export_task.main(list(argv), repo_root=str(repo_root))
     captured = capsys.readouterr()
+
     assert result == 3
     assert captured.out == ""
     assert captured.err == USAGE
 
-    # Arguments are checked before anything else: dmt never ran, nothing written.
-    assert not workspace["log"].exists()
-    after = sorted(str(p.relative_to(ws)) for p in ws.rglob("*"))
-    assert after == before
+    # Nothing else was read or run before the arguments were rejected.
+    assert not dep_log.exists() or dep_log.read_text(encoding="utf-8") == ""
+    assert not dmt_log.exists() or dmt_log.read_text(encoding="utf-8") == ""
+    assert not (workspace / "exports").exists()
