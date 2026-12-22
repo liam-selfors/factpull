@@ -78,33 +78,18 @@ dependency is reached through dependency loading with `repo_root`. The
    model's entity types and relationships followed by the conversation
    model's; with no table source, only the conversation model's.
 6. Project: `dmt-writer` `write_project(model, config.output.project_dir,
-   config.output.target, <db path>, config.output.postgres_url)`. For
-   `duckdb`, `<db path>` is the *next database*,
-   `<config.output.duckdb_path>.next`, removed first (with any
-   `<next>.wal`) when it exists: the build deploys and loads into a new
-   file, so a source whose shape changed (a new column without blanks, a
-   column that lost its last blank, a table that now needs a generated
-   key) never meets the previous build's rows, and the previous database
-   stays as it was until the swap in step 9a. For `postgres`, `<db path>`
-   is `config.output.duckdb_path` (unused).
+   config.output.target, config.output.duckdb_path,
+   config.output.postgres_url)`.
 7. Deploy: `dmt-runner` `run_dmt(project_dir, args)` with `args`
    `["compile"]`, `["plan"]` and `["apply", "--allow-destructive"]`
    (D4: every table is reloaded on each build, so a destructive plan
    loses nothing), in that order, with `env`
    `{"FACTPULL_PG_PASSWORD": <password from postgres_url, or "">}`.
-8. Load: `record-loader` `load(target, <db path>, postgres_url, schema,
+8. Load: `record-loader` `load(target, duckdb_path, postgres_url, schema,
    batches)` with `schema` `main` for `duckdb` and `public` for
    `postgres`, and one `RowBatch` per table entity, described below,
    followed by the conversation pipeline's batches.
 9. Test: `run_dmt(project_dir, ["test"])`.
-9a. Swap, for `duckdb`, once step 9 has run (whether or not the tests
-   pass): `os.replace(<next>, config.output.duckdb_path)`, removing any
-   `<duckdb_path>.wal` first and moving `<next>.wal` too when it exists;
-   then `write_project` runs again with `config.output.duckdb_path`, so
-   the project points at the real file.
-   When any step before 9 fails, `<next>` and `<next>.wal` are removed,
-   `write_project` runs again with `config.output.duckdb_path`, and the
-   previous database is untouched.
 10. State: `source-discovery` `save_state(sources, <workspace>/.factpull/state.json)`
     with every discovered source, then write `<workspace>/.factpull/build.json`
     as `json.dumps({"config_sha256": ..., "factpull": ..., "ledger_sha256":
@@ -167,9 +152,7 @@ stdout when a later step fails. For each source the pipeline skipped,
 0 when every step succeeds and dmt's tests pass. 1 when a dmt command is
 not `ok`, a load fails, or dmt's tests fail: print `factpull: dmt <cmd>
 failed (exit <code>)` and each of its diagnostics as `  <path>:<line>:
-<severity> <code>: <message>` to stderr, or, when it has no
-diagnostic, its last 20 non-empty lines of stderr then stdout, each
-indented by two spaces, so dmt's reason is shown (for a load failure,
+<severity> <code>: <message>` to stderr (for a load failure,
 `factpull: load failed: <message>`), and stop. 3 for a configuration,
 discovery, table-reading, tree-reading (`TreeReadError`) or
 log-reading (`LogReadError`) error, `dmt` not found, or a bad argument:
@@ -189,12 +172,6 @@ Tests make a workspace with a `factpull.toml` whose `[output]` sets
 `duckdb_path` inside `tmp_path`, and a fake `dmt`: an executable script in
 `tmp_path`, named by `FACTPULL_DMT`, that appends its first argument to a
 log file and exits 0, printing `Tests: 1 passed, 0 failed, 0 errored` for
-`test`, unless a criterion says otherwise. A fake `dmt` creates no table
-itself. Where a criterion says the test created tables in the DuckDB
-file, or that the DuckDB file already has tables, the test creates them in a *template* DuckDB file
-`<tmp_path>/template.duckdb`, and the fake `dmt`, when its first
-argument is `apply`, copies the template (every fake `dmt`, including
-one a criterion describes with other behavior, does this) (when it exists) to the `path`
-that `profiles.yml` in its working directory gives, the way a real
-`dmt apply` creates the tables in the next database. Criteria that read
-rows back read them from `duckdb_path`.
+`test`, unless a criterion says otherwise. A fake `dmt` creates no table,
+so such tests create the expected tables in the DuckDB file themselves
+before calling `main`.

@@ -43,10 +43,13 @@ contains the text and the type.
 
 ## Loading
 
-For each batch, in order: delete every row of `<schema>.<entity>` (so a
-rebuild replaces the previous load) and insert the batch's rows, each
-cell converted by its column's type. Then delete every row of
-`<schema>.factpull_provenance` and insert every batch's provenance rows.
+A load replaces every row of the *build's tables*: `<schema>.<entity>`
+of each batch, and `<schema>.factpull_provenance`. For `duckdb`, for each
+batch, in order: delete every row of `<schema>.<entity>` and insert the
+batch's rows, each cell converted by its column's type; then delete every
+row of `<schema>.factpull_provenance` and insert every batch's provenance
+rows. For `postgres`, all of them are emptied first, in one statement,
+and then filled in the same order, as "Loading into PostgreSQL" states.
 `factpull_provenance` is created by `load` when it does not exist, with
 columns `entity varchar`, `entity_key varchar`, `field varchar`,
 `source_id varchar`, `location varchar`, `quote varchar`, `confidence
@@ -77,6 +80,36 @@ in any row. A table with no rows gets no `COPY`. Every table, whatever its numbe
 of columns, goes through `COPY`; since every non-`None` cell is quoted,
 a text cell `\N` loads as that text.
 For `postgres`, `load` connects to `postgres_url` and inserts with
-parameterized `INSERT` statements. A failure to connect or any database error raises
+parameterized `INSERT` statements.
+
+### Loading into PostgreSQL
+
+dmt declares the model's foreign keys, and PostgreSQL enforces them, so
+neither emptying nor filling one table at a time works for tables that
+refer to each other. `load` does these steps, all in its one transaction:
+
+1. Create `factpull_provenance` when it does not exist.
+2. Refuse foreign keys from outside: when a table that is not one of the
+   build's tables, in any schema, has a foreign key to one of them
+   (`pg_constraint`, `contype = 'f'`), raise `LoadError` with one
+   sentence per such foreign key, in order of schema, table and
+   constraint name, joined by a space:
+   `table <schema>.<table> refers to <schema>.<build table> (foreign key
+   <constraint>), and a build replaces every row of that table; drop the
+   foreign key and build again.` Names are written without quotes.
+3. For each foreign key of the build's tables that is not deferrable:
+   `ALTER TABLE <table> ALTER CONSTRAINT <name> DEFERRABLE INITIALLY
+   DEFERRED`. So a table may be filled before the one it refers to, and
+   tables may refer to themselves or to each other.
+4. Empty all the build's tables with one statement, `TRUNCATE ONLY
+   <table>, ONLY <table>, …`, never with `CASCADE`.
+5. Insert the rows of each batch, in order, then the provenance rows.
+6. `SET CONSTRAINTS ALL IMMEDIATE`, which checks every foreign key now,
+   then `ALTER TABLE <table> ALTER CONSTRAINT <name> NOT DEFERRABLE` for
+   each one step 3 changed, so the tables are as dmt made them.
+
+A step that fails rolls everything back, so the previous rows stay.
+
+A failure to connect or any database error raises
 `LoadError` whose message contains the database's message; the
 transaction is rolled back.

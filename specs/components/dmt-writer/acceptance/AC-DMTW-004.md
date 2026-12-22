@@ -12,7 +12,13 @@ Given a LogicalModel with entity "orders" and a relationship to entity "ghosts" 
 When model_document(model, "main") is called
 Then it raises WriteError whose message contains "ghosts"
 
-Given target "postgres" and postgres_url "not a url"
+Given target "postgres" and each of these as postgres_url: "not a url",
+  "postgresql://app@h/crm?sslmode=require", "postgresql://app@h/crm#x", "postgresql://app@h/a/b",
+  and, built in the test, "postgresql://app:" + p + "@h/crm" for p in "hunter#2", "hunter/2", "hunter?2" and "hunter@2"
 When profile_document is called
-Then it raises WriteError
+Then each raises WriteError, and no message contains "hunter"
+
+Given target "postgres" and postgres_url "postgresql://app:" + "hunter%232" + "@h/crm", built in the test
+When profile_document is called
+Then it raises nothing and "hunter" appears nowhere in str(result)
 ```

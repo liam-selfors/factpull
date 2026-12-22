@@ -1,6 +1,4 @@
-# hotdocs-criterion: sha256:627e1433fe3f8b5f20360f482f85de31efa455de1a1aa1e3bacd48353dbdb612
-"""AC-DMTW-004: WriteError is raised for each listed error case, before any file is written."""
-
+# hotdocs-criterion: sha256:d7769a17761f91cbf8301cb4108cecb705cb715520d712d884fbeb3f2bee1a56
 import importlib.util
 import sys
 from pathlib import Path
@@ -18,22 +16,23 @@ def load_module(path, module_name):
     return module
 
 
-def _gen_dir():
+def _tool_gen():
     return next(p for p in Path(dmt_writer.__file__).resolve().parents if p.name == "gen")
 
 
-def _repo_root():
-    return str(_gen_dir().parent)
+def _tool_root():
+    return str(_tool_gen().parent)
 
 
 def _fp_records():
-    base = _gen_dir() / "fp-records"
+    base = _tool_gen() / "fp-records"
     flat = base / "fp_records.py"
     path = flat if flat.is_file() else base / "fp_records" / "__init__.py"
+    resolved = str(path.resolve())
     existing = sys.modules.get("fp_records")
     if existing is not None:
         existing_file = getattr(existing, "__file__", None)
-        if existing_file and Path(existing_file).resolve() == path.resolve():
+        if existing_file and str(Path(existing_file).resolve()) == resolved:
             return existing
     return load_module(str(path), "fp_records")
 
@@ -56,7 +55,7 @@ def _one_entity_model():
                             "accepted_values": None,
                         }
                     ],
-                    "source_ids": [],
+                    "source_ids": ["sources/customers.csv"],
                 }
             ],
             "relationships": [],
@@ -64,14 +63,14 @@ def _one_entity_model():
     )
 
 
-def _model_with_ghost_relationship():
+def _ghost_model():
     fp = _fp_records()
     return fp.model_from_dict(
         {
             "entity_types": [
                 {
                     "name": "orders",
-                    "description": "Orders.",
+                    "description": "An order.",
                     "primary_key": ["order_id"],
                     "fields": [
                         {
@@ -108,29 +107,45 @@ def _model_with_ghost_relationship():
 
 def test_unknown_target_raises_and_writes_nothing(tmp_path):
     model = _one_entity_model()
-    project_dir = tmp_path / "project"
+    project_dir = tmp_path / "proj"
     project_dir.mkdir()
-
     with pytest.raises(dmt_writer.WriteError) as excinfo:
         dmt_writer.write_project(
-            model, str(project_dir), "mysql", "/w/f.duckdb", "", repo_root=_repo_root()
+            model, str(project_dir), "mysql", "/w/f.duckdb", "", repo_root=_tool_root()
         )
-
-    assert isinstance(excinfo.value, ValueError)
     assert "mysql" in str(excinfo.value)
     files = [p for p in project_dir.rglob("*") if p.is_file()]
     assert files == []
 
 
 def test_relationship_to_missing_entity_raises():
-    model = _model_with_ghost_relationship()
-
+    model = _ghost_model()
     with pytest.raises(dmt_writer.WriteError) as excinfo:
-        dmt_writer.model_document(model, "main", repo_root=_repo_root())
-
+        dmt_writer.model_document(model, "main", repo_root=_tool_root())
     assert "ghosts" in str(excinfo.value)
 
 
-def test_unparseable_postgres_url_raises():
-    with pytest.raises(dmt_writer.WriteError):
-        dmt_writer.profile_document("postgres", "/w/f.duckdb", "not a url")
+def _bad_urls():
+    urls = [
+        "not a url",
+        "postgresql://app@h/crm?sslmode=require",
+        "postgresql://app@h/crm#x",
+        "postgresql://app@h/a/b",
+    ]
+    for p in ["hunter#2", "hunter/2", "hunter?2", "hunter@2"]:
+        urls.append("postgresql://app:" + p + "@h/crm")
+    return urls
+
+
+@pytest.mark.parametrize("url", _bad_urls())
+def test_bad_postgres_url_raises_without_password(url):
+    with pytest.raises(dmt_writer.WriteError) as excinfo:
+        dmt_writer.profile_document("postgres", "/w/f.duckdb", url)
+    assert "hunter" not in str(excinfo.value)
+    assert all("hunter" not in str(a) for a in excinfo.value.args)
+
+
+def test_percent_encoded_password_is_accepted_and_not_copied():
+    url = "postgresql://app:" + "hunter%232" + "@h/crm"
+    result = dmt_writer.profile_document("postgres", "/w/f.duckdb", url)
+    assert "hunter" not in str(result)

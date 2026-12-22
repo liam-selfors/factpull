@@ -47,29 +47,61 @@ order.
 - `target` `postgres`: from `postgres_url`
   (`postgresql://user[:password]@host[:port]/dbname`):
   `{"type": "postgres", "host": host, "port": port or 5432, "user": user,
-  "password": "{{ env_var('FACTPULL_PG_PASSWORD', '') }}", "dbname": dbname,
-  "schema": "public"}`. The password in the URL is never copied.
+  "password": <password template>, "dbname": dbname, "schema": "public"}`.
+  The password in the URL is never copied.
+
+The *password template* is this text, exactly (backslashes included):
+
+```
+{{ env_var('FACTPULL_PG_PASSWORD', '').encode('unicode_escape').decode().replace('\x22', '\x5cx22') }}
+```
 
 ## Files
 
 `write_project` creates `project_dir` and `project_dir/models` if needed
 and writes, each with `yaml.safe_dump(doc, sort_keys=False,
-allow_unicode=True, default_flow_style=False)` in UTF-8:
+allow_unicode=True, default_flow_style=False)` and then *made literal*,
+in UTF-8:
 
 - `dmt_project.yml`: `{"name": "factpull_model", "version": "1.0.0",
   "config-version": 1, "profile": "factpull", "model-paths": ["models"],
   "defaults": {"schema": <schema>}}`;
-- `profiles.yml`: `profile_document(...)`;
+- `profiles.yml`: `profile_document(...)`; for `postgres`, the password
+  line is not `safe_dump`'s but exactly
+  `      password: "<password template>"` (six spaces, the template
+  unchanged between double quotes), in the same place, put in after the
+  rest of the file is made literal;
 - `models/factpull.yml`: `model_document(model, <schema>)`;
 
 where `<schema>` is `main` for `duckdb` and `public` for `postgres`. It
 returns the three absolute paths in that order. Any other file already in
 `project_dir/models` named `factpull*.yml` is deleted first.
 
+dmt renders every one of these files as a Jinja template first and parses
+the result as YAML second. The strings in them come from sources, model
+answers and the config, so none of them may act as a template. *Making
+literal* is one rule for the whole text of a file, whatever field a
+string is in: every `{` that is directly followed by `{`, `%` or `#`
+is replaced with `{% raw %}{{% endraw %}`, for each such `{` of the
+original text (`{{{` followed by `x` has two). No template expression is
+left except the password template, and rendering and then parsing the
+file gives exactly the document that was written.
+
+The password template turns the password into the
+inside of a double-quoted YAML string: `unicode_escape` writes
+backslashes, line breaks, control and non-ASCII characters as escapes
+that YAML also has, and `replace` writes `"` as `\x22`. For every
+password in the environment variable, rendering and then parsing the file
+gives that password unchanged, as a string; the empty string when the
+variable is not set.
+
 ## Errors
 
 `WriteError`, its message containing the reason, for: a `target` other
 than `duckdb` or `postgres` (the message contains the given `target`
 value); a `postgres_url` that does not parse as
-above; a relationship whose `from_entity` or `to_entity` has no entity
+above, or whose user, password or dbname holds one of `/`, `?`, `#` and
+`@` as itself rather than percent-encoded, so `/crm?sslmode=require` is
+an error and not a database of that name (the message never contains the
+password); a relationship whose `from_entity` or `to_entity` has no entity
 type (message contains the entity name).

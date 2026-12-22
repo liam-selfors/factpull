@@ -1,4 +1,6 @@
-# hotdocs-criterion: sha256:0a689a6a6faaf186a086ef8d848c6ae565c9cfd827b1e23d23956858785b077c
+# hotdocs-criterion: sha256:f91025b5b9e54d49f49a1cfbd9133d30998dd1b9d199c92885986a48914b91c3
+"""AC-FPCLI-002: version, help, unknown-verb and load-failure handling of main."""
+
 import os
 from pathlib import Path
 
@@ -9,20 +11,20 @@ USAGE = "usage: factpull <verb> [args]"
 
 
 def _make_root(tmp_path):
-    root = tmp_path / "toolroot"
+    root = tmp_path / "tool-root"
     (root / "gen").mkdir(parents=True)
     return root
 
 
-def test_version_flag_prints_version_and_returns_zero(tmp_path, capsys):
+def test_version_prints_and_returns_zero(tmp_path, capsys):
     _make_root(tmp_path)
     rc = factpull_cli.main(["-V"])
     out = capsys.readouterr().out
-    assert "factpull 0.1.0a2" in out.splitlines()
+    assert out.splitlines()[0] == "factpull 0.1.0a3"
     assert rc == 0
 
 
-def test_no_arguments_prints_usage_and_verb_lines(tmp_path, capsys):
+def test_no_arguments_prints_usage_and_returns_zero(tmp_path, capsys):
     _make_root(tmp_path)
     rc = factpull_cli.main([])
     out = capsys.readouterr().out
@@ -33,25 +35,24 @@ def test_no_arguments_prints_usage_and_verb_lines(tmp_path, capsys):
     assert rc == 0
 
 
-def test_unknown_verb_reports_error_and_usage_on_stderr(tmp_path, capsys):
+def test_unknown_verb_goes_to_stderr_and_returns_three(tmp_path, capsys):
     root = _make_root(tmp_path)
     rc = factpull_cli.main(["frobnicate"], tool_root=str(root))
-    captured = capsys.readouterr()
-    assert "factpull: unknown verb frobnicate" in captured.err
-    assert USAGE in captured.err
+    err = capsys.readouterr().err
+    assert "factpull: unknown verb frobnicate" in err
+    assert USAGE in err
     assert rc == 3
 
 
-def test_missing_module_reports_cannot_load_and_returns_three(tmp_path, capsys):
+def test_missing_module_reports_load_failure_and_returns_three(tmp_path, capsys):
     root = _make_root(tmp_path)
     rc = factpull_cli.main(["query", "select 1"], tool_root=str(root))
     err = capsys.readouterr().err
     prefix = "factpull: cannot load query-task: no module query_task in "
     candidates = {
-        os.path.join(str(root), "gen", "query-task"),
-        str(Path(root) / "gen" / "query-task"),
-        os.path.join(str(Path(root).resolve()), "gen", "query-task"),
-        os.path.join(os.path.realpath(str(root)), "gen", "query-task"),
+        prefix + str(root / "gen" / "query-task"),
+        prefix + os.path.join(str(root), "gen", "query-task"),
+        prefix + str(Path(os.path.realpath(str(root))) / "gen" / "query-task"),
     }
-    assert any(prefix + c in err for c in candidates), err
+    assert any(c in err for c in candidates), err
     assert rc == 3

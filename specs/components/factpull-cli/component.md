@@ -54,3 +54,4 @@ None.
 - Verb `history` (2026-12-21).
 - Verb `eval` (2026-12-21).
 - export verb (2026-12-21).
+- Version 0.1.0a3 (2026-12-21).
