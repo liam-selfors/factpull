@@ -5,6 +5,25 @@ All notable changes to Factpull are listed here. Factpull follows
 alpha (`0.1.0aN`), any release may change commands, `factpull.toml` or
 the tables it builds.
 
+## Unreleased
+
+### Changed
+- The DuckDB database is Factpull's alone (D7). A build deploys and loads
+  into a new file and swaps it in, so a build whose sources changed shape
+  no longer fails at apply. A build that finds tables, views or other
+  objects Factpull didn't create in that file stops before changing
+  anything and lists them; keep them in a separate file that attaches
+  Factpull's read-only, or run `factpull build --replace` to drop them.
+- When a build fails, the previous project folder is put back, so
+  `factpull export` describes the database as it is (#23).
+- Companies and people named in tables are joined across sources even
+  when there is no conversation source (#16).
+- Access and leveled log times load as timestamps; provenance still
+  quotes the time as the line wrote it (#20).
+- A provenance location for a whole JSON document reads `document root`
+  (#22).
+- Requires biform-dmt 0.1.0a4 with its PostgreSQL extra (#29).
+
 ## 0.1.0a3 (2026-12-21)
 
 ### Added
