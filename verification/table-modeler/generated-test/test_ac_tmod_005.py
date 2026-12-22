@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:068f8b798c31180685f122a6d02bfa4f679542455b765257db7d28137f3da1a3
+# hotdocs-criterion: sha256:ef5253b09abbc93e5b8a0515b7b02990bda384a557ab6ef3480eb5f4139508f5
 import importlib.util
 import sys
 from pathlib import Path
@@ -19,25 +19,17 @@ def field(value, name):
 
 
 def _tool_root():
-    gen = next(
-        p for p in Path(table_modeler.__file__).resolve().parents if p.name == "gen"
-    )
+    gen = next(p for p in Path(table_modeler.__file__).resolve().parents if p.name == "gen")
     return gen.parent
 
 
-def _dep_path(root, slug, module_name):
-    base = root / "gen" / slug
-    flat = base / (module_name + ".py")
-    if flat.is_file():
-        return flat
-    return base / module_name / "__init__.py"
-
-
-def _table_profiler(root):
-    path = _dep_path(root, "table-profiler", "table_profiler").resolve()
+def _table_profiler(repo_root):
+    base = Path(repo_root) / "gen" / "table-profiler"
+    flat = base / "table_profiler.py"
+    path = flat if flat.is_file() else base / "table_profiler" / "__init__.py"
     existing = sys.modules.get("table_profiler")
     if existing is not None and getattr(existing, "__file__", None):
-        if Path(existing.__file__).resolve() == path:
+        if Path(existing.__file__).resolve() == path.resolve():
             return existing
     return load_module(str(path), "table_profiler")
 
@@ -56,15 +48,15 @@ def _column(tp, name, type_, nullable):
 
 
 def _entity(model, name):
-    entities = field(model, "entity_types")
-    matches = [e for e in entities if field(e, "name") == name]
-    assert len(matches) == 1, [field(e, "name") for e in entities]
-    return matches[0]
+    for e in field(model, "entity_types"):
+        if field(e, "name") == name:
+            return e
+    raise AssertionError("no entity " + repr(name))
 
 
-def test_surrogate_key_avoids_existing_column_names():
-    root = _tool_root()
-    tp = _table_profiler(root)
+def test_ac_tmod_005_surrogate_key_avoids_column_name_collisions():
+    repo_root = str(_tool_root())
+    tp = _table_profiler(repo_root)
     profile = tp.TableProfile(
         name="log",
         source_id="log.csv",
@@ -76,13 +68,12 @@ def test_surrogate_key_avoids_existing_column_names():
         primary_key=[],
     )
 
-    model = table_modeler.build_model([profile], [], repo_root=str(root))
+    model = table_modeler.build_model([profile], [], repo_root=repo_root)
 
     entity = _entity(model, "log")
     fields = field(entity, "fields")
     assert [field(f, "name") for f in fields] == ["log_key_3", "log_key", "log_key_2"]
     assert list(field(entity, "primary_key")) == ["log_key_3"]
-
     key = fields[0]
     assert field(key, "name") == "log_key_3"
     assert field(key, "type") == "bigint"
@@ -91,20 +82,19 @@ def test_surrogate_key_avoids_existing_column_names():
     assert field(key, "accepted_values") is None
 
 
-def test_surrogate_key_plain_entity():
-    root = _tool_root()
-    tp = _table_profiler(root)
+def test_ac_tmod_005_surrogate_key_plain():
+    repo_root = str(_tool_root())
+    tp = _table_profiler(repo_root)
     profile = tp.TableProfile(
         name="plain",
         source_id="plain.csv",
-        row_count=1,
+        row_count=2,
         columns=[_column(tp, "value", "integer", False)],
         primary_key=[],
     )
 
-    model = table_modeler.build_model([profile], [], repo_root=str(root))
+    model = table_modeler.build_model([profile], [], repo_root=repo_root)
 
     entity = _entity(model, "plain")
-    fields = field(entity, "fields")
-    assert [field(f, "name") for f in fields] == ["plain_key", "value"]
+    assert [field(f, "name") for f in field(entity, "fields")] == ["plain_key", "value"]
     assert list(field(entity, "primary_key")) == ["plain_key"]

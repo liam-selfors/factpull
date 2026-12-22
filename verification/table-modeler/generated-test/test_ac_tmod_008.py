@@ -1,38 +1,35 @@
-# hotdocs-criterion: sha256:f6546ada692c4174c6b7187d340a549f4c6442a6bcb8ece31dbe375025459b07
-"""AC-TMOD-008: surrogate_key_name shortens a 60-character entity's key name.
+# hotdocs-criterion: sha256:6f248edab9a1ad8b37c3f76a3c78017d4880c36739a47d83b73c2648501ef3ad
+"""AC-TMOD-008: surrogate_key_name shortens an over-long "<entity>_key" name.
 
 Covers: R-TMOD-002
 """
 
-from pathlib import Path
-
 import table_modeler
 
 
-def _tool_root():
-    gen = next(
-        p for p in Path(table_modeler.__file__).resolve().parents if p.name == "gen"
-    )
-    return gen.parent
+ENTITY = "e" * 60
+EXPECTED = "e" * 54 + "_97b92840"
 
 
-def test_ac_tmod_008_surrogate_key_name_of_60_char_entity_is_shortened():
-    entity = "e" * 60
-    assert entity == "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
-    assert len(entity) == 60
+def test_entity_name_is_sixty_characters():
+    assert len(ENTITY) == 60
+    assert ENTITY == "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
 
-    result = table_modeler.surrogate_key_name(entity, repo_root=str(_tool_root()))
 
-    expected = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee_97b92840"
-    assert result == expected
+def test_expected_literal_matches_criterion():
+    assert EXPECTED == "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee_97b92840"
+    assert len(EXPECTED) == 63
+
+
+def test_surrogate_key_name_shortens_long_entity_key(tmp_path):
+    # A fresh, empty repo_root has no gen/ directory, so the real
+    # table-profiler is loaded from the tool's own copy.
+    result = table_modeler.surrogate_key_name(ENTITY, repo_root=str(tmp_path))
+    assert result == "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee_97b92840"
     assert len(result) == 63
 
 
-def test_ac_tmod_008_surrogate_key_name_with_empty_repo_root_falls_back(tmp_path):
-    # A repo_root without gen/table-profiler/ falls back to the tool root's copy.
-    entity = "e" * 60
-
-    result = table_modeler.surrogate_key_name(entity, repo_root=str(tmp_path))
-
-    assert result == "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee_97b92840"
+def test_surrogate_key_name_with_default_repo_root():
+    result = table_modeler.surrogate_key_name(ENTITY)
+    assert result == EXPECTED
     assert len(result) == 63

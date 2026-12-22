@@ -1,8 +1,8 @@
 """Table Modeler: turns table profiles and inclusions into a logical model."""
 
 import importlib.util
+import os
 import sys
-from pathlib import Path
 
 
 def _get(obj, key):
@@ -12,23 +12,24 @@ def _get(obj, key):
 
 
 def _tool_root():
-    p = Path(__file__).resolve().parent
-    while p.name != "gen" and p != p.parent:
-        p = p.parent
-    return p.parent
+    d = os.path.dirname(os.path.abspath(__file__))
+    while os.path.basename(d) != "gen" and os.path.dirname(d) != d:
+        d = os.path.dirname(d)
+    return os.path.dirname(d)
 
 
 def _load(slug, repo_root):
     module_name = slug.replace("-", "_")
-    directory = Path(repo_root) / "gen" / slug
-    if not directory.is_dir():
-        directory = _tool_root() / "gen" / slug
-    path = (directory / (module_name + ".py")).resolve()
+    base = os.path.join(repo_root, "gen", slug)
+    if not os.path.isdir(base):
+        base = os.path.join(_tool_root(), "gen", slug)
+    path = os.path.join(base, module_name + ".py")
+    target = os.path.realpath(path)
     existing = sys.modules.get(module_name)
     existing_file = getattr(existing, "__file__", None) if existing is not None else None
-    if existing_file and Path(existing_file).resolve() == path:
+    if existing_file and os.path.realpath(existing_file) == target:
         return existing
-    spec = importlib.util.spec_from_file_location(module_name, str(path))
+    spec = importlib.util.spec_from_file_location(module_name, path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[module_name] = module
     spec.loader.exec_module(module)
@@ -36,16 +37,20 @@ def _load(slug, repo_root):
 
 
 def surrogate_key_name(entity, *, repo_root="."):
-    tp = _load("table-profiler", repo_root)
-    return tp.shorten_name(entity + "_key")
+    profiler = _load("table-profiler", repo_root)
+    return profiler.shorten_name(entity + "_key")
+
+
+def _file_name(source_id):
+    return source_id.replace("\\", "/").rsplit("/", 1)[-1]
 
 
 def build_model(profiles, inclusions, *, repo_root="."):
-    fr = _load("fp-records", repo_root)
-    tp = _load("table-profiler", repo_root)
+    records = _load("fp-records", repo_root)
+    profiler = _load("table-profiler", repo_root)
 
     entity_types = []
-    fields_by_entity = {}
+    entities_by_name = {}
     for profile in profiles:
         name = _get(profile, "name")
         source_id = _get(profile, "source_id")
@@ -54,7 +59,7 @@ def build_model(profiles, inclusions, *, repo_root="."):
         for column in _get(profile, "columns"):
             col_name = _get(column, "name")
             fields.append(
-                fr.Field(
+                records.Field(
                     name=col_name,
                     type=_get(column, "type"),
                     nullable=False if col_name in primary_key else _get(column, "nullable"),
@@ -67,11 +72,11 @@ def build_model(profiles, inclusions, *, repo_root="."):
             key_name = surrogate_key_name(name, repo_root=repo_root)
             n = 2
             while key_name in taken:
-                key_name = tp.shorten_name("%s_key_%d" % (name, n))
+                key_name = profiler.shorten_name("%s_key_%d" % (name, n))
                 n += 1
             fields.insert(
                 0,
-                fr.Field(
+                records.Field(
                     name=key_name,
                     type="bigint",
                     nullable=False,
@@ -80,34 +85,36 @@ def build_model(profiles, inclusions, *, repo_root="."):
                 ),
             )
             primary_key = [key_name]
-        entity_types.append(
-            fr.EntityType(
-                name=name,
-                description="Rows of %s." % source_id,
-                primary_key=primary_key,
-                fields=fields,
-                source_ids=[source_id],
-            )
+        entity = records.EntityType(
+            name=name,
+            description="Rows of %s." % _file_name(source_id),
+            primary_key=primary_key,
+            fields=fields,
+            source_ids=[source_id],
         )
-        fields_by_entity[name] = {f.name: f for f in fields}
+        entity_types.append(entity)
+        entities_by_name[name] = entity
 
     relationships = []
     for inclusion in inclusions:
         from_table = _get(inclusion, "from_table")
-        to_table = _get(inclusion, "to_table")
-        if from_table not in fields_by_entity or to_table not in fields_by_entity:
-            continue
         from_column = _get(inclusion, "from_column")
+        to_table = _get(inclusion, "to_table")
         to_column = _get(inclusion, "to_column")
+        if from_table not in entities_by_name or to_table not in entities_by_name:
+            continue
+        from_field = next(
+            f for f in entities_by_name[from_table].fields if f.name == from_column
+        )
         relationships.append(
-            fr.Relationship(
+            records.Relationship(
                 name="%s_%s" % (from_table, from_column),
                 from_entity=from_table,
                 from_fields=[from_column],
                 to_entity=to_table,
                 to_fields=[to_column],
-                nullable=fields_by_entity[from_table][from_column].nullable,
+                nullable=from_field.nullable,
             )
         )
 
-    return fr.LogicalModel(entity_types=entity_types, relationships=relationships)
+    return records.LogicalModel(entity_types=entity_types, relationships=relationships)
