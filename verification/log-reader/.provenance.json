@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:8df85fcfdeb2a6dac4398fa001403e4df96fc94a4a5af8aaaf7c022e4e329314",
+  "spec_bundle_hash": "sha256:4c6122f780339bcc42bf775c99ccc601a2a4820dbdc9860a0c43b78bbf27d581",
   "spec_bundle_parts": {
-    "spec": "sha256:8df85fcfdeb2a6dac4398fa001403e4df96fc94a4a5af8aaaf7c022e4e329314",
+    "spec": "sha256:4c6122f780339bcc42bf775c99ccc601a2a4820dbdc9860a0c43b78bbf27d581",
     "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
   },
   "model_pin": "claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T01:43:53Z",
+  "generated_at": "2026-12-22T02:09:41Z",
   "verification_run_id": "log-reader-attempt-1",
   "verification_report": {
     "component_id": "comp-log-reader",
@@ -79,15 +79,13 @@
       "R-LOG-004": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.9142857142857143,
+    "mutation_score": 0.9736842105263158,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 35,
-    "mutation_killed": 32,
+    "mutation_mutants": 38,
+    "mutation_killed": 37,
     "mutation_survivors": [
-      "log_reader.py:194: False -> True",
-      "log_reader.py:204: True -> False",
-      "log_reader.py:209: True -> False"
+      "log_reader.py:176: number == 1 -> number != 1"
     ],
     "assets": [
       {
