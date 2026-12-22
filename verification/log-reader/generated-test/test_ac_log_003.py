@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:40fea181084a0d157b70c7020bed8151c3a59951e95917b9679606a6b8439d0a
+# hotdocs-criterion: sha256:41a7b58c832117fa9a57fbdd871cb8320c484035a26eedeeccf5c5b5008d45fd
 import log_reader
 
 
@@ -6,54 +6,55 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def test_json_records_have_log_line_first_and_literal_values(tmp_path):
-    path = tmp_path / "events.log"
+def _check(result, expected_format, expected_records):
+    assert field(result, "format") == expected_format
+    records = field(result, "records")
+    assert isinstance(records, list)
+    assert len(records) == len(expected_records)
+    for got, want in zip(records, expected_records):
+        assert isinstance(got, dict)
+        assert got == want
+        # log_line first, then the fields in order
+        assert list(got.keys()) == list(want.keys())
+    assert result == log_reader.LogRead(format=expected_format, records=expected_records)
+
+
+def test_ac_log_003_json_records(tmp_path):
     content = (
         '{"log_line": 9, "level": "info", "amount": 1.50, "tags": ["a"]}\n'
         '{"level": "warn"}\n'
     )
+    path = tmp_path / "events.log"
     path.write_bytes(content.encode("utf-8"))
 
     result = log_reader.read_log(str(path))
 
-    expected_records = [
+    expected = [
         {"log_line": "1", "level": "info", "amount": "1.50", "tags": ["a"]},
         {"log_line": "2", "level": "warn"},
     ]
-    assert field(result, "format") == "json"
-    records = field(result, "records")
-    assert records == expected_records
-    assert [list(r.keys()) for r in records] == [
-        ["log_line", "level", "amount", "tags"],
-        ["log_line", "level"],
-    ]
-    assert result == log_reader.LogRead(format="json", records=expected_records)
+    _check(result, "json", expected)
 
 
-def test_logfmt_records_are_unquoted_unescaped_and_dedup_keys(tmp_path):
-    path = tmp_path / "kv.log"
+def test_ac_log_003_logfmt_records(tmp_path):
     line1 = 'at=info msg="deal \\"D-101\\" ok" path=C:\\\\x n='
     line2 = "at=warn msg=slow at=error"
     content = line1 + "\n" + line2 + "\n"
+    # Sanity on the fixture text itself
+    assert line1 == "at=info msg=" + '"' + "deal " + "\\" + '"' + "D-101" + "\\" + '"' + " ok" + '"' + " path=C:" + "\\" + "\\" + "x n="
+    path = tmp_path / "kv.log"
     path.write_bytes(content.encode("utf-8"))
 
     result = log_reader.read_log(str(path))
 
-    expected_records = [
+    expected = [
         {
             "log_line": "1",
             "at": "info",
             "msg": 'deal "D-101" ok',
-            "path": "C:\\\\x",
+            "path": "C:" + "\\" + "\\" + "x",
             "n": "",
         },
         {"log_line": "2", "at": "error", "msg": "slow"},
     ]
-    assert field(result, "format") == "logfmt"
-    records = field(result, "records")
-    assert records == expected_records
-    assert [list(r.keys()) for r in records] == [
-        ["log_line", "at", "msg", "path", "n"],
-        ["log_line", "at", "msg"],
-    ]
-    assert result == log_reader.LogRead(format="logfmt", records=expected_records)
+    _check(result, "logfmt", expected)

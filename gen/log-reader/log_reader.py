@@ -1,12 +1,10 @@
-"""Log Reader: reads a log file into one record per log entry."""
+"""Read a log file into one record per log entry."""
 
+import datetime
+import itertools
 import json
 import re
 from dataclasses import dataclass
-
-__all__ = ["LogRead", "LogReadError", "read_log"]
-
-_SAMPLE_SIZE = 200
 
 
 class LogReadError(Exception):
@@ -19,193 +17,194 @@ class LogRead:
     records: list
 
 
-# --- format matchers -------------------------------------------------------
+_SAMPLE_SIZE = 200
 
-
-def _literal(text):
-    return text
-
-
-def _match_json(text):
-    if not text.startswith("{"):
-        return None
-    try:
-        obj = json.loads(
-            text,
-            parse_int=_literal,
-            parse_float=_literal,
-            parse_constant=_literal,
-        )
-    except ValueError:
-        return None
-    if not isinstance(obj, dict):
-        return None
-    return {key: value for key, value in obj.items() if key != "log_line"}
-
-
-_ACCESS_RE = re.compile(
+_ACCESS = re.compile(
     r'(?P<host>\S+) (?P<ident>\S+) (?P<user>\S+) \[(?P<time>[^\]]+)\] '
     r'"(?P<method>[A-Z]+) (?P<path>\S+)(?: (?P<protocol>[^"]*))?" '
     r'(?P<status>\d{3}) (?P<size>\d+|-)'
     r'(?: "(?P<referer>[^"]*)" "(?P<agent>[^"]*)")?'
 )
-
-_SYSLOG_RE = re.compile(
-    r"(?P<time>[A-Z][a-z]{2} [ 0-9][0-9] [0-9]{2}:[0-9]{2}:[0-9]{2}) "
-    r"(?P<host>\S+) (?P<program>[^\s\[:]+)(?:\[(?P<pid>[0-9]+)\])?: "
-    r"(?P<message>.*)"
+_ACCESS_FIELDS = (
+    "host", "ident", "user", "time", "time_text", "method", "path",
+    "protocol", "status", "size", "referer", "agent",
 )
 
-_LEVELED_RE = re.compile(
-    r"(?P<time>[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}:[0-9]{2}"
-    r"(?:[.,][0-9]+)?(?:Z|[+-][0-9]{2}:?[0-9]{2})?)\s+"
-    r"\[?(?P<level>TRACE|DEBUG|INFO|NOTICE|WARN|WARNING|ERROR|SEVERE|FATAL|CRITICAL)\]?\s+"
-    r"(?P<message>.*)"
+_SYSLOG = re.compile(
+    r'(?P<time>[A-Z][a-z]{2} [ 0-9][0-9] [0-9]{2}:[0-9]{2}:[0-9]{2}) '
+    r'(?P<host>\S+) (?P<program>[^\s\[:]+)(?:\[(?P<pid>[0-9]+)\])?: '
+    r'(?P<message>.*)'
+)
+
+_LEVELED = re.compile(
+    r'(?P<time>[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}:[0-9]{2}'
+    r'(?:[.,][0-9]+)?(?:Z|[+-][0-9]{2}:?[0-9]{2})?)\s+'
+    r'\[?(?P<level>TRACE|DEBUG|INFO|NOTICE|WARN|WARNING|ERROR|SEVERE|FATAL|CRITICAL)\]?\s+'
+    r'(?P<message>.*)'
 )
 
 _LOGFMT_PAIR = (
-    r'(?P<key>[A-Za-z_][A-Za-z0-9_.-]*)='
-    r'(?:"(?P<quoted>(?:[^"\\]|\\.)*)"(?=\s|$)|(?P<bare>\S*))'
+    r'([A-Za-z_][A-Za-z0-9_.-]*)=("((?:[^"\\]|\\.)*)"|\S*)(?=\s|$)'
 )
-_LOGFMT_PAIR_RE = re.compile(_LOGFMT_PAIR)
-_LOGFMT_LINE_RE = re.compile(
-    _LOGFMT_PAIR.replace("?P<key>", "?:")
-    .replace("?P<quoted>", "?:")
-    .replace("?P<bare>", "?:")
+_LOGFMT_LINE = re.compile(
+    r'[A-Za-z_][A-Za-z0-9_.-]*=(?:"(?:[^"\\]|\\.)*"|\S*)(?=\s|$)'
+    r'(?:\s+[A-Za-z_][A-Za-z0-9_.-]*=(?:"(?:[^"\\]|\\.)*"|\S*)(?=\s|$))+'
 )
-_LOGFMT_LINE_RE = re.compile(
-    "{pair}(?:\\s+{pair})+".format(pattern="", pair=_LOGFMT_LINE_RE.pattern)
+_LOGFMT_PAIRS = re.compile(_LOGFMT_PAIR)
+_LOGFMT_ESCAPE = re.compile(r'\\(["\\])')
+
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun",
+           "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+_ACCESS_TIME = re.compile(
+    r'(?P<d>[0-9]{2})/(?P<mon>' + "|".join(_MONTHS) + r')/(?P<y>[0-9]{4}):'
+    r'(?P<h>[0-9]{2}):(?P<mi>[0-9]{2}):(?P<s>[0-9]{2}) '
+    r'(?P<sign>[+-])(?P<oh>[0-9]{2})(?P<om>[0-9]{2})'
 )
-_UNESCAPE_RE = re.compile(r'\\(["\\])')
+_LEVELED_TIME = re.compile(
+    r'(?P<base>(?P<y>[0-9]{4})-(?P<mo>[0-9]{2})-(?P<d>[0-9]{2})[T ]'
+    r'(?P<h>[0-9]{2}):(?P<mi>[0-9]{2}):(?P<s>[0-9]{2}))'
+    r'(?P<frac>[.,][0-9]+)?'
+    r'(?:(?P<z>Z)|(?P<sign>[+-])(?P<oh>[0-9]{2}):?(?P<om>[0-9]{2}))?'
+)
 
 
-def _match_access(text):
-    match = _ACCESS_RE.fullmatch(text)
-    if match is None:
+def _valid(y, mo, d, h, mi, s, oh, om):
+    try:
+        datetime.datetime(int(y), int(mo), int(d), int(h), int(mi), int(s))
+    except ValueError:
+        return False
+    return int(oh) <= 23 and int(om) <= 59
+
+
+def _access_time(text):
+    m = _ACCESS_TIME.fullmatch(text)
+    if m is None:
+        return text
+    mo = _MONTHS.index(m["mon"]) + 1
+    if not _valid(m["y"], mo, m["d"], m["h"], m["mi"], m["s"], m["oh"], m["om"]):
+        return text
+    return (f'{m["y"]}-{mo:02d}-{m["d"]}T{m["h"]}:{m["mi"]}:{m["s"]}'
+            f'{m["sign"]}{m["oh"]}:{m["om"]}')
+
+
+def _leveled_time(text):
+    m = _LEVELED_TIME.fullmatch(text)
+    if not _valid(m["y"], m["mo"], m["d"], m["h"], m["mi"], m["s"],
+                  m["oh"] or "00", m["om"] or "00"):
+        return text
+    zone = f'{m["sign"]}{m["oh"]}:{m["om"]}' if m["sign"] else (m["z"] or "")
+    return m["base"] + (m["frac"] or "").replace(",", ".") + zone
+
+
+def _parse_json(text):
+    if not text.startswith("{"):
+        return None
+    try:
+        return json.loads(text, parse_int=str, parse_float=str, parse_constant=str)
+    except ValueError:
+        return None
+
+
+def _parse_access(text):
+    m = _ACCESS.fullmatch(text)
+    if m is None:
+        return None
+    values = m.groupdict()
+    values["time_text"] = values["time"]
+    values["time"] = _access_time(values["time"])
+    return {k: (None if values[k] == "-" else values[k]) for k in _ACCESS_FIELDS}
+
+
+def _parse_syslog(text):
+    m = _SYSLOG.fullmatch(text)
+    if m is None:
+        return None
+    return m.groupdict()
+
+
+def _parse_leveled(text):
+    m = _LEVELED.fullmatch(text)
+    if m is None:
         return None
     return {
-        key: (None if value == "-" else value)
-        for key, value in match.groupdict().items()
+        "time": _leveled_time(m["time"]),
+        "time_text": m["time"],
+        "level": m["level"],
+        "message": m["message"],
     }
 
 
-def _match_syslog(text):
-    match = _SYSLOG_RE.fullmatch(text)
-    if match is None:
-        return None
-    return match.groupdict()
-
-
-def _match_leveled(text):
-    match = _LEVELED_RE.fullmatch(text)
-    if match is None:
-        return None
-    return match.groupdict()
-
-
-def _match_logfmt(text):
-    if _LOGFMT_LINE_RE.fullmatch(text) is None:
+def _parse_logfmt(text):
+    if _LOGFMT_LINE.fullmatch(text) is None:
         return None
     fields = {}
-    for match in _LOGFMT_PAIR_RE.finditer(text):
-        quoted = match.group("quoted")
-        if quoted is not None:
-            value = _UNESCAPE_RE.sub(r"\1", quoted)
+    for m in _LOGFMT_PAIRS.finditer(text):
+        if m.group(3) is None:
+            fields[m.group(1)] = m.group(2)
         else:
-            value = match.group("bare")
-        fields[match.group("key")] = value
+            fields[m.group(1)] = _LOGFMT_ESCAPE.sub(r"\1", m.group(3))
     return fields
 
 
-_FORMATS = (
-    ("json", _match_json),
-    ("access", _match_access),
-    ("syslog", _match_syslog),
-    ("leveled", _match_leveled),
-    ("logfmt", _match_logfmt),
+_PARSERS = (
+    ("json", _parse_json),
+    ("access", _parse_access),
+    ("syslog", _parse_syslog),
+    ("leveled", _parse_leveled),
+    ("logfmt", _parse_logfmt),
 )
-_MATCHERS = dict(_FORMATS)
 
 
-# --- reading ---------------------------------------------------------------
-
-
-def _non_blank_lines(handle):
-    """Yield (line number, line with trailing whitespace removed) per non-blank line."""
-    number = 0
-    for raw in handle:
-        number += 1
-        if raw.endswith(b"\n"):
-            raw = raw[:-1]
-        line = raw.decode("utf-8", errors="replace")
-        if number == 1 and line.startswith("\ufeff"):
-            line = line[1:]
-        if line.endswith("\r"):
-            line = line[:-1]
-        if not line.strip():
-            continue
-        yield number, line.rstrip()
+def _lines(f):
+    codec = "utf-8-sig"
+    for num, raw in enumerate(f, 1):
+        text = raw.decode(codec, errors="replace").rstrip()
+        codec = "utf-8"
+        if text:
+            yield num, text
 
 
 def _detect(sample):
-    best_name = None
-    best_count = -1
-    for name, matcher in _FORMATS:
-        count = sum(1 for text in sample if matcher(text) is not None)
+    best_name, best_parser, best_count = "lines", None, 0
+    for name, parser in _PARSERS:
+        count = sum(1 for _, text in sample if parser(text) is not None)
         if count > best_count:
-            best_name = name
-            best_count = count
-    if sample and best_count * 2 >= len(sample):
-        return best_name
-    return "lines"
-
-
-def _adder(fmt, records):
-    if fmt == "lines":
-
-        def add(number, text):
-            records.append({"log_line": str(number), "message": text})
-
-        return add
-
-    matcher = _MATCHERS[fmt]
-    target = "message" if fmt in ("syslog", "leveled") else "unparsed"
-
-    def add(number, text):
-        fields = matcher(text)
-        if fields is not None:
-            record = {"log_line": str(number)}
-            record.update(fields)
-            records.append(record)
-        elif records:
-            last = records[-1]
-            if target in last:
-                last[target] = last[target] + "\n" + text
-            else:
-                last[target] = text
-        else:
-            records.append({"log_line": str(number), target: text})
-
-    return add
+            best_name, best_parser, best_count = name, parser, count
+    if 0 < len(sample) <= best_count * 2:
+        return best_name, best_parser
+    return "lines", None
 
 
 def read_log(path):
     try:
-        handle = open(path, "rb")
+        f = open(path, "rb")
     except OSError as exc:
-        raise LogReadError(f"cannot open log file: {path}") from exc
-    with handle:
-        lines = _non_blank_lines(handle)
-        sample = []
-        for item in lines:
-            sample.append(item)
-            if len(sample) >= _SAMPLE_SIZE:
-                break
-        fmt = _detect([text for _, text in sample])
-        records = []
-        add = _adder(fmt, records)
-        for number, text in sample:
-            add(number, text)
-        for number, text in lines:
-            add(number, text)
+        raise LogReadError(str(exc)) from exc
+    records = []
+    with f:
+        lines = _lines(f)
+        sample = list(itertools.islice(lines, _SAMPLE_SIZE))
+        fmt, parser = _detect(sample)
+        stream = itertools.chain(sample, lines)
+        if parser is None:
+            for num, text in stream:
+                records.append({"log_line": str(num), "message": text})
+            return LogRead(format=fmt, records=records)
+        field = "message" if fmt in ("syslog", "leveled") else "unparsed"
+        joined = False
+        for num, text in stream:
+            fields = parser(text)
+            if fields is not None:
+                record = {"log_line": str(num)}
+                record.update((k, v) for k, v in fields.items() if k != "log_line")
+                records.append(record)
+                joined = False
+            elif not records:
+                records.append({"log_line": str(num), field: text})
+                joined = True
+            elif joined or field == "message":
+                records[-1][field] += "\n" + text
+            else:
+                records[-1][field] = text
+                joined = True
     return LogRead(format=fmt, records=records)
