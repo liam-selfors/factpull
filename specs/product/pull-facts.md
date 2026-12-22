@@ -59,6 +59,10 @@ Given a workspace whose config sets the model provider to "none" and whose
   column naming "Acme Corp", and "note.vtt", a WebVTT transcript with one
   cue that mentions neither company
   And no reader, pipeline or party component is replaced by a fake
+  And the real dmt command: the file "dmt" in the folder of the running
+  Python interpreter (os.path.dirname(sys.executable), links not
+  resolved), named by FACTPULL_DMT; when it is missing the test fails, it
+  is not skipped, and no fake dmt is written
 When "factpull build" runs
 Then it exits 0 and the "party" table holds exactly one "organization" row
   for the two names, with 2 members
