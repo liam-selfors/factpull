@@ -15,7 +15,7 @@ Given a workspace w2 whose <w2>/exports/dbt holds sources/main.yml ("old\n") and
   ("old\n") and no manifest, and FAKE_DBT_FILES "sources/main.yml"
 When main(["export", "dbt", "--workspace", w2]) is called
 Then it returns 0, stdout is
-  "Wrote <w2>/exports/dbt\nNot removed models/main/stg_gone.sql: written before Factpull kept a manifest\n",
+  "Wrote <w2>/exports/dbt\nNot removed models/main/stg_gone.sql: no manifest yet to tell whether Factpull wrote it\n",
   <w2>/exports/dbt/sources/main.yml holds "generated sources/main.yml\n",
   models/main/stg_gone.sql still holds "old\n", and the manifest lists only sources/main.yml
 

@@ -95,7 +95,7 @@ person then changed is not Factpull's any more.
    copied, keys sorted, `indent=2`, and a final newline.
 6. Print to stdout, in this order: `Wrote <out>`; `Kept <path>: changed
    since Factpull wrote it` for each file step 4 kept, sorted by path;
-   `Not removed <path>: written before Factpull kept a manifest` for
+   `Not removed <path>: no manifest yet to tell whether Factpull wrote it` for
    each file step 4 found not removed, sorted by path; and, when step 4 deleted any file, `Removed <n> file(s) no longer
    exported: <paths>` (sorted, joined by `, `). Return 0.
 
