@@ -14,6 +14,7 @@ When main(["export", "erd", "--format", "dbml", "--out", "out/d.dbml", "--worksp
 Then it returns 0 and the dmt log's last line is "erd export --format dbml --out <c>/out/d.dbml"
 
 When main(["export", "dbt", "--contracts", "--workspace", w]) is called
-Then it returns 0, stdout is "Wrote <w>/exports/dbt\n", and the dmt log's last line is
-  "dbt export --out <w>/exports/dbt --overwrite --contracts"
+Then it returns 0, stdout is "Wrote <w>/exports/dbt\n", the dmt log's last line is
+  "dbt export --out " followed by a directory that no longer exists and " --contracts",
+  and <w>/exports/dbt/sources/main.yml holds "generated sources/main.yml\n"
 ```
