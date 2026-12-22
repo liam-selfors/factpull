@@ -10,7 +10,7 @@ class LogReadError(Exception)
 
 `LogRead` is a dataclass (`eq=True`) defined in this module, with the
 fields of `interface/data/LogRead.md` (`format: str`, `records:
-list[dict]`), built by keyword. `read_log` raises `LogReadError` only
+list[dict]`, `written: list[dict]`), built by keyword. `read_log` raises `LogReadError` only
 when the file cannot be opened.
 
 ## Lines
@@ -29,9 +29,9 @@ Each format matches one line at a time. Matching uses Python's `re` with
 | Format | A line matches when | Fields, in this order |
 | --- | --- | --- |
 | `json` | it starts with `{` and parses with `json.loads` (with `parse_int`, `parse_float` and `parse_constant` returning the literal text) into a `dict` | the parsed object's keys, in order |
-| `access` | `(?P<host>\S+) (?P<ident>\S+) (?P<user>\S+) \[(?P<time>[^\]]+)\] "(?P<method>[A-Z]+) (?P<path>\S+)(?: (?P<protocol>[^"]*))?" (?P<status>\d{3}) (?P<size>\d+\|-)(?: "(?P<referer>[^"]*)" "(?P<agent>[^"]*)")?` | `host`, `ident`, `user`, `time`, `time_text`, `method`, `path`, `protocol`, `status`, `size`, `referer`, `agent` |
+| `access` | `(?P<host>\S+) (?P<ident>\S+) (?P<user>\S+) \[(?P<time>[^\]]+)\] "(?P<method>[A-Z]+) (?P<path>\S+)(?: (?P<protocol>[^"]*))?" (?P<status>\d{3}) (?P<size>\d+\|-)(?: "(?P<referer>[^"]*)" "(?P<agent>[^"]*)")?` | `host`, `ident`, `user`, `time`, `method`, `path`, `protocol`, `status`, `size`, `referer`, `agent` |
 | `syslog` | `(?P<time>[A-Z][a-z]{2} [ 0-9][0-9] [0-9]{2}:[0-9]{2}:[0-9]{2}) (?P<host>\S+) (?P<program>[^\s\[:]+)(?:\[(?P<pid>[0-9]+)\])?: (?P<message>.*)` | `time`, `host`, `program`, `pid`, `message` |
-| `leveled` | `(?P<time>[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}:[0-9]{2}(?:[.,][0-9]+)?(?:Z\|[+-][0-9]{2}:?[0-9]{2})?)\s+\[?(?P<level>TRACE\|DEBUG\|INFO\|NOTICE\|WARN\|WARNING\|ERROR\|SEVERE\|FATAL\|CRITICAL)\]?\s+(?P<message>.*)` | `time`, `time_text`, `level`, `message` |
+| `leveled` | `(?P<time>[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}:[0-9]{2}(?:[.,][0-9]+)?(?:Z\|[+-][0-9]{2}:?[0-9]{2})?)\s+\[?(?P<level>TRACE\|DEBUG\|INFO\|NOTICE\|WARN\|WARNING\|ERROR\|SEVERE\|FATAL\|CRITICAL)\]?\s+(?P<message>.*)` | `time`, `level`, `message` |
 | `logfmt` | the whole line is two or more pairs `key=value` separated by runs of whitespace, `key` matching `[A-Za-z_][A-Za-z0-9_.-]*` and `value` either `"` … `"` (inside, `\"` is `"` and `\\` is `\`) or a run of non-whitespace characters, possibly empty | the keys in line order; a repeated key keeps its first position and its last value |
 
 (`\|` in the table is a literal `|` in the pattern.) In `access`, a field
@@ -41,8 +41,7 @@ take part is `None`.
 ## Times
 
 In `access` and `leveled`, `time` is written in ISO 8601 form, so the
-table profiler types it as a timestamp, and `time_text` keeps the time
-exactly as the line wrote it, for provenance:
+table profiler types it as a timestamp:
 
 - `access`: `DD/Mon/YYYY:HH:MM:SS ±HHMM`, `Mon` one of `Jan` … `Dec`,
   becomes `YYYY-MM-DDTHH:MM:SS±HH:MM` (`10/Oct/2000:13:55:36 -0700` is
@@ -54,6 +53,12 @@ exactly as the line wrote it, for provenance:
 A time that does not have that shape, or is not a valid date-time (a
 valid calendar date, hour 00–23, minute and second 00–59, offset hour
 00–23 and minute 00–59), stays as written in `time` too.
+
+`written` has one `dict` per record, at the same index: for each field
+whose value in the record is not the text the line wrote, the field name
+and that text (`{"time": "10/Oct/2000:13:55:36 -0700"}`); `{}` when every
+value is as written. It is not part of the record, so it is never loaded
+as a column; it lets provenance quote the line.
 
 `syslog` times stay as written. They have no year and no zone, and a
 build must produce the same rows from the same file, so neither the

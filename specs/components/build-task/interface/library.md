@@ -116,7 +116,11 @@ text; `confidence` `1.0`. For a table from a tree source, `location` is
 `pointer <p>`, `<p>` the cell's pointer in the `FlatTable`
 (`pointer /data/0/items/1/sku`). For the first table of a log source,
 `location` is instead `line <n>, field <source_name>`, `<n>` the row's
-`log_line` cell (`line 12, field message`); its other tables use
+`log_line` cell (`line 12, field message`), and `quote` is the text the
+line wrote when log-reader changed the value: row `i`'s entry in the
+`LogRead`'s `written` (`written[i]`) under the column's name, when it
+has one, else the cell text (`quote` `30/Mar/2001:09:19:58 -0600` for a
+`time` cell `2001-03-30T09:19:58-06:00`); its other tables use
 `pointer <p>`.
 
 ## Output
