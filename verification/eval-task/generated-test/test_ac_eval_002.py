@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:c25298ec23ff1757a210a1f30dd2bc2de419bd0c2705ad2c00f8f9de283bae06
+# hotdocs-criterion: sha256:ddd6891628c00db704b8297f1f736a8a603f5add9718081cd2cf01eeb6b63a2c
 import duckdb
 
 import eval_task
@@ -29,17 +29,18 @@ def make_db(path):
             "CREATE TABLE main.fact (entity_type VARCHAR, entity_name VARCHAR, "
             "kind VARCHAR, attribute VARCHAR, value VARCHAR, source_id VARCHAR)"
         )
-        rows = [
-            ("decision", "plastic case", "entity", None, None, "sources/a.vtt"),
-            ("decision", "Plastic case", "attribute", "material", "plastic", "sources/a.vtt"),
-            ("decision", "Regular chip", "entity", None, None, "sources/a.vtt"),
-            ("decision", "Regular chip", "relationship", None, None, "sources/a.vtt"),
-            ("decision", "Advanced chip", "entity", None, None, "sources/a.vtt"),
-            ("person", "Bob", "entity", None, None, "sources/b.mbox"),
-            ("decision", "Rating of 5", "entity", None, None, "sources/a.vtt"),
-        ]
-        for row in rows:
-            con.execute("INSERT INTO main.fact VALUES (?, ?, ?, ?, ?, ?)", list(row))
+        con.executemany(
+            "INSERT INTO main.fact VALUES (?, ?, ?, ?, ?, ?)",
+            [
+                ("decision", "plastic case", "entity", None, None, "sources/a.vtt"),
+                ("decision", "Plastic case", "attribute", "material", "plastic", "sources/a.vtt"),
+                ("decision", "Regular chip", "entity", None, None, "sources/a.vtt"),
+                ("decision", "Regular chip", "relationship", None, None, "sources/a.vtt"),
+                ("decision", "Advanced chip", "entity", None, None, "sources/a.vtt"),
+                ("person", "Bob", "entity", None, None, "sources/b.mbox"),
+                ("decision", "Rating of 5", "entity", None, None, "sources/a.vtt"),
+            ],
+        )
         con.execute(
             "CREATE TABLE main.entity_link (from_entity_key BIGINT, relation VARCHAR, "
             "to_entity_key BIGINT)"
@@ -49,36 +50,43 @@ def make_db(path):
         con.close()
 
 
-def make_key():
-    return {
-        "expected": [
-            {"id": "e1", "source": "sources/a.vtt", "types": ["decision"],
-             "all": [["plastic"], ["material"]]},
-            {"id": "e2", "source": "sources/a.vtt", "types": ["decision"],
-             "all": [["regular"]],
-             "link": {"relation": "supersedes", "all": [["ADVANCED"]]}},
-            {"id": "e3", "source": "sources/a.vtt", "types": ["decision"],
-             "all": [["rubber"]]},
-            {"id": "e4", "source": "sources/c.pdf", "types": ["*"], "all": [["x"]]},
-            {"id": "e5", "types": ["person"], "all": [["bob"]]},
-        ],
-        "noise": [
-            {"id": "n1", "types": ["decision"], "any": ["rating"]},
-            {"id": "n2", "types": ["person"], "any": [""], "single_word": True},
-            {"id": "n3", "types": ["decision"], "any": ["cas"]},
-        ],
-        "complete": [
-            {"source": "sources/a.vtt", "types": ["decision"]},
-            {"source": "sources/c.pdf", "types": ["*"]},
-        ],
-    }
+def make_empty_db(path):
+    con = duckdb.connect(str(path))
+    try:
+        con.execute("CREATE TABLE main.t (x INTEGER)")
+    finally:
+        con.close()
+
+
+KEY = {
+    "expected": [
+        {"id": "e1", "source": "sources/a.vtt", "types": ["decision"],
+         "all": [["plastic"], ["material"]]},
+        {"id": "e2", "source": "sources/a.vtt", "types": ["decision"],
+         "all": [["regular"]],
+         "link": {"relation": "supersedes", "all": [["ADVANCED"]]}},
+        {"id": "e3", "source": "sources/a.vtt", "types": ["decision"],
+         "all": [["rubber"]]},
+        {"id": "e4", "source": "sources/c.pdf", "types": ["*"], "all": [["x"]]},
+        {"id": "e5", "types": ["person"], "all": [["bob"]]},
+    ],
+    "noise": [
+        {"id": "n1", "types": ["decision"], "any": ["rating"]},
+        {"id": "n2", "types": ["person"], "any": [""], "single_word": True},
+        {"id": "n3", "types": ["decision"], "any": ["cas"]},
+    ],
+    "complete": [
+        {"source": "sources/a.vtt", "types": ["decision"]},
+        {"source": "sources/c.pdf", "types": ["*"]},
+    ],
+}
 
 
 def test_score_extraction_full(tmp_path):
     db = tmp_path / "db.duckdb"
     make_db(db)
     result = eval_task.score_extraction(
-        str(db), [make_key()], ["sources/a.vtt", "sources/b.mbox"]
+        str(db), [KEY], ["sources/a.vtt", "sources/b.mbox"]
     )
     expected = {
         "expected": 4,
@@ -116,12 +124,8 @@ def test_score_extraction_empty_key(tmp_path):
 
 def test_score_extraction_missing_tables(tmp_path):
     empty = tmp_path / "empty.duckdb"
-    con = duckdb.connect(str(empty))
-    try:
-        con.execute("CREATE TABLE main.t (x INTEGER)")
-    finally:
-        con.close()
-    result = eval_task.score_extraction(str(empty), [make_key()], ["sources/a.vtt"])
+    make_empty_db(empty)
+    result = eval_task.score_extraction(str(empty), [KEY], ["sources/a.vtt"])
     assert field(result, "found") == 0
     assert field(result, "facts") == 0
     assert field(result, "entities") == 0
