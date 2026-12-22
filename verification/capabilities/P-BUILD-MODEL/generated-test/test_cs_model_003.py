@@ -1,5 +1,4 @@
-# hotdocs-criterion: sha256:0a0d22868e7a1c0f6165fa63d5edbf272b6c9b8aed30907a3b1849f13823d602
-import json
+# hotdocs-criterion: sha256:6ac036bf738d3deedcd943fda539343abe598f9f6c76239dff397c19601196ab
 import os
 import socket
 import subprocess
@@ -10,7 +9,22 @@ from pathlib import Path
 import build_task
 
 
-PASSWORD = "p'w\"d\\x#y:z{{ x }}end"
+PASSWORD = "a'b\"c\\d#e:f{{ x }}"
+
+
+def _real_dmt():
+    path = os.path.join(os.path.dirname(sys.executable), "dmt")
+    assert os.path.isfile(path), "real dmt command not found at " + path
+    assert os.access(path, os.X_OK), "real dmt command not executable at " + path
+    return path
+
+
+def _closed_port():
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
 
 
 def _tool_root():
@@ -18,58 +32,51 @@ def _tool_root():
     return str(gen.parent)
 
 
-def _real_dmt():
-    dmt = os.path.join(os.path.dirname(sys.executable), "dmt")
-    assert os.path.isfile(dmt), "real dmt not found at " + dmt
-    assert os.access(dmt, os.X_OK), "real dmt at " + dmt + " is not executable"
-    return dmt
+def _toml_str(value):
+    out = '"'
+    for ch in value:
+        if ch == "\\":
+            out += "\\\\"
+        elif ch == '"':
+            out += '\\"'
+        else:
+            out += ch
+    return out + '"'
 
 
-def _closed_port():
-    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    try:
-        s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
-    finally:
-        s.close()
-    return port
-
-
-def test_cs_model_003_postgres_password_template_compiles_and_plan_stops_at_connection(
+def test_cs_model_003_real_dmt_accepts_postgres_project_and_fails_only_at_connection(
     tmp_path, monkeypatch, capsys
 ):
     dmt = _real_dmt()
     monkeypatch.setenv("FACTPULL_DMT", dmt)
     monkeypatch.delenv("FACTPULL_PG_PASSWORD", raising=False)
 
-    # The password holds every character the criterion asks for.
-    for ch in ("'", '"', "\\", "#", ":", "{{ x }}"):
-        assert ch in PASSWORD
-
     port = _closed_port()
     encoded = urllib.parse.quote(PASSWORD, safe="")
-    url = (
+    postgres_url = (
         "postgresql://factpull:" + encoded + "@127.0.0.1:" + str(port) + "/factpull"
     )
 
     ws = tmp_path / "ws"
     (ws / "sources").mkdir(parents=True)
     (ws / "sources" / "customers.csv").write_text(
-        "customer_id,name\n1,Ada\n2,Grace\n3,Linus\n", encoding="utf-8"
+        "customer_id,name\n1,Ann\n2,Bob\n3,Cy\n", encoding="utf-8"
     )
     toml = (
-        "[model]\n"
+        "[sources]\n"
+        + "paths = [\"sources\"]\n"
+        + "\n[model]\n"
         + "provider = \"none\"\n"
-        + "\n"
-        + "[output]\n"
+        + "\n[output]\n"
         + "target = \"postgres\"\n"
         + "postgres_url = "
-        + json.dumps(url)
+        + _toml_str(postgres_url)
         + "\n"
     )
     (ws / "factpull.toml").write_text(toml, encoding="utf-8")
-
     monkeypatch.chdir(ws)
+
+    capsys.readouterr()
     code = build_task.main(["build", "--workspace", str(ws)], repo_root=_tool_root())
     captured = capsys.readouterr()
 
@@ -79,6 +86,7 @@ def test_cs_model_003_postgres_password_template_compiles_and_plan_stops_at_conn
 
     model_dir = ws / "model"
     assert (model_dir / "dmt_project.yml").is_file()
+    assert (model_dir / "profiles.yml").is_file()
 
     env_with = dict(os.environ)
     env_with["FACTPULL_PG_PASSWORD"] = PASSWORD
