@@ -3,7 +3,7 @@ id: comp-build-task
 title: Build Task
 status: draft
 owners: [factpull]
-depends_on: [comp-fp-config, comp-source-discovery, comp-table-ingest, comp-table-modeler, comp-dmt-writer, comp-dmt-runner, comp-record-loader, comp-conversation-pipeline, comp-party-resolver]
+depends_on: [comp-fp-config, comp-source-discovery, comp-table-ingest, comp-table-modeler, comp-dmt-writer, comp-dmt-runner, comp-record-loader, comp-conversation-pipeline, comp-party-resolver, comp-fact-ledger, comp-history-store]
 realizes: [P-BUILD-MODEL]
 sealed: false
 ---
@@ -66,3 +66,4 @@ None.
 - A workspace of only tables resolves parties without a model call (2026-12-23).
 - Reading, profiling and the table entities' rows and provenance moved to table-ingest, unchanged in behavior (2026-12-23).
 - A ledger or claim registry that cannot be read stops the build with its message (2026-12-23).
+- History (2026-12-23, D8): step 2c refuses a history it cannot read; step 9b records the build in history-store before build.json; build.json keeps whether it did.

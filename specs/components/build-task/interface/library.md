@@ -75,6 +75,12 @@ dependency is reached through dependency loading with `repo_root`. The
    did not create: <objects>` to stdout and go on; the swap in step 9a
    replaces the file, so they are gone after it, and a build that fails
    before step 9 leaves them as they were. PostgreSQL is not checked (D4).
+2c. History check, when `config.output.history` is true: `history-store`
+   `check(config.output.target, config.output.duckdb_path,
+   config.output.postgres_url)`. A `HistoryError` prints `factpull:
+   <message>` to stderr and returns 3, before any other step, so nothing
+   is changed. The build's *start time* is
+   `datetime.datetime.now(datetime.timezone.utc)`, taken before step 2c.
 3. Tables: `table-ingest` `read_tables(<the table, tree and log
    sources>)`, the build's *table set*; its tables, in its order, are
    the tables of the build.
@@ -167,9 +173,29 @@ dependency is reached through dependency loading with `repo_root`. The
    When any step before 9, or `carry_audit`, fails, `<next>` and `<next>.wal` are removed,
    the previous database is untouched, and the project is put back, as
    "Project on failure" states.
+9b. History, when `config.output.history` is true and dmt's test result
+   is `ok`, after step 9a: `history-store` `record(config.output.target,
+   config.output.duckdb_path, config.output.postgres_url,
+   <project_dir>/models/factpull.yml, info)` with `info` a `BuildInfo`:
+   `built_at` the start time; `factpull` the factpull version (step 2a);
+   `config_sha256` as in step 2a; `table_sources_changed` and
+   `other_sources_changed` whether `compare(sources, <state.json>)` (an
+   absent `state.json` read as no earlier sources) has any `new`,
+   `changed` or `removed` source that is a table, tree or log source
+   (step 2), or any other source, respectively; `ledger_runs` and
+   `ledger_events` the number of `runs` and `events` of `fact-ledger`
+   `read(<workspace>/.factpull/ledger)` (both 0 when that folder does not
+   exist); `table_entities` the names of the table model's entity types
+   (step 5); `previous_history` the `history` value of the existing
+   `build.json` when it is a JSON object whose `history` is a boolean,
+   else `None`. A `HistoryError` (including `HistoryCheckError`) prints
+   `factpull: <message>` and then `factpull: the database was built;
+   set history = false under [output] to build without history` to
+   stderr and returns 1, without step 10.
 10. State: `source-discovery` `save_state(sources, <workspace>/.factpull/state.json)`
     with every discovered source, then write `<workspace>/.factpull/build.json`
-    as `json.dumps({"config_sha256": ..., "factpull": ..., "ledger_sha256":
+    as `json.dumps({"config_sha256": ..., "factpull": ..., "history":
+    <true when step 9b recorded this build, else false>, "ledger_sha256":
     <the ledger hash, computed after this build's own ledger writes>},
     indent=2,
     sort_keys=True) + "\n"`. Neither is written when an earlier step
@@ -215,6 +241,9 @@ stdout, one line each, in this order:
 - `Loaded <n> rows into <entity>` per entity, in model order
 - dmt's test output, as dmt printed it
 - `Build complete` when the dmt test result is `ok`, else `Build finished with failing tests`.
+- `History: <v> new version(s), <d> deleted, in <t> table(s) -> <location>`,
+  from step 9b's `HistoryResult` (`<t>` the length of its `tables`),
+  only when step 9b recorded the build, printed after it
 
 Each line is printed as soon as the step it reports is done (the
 `Read` lines after step 5a, before step 6; `Model:` after step 6;
@@ -239,7 +268,7 @@ last line on stderr. 3 for a configuration,
 discovery, table-, tree- or log-reading error (`table-ingest`
 `READ_ERRORS`), `dmt` not found, a bad argument, or
 other objects in the DuckDB file without `--replace` (step 2b, which
-prints its own two lines):
+prints its own two lines), or a history step 2c refuses:
 print `factpull: <message>` to stderr (for a bad argument `<x>`: `factpull:
 bad argument: <x>; usage: factpull build [--workspace DIR] [--force]
 [--replace]`). When no table, tree, log or conversation source exists, print
@@ -258,7 +287,8 @@ DuckDB types as `string` → `VARCHAR`, `bigint` → `BIGINT`,
 `decimal(p,s)` → `DECIMAL(p,s)`, `timestamp_tz` → `TIMESTAMPTZ`.
 
 Tests make a workspace with a `factpull.toml` whose `[output]` sets
-`duckdb_path` inside `tmp_path`, and a fake `dmt`: an executable script in
+`duckdb_path` inside `tmp_path` and `history = false` (unless a
+criterion turns history on), and a fake `dmt`: an executable script in
 `tmp_path`, named by `FACTPULL_DMT`, that appends its first argument to a
 log file and exits 0, printing `Tests: 1 passed, 0 failed, 0 errored` for
 `test`, unless a criterion says otherwise. A fake `dmt` creates no table
@@ -271,8 +301,8 @@ that `profiles.yml` in its working directory gives, the way a real
 `dmt apply` creates the tables in the next database. Criteria that read
 rows back read them from `duckdb_path`.
 
-A criterion may replace `record-loader`'s `empty_tables` or `load` with
-a stub recording its calls, patched with `monkeypatch.setattr` on the
+A criterion may replace `record-loader`'s `empty_tables` or `load`, or
+`history-store`'s `record`, with a stub recording its calls, patched with `monkeypatch.setattr` on the
 module dependency loading gives for the build's `repo_root`. A fake `dmt`
 that *refuses once* copies `<tmp_path>/refused.json`, while it exists,
 to `target/plan.json` on `plan`, deletes it and exits 2; other `plan`s
