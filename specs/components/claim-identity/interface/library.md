@@ -90,7 +90,13 @@ records. It never rewrites a line.
 When the file's last line has no `\n` at its end, or is not a JSON
 object holding the five fields (a build killed while writing), the file
 is truncated to the end of the line before it, and that line's
-observation is pending again. Any other line that is blank or is not
+observation is pending again. Then, when the run of the last record
+(the `run_id` of its observation in the ledger) has an observation with
+no record, that run is incomplete: a build was killed while writing its
+records, and no later build can have used them. The file is truncated
+to the end of the last line whose record is not of that run, so all of
+that run's observations are pending again and the run is assigned as a
+whole, exactly as it would have been without the cut. Any other line that is blank or is not
 such a JSON object raises `RegistryError` with the message `cannot read
 <path> line <n>: not a claim record; restore it from a backup or remove
 the file to number the claims afresh`, `<n>` 1-based, and the file is
