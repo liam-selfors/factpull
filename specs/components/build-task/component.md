@@ -3,7 +3,7 @@ id: comp-build-task
 title: Build Task
 status: draft
 owners: [factpull]
-depends_on: [comp-fp-config, comp-source-discovery, comp-tabular-reader, comp-tree-reader, comp-tree-flattener, comp-log-reader, comp-table-profiler, comp-table-modeler, comp-dmt-writer, comp-dmt-runner, comp-record-loader, comp-conversation-pipeline, comp-party-resolver]
+depends_on: [comp-fp-config, comp-source-discovery, comp-table-ingest, comp-table-modeler, comp-dmt-writer, comp-dmt-runner, comp-record-loader, comp-conversation-pipeline, comp-party-resolver]
 realizes: [P-BUILD-MODEL]
 sealed: false
 ---
@@ -16,7 +16,7 @@ The `factpull build` verb: reads every table, JSON, XML and log source in a work
 
 ## Scope
 
-**In scope:** the pipeline order, the rows and provenance it loads, its output and exit codes. **Out of scope:** plain text that is not a conversation or document (a later version).
+**In scope:** the pipeline order, what it loads, its output and exit codes. **Out of scope:** plain text that is not a conversation or document (a later version).
 
 ## Definitions
 
@@ -64,3 +64,4 @@ None.
 - A failed build puts the previous project back, so exports describe the database (2026-12-21).
 - A DuckDB build stops and lists objects Factpull did not create; `--replace` drops them (D7, 2026-12-22).
 - A workspace of only tables resolves parties without a model call (2026-12-23).
+- Reading, profiling and the table entities' rows and provenance moved to table-ingest, unchanged in behavior (2026-12-23).

@@ -75,21 +75,10 @@ dependency is reached through dependency loading with `repo_root`. The
    did not create: <objects>` to stdout and go on; the swap in step 9a
    replaces the file, so they are gone after it, and a build that fails
    before step 9 leaves them as they were. PostgreSQL is not checked (D4).
-3. Tables: for a table source, `tabular-reader` `read_table(path)` for
-   `.csv` and `.tsv`; for `.xlsx`, `read_table(path, sheet)` for each
-   name of `list_sheets(path)`. For a tree source, `tree-flattener`
-   `flatten(tree-reader read_tree(path), <file name without its last
-   extension>)`; each `FlatTable` is a table with its `name`, `columns`
-   and `rows`, and its `pointers` give its provenance locations. For a
-   log source, `tree-flattener` `flatten(log-reader read_log(path).records,
-   <file name without its last extension>)`, the same way. Sources
-   are read in source-id order, a source's tables in the order its
-   reader returns them; this is the *table order*.
-4. Profiles: `table-profiler` `profile_table(table.name, source.source_id,
-   table.columns, table.rows)` per table, in table order. When a profile's name repeats an earlier one, `_2`, `_3`, … is
-   appended to it and the result passed through `table-profiler`
-   `shorten_name`. Then `find_relationships(profiles, rows_by_table)` with
-   each table's rows under its profile's name.
+3. Tables: `table-ingest` `read_tables(<the table, tree and log
+   sources>)`, the build's *table set*; its tables, in its order, are
+   the tables of the build.
+4. Profiles: the table set's `profiles` and `inclusions` (step 3).
 5. Model: `table-modeler` `build_model(profiles, inclusions)`.
 5a. Conversations, only when there is a conversation source:
    `conversation-pipeline` `build_conversations(conversation sources,
@@ -99,9 +88,7 @@ dependency is reached through dependency loading with `repo_root`. The
    min_confidence=config.extract.min_confidence, reserved=<the table
    model's entity names>, passes=config.extract.passes,
    ledger_dir=<workspace>/.factpull/ledger, now=<the current UTC time
-   as YYYY-MM-DDTHH:MM:SSZ>, tables=<one dict {"source_id", "entity",
-   "columns", "rows"} per table read in step 3, in step 4's order, with
-   "entity" its profile's name>)`. The ledger keeps every pass's
+   as YYYY-MM-DDTHH:MM:SSZ>, tables=<the table set's `tables`>)`. The ledger keeps every pass's
    observations across builds, so discrepancies are tracked over time. The model used from here on has the table
    model's entity types and relationships followed by the conversation
    model's; with no table source, only the conversation model's.
@@ -166,8 +153,9 @@ dependency is reached through dependency loading with `repo_root`. The
    transaction.
 8. Load: `record-loader` `load(target, <db path>, postgres_url, schema,
    batches)` with `schema` `main` for `duckdb` and `public` for
-   `postgres`, and one `RowBatch` per table entity, described below,
-   followed by the conversation pipeline's batches.
+   `postgres`, and `batches`: `table-ingest` `table_batches(<the table
+   model's entity types>, <the table set>)`, one per table entity,
+   followed by the conversation pipeline's or the parties' batches.
 9. Test: `run_dmt(project_dir, ["test"])`.
 9a. Swap, for `duckdb`, once step 9 has run (whether or not the tests
    pass): `record-loader` `carry_audit(config.output.duckdb_path,
@@ -200,33 +188,6 @@ ends, whether it was used or not.
 - `duckdb`: when any step from 6 to 8 fails, the project is put back.
 - `postgres`: when step 6 fails, or `compile` or `plan` in step 7 fails,
   the project is put back. Once `apply` has run, the new project stays.
-
-
-
-An entity's `RowBatch` has the entity's field names as `columns`, their
-types as `types`, and one row per table row: the table's cells in column
-order, preceded by the 1-based row number as text when the model gave the
-entity a surrogate key. For each non-`None` cell of a table column there
-is one `ProvenanceRow`, made lazily: the batch's `provenance` is a
-generator that yields them in row order, then column order, so the build
-never holds one object per cell. Each `ProvenanceRow` has `entity` the entity name; `entity_key` the row's
-primary key values joined by `|`; `field` the field name; `source_id` the
-table's source id; `location` `line <n>, column <source_name>` for delimited text and
-`row <n>, column <source_name> of sheet <sheet>` for Excel, `<n>` the
-row's entry in the table's `lines` (the file's own line or worksheet
-row, so skipped blank lines do not shift it); `quote` the cell
-text; `confidence` `1.0`. For a table from a tree source, `location` is
-`pointer <p>`, `<p>` the cell's pointer in the `FlatTable`
-(`pointer /data/0/items/1/sku`), or `document root` when that pointer is
-the empty string, the whole document (a generated key of a record that
-is the document itself). For the first table of a log source,
-`location` is instead `line <n>, field <source_name>`, `<n>` the row's
-`log_line` cell (`line 12, field message`), and `quote` is the text the
-line wrote when log-reader changed the value: row `i`'s entry in the
-`LogRead`'s `written` (`written[i]`) under the column's name, when it
-has one, else the cell text (`quote` `30/Mar/2001:09:19:58 -0600` for a
-`time` cell `2001-03-30T09:19:58-06:00`); its other tables use
-`pointer <p>`, likewise.
 
 ## Output
 
@@ -275,8 +236,8 @@ indented by two spaces, so dmt's reason is shown (for a load failure,
 the tables and the second `plan`, `apply` or the load then fails, or `dmt` is not found,
 `factpull: the tables are empty until the next successful build` is the
 last line on stderr. 3 for a configuration,
-discovery, table-reading, tree-reading (`TreeReadError`) or
-log-reading (`LogReadError`) error, `dmt` not found, a bad argument, or
+discovery, table-, tree- or log-reading error (`table-ingest`
+`READ_ERRORS`), `dmt` not found, a bad argument, or
 other objects in the DuckDB file without `--replace` (step 2b, which
 prints its own two lines):
 print `factpull: <message>` to stderr. When no table, tree, log or conversation source exists, print

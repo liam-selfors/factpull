@@ -1,3 +1,3 @@
 # R-BUILD-002
 
-**R-BUILD-002** — The rows and provenance rows passed to `load` MUST be built, provenance lazily through a generator, exactly as the interface's "Rows and provenance" section states, including the surrogate row number, the Excel sheet suffix the `pointer <p>` location of tree tables and the `line <n>, field <f>` location of log tables.
+**R-BUILD-002** — The batches passed to `load` MUST be `table-ingest`'s `table_batches` for the table model's entity types and the build's table set, followed by the conversation pipeline's or the parties' batches, as the interface's step 8 states, so a table entity's rows and provenance rows are those `table-ingest` states.
