@@ -1,29 +1,8 @@
-# hotdocs-criterion: sha256:21339e7137addcb8acbfeb1296561e954a5d8ca2e744471a91cf2ef6b63e62ea
-import copy
+# hotdocs-criterion: sha256:54eb1c47d7f596a0babb6d166f0a57b07ea90efe66fd2421a0719d954e17fe51
 import os
 import types
 
 import conversation_pipeline
-
-
-REPLY = {
-    "facts": [
-        {
-            "kind": "entity",
-            "entity_type": "action_item",
-            "entity_name": "Prepare plan",
-            "quote": "Fred owns the plan",
-            "confidence": 0.9,
-        },
-        {
-            "kind": "entity",
-            "entity_type": "risk",
-            "entity_name": "x",
-            "quote": "not there",
-            "confidence": 0.9,
-        },
-    ]
-}
 
 
 def field(value, name):
@@ -31,37 +10,45 @@ def field(value, name):
 
 
 def test_ac_cpipe_003_dependencies_fall_back_to_tool_root(tmp_path):
-    work = tmp_path / "work"
-    src_dir = work / "sources"
+    workspace = tmp_path / "w"
+    src_dir = workspace / "sources"
     src_dir.mkdir(parents=True)
 
-    vtt = src_dir / "b.vtt"
-    vtt.write_bytes(
-        "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Ada>Fred owns the plan.\n".encode("utf-8")
+    vtt_path = src_dir / "b.vtt"
+    vtt_path.write_text(
+        "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Ada>Fred owns the plan.\n",
+        encoding="utf-8",
     )
-    csv = src_dir / "a.csv"
-    csv.write_bytes(b"id,name\n1,Ada\n")
-    bad_zip = src_dir / "c.zip"
-    bad_zip.write_bytes(b"this is not a zip file")
+    csv_path = src_dir / "a.csv"
+    csv_path.write_text("id,name\n1,x\n", encoding="utf-8")
+    zip_path = src_dir / "c.zip"
+    zip_path.write_bytes(b"this is not a zip file")
 
     sources = [
-        types.SimpleNamespace(source_id="sources/b.vtt", path=str(vtt), media_type="text/vtt"),
-        types.SimpleNamespace(source_id="sources/a.csv", path=str(csv), media_type="text/csv"),
-        types.SimpleNamespace(
-            source_id="sources/c.zip", path=str(bad_zip), media_type="application/zip"
-        ),
+        types.SimpleNamespace(source_id="sources/b.vtt", path=str(vtt_path), media_type="text/vtt"),
+        types.SimpleNamespace(source_id="sources/a.csv", path=str(csv_path), media_type="text/csv"),
+        types.SimpleNamespace(source_id="sources/c.zip", path=str(zip_path), media_type="application/zip"),
     ]
-
-    calls = []
-
-    def stub(*args, **kwargs):
-        calls.append((args, kwargs))
-        return copy.deepcopy(REPLY)
 
     r = tmp_path / "r"
     r.mkdir()
+    assert not (r / "gen").exists()
     assert os.listdir(str(r)) == []
-    assert not os.path.isdir(os.path.join(str(r), "gen"))
+
+    calls = []
+
+    def stub(system, user, schema, *, model=None, cache_dir=None, **kwargs):
+        calls.append({"system": system, "user": user, "schema": schema,
+                      "model": model, "cache_dir": cache_dir})
+        required = schema.get("required", []) if isinstance(schema, dict) else []
+        if "links" in required:
+            return {"links": []}
+        return {"facts": [
+            {"kind": "entity", "entity_type": "action_item", "entity_name": "Prepare plan",
+             "quote": "Fred owns the plan", "confidence": 0.9},
+            {"kind": "entity", "entity_type": "risk", "entity_name": "x",
+             "quote": "not there", "confidence": 0.9},
+        ]}
 
     result = conversation_pipeline.build_conversations(
         sources, model="m", call=stub, repo_root=str(r)
@@ -69,3 +56,8 @@ def test_ac_cpipe_003_dependencies_fall_back_to_tool_root(tmp_path):
 
     assert field(result, "facts") == 1
     assert len(calls) >= 1
+    assert all(c["model"] == "m" for c in calls)
+
+    skipped = field(result, "skipped")
+    skipped_ids = [list(s)[0] for s in skipped]
+    assert skipped_ids == ["sources/c.zip"]
