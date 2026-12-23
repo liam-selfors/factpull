@@ -22,6 +22,10 @@ the tables it builds.
   usage is now kept beside it in the cache, and the line says plainly when
   replies came from the cache and so aren't counted. Cache keys are
   unchanged, and older cache entries work as before.
+
+## Unreleased
+
+### Added
 - Editing a source now re-reads only the part around the edit (D12). Chunks
   end at points chosen from the text itself, and the text sent to the model
   leaves out message and paragraph numbers, so adding a message no longer
