@@ -282,8 +282,8 @@ Runs `check`; with no history it raises `HistoryError("no history at
 `at` is before the first build's `recorded_at`, it raises
 `HistoryError("history starts at <recorded_at ISO 8601>; nothing was
 recorded before it")`. Otherwise it returns an `AsOf` whose connection
-shows, under each tracked table's name (the history tables whose
-`table_state` row is not `removed`), the rows recorded as of `at`: each
+shows, under each history table's name (a removed table shows no rows
+after its removal), the rows recorded as of `at`: each
 key's last version with `recorded_from <= at`, when that is not a
 tombstone, with columns `row_key`, `recorded_from`, `valid_from`,
 `valid_to`, then the stored columns, and no other table: for `duckdb`
