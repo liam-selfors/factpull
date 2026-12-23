@@ -1,4 +1,8 @@
-# hotdocs-criterion: sha256:94bf0fcc30a019220ef5bc213d7c1b73954558c8d7990d7ef6d2ea80b813b0e4
+# hotdocs-criterion: sha256:c9f20bcc3063d52b0477210c1be2dad2293727b2d85b88aff1c9bc57a0ee465c
+"""AC-LOG-002: read_log returns one record per entry with log_line first and
+the Formats-table fields in order, '-' as None in access, unmatched groups as
+None."""
+
 import log_reader
 
 
@@ -6,30 +10,39 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
+def _write(tmp_path, name, text):
+    path = tmp_path / name
+    path.write_bytes(text.encode("utf-8"))
+    return str(path)
+
+
 def _check(result, expected_format, expected_records, expected_written):
     assert field(result, "format") == expected_format
-
-    records = list(field(result, "records"))
+    records = field(result, "records")
+    written = field(result, "written")
     assert len(records) == len(expected_records)
     for got, want in zip(records, expected_records):
-        got = dict(got)
-        assert got == want
-        # log_line first, then the format's fields in the table's order
+        assert dict(got) == want
+        # Key order: log_line first, then the table's fields in order.
         assert list(got.keys()) == list(want.keys())
+    assert [dict(w) for w in written] == expected_written
 
-    written = list(field(result, "written"))
-    assert written == expected_written
+    expected = log_reader.LogRead(
+        format=expected_format,
+        records=expected_records,
+        written=expected_written,
+    )
+    assert result == expected
 
 
-def test_access_records_fields_in_order_with_dash_and_unmatched_as_none(tmp_path):
-    content = (
+def test_access_log_records(tmp_path):
+    text = (
         '10.0.0.1 - frank [10/Oct/2000:13:55:36 -0700] "GET /deals?id=7 HTTP/1.0" 200 2326 "-" "curl/7"\n'
         '10.0.0.2 - - [10/Oct/2000:13:56:01 -0700] "POST /login" 302 -\n'
     )
-    path = tmp_path / "access.log"
-    path.write_bytes(content.encode("utf-8"))
+    path = _write(tmp_path, "access.log", text)
 
-    result = log_reader.read_log(str(path))
+    result = log_reader.read_log(path)
 
     expected_records = [
         {
@@ -67,21 +80,15 @@ def test_access_records_fields_in_order_with_dash_and_unmatched_as_none(tmp_path
     ]
     _check(result, "access", expected_records, expected_written)
 
-    if not isinstance(result, dict):
-        assert result == log_reader.LogRead(
-            format="access", records=expected_records, written=expected_written
-        )
 
-
-def test_syslog_records_fields_in_order_with_unmatched_pid_as_none(tmp_path):
-    content = (
+def test_syslog_records(tmp_path):
+    text = (
         "Mar 30 09:14:02 desk1 pricer[311]: curve loaded\n"
         "Mar  3 10:00:00 desk1 cron: job done\n"
     )
-    path = tmp_path / "sys.log"
-    path.write_bytes(content.encode("utf-8"))
+    path = _write(tmp_path, "sys.log", text)
 
-    result = log_reader.read_log(str(path))
+    result = log_reader.read_log(path)
 
     expected_records = [
         {
@@ -103,8 +110,3 @@ def test_syslog_records_fields_in_order_with_unmatched_pid_as_none(tmp_path):
     ]
     expected_written = [{}, {}]
     _check(result, "syslog", expected_records, expected_written)
-
-    if not isinstance(result, dict):
-        assert result == log_reader.LogRead(
-            format="syslog", records=expected_records, written=expected_written
-        )
