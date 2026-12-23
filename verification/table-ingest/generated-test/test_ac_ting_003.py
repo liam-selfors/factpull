@@ -1,5 +1,7 @@
-# hotdocs-criterion: sha256:aabee67ea2d589e26f140440c8f3471aeab7f71076e7542659a35adeb633ca0d
+# hotdocs-criterion: sha256:b4b19173ecc546acb1c0e3da9ed3b609605bf6a9a05ff228f52919d3847641de
+import hashlib
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -18,99 +20,130 @@ def load_module(path, module_name):
     return module
 
 
-def _gen_dir():
-    return next(p for p in Path(table_ingest.__file__).resolve().parents if p.name == "gen")
+def _gen_candidates():
+    candidates = []
+    try:
+        own = Path(table_ingest.__file__).resolve()
+        for p in own.parents:
+            if p.name == "gen":
+                candidates.append(p)
+            candidates.append(p / "gen")
+    except Exception:
+        pass
+    cwd = Path.cwd().resolve()
+    candidates.append(cwd / "gen")
+    for p in cwd.parents:
+        candidates.append(p / "gen")
+    return candidates
 
 
-def _repo_root():
-    return str(_gen_dir().parent)
+def _dependency_path(slug):
+    module_name = slug.replace("-", "_")
+    for gen in _gen_candidates():
+        base = gen / slug
+        flat = base / (module_name + ".py")
+        if flat.is_file():
+            return flat
+        package = base / module_name / "__init__.py"
+        if package.is_file():
+            return package
+    return None
 
 
-def _fp_records():
-    base = _gen_dir() / "fp-records"
-    path = base / "fp_records.py"
-    if not path.is_file():
-        path = base / "fp_records" / "__init__.py"
-    existing = sys.modules.get("fp_records")
-    if existing is not None:
-        existing_file = getattr(existing, "__file__", None)
-        if existing_file and Path(existing_file).resolve() == path.resolve():
-            return existing
-    return load_module(str(path), "fp_records")
+def dependency(slug):
+    module_name = slug.replace("-", "_")
+    path = _dependency_path(slug)
+    existing = sys.modules.get(module_name)
+    if path is None:
+        assert existing is not None, "cannot locate dependency " + slug
+        return existing
+    if existing is not None and getattr(existing, "__file__", None):
+        try:
+            if Path(existing.__file__).resolve() == path.resolve():
+                return existing
+        except Exception:
+            pass
+    return load_module(str(path), module_name)
 
 
-def _entity_types(fp, tables):
+def make_source(fp_records, tmp_path, file_name, text):
+    sources = tmp_path / "sources"
+    sources.mkdir(exist_ok=True)
+    path = sources / file_name
+    data = text.encode("utf-8")
+    path.write_bytes(data)
+    return fp_records.Source(
+        source_id="sources/" + file_name,
+        kind="tree",
+        path=str(path),
+        content_hash=hashlib.sha256(data).hexdigest(),
+        media_type="application/json",
+        meta={},
+    )
+
+
+def entity_types_for(fp_records, tables):
     result = []
     for profile in field(tables, "profiles"):
         name = field(profile, "name")
-        pk = list(field(profile, "primary_key"))
+        primary_key = list(field(profile, "primary_key"))
         fields = []
-        if not pk:
-            fields.append(fp.Field(name=name + "_key", type="bigint"))
+        if not primary_key:
+            fields.append(fp_records.Field(name=name + "_key", type="bigint"))
         for column in field(profile, "columns"):
-            fields.append(fp.Field(name=field(column, "name"), type="string"))
+            fields.append(fp_records.Field(name=field(column, "name"), type="string"))
         result.append(
-            fp.EntityType(
+            fp_records.EntityType(
                 name=name,
-                primary_key=pk if pk else [name + "_key"],
                 fields=fields,
+                primary_key=primary_key if primary_key else [name + "_key"],
             )
         )
     return result
 
 
-def _batches_for(tmp_path, file_name, text):
-    fp = _fp_records()
-    repo_root = _repo_root()
-    path = tmp_path / file_name
-    path.write_text(text, encoding="utf-8")
-    source = fp.Source(
-        source_id="sources/" + file_name,
-        kind="tree",
-        path=str(path),
-        content_hash="0" * 64,
-    )
-    tables = table_ingest.read_tables([source], repo_root=repo_root)
-    entity_types = _entity_types(fp, tables)
-    batches = table_ingest.table_batches(entity_types, tables, repo_root=repo_root)
-    collected = []
+def batches_with_provenance(tmp_path, file_name, text):
+    fp_records = dependency("fp-records")
+    source = make_source(fp_records, tmp_path, file_name, text)
+    tables = table_ingest.read_tables([source])
+    entity_types = entity_types_for(fp_records, tables)
+    batches = table_ingest.table_batches(entity_types, tables)
+    out = {}
     for batch in batches:
-        rows = list(field(batch, "provenance"))
-        collected.append((field(batch, "entity"), rows))
-    return collected
+        out[field(batch, "entity")] = list(field(batch, "provenance"))
+    return out
 
 
-def _prov(batches, entity):
-    matches = [rows for name, rows in batches if name == entity]
-    assert len(matches) == 1, [name for name, _ in batches]
-    return matches[0]
-
-
-def test_tree_child_table_provenance_pointer(tmp_path):
-    text = '{"data": [{"id": 7, "customer": "Acme", "items": [{"sku": "A1"}, {"sku": "B2"}]}]}'
-    batches = _batches_for(tmp_path, "orders.json", text)
-    rows = _prov(batches, "orders_items")
-    found = [
+def test_orders_items_provenance_pointer(tmp_path):
+    text = json.dumps(
+        {"data": [{"id": 7, "customer": "Acme", "items": [{"sku": "A1"}, {"sku": "B2"}]}]}
+    )
+    provenance = batches_with_provenance(tmp_path, "orders.json", text)
+    assert "orders_items" in provenance
+    matches = [
         r
-        for r in rows
+        for r in provenance["orders_items"]
         if field(r, "entity_key") == "2"
         and field(r, "field") == "sku"
         and field(r, "location") == "pointer /data/0/items/1/sku"
         and field(r, "quote") == "B2"
     ]
-    assert len(found) == 1, [
-        (field(r, "entity_key"), field(r, "field"), field(r, "location"), field(r, "quote"))
+    assert len(matches) == 1
+
+
+def test_document_root_location(tmp_path):
+    text = json.dumps({"title": "x", "tags": ["a", "b"]})
+    provenance = batches_with_provenance(tmp_path, "three.json", text)
+    assert "three" in provenance
+    rows = provenance["three"]
+    assert any(
+        field(r, "field") == "three_id" and field(r, "location") == "document root"
         for r in rows
-    ]
-
-
-def test_tree_document_root_location(tmp_path):
-    text = '{"title": "x", "tags": ["a", "b"]}'
-    batches = _batches_for(tmp_path, "three.json", text)
-    rows = _prov(batches, "three")
-    pairs = [(field(r, "field"), field(r, "location")) for r in rows]
-    assert ("three_id", "document root") in pairs, pairs
-    assert ("title", "pointer /title") in pairs, pairs
-    for _, batch_rows in batches:
-        for r in batch_rows:
-            assert field(r, "location") != "pointer "
+    )
+    assert any(
+        field(r, "field") == "title" and field(r, "location") == "pointer /title"
+        for r in rows
+    )
+    for entity, entity_rows in provenance.items():
+        for r in entity_rows:
+            assert field(r, "location") != "pointer ", entity
