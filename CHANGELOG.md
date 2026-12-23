@@ -17,6 +17,11 @@ the tables it builds.
 ## 0.1.0a6 (2026-12-23)
 
 ### Added
+- A build that reads conversations ends with the model usage of its calls:
+  uncached input, cache writes, cache reads and output tokens. Each reply's
+  usage is now kept beside it in the cache, and the line says plainly when
+  replies came from the cache and so aren't counted. Cache keys are
+  unchanged, and older cache entries work as before.
 - Editing a source now re-reads only the part around the edit (D12). Chunks
   end at points chosen from the text itself, and the text sent to the model
   leaves out message and paragraph numbers, so adding a message no longer

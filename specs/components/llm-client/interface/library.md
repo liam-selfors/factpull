@@ -6,6 +6,9 @@ One module file, `llm_client.py`.
 call(system: str, prompt: str, schema: dict, *, model: str, cache_dir: str | None = None,
      timeout: float = 300, runner=subprocess.run, environ: dict | None = None) -> dict
 cache_key(model: str, system: str, prompt: str, schema: dict) -> str
+usage_totals() -> dict
+reset_usage() -> None
+USAGE_FIELDS = ("uncached", "cache_write", "cache_read", "output")
 COMMAND_ENV = "FACTPULL_CLAUDE"
 class LlmError(Exception)       # attribute category: str
 ```
@@ -34,6 +37,26 @@ an object whose `type` is `result`. The call succeeds when the return
 code is 0, the result object's `is_error` is not `true`, and it has a
 `structured_output` that is a JSON object; `call` returns that object.
 
+## Usage
+
+A result object's *usage* is `None` when it has no `usage` object, else
+a dict with the keys of `USAGE_FIELDS`, in that order: `uncached` from
+the `usage` object's `input_tokens`, `cache_write` from
+`cache_creation_input_tokens`, `cache_read` from
+`cache_read_input_tokens` and `output` from `output_tokens`, each the
+value when it is an `int` (not a `bool`) and `0` otherwise.
+
+The module keeps one running total, which `reset_usage()` sets back to
+zero and `usage_totals()` returns as a new dict `{"calls": <n>,
+"cached": <n>, "unrecorded": <n>, "uncached": <n>, "cache_write": <n>,
+"cache_read": <n>, "output": <n>}`. Each time `call` runs the command
+and reads a result object, `calls` grows by 1 and, when the object's
+usage is `None`, `unrecorded` grows by 1, else each of the four token
+counts grows by the usage's, whether or not the call then succeeds. A
+reply taken from the cache adds 1 to `cached` and nothing else. Every
+component reaches the one copy of this module (dependency loading), so
+the total covers every call of a build.
+
 ## Errors
 
 Every failure raises `LlmError` whose `category` is one of:
@@ -59,4 +82,9 @@ encoded as UTF-8. When `cache_dir` is given, `call` first looks for
 `"response"` value without running anything. After a successful call it
 writes that file (creating directories) with the text
 `json.dumps({"model": model, "response": result}, sort_keys=True, ensure_ascii=False)`.
+When the result object's usage is not `None`, the
+written object also holds it under `"usage"`:
+`json.dumps({"model": model, "response": result, "usage": usage}, sort_keys=True, ensure_ascii=False)`.
+A cache file is read only for its `"response"`, so files written without
+`"usage"` work as before, and the usage never changes a key.
 A failed call writes nothing.
