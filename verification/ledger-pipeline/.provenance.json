@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T12:33:43Z",
+  "generated_at": "2026-12-23T03:16:42Z",
   "verification_run_id": "ledger-pipeline-attempt-15",
   "verification_report": {
     "component_id": "comp-ledger-pipeline",
@@ -158,7 +158,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -254,5 +254,14 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/ledger-pipeline/ledger_pipeline.py": "sha256:fddae25220b31824f366571bb163804ca8e07df246a778a6824fe55b0318e2de",
+    "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py": "sha256:dac94301e5f47a86fba098f40538d8eda7668e666283f2fecd49d495a4c9d3da",
+    "verification/ledger-pipeline/generated-test/test_ac_lpipe_002.py": "sha256:8c486b1d148852c637548a442a0f249428a8154c76c9f9a6c347586ef1bee74c",
+    "verification/ledger-pipeline/generated-test/test_ac_lpipe_003.py": "sha256:5496730959bc892301dc6c1ddcbfa825929a4ae499606fb0d68d7f9f82ab6c6c",
+    "verification/ledger-pipeline/generated-test/test_ac_lpipe_004.py": "sha256:8cfeb436f3987b3515158356e9db2ba3e903a7d256df5bd4bc116d69dc29ea9d",
+    "verification/ledger-pipeline/generated-test/test_ac_lpipe_005.py": "sha256:ada523c20e2ecf955db72a5cff6994570239c7c4225bef497b3eebe6473c78ec",
+    "verification/ledger-pipeline/generated-test/test_ac_lpipe_006.py": "sha256:4a17519c8744a37ea3b405e1ed6aac2f58793f537aba3750c45650e265fbce16"
+  }
 }

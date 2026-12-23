@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T12:21:47Z",
+  "generated_at": "2026-12-23T03:04:06Z",
   "verification_run_id": "cross-checker-attempt-4",
   "verification_report": {
     "component_id": "comp-cross-checker",
@@ -147,7 +147,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -243,5 +243,11 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/cross-checker/cross_checker.py": "sha256:8fbb6803d1ad61f0e2fe0213257d511c4cf60d313b84f7084a489606e6b30fe9",
+    "verification/cross-checker/generated-test/test_ac_xchk_001.py": "sha256:75b8067478c0dcceaa63db43b6c564fce2fd8203b391e506948fda04a2523bf5",
+    "verification/cross-checker/generated-test/test_ac_xchk_002.py": "sha256:82ea18c6b44b067cdeb61493ed66f9b135df1c6282b38e8f072fccd467e96a04",
+    "verification/cross-checker/generated-test/test_ac_xchk_003.py": "sha256:2278306dd929f3521833f89c456a98ab44eca215c0a92aa3356169a9362e485a"
+  }
 }

@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T12:18:40Z",
+  "generated_at": "2026-12-23T03:01:01Z",
   "verification_run_id": "conv-chunker-attempt-3",
   "verification_report": {
     "component_id": "comp-conv-chunker",
@@ -139,7 +139,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -235,5 +235,11 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/conv-chunker/conv_chunker.py": "sha256:2a0552d1285d8faf0fce56096fb8490f28968fffed06225b8c80132acc8c0056",
+    "verification/conv-chunker/generated-test/test_ac_cch_001.py": "sha256:448f08e9b69fa534b81a0aa6a35db1fbc1b3f5b131867d32bd4419b99cb1d88f",
+    "verification/conv-chunker/generated-test/test_ac_cch_002.py": "sha256:ec654521c720655f5f94732bea7009ab108f2902adb21be688c229b6c81cd624",
+    "verification/conv-chunker/generated-test/test_ac_cch_003.py": "sha256:6efd459b3d43d74fd1dc4755c6fb460b11942101ca0089fa90ca23e887573494"
+  }
 }

@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T12:26:36Z",
+  "generated_at": "2026-12-23T03:08:59Z",
   "verification_run_id": "email-reader-attempt-7",
   "verification_report": {
     "component_id": "comp-email-reader",
@@ -175,7 +175,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -271,5 +271,16 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/email-reader/email_reader.py": "sha256:4352d24ae5c2973ac722e2911646bf96bcaa5ac5d04e09b3875a078eac59d679",
+    "verification/email-reader/generated-test/test_ac_email_001.py": "sha256:2f2a0e780f773c0da461e54b425d564e4a471169a7d594594667610007083af0",
+    "verification/email-reader/generated-test/test_ac_email_002.py": "sha256:d36f343ef0a2f3ecb496445b9ec447265e2df919895c2744883efb4c112a656a",
+    "verification/email-reader/generated-test/test_ac_email_003.py": "sha256:5d705f07c683f9f2e3a8c6c6bb888ffc3e8c386da32936b219ae5e611067d678",
+    "verification/email-reader/generated-test/test_ac_email_004.py": "sha256:7425107040026732991d20552b9cbf47a237d4369dff3ddddf3ee41ea45e6ee5",
+    "verification/email-reader/generated-test/test_ac_email_005.py": "sha256:557ee9e3d8c768bac3a49161fb3c14c1ac918b398ff58848a05992634ad0a1f4",
+    "verification/email-reader/generated-test/test_ac_email_006.py": "sha256:146ac832ca751a7ff89192b48367c84f8aa00ec8de5c5734cff9af0f71ddb8bd",
+    "verification/email-reader/generated-test/test_ac_email_007.py": "sha256:fdd28672a0bc81d4f071387109a39811bf532393b3825e1450defcae9ab67f9f",
+    "verification/email-reader/generated-test/test_ac_email_008.py": "sha256:cd42d79fa8891607715090558729e309b092c3144e945c64a2f8cba55fbd9be1"
+  }
 }

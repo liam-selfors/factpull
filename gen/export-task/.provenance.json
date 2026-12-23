@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T12:30:55Z",
+  "generated_at": "2026-12-23T03:13:18Z",
   "verification_run_id": "export-task-attempt-1",
   "verification_report": {
     "component_id": "comp-export-task",
@@ -161,7 +161,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -257,5 +257,13 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/export-task/export_task.py": "sha256:5a2bcf91dba3861e47a4aa8c7067a0055d677c711d7f4ab6cc086b9db45869ca",
+    "verification/export-task/generated-test/test_ac_export_001.py": "sha256:b2782008687e0338f0aaae5d5b2577786d9e5ba9f7796a7bcae094e3d7f83c84",
+    "verification/export-task/generated-test/test_ac_export_002.py": "sha256:97bf2703a9ea8926385f8e60222298f9e5cdbe1b75e9f4773fa6b15e24f4999e",
+    "verification/export-task/generated-test/test_ac_export_003.py": "sha256:1f4bde4508aa4fae397c883f221101346cb3d31d799a80019691956340c39bbf",
+    "verification/export-task/generated-test/test_ac_export_004.py": "sha256:279ab3b2e5bfd91bcd63b43da477417c43262b4540a8c8d3967460a7640b8871",
+    "verification/export-task/generated-test/test_ac_export_005.py": "sha256:39642b3817a07f8acb4fcb6117e6f46f625df159a59f733298f885c44aff3e37"
+  }
 }

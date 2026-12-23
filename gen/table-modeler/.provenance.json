@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T12:40:47Z",
+  "generated_at": "2026-12-23T03:25:47Z",
   "verification_run_id": "table-modeler-attempt-1",
   "verification_report": {
     "component_id": "comp-table-modeler",
@@ -168,7 +168,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -264,5 +264,16 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/table-modeler/table_modeler.py": "sha256:def7cb334d46e654dddd0b195552a665a1eb74393578b58b16f176166d09007a",
+    "verification/table-modeler/generated-test/test_ac_tmod_001.py": "sha256:5d507e40fdf58627a5af733be7a936b35b5136e0229dd2fbeda273f5c86f4514",
+    "verification/table-modeler/generated-test/test_ac_tmod_002.py": "sha256:968ffab7e1d2160a203a52e58a67ba4bc322cb4db61a616e0513ff66a78b3dbf",
+    "verification/table-modeler/generated-test/test_ac_tmod_003.py": "sha256:b3cd6dbc20cb8dc1355a53c11d2087fc8c1d5f56923cac76edbdda6c28e47ea1",
+    "verification/table-modeler/generated-test/test_ac_tmod_004.py": "sha256:0908158dcec45d385f99a13f24a0c01698305c94ed4a1119e5bb4ed8376ec664",
+    "verification/table-modeler/generated-test/test_ac_tmod_005.py": "sha256:5d50b530ae251075cc3b2dd2526de46d766bdf75312a2cebcb9793402b2104ef",
+    "verification/table-modeler/generated-test/test_ac_tmod_006.py": "sha256:b1f00f68a22aa99679046b36c9facef4fa0d5d505327e8440dca93317a67a8f0",
+    "verification/table-modeler/generated-test/test_ac_tmod_007.py": "sha256:7bc1829a9b6837fe2658beb43e36c0c19af7b30d19439b5da0cdc7aa0e51a121",
+    "verification/table-modeler/generated-test/test_ac_tmod_008.py": "sha256:e14d4b745319e0dd615bbec949c0c7a4431548e06649513773ced2358ba1ca8e"
+  }
 }

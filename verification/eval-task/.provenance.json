@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T19:07:08Z",
+  "generated_at": "2026-12-23T03:11:41Z",
   "verification_run_id": "eval-task-attempt-1",
   "verification_report": {
     "component_id": "comp-eval-task",
@@ -264,5 +264,13 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/eval-task/eval_task.py": "sha256:df45006ff2c0069087df81371bda5fc958ce96a9c0b9d486957abdab56c47934",
+    "verification/eval-task/generated-test/test_ac_eval_001.py": "sha256:8653690587886b0abed0c622bbf9908ce7b2d80be219b0c2f0fc27115b368614",
+    "verification/eval-task/generated-test/test_ac_eval_002.py": "sha256:f51ab89629a0fe8eba6e0450706d9232dbc1aadb853af519e3193411d01991df",
+    "verification/eval-task/generated-test/test_ac_eval_003.py": "sha256:61cbdb1adda93d3ebaf74bf28fb7e4df7f400d9203334db5b51a04d9432cb2b2",
+    "verification/eval-task/generated-test/test_ac_eval_004.py": "sha256:1a0331e157efcffb7451100d494e3e9c1dc4f2e1d7606dafd977fe953c008b3c",
+    "verification/eval-task/generated-test/test_ac_eval_005.py": "sha256:77990308950d3b38469091b0f1348a9e1f808c220529810cb7a85c19ee4dca5c"
+  }
 }

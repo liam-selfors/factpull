@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T12:40:00Z",
+  "generated_at": "2026-12-23T03:24:54Z",
   "verification_run_id": "scan-task-attempt-10",
   "verification_report": {
     "component_id": "comp-scan-task",
@@ -153,7 +153,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -249,5 +249,13 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/scan-task/scan_task.py": "sha256:94884cd0dd970a61e9efc6f3155d88e8b3904001b7075911692c96bc81f7164f",
+    "verification/scan-task/generated-test/test_ac_scan_001.py": "sha256:db81a9cdcdd5a82294343fadf0eadedc255534278ea851decb5fc4d2298ec150",
+    "verification/scan-task/generated-test/test_ac_scan_002.py": "sha256:c6132f22ac7b2591a3e9afb9bbf030840082c2658134730e7187a0bc7ea07b70",
+    "verification/scan-task/generated-test/test_ac_scan_003.py": "sha256:1649033bf61e991adab5b7901e2532b84b828a229b6b57a4f9ad8dbaa93b1c91",
+    "verification/scan-task/generated-test/test_ac_scan_004.py": "sha256:e6892bfdc0e95f028fe09f9947bab65c7a4fe60644523c30cb923c0d13af67d8",
+    "verification/scan-task/generated-test/test_ac_scan_005.py": "sha256:e903b6b6f1d70d4b85cf087b9ea170d4a5a14926e75f32acfc2294e5b1154999"
+  }
 }

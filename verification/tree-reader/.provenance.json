@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T12:43:11Z",
+  "generated_at": "2026-12-23T03:28:22Z",
   "verification_run_id": "tree-reader-attempt-4",
   "verification_report": {
     "component_id": "comp-tree-reader",
@@ -147,7 +147,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -243,5 +243,12 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/tree-reader/tree_reader.py": "sha256:e289bc0f44a24c6eb9cca8e3680233250e00dd2b7d2932339f72f096fbef5543",
+    "verification/tree-reader/generated-test/test_ac_tree_001.py": "sha256:7659db36039da30b8840a58c544cf9582ad0230f7096f2170ad1f389a066d3f6",
+    "verification/tree-reader/generated-test/test_ac_tree_002.py": "sha256:a911c09105acb954fde0c7a8d180d617e1ac31961b03ad628cb2b5e8dc74d335",
+    "verification/tree-reader/generated-test/test_ac_tree_003.py": "sha256:e8b62ce56acac8a97a62d07aeaf332439733c9616a199665a0a0a6be8743a028",
+    "verification/tree-reader/generated-test/test_ac_tree_004.py": "sha256:6e1f166e4786928d58723fad3f7476a9e3d9ed2458abef8fd4bbc05753989e19"
+  }
 }

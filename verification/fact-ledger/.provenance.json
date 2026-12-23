@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T12:31:37Z",
+  "generated_at": "2026-12-23T03:14:02Z",
   "verification_run_id": "fact-ledger-attempt-4",
   "verification_report": {
     "component_id": "comp-fact-ledger",
@@ -136,7 +136,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -232,5 +232,11 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/fact-ledger/fact_ledger.py": "sha256:3391a2f22bff6cf5d782ff6b009721a64cdec40652f290255fe32798229534d7",
+    "verification/fact-ledger/generated-test/test_ac_led_001.py": "sha256:c2b42c6c7e9e164ea4853a8d5e8f4bc4bc8c5c573242a6b4e1bc5eaa14629856",
+    "verification/fact-ledger/generated-test/test_ac_led_002.py": "sha256:9cceb7e95199f65985c5aeb5afae247e1eaa1dcebd530af80cabdac0c4762520",
+    "verification/fact-ledger/generated-test/test_ac_led_003.py": "sha256:81f2e36268751538eb65624e891f80aa4e19ba6c71d1ec0cee5116bbb81531c8"
+  }
 }

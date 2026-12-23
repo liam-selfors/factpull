@@ -8,7 +8,7 @@ the tables it builds.
 ## Unreleased
 
 ### Changed
-- Requires biform-dmt 0.1.0a7.
+- Requires biform-dmt 0.1.0a10.
 
 ### Fixed
 - A DuckDB build keeps dmt's apply history (`dmt_audit`) across builds
