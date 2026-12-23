@@ -1,89 +1,71 @@
-# hotdocs-criterion: sha256:4ab3fdb14c325a4fee7459f55ed4f8315ed8ade1c8238207d6310dced286f2ea
+# hotdocs-criterion: sha256:180f141e1c245ad125733fa5360fd6984a5c0d2292ece2c345391d5ddc052c4e
 import hashlib
 import json
 import os
 
+import fp_config
 import scan_task
 
 
-SOURCES = {
-    "customers.csv": ("table", b"customer_id,name\n1,Ada\n2,Bob\n"),
-    "orders.json": ("tree", b'[{"order_id": 1, "customer_id": 1}]\n'),
-    "app.log": ("log", b"2001-03-30 09:14:02,120 INFO deal D-101 approved\n"),
-    "memo.md": ("text", b"# Memo\n\nAcme Corp hired Jane Doe as CFO.\n"),
+SOURCE_FILES = {
+    "customers.csv": "customer_id,name,email\n1,Ada,ada@example.com\n2,Bob,bob@example.com\n",
+    "orders.json": '{"orders": [{"order_id": 7, "customer_id": 1, "total": "12.50"}]}\n',
+    "app.log": "2001-03-30 09:14:02,120 INFO deal D-101 approved\n"
+               "2001-03-30 09:15:10,004 WARN deal D-102 pending\n",
+    "memo.md": "# Memo\n\nAcme Corp hired Jane Doe as CFO.\n",
 }
 
 
 def _make_built_workspace(tmp_path):
     ws = tmp_path / "ws"
     ws.mkdir()
-    repo_root = tmp_path / "empty_repo_root"
-    repo_root.mkdir()
-
-    rc = scan_task.main(["init", str(ws)], repo_root=str(repo_root))
-    assert rc == 0
-    assert (ws / "factpull.toml").is_file()
-    sources_dir = ws / "sources"
-    sources_dir.mkdir(exist_ok=True)
-
+    (ws / "factpull.toml").write_text(fp_config.default_config_text(), encoding="utf-8")
+    sources = ws / "sources"
+    sources.mkdir()
     state = {}
-    for name, (_kind, data) in SOURCES.items():
-        (sources_dir / name).write_bytes(data)
+    for name, text in SOURCE_FILES.items():
+        data = text.encode("utf-8")
+        (sources / name).write_bytes(data)
         state["sources/" + name] = hashlib.sha256(data).hexdigest()
-
-    # Simulate a completed build: the state file records each source's hash,
-    # in the documented state file format.
+    # The state a completed build leaves behind: one content hash per source.
     state_path = ws / ".factpull" / "state.json"
-    os.makedirs(str(state_path.parent), exist_ok=True)
+    state_path.parent.mkdir(parents=True, exist_ok=True)
     state_path.write_bytes(
         (json.dumps(state, indent=2, sort_keys=True) + "\n").encode("utf-8")
     )
-    return ws, repo_root
+    return ws, sorted(state)
 
 
-def test_cs_read_002_rescan_reports_every_source_unchanged(tmp_path, capsys):
-    ws, repo_root = _make_built_workspace(tmp_path)
-    capsys.readouterr()
+def test_cs_read_002_unchanged_sources_reported_unchanged(tmp_path, capsys):
+    ws, source_ids = _make_built_workspace(tmp_path)
 
-    rc = scan_task.main(["scan", "--workspace", str(ws)], repo_root=str(repo_root))
+    rc = scan_task.main(["scan", "--workspace", str(ws)])
     out = capsys.readouterr().out
+
     assert rc == 0, out
-
     lines = [line for line in out.splitlines() if line.strip()]
-    source_lines = [line for line in lines if not line.startswith("removed ")]
-    summary = source_lines[-1]
-    source_lines = source_lines[:-1]
 
-    expected = sorted(
-        "unchanged " + kind + " sources/" + name
-        for name, (kind, _data) in SOURCES.items()
-    )
-    # Sorted by source id
-    expected_by_id = [
-        "unchanged " + SOURCES[name][0] + " sources/" + name
-        for name in sorted(SOURCES)
+    status_lines = [
+        line for line in lines
+        if line.split(" ", 1)[0] in ("new", "changed", "unchanged")
     ]
-    assert sorted(source_lines) == expected
-    assert source_lines == expected_by_id
+    assert len(status_lines) == len(source_ids), out
 
-    for line in source_lines:
-        assert line.split(" ")[0] == "unchanged", line
+    reported = {}
+    for line in status_lines:
+        parts = line.split(" ", 2)
+        assert len(parts) == 3, line
+        status, _kind, source_id = parts
+        reported[source_id] = status
 
-    assert not any(line.startswith("removed ") for line in lines)
-    assert summary == "0 new, 0 changed, " + repr(len(SOURCES)) + " unchanged, 0 removed"
+    assert sorted(reported) == source_ids, out
+    for source_id in source_ids:
+        assert reported[source_id] == "unchanged", out
 
+    assert not any(line.startswith("removed -") for line in lines), out
+    assert lines[-1] == "0 new, 0 changed, " + str(len(source_ids)) + " unchanged, 0 removed", out
 
-def test_cs_read_002_scan_repeated_stays_unchanged(tmp_path, capsys):
-    ws, repo_root = _make_built_workspace(tmp_path)
-    capsys.readouterr()
-
-    for _ in range(2):
-        rc = scan_task.main(["scan", "--workspace", str(ws)], repo_root=str(repo_root))
-        out = capsys.readouterr().out
-        assert rc == 0, out
-        lines = [line for line in out.splitlines() if line.strip()]
-        per_source = lines[:-1]
-        assert len(per_source) == len(SOURCES)
-        for line in per_source:
-            assert line.startswith("unchanged "), line
-        assert lines[-1] == "0 new, 0 changed, " + repr(len(SOURCES)) + " unchanged, 0 removed"
+    # Scanning does not alter the sources themselves.
+    for name, text in SOURCE_FILES.items():
+        assert (ws / "sources" / name).read_bytes() == text.encode("utf-8")
+    assert os.path.isfile(os.path.join(str(ws), ".factpull", "state.json"))

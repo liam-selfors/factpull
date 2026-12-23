@@ -37,7 +37,7 @@
       ]
     }
   },
-  "content_hash": "sha256:e92c229ff7e34c003557469375988b3bb0f3dc4f5304687219f89ada5476b549",
+  "content_hash": "sha256:5513984779bc9ef391c3988945227ef30d7328ece55672f549d7aa921d3f1662",
   "environment": {
     "lockfile_sha256": null,
     "versions": {
@@ -107,6 +107,7 @@
     "comp-query-task",
     "comp-record-loader",
     "comp-report-task",
+    "comp-table-ingest",
     "comp-table-modeler"
   ],
   "seed": 0
