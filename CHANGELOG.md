@@ -7,6 +7,15 @@ the tables it builds.
 
 ## Unreleased
 
+### Fixed
+- A character that isn't valid text, such as half an emoji in a truncated
+  Slack export or a byte that isn't UTF-8, no longer stops the build or
+  skips its source (D13). It becomes U+FFFD when the source is read, and
+  the build says how many were replaced in which source and where the first
+  one was. Text without one, and its cached model replies, are unchanged.
+
+## Unreleased
+
 ### Added
 - Editing a source now re-reads only the part around the edit (D12). Chunks
   end at points chosen from the text itself, and the text sent to the model
@@ -26,11 +35,6 @@ the tables it builds.
   column, and `factpull report` lists other wordings under a claim.
 
 ### Fixed
-- A character that isn't valid text, such as half an emoji in a truncated
-  Slack export or a byte that isn't UTF-8, no longer stops the build or
-  skips its source (D13). It becomes U+FFFD when the source is read, and
-  the build says how many were replaced in which source and where the first
-  one was. Text without one, and its cached model replies, are unchanged.
 - `factpull build` with an unknown argument prints the usage line again
   (`factpull: bad argument: <x>; usage: factpull build [--workspace DIR]
   [--force] [--replace]`); 0.1.0a5 printed only the first part.
