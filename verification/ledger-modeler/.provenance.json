@@ -1,10 +1,10 @@
 {
-  "spec_bundle_hash": "sha256:5378e0f66568d56a815586832ae3639b871e891508e592c44035a37716f01e67",
+  "spec_bundle_hash": "sha256:2dfe0942a6c7d90263fdd94a29f4834c76163512aa0f19e144df0379c4924ec2",
   "spec_bundle_parts": {
-    "spec": "sha256:bf6e78f99cd5a57ab558f070e8a98044f1a2bcd01b991b3bae276339944afc23",
+    "spec": "sha256:38beb490bedd47b7276b7a8446cf55591cd596087fdd890a33ed3483d8f27bf9",
     "dependency_code": "sha256:f16160b32b9eb342172f096b459d24316f950be378beb6690787b0f147a552ec"
   },
-  "model_pin": "claude-cli:claude-opus-5-5",
+  "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
   "retry_feedback": null,
   "generation": {
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 13,
+  "attempts": 1,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T03:16:12Z",
-  "verification_run_id": "ledger-modeler-attempt-13",
+  "generated_at": "2026-12-23T14:46:06Z",
+  "verification_run_id": "ledger-modeler-attempt-1",
   "verification_report": {
     "component_id": "comp-ledger-modeler",
     "criteria": [
@@ -70,23 +70,28 @@
         "covers": "R-LMOD-001",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-LMOD-006",
+        "covers": "R-LMOD-004",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
       "R-LMOD-001": "pass",
       "R-LMOD-002": "pass",
-      "R-LMOD-003": "pass"
+      "R-LMOD-003": "pass",
+      "R-LMOD-004": "pass"
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.9879518072289156,
+    "mutation_score": 1.0,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 83,
-    "mutation_killed": 82,
-    "mutation_survivors": [
-      "ledger_modeler.py:146: os.path.realpath(existing_file) == path -> os.path.realpath(existing_file) != path"
-    ],
+    "mutation_mutants": 104,
+    "mutation_killed": 104,
+    "mutation_survivors": [],
     "assets": [
       {
         "kind": "python",
@@ -151,7 +156,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -249,11 +254,12 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/ledger-modeler/ledger_modeler.py": "sha256:13b0dd518830e45f5a885c1bdf13f5c9cfcc9726b7e38bcce16d70d905f90adf",
-    "verification/ledger-modeler/generated-test/test_ac_lmod_001.py": "sha256:1a05bbd5a5dd1672ecc162fb3ba94e1519918380ab8584c422eaf876e7bb3023",
-    "verification/ledger-modeler/generated-test/test_ac_lmod_002.py": "sha256:055e4ec44b128c79ef6c46907730a334a328190eb537bcf328ba7779130d1b1c",
-    "verification/ledger-modeler/generated-test/test_ac_lmod_003.py": "sha256:c83482f24e842903403ee22ef567b7377a2de5a6cf67419243b75ed2dbae9e23",
-    "verification/ledger-modeler/generated-test/test_ac_lmod_004.py": "sha256:1d41a3fceb1b15133e7c72285416de9910d5600bbda317a82bcb4e20b26037ae",
-    "verification/ledger-modeler/generated-test/test_ac_lmod_005.py": "sha256:717964ae51438954d4813b237b7a98e123c15f0d93e26d8d8bb6b301cea63673"
+    "gen/ledger-modeler/ledger_modeler.py": "sha256:8684c9162a0f7ac70dde2b2e866343b3cdcf0d016a5e20931f85bbc80eaf4b5c",
+    "verification/ledger-modeler/generated-test/test_ac_lmod_001.py": "sha256:1fab1ff69fb86f4d883d622a1bd37e40d5bd1aed014b7f697ea4a32241cacf53",
+    "verification/ledger-modeler/generated-test/test_ac_lmod_002.py": "sha256:2b0f9c195d938bb6cd12b15f877f14948773e5a4cb51f01e2fc8218cac85a776",
+    "verification/ledger-modeler/generated-test/test_ac_lmod_003.py": "sha256:e8fbe1254f2a8f7e4e22f0ef4c452a3b9134a101b5d24f17826f1f69f8b90d4d",
+    "verification/ledger-modeler/generated-test/test_ac_lmod_004.py": "sha256:a6152350bbca71712b2eebd0ea61d24a650193ed0cf4716a179cda5e72227fb2",
+    "verification/ledger-modeler/generated-test/test_ac_lmod_005.py": "sha256:014d3b4a490af1e6d400f6c473a711fee8ac28d28d757e4914960555bef97f58",
+    "verification/ledger-modeler/generated-test/test_ac_lmod_006.py": "sha256:631a1fbcb5dd259c2bc59ac67a077015cdfff53beace06a4f5e1153a8f92b1c0"
   }
 }

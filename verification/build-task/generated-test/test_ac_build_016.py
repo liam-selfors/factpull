@@ -1,10 +1,11 @@
-# hotdocs-criterion: sha256:10aa6bdfbe874257a50c75ba5b3b5f3eb221e5c38423cf8b545f984ebdec1aee
+# hotdocs-criterion: sha256:28b2259bab912bdf3436523872c07b2e32a93108e1e4b221ada6e3b32956474a
 import json
 import os
 import stat
 import sys
 
 import duckdb
+import pytest
 
 import build_task
 
@@ -13,65 +14,75 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _write_fake_dmt(tmp_path):
+FAKE_DMT_BODY = (
+    "import os\n"
+    "import shutil\n"
+    "import sys\n"
+    "\n"
+    "def profile_path():\n"
+    "    with open(os.path.join(os.getcwd(), 'profiles.yml'), encoding='utf-8') as f:\n"
+    "        for line in f:\n"
+    "            s = line.strip()\n"
+    "            if s.startswith('path:'):\n"
+    "                v = s[len('path:'):].strip()\n"
+    "                if len(v) >= 2 and v[0] == v[-1] and v[0] in ('\"', \"'\"):\n"
+    "                    v = v[1:-1]\n"
+    "                return v\n"
+    "    return None\n"
+    "\n"
+    "arg = sys.argv[1] if len(sys.argv) > 1 else ''\n"
+    "with open(LOG, 'a', encoding='utf-8') as f:\n"
+    "    f.write(arg + '\\n')\n"
+    "if arg == 'apply' and os.path.exists(TEMPLATE):\n"
+    "    p = profile_path()\n"
+    "    if p:\n"
+    "        shutil.copyfile(TEMPLATE, p)\n"
+    "if arg == 'test':\n"
+    "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
+    "sys.exit(0)\n"
+)
+
+
+FAKE_LLM_BODY = (
+    "class LlmError(Exception):\n"
+    "    def __init__(self, category='error', message=''):\n"
+    "        super().__init__(message)\n"
+    "        self.category = category\n"
+    "        self.message = message\n"
+    "\n"
+    "def call(system, user, schema, *args, model=None, cache_dir=None, **kwargs):\n"
+    "    with open(CALL_LOG, 'a', encoding='utf-8') as f:\n"
+    "        f.write('call\\n')\n"
+    "    raise LlmError('fake', 'no model call is allowed in this test')\n"
+)
+
+
+def write_fake_dmt(tmp_path):
     log = tmp_path / "dmt.log"
     template = tmp_path / "template.duckdb"
-    script = tmp_path / "fake_dmt"
+    script = tmp_path / "fake_dmt.py"
     src = (
         "#!" + sys.executable + "\n"
-        "import os\n"
-        "import shutil\n"
-        "import sys\n"
-        "LOG = " + repr(str(log)) + "\n"
-        "TEMPLATE = " + repr(str(template)) + "\n"
-        "cmd = sys.argv[1] if len(sys.argv) > 1 else ''\n"
-        "with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "    f.write(cmd + '\\n')\n"
-        "if cmd == 'apply' and os.path.exists(TEMPLATE):\n"
-        "    path = None\n"
-        "    with open('profiles.yml', encoding='utf-8') as f:\n"
-        "        for line in f:\n"
-        "            s = line.strip()\n"
-        "            if s.startswith('path:'):\n"
-        "                path = s[len('path:'):].strip()\n"
-        "                if len(path) >= 2 and path[0] == path[-1] and path[0] in ('\\'', '\"'):\n"
-        "                    path = path[1:-1]\n"
-        "                break\n"
-        "    if path:\n"
-        "        shutil.copyfile(TEMPLATE, path)\n"
-        "if cmd == 'test':\n"
-        "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
-        "sys.exit(0)\n"
+        + "LOG = " + repr(str(log)) + "\n"
+        + "TEMPLATE = " + repr(str(template)) + "\n"
+        + FAKE_DMT_BODY
     )
     script.write_text(src, encoding="utf-8")
     script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     return script, log
 
 
-def _write_fake_llm_client(tmp_path):
-    repo_root = tmp_path / "repo"
+def write_fake_llm(tmp_path):
+    repo_root = tmp_path / "fake_repo"
     d = repo_root / "gen" / "llm-client"
     d.mkdir(parents=True)
-    log = tmp_path / "llm_calls.log"
-    src = (
-        "LOG = " + repr(str(log)) + "\n"
-        "\n"
-        "class LlmError(Exception):\n"
-        "    def __init__(self, message='', category='error'):\n"
-        "        super().__init__(message)\n"
-        "        self.category = category\n"
-        "        self.message = message\n"
-        "\n"
-        "def call(system, user, schema, *, model, cache_dir=None, **kwargs):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write('call ' + repr(model) + '\\n')\n"
-        "    raise LlmError('no model call expected', 'unexpected')\n"
-    )
+    call_log = tmp_path / "llm_calls.log"
+    src = "CALL_LOG = " + repr(str(call_log)) + "\n" + FAKE_LLM_BODY
     (d / "llm_client.py").write_text(src, encoding="utf-8")
-    return repo_root, log
+    return repo_root, call_log
 
 
-def _make_workspace(tmp_path, sources):
+def make_workspace(tmp_path, sources):
     w = tmp_path / "w"
     (w / "sources").mkdir(parents=True)
     db = tmp_path / "factpull.duckdb"
@@ -88,7 +99,7 @@ def _make_workspace(tmp_path, sources):
     return w, db
 
 
-def _make_template(tmp_path, statements):
+def make_template(tmp_path, statements):
     con = duckdb.connect(str(tmp_path / "template.duckdb"))
     try:
         for s in statements:
@@ -97,7 +108,7 @@ def _make_template(tmp_path, statements):
         con.close()
 
 
-def _entity_names(w):
+def entity_names(w):
     text = (w / "model" / "models" / "factpull.yml").read_text(encoding="utf-8")
     names = []
     for line in text.splitlines():
@@ -109,24 +120,32 @@ def _entity_names(w):
     return names
 
 
-def _setup_env(monkeypatch, tmp_path):
-    script, dmt_log = _write_fake_dmt(tmp_path)
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    script, log = write_fake_dmt(tmp_path)
     monkeypatch.setenv("FACTPULL_DMT", str(script))
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    repo_root, llm_log = _write_fake_llm_client(tmp_path)
-    return dmt_log, repo_root, llm_log
+    monkeypatch.chdir(tmp_path)
+    repo_root, call_log = write_fake_llm(tmp_path)
+    saved = sys.modules.get("llm_client", None)
+    had = "llm_client" in sys.modules
+    yield repo_root, call_log
+    if had:
+        sys.modules["llm_client"] = saved
+    else:
+        sys.modules.pop("llm_client", None)
 
 
-def test_ac_build_016_tables_only_build_resolves_parties_without_model(tmp_path, monkeypatch):
-    dmt_log, repo_root, llm_log = _setup_env(monkeypatch, tmp_path)
-    w, db = _make_workspace(
+def test_tables_only_build_resolves_parties_without_model(tmp_path, env):
+    repo_root, call_log = env
+    w, db = make_workspace(
         tmp_path,
         {
             "customers.csv": "customer_id,company\n1,ACME Corporation\n2,Globex Ltd\n",
             "accounts.csv": "account_id,company_name\n10,Acme Corp\n11,Initech\n",
         },
     )
-    _make_template(
+    make_template(
         tmp_path,
         [
             "CREATE TABLE main.customers (customer_id INTEGER, company VARCHAR)",
@@ -141,39 +160,42 @@ def test_ac_build_016_tables_only_build_resolves_parties_without_model(tmp_path,
     rc = build_task.main(["build", "--workspace", str(w)], repo_root=str(repo_root))
     assert rc == 0
 
-    assert _entity_names(w) == ["accounts", "customers", "party", "party_member"]
+    assert entity_names(w) == ["accounts", "customers", "party", "party_member"]
 
     con = duckdb.connect(str(db), read_only=True)
     try:
-        parties = con.execute(
-            "SELECT party_id, kind, members FROM main.party"
+        orgs = con.execute(
+            "SELECT party_id, members FROM main.party WHERE kind = 'organization'"
         ).fetchall()
-        orgs_two = [p for p in parties if p[1] == "organization" and int(p[2]) == 2]
-        assert len(orgs_two) == 1, parties
-        pid = orgs_two[0][0]
-        member_sources = sorted(
+        two = [r for r in orgs if str(r[1]) == "2"]
+        assert len(two) == 1
+        party_id = two[0][0]
+        srcs = sorted(
             r[0]
             for r in con.execute(
-                "SELECT source_id FROM main.party_member WHERE party_id = ?", [pid]
+                "SELECT source_id FROM main.party_member WHERE party_id = ?", [party_id]
             ).fetchall()
         )
+        assert srcs == ["sources/accounts.csv", "sources/customers.csv"]
     finally:
         con.close()
-    assert member_sources == ["sources/accounts.csv", "sources/customers.csv"]
 
-    assert not llm_log.exists(), llm_log.read_text(encoding="utf-8")
-    llm_cache = w / ".factpull" / "llm"
-    if llm_cache.exists():
-        files = [os.path.join(r, f) for r, _, fs in os.walk(llm_cache) for f in fs]
+    calls = call_log.read_text(encoding="utf-8") if call_log.exists() else ""
+    assert calls == ""
+    llm_dir = w / ".factpull" / "llm"
+    if llm_dir.exists():
+        files = [os.path.join(r, f) for r, _, fs in os.walk(llm_dir) for f in fs]
         assert files == []
 
 
-def test_ac_build_016_tables_without_parties_add_no_party_tables(tmp_path, monkeypatch):
-    dmt_log, repo_root, llm_log = _setup_env(monkeypatch, tmp_path)
-    w, db = _make_workspace(tmp_path, {"t.csv": "id\n1\n"})
-    _make_template(tmp_path, ["CREATE TABLE main.t (id INTEGER)"])
+def test_tables_without_parties_add_no_party_tables(tmp_path, env):
+    repo_root, call_log = env
+    w, db = make_workspace(tmp_path, {"t.csv": "id\n1\n"})
+    make_template(tmp_path, ["CREATE TABLE main.t (id INTEGER)"])
 
     rc = build_task.main(["build", "--workspace", str(w)], repo_root=str(repo_root))
     assert rc == 0
-    assert _entity_names(w) == ["t"]
-    assert not llm_log.exists()
+    assert entity_names(w) == ["t"]
+
+    calls = call_log.read_text(encoding="utf-8") if call_log.exists() else ""
+    assert calls == ""

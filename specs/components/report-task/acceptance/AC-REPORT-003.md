@@ -43,7 +43,7 @@ Then json.loads(stdout)["since"] is "2026-12-10", and its action_items, in order
   "Book the room", the first with keys in this order and values {"claim_key": "ki1", "name": "Send the quote",
   "date": "2026-12-16", "date_source": "said", "owner": "Sam", "due": "2026-12-18", "status": None, "overdue": False,
   "new": True, "open_discrepancies": [], "evidence": [{"observation_id": "o09", "source_id": "a.vtt", "message_id": "m2",
-  "location": "chars 0-5", "quote": "quote", "confidence": 0.9}]}
+  "location": "chars 0-5", "quote": "quote", "confidence": 0.9}], "also_worded_as": []}
 
 When main(["report", "--since", "2026-11-01", "--until", "2026-11-07", "--workspace", w]) is called
 Then stdout is exactly 'Decisions and open action items, 2026-11-01 to 2026-11-07\n\nDecisions (0)\n- none\n\n'

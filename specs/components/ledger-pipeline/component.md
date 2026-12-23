@@ -3,7 +3,7 @@ id: comp-ledger-pipeline
 title: Ledger Pipeline
 status: draft
 owners: [factpull]
-depends_on: [comp-fact-ledger, comp-claim-matcher, comp-discrepancy-detector, comp-ledger-modeler, comp-party-resolver, comp-cross-checker]
+depends_on: [comp-fact-ledger, comp-claim-identity, comp-claim-matcher, comp-discrepancy-detector, comp-ledger-modeler, comp-party-resolver, comp-cross-checker]
 realizes: [P-PULL-FACTS, P-BUILD-MODEL]
 sealed: false
 ---
@@ -54,3 +54,4 @@ None.
 - Parties and cross-source checks (2026-12-12).
 - Claim quotes passed to the cross-check (2026-12-13).
 - Passes `claim-matcher` value judgments to the detector (2026-12-20).
+- Gives each observation its durable claim ID and the key of its ID's first claim before matching, D9 (2026-12-23).

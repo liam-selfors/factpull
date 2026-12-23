@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:b32376d048066003d18c28b6d3a7b32a835e8184394a00eeecab29118d4e8272
+# hotdocs-criterion: sha256:1043911db16b25c7ce510c218ad7bf6ab8ee55965383d5ebc4b0c99d7795ace1
 import importlib.util
 import os
 import sys
@@ -9,6 +9,8 @@ import pytest
 import report_task
 
 
+NOW = "2026-12-23T12:00:00Z"
+
 REPORT_USAGE = (
     "factpull: usage: factpull report [--since YYYY-MM-DD] [--until YYYY-MM-DD] "
     "[--json] [--workspace DIR]\n"
@@ -16,6 +18,48 @@ REPORT_USAGE = (
 REVIEW_USAGE = (
     "factpull: usage: factpull review [--below CONFIDENCE] [--json] [--workspace DIR]\n"
 )
+
+
+def load_module(path, module_name):
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def _gen_dir():
+    return next(
+        p for p in Path(report_task.__file__).resolve().parents if p.name == "gen"
+    )
+
+
+def _repo_root():
+    return str(_gen_dir().parent)
+
+
+def _fp_config():
+    base = _gen_dir() / "fp-config"
+    flat = base / "fp_config.py"
+    path = flat if flat.is_file() else base / "fp_config" / "__init__.py"
+    existing = sys.modules.get("fp_config")
+    if existing is not None:
+        f = getattr(existing, "__file__", None)
+        if f and os.path.realpath(f) == os.path.realpath(str(path)):
+            return existing
+    return load_module(str(path), "fp_config")
+
+
+def _call(capsys, argv):
+    capsys.readouterr()
+    code = report_task.main(argv, repo_root=_repo_root(), now=NOW)
+    out, err = capsys.readouterr()
+    return code, out, err
+
 
 REPORT_BAD = [
     ["report", "--since"],
@@ -37,105 +81,67 @@ REVIEW_BAD = [
 ]
 
 
-def load_module(path, module_name):
-    spec = importlib.util.spec_from_file_location(module_name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-def gen_dir():
-    return next(
-        p for p in Path(report_task.__file__).resolve().parents if p.name == "gen"
-    )
-
-
-def repo_root():
-    return str(gen_dir().parent)
-
-
-def load_fp_config():
-    base = gen_dir() / "fp-config"
-    flat = base / "fp_config.py"
-    path = flat if flat.is_file() else base / "fp_config" / "__init__.py"
-    existing = sys.modules.get("fp_config")
-    if existing is not None and getattr(existing, "__file__", None):
-        if os.path.realpath(existing.__file__) == os.path.realpath(str(path)):
-            return existing
-    return load_module(str(path), "fp_config")
-
-
-@pytest.mark.parametrize("argv", REPORT_BAD)
-def test_report_usage_errors(argv, tmp_path, capsys):
+@pytest.mark.parametrize("args", REPORT_BAD)
+def test_report_usage_errors(tmp_path, capsys, args):
     e = tmp_path / "e"
     e.mkdir()
-    capsys.readouterr()
-    rc = report_task.main(argv + ["--workspace", str(e)], repo_root=repo_root())
-    out, err = capsys.readouterr()
-    assert rc == 3
+    code, out, err = _call(capsys, list(args) + ["--workspace", str(e)])
+    assert code == 3
     assert out == ""
     assert err == REPORT_USAGE
 
 
-@pytest.mark.parametrize("argv", REVIEW_BAD)
-def test_review_usage_errors(argv, tmp_path, capsys):
+@pytest.mark.parametrize("args", REVIEW_BAD)
+def test_review_usage_errors(tmp_path, capsys, args):
     e = tmp_path / "e"
     e.mkdir()
-    capsys.readouterr()
-    rc = report_task.main(argv + ["--workspace", str(e)], repo_root=repo_root())
-    out, err = capsys.readouterr()
-    assert rc == 3
+    code, out, err = _call(capsys, list(args) + ["--workspace", str(e)])
+    assert code == 3
     assert out == ""
     assert err == REVIEW_USAGE
 
 
 @pytest.mark.parametrize("verb", ["report", "review"])
-def test_no_database(verb, tmp_path, capsys):
-    fp_config = load_fp_config()
+def test_no_database(tmp_path, capsys, verb):
+    fp_config = _fp_config()
     ws = tmp_path / "ws"
     ws.mkdir()
     (ws / "factpull.toml").write_text(fp_config.default_config_text(), encoding="utf-8")
-    config = fp_config.load_config(str(ws))
+    config = fp_config.load_config(str(ws), environ={})
     db_path = field(field(config, "output"), "duckdb_path")
     assert not os.path.exists(db_path)
 
-    capsys.readouterr()
-    rc = report_task.main([verb, "--workspace", str(ws)], repo_root=repo_root())
-    out, err = capsys.readouterr()
-    assert rc == 1
+    code, out, err = _call(capsys, [verb, "--workspace", str(ws)])
+    assert code == 1
     assert out == ""
     assert err == "factpull: no database at " + db_path + "; run factpull build first\n"
 
 
 @pytest.mark.parametrize("verb", ["report", "review"])
-def test_database_without_claim_tables(verb, tmp_path, capsys):
+def test_no_claims(tmp_path, capsys, verb):
     import duckdb
 
-    fp_config = load_fp_config()
+    fp_config = _fp_config()
     ws = tmp_path / "ws"
     ws.mkdir()
-    db_file = os.path.join(os.path.abspath(str(tmp_path)), "other.duckdb")
+    db_file = str(tmp_path / "data" / "only_t.duckdb")
+    os.makedirs(os.path.dirname(db_file))
     con = duckdb.connect(db_file)
     try:
         con.execute("CREATE TABLE main.t (x INTEGER)")
     finally:
         con.close()
 
-    toml_text = "[output]\n" + "duckdb_path = " + repr(db_file) + "\n"
-    (ws / "factpull.toml").write_text(toml_text, encoding="utf-8")
-    config = fp_config.load_config(str(ws))
+    toml_value = '"' + db_file.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    (ws / "factpull.toml").write_text(
+        "[output]\nduckdb_path = " + toml_value + "\n", encoding="utf-8"
+    )
+    config = fp_config.load_config(str(ws), environ={})
     db_path = field(field(config, "output"), "duckdb_path")
     assert db_path == db_file
 
-    capsys.readouterr()
-    rc = report_task.main([verb, "--workspace", str(ws)], repo_root=repo_root())
-    out, err = capsys.readouterr()
-    assert rc == 1
+    code, out, err = _call(capsys, [verb, "--workspace", str(ws)])
+    assert code == 1
     assert out == ""
     assert err == (
         "factpull: no claims in "

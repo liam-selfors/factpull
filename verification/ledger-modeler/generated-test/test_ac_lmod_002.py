@@ -1,4 +1,6 @@
-# hotdocs-criterion: sha256:7719323fe4eae45e320904a00078581a1109e1f25877a1c2faa1190c5618cff0
+# hotdocs-criterion: sha256:96729343b37ccfd718de110ee5f7b134fc4b68ae6d375470c4fde3fd03d94ce8
+"""AC-LMOD-002: model_ledger returns the rows exactly as the interface's "Rows" section states."""
+
 import types
 
 import ledger_modeler
@@ -42,21 +44,18 @@ def _build_inputs():
     r2.update({"run_id": "r2", "pass_no": 2, "output_digest": "d2", "started_at": "2026-12-09T10:00:01Z"})
 
     o1 = {
-        "observation_id": "o1", "run_id": "r1", "claim_key": "a|c",
+        "observation_id": "o1", "run_id": "r1", "claim_key": "a|c", "message_id": "m1",
         "fact": _fact("attribute", "decision", "Case thickness", "value", "2.5 cm", "string",
                       3, 9, "2.5 cm", 0.9),
-        "message_id": "m1",
     }
     o2 = {
-        "observation_id": "o2", "run_id": "r2", "claim_key": "a|c",
+        "observation_id": "o2", "run_id": "r2", "claim_key": "a|c", "message_id": None,
         "fact": _fact("attribute", "decision", "Case thickness", "value", "3 cm", "string",
                       20, 24, "3 cm", 0.8),
-        "message_id": None,
     }
     o3 = {
-        "observation_id": "o3", "run_id": "r1", "claim_key": "e|y",
+        "observation_id": "o3", "run_id": "r1", "claim_key": "e|y", "message_id": "m2",
         "fact": _fact("entity", "risk", "Yellow", None, None, None, 30, 36, "yellow", 0.6),
-        "message_id": "m2",
     }
     e1 = {
         "event_id": "e1", "at": "2026-12-09T10:00:02Z", "discrepancy_id": "x9", "action": "closed",
@@ -99,35 +98,37 @@ def _build_inputs():
 def _rows_by_entity(batches):
     out = {}
     for batch in batches:
-        out[field(batch, "entity")] = [list(row) for row in field(batch, "rows")]
+        out[field(batch, "entity")] = [list(r) for r in field(batch, "rows")]
     return out
 
 
 def test_ac_lmod_002_rows(tmp_path):
     ledger, detection = _build_inputs()
-    # An empty repo_root makes dependency loading fall back to the tool's own copies.
     result = ledger_modeler.model_ledger(ledger, detection, repo_root=str(tmp_path))
     _model, batches = result
     rows = _rows_by_entity(batches)
 
     assert rows["observation"] == [
         ["o1", "r1", "a|c", "s", "m1", "attribute", "decision", "Case thickness", "value", "2.5 cm",
-         None, None, None, "2.5 cm", "chars 3-9", "0.9"],
+         None, None, None, "2.5 cm", "chars 3-9", "0.9", None],
         ["o2", "r2", "a|c", "s", None, "attribute", "decision", "Case thickness", "value", "3 cm",
-         None, None, None, "3 cm", "chars 20-24", "0.8"],
+         None, None, None, "3 cm", "chars 20-24", "0.8", None],
         ["o3", "r1", "e|y", "s", "m2", "entity", "risk", "Yellow", None, None,
-         None, None, None, "yellow", "chars 30-36", "0.6"],
+         None, None, None, "yellow", "chars 30-36", "0.6", None],
     ]
 
     assert rows["claim"] == [
         ["a|c", "attribute", "decision", "Case thickness", "value", None, "2.5 cm", "2", "2",
-         "2026-12-09T10:00:00Z", "2026-12-09T10:00:01Z"],
+         "2026-12-09T10:00:00Z", "2026-12-09T10:00:01Z", None],
         ["e|y", "entity", "risk", "Yellow", None, None, "true", "1", "2",
-         "2026-12-09T10:00:00Z", "2026-12-09T10:00:00Z"],
+         "2026-12-09T10:00:00Z", "2026-12-09T10:00:00Z", None],
     ]
 
-    assert len(rows["claim_value"]) == 2
-    assert rows["claim_value"][1] == ["a|c", "3 cm", "1", "2026-12-09T10:00:01Z", "2026-12-09T10:00:01Z"]
+    assert rows["claim_value"] == [
+        ["a|c", "2.5 cm", "1", "2026-12-09T10:00:00Z", "2026-12-09T10:00:00Z"],
+        ["a|c", "3 cm", "1", "2026-12-09T10:00:01Z", "2026-12-09T10:00:01Z"],
+        ["e|y", "Yellow", "1", "2026-12-09T10:00:00Z", "2026-12-09T10:00:00Z"],
+    ]
 
     assert rows["discrepancy"] == [
         ["dd1", "value_conflict", "a|c", "open", "2.5 cm / 3 cm", "s", "Resolve.", "2026-12-09T11:00:00Z"],
@@ -139,6 +140,8 @@ def test_ac_lmod_002_rows(tmp_path):
     assert rows["audit_event"] == [
         ["e1", "2026-12-09T10:00:02Z", "x9", "closed", "rule:detector", "no longer observed", None, None]
     ]
+
+    assert rows["claim_join"] == []
 
     assert rows["open_discrepancy"] == [
         ["dd1", "value_conflict", "decision", "Case thickness", "value", None, "2.5 cm",

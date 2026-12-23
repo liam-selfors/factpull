@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:692739042698ed8d069a0c51e806786ae6a22f0421fc1ab0c4755039ddd8d9d3
+# hotdocs-criterion: sha256:590dc674177305733262cd6a6c03995c488ee90242397295f8b9cb16f6f1c25f
 import json
 import os
 import socket
@@ -16,60 +16,61 @@ def _free_port():
     return port
 
 
-def _write_fake_dmt(tmp_path, log_path, plan_src):
-    template = str(tmp_path / "template.duckdb")
-    lines = [
-        "#!" + sys.executable,
-        "import os, shutil, sys",
-        "LOG = " + repr(str(log_path)),
-        "PLAN_SRC = " + repr(str(plan_src)),
-        "TEMPLATE = " + repr(template),
-        "cmd = sys.argv[1] if len(sys.argv) > 1 else ''",
-        "with open(LOG, 'a', encoding='utf-8') as f:",
-        "    f.write(cmd + '\\n')",
-        "if cmd == 'plan':",
-        "    if os.path.exists(PLAN_SRC):",
-        "        os.makedirs('target', exist_ok=True)",
-        "        with open(PLAN_SRC, 'r', encoding='utf-8') as f:",
-        "            text = f.read()",
-        "        with open(os.path.join('target', 'plan.json'), 'w', encoding='utf-8') as f:",
-        "            f.write(text)",
-        "elif cmd == 'apply':",
-        "    if os.path.exists(TEMPLATE) and os.path.exists('profiles.yml'):",
-        "        dest = None",
-        "        with open('profiles.yml', 'r', encoding='utf-8') as f:",
-        "            for line in f:",
-        "                s = line.strip()",
-        "                if s.startswith('path:'):",
-        "                    dest = s[len('path:'):].strip().strip(\"'\").strip('\"')",
-        "        if dest:",
-        "            shutil.copyfile(TEMPLATE, dest)",
-        "elif cmd == 'test':",
-        "    print('Tests: 1 passed, 0 failed, 0 errored')",
-        "sys.exit(0)",
-        "",
-    ]
-    path = tmp_path / "fake_dmt"
-    path.write_text("\n".join(lines), encoding="utf-8")
-    path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-    return path
+def _make_fake_dmt(tmp_path, log_path, plan_src, template):
+    script = tmp_path / "fake_dmt"
+    src = (
+        "#!" + sys.executable + "\n"
+        "import os\n"
+        "import shutil\n"
+        "import sys\n"
+        "LOG = " + repr(str(log_path)) + "\n"
+        "PLAN = " + repr(str(plan_src)) + "\n"
+        "TEMPLATE = " + repr(str(template)) + "\n"
+        "arg = sys.argv[1] if len(sys.argv) > 1 else ''\n"
+        "with open(LOG, 'a') as f:\n"
+        "    f.write(arg + '\\n')\n"
+        "if arg == 'plan' and os.path.exists(PLAN):\n"
+        "    os.makedirs('target', exist_ok=True)\n"
+        "    with open(PLAN, 'r', encoding='utf-8') as f:\n"
+        "        text = f.read()\n"
+        "    with open(os.path.join('target', 'plan.json'), 'w', encoding='utf-8') as f:\n"
+        "        f.write(text)\n"
+        "if arg == 'apply' and os.path.exists(TEMPLATE):\n"
+        "    path = None\n"
+        "    if os.path.exists('profiles.yml'):\n"
+        "        with open('profiles.yml', 'r', encoding='utf-8') as f:\n"
+        "            for line in f:\n"
+        "                s = line.strip()\n"
+        "                if s.startswith('path:'):\n"
+        "                    path = s[5:].strip().strip('\"').strip(\"'\")\n"
+        "    if path:\n"
+        "        shutil.copyfile(TEMPLATE, path)\n"
+        "if arg == 'test':\n"
+        "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
+        "sys.exit(0)\n"
+    )
+    script.write_text(src, encoding="utf-8")
+    script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return script
 
 
 def _make_workspace(tmp_path):
-    w = tmp_path / "w"
+    w = tmp_path / "ws"
     (w / "sources").mkdir(parents=True)
     (w / "sources" / "t.csv").write_text("id\n1\n", encoding="utf-8")
     port = _free_port()
     url = "postgresql://factpull@127.0.0.1:" + str(port) + "/factpull"
     toml = (
         "[sources]\n"
-        + "paths = [" + json.dumps("sources") + "]\n"
-        + "\n[model]\n"
-        + "provider = " + json.dumps("none") + "\n"
-        + "\n[output]\n"
-        + "target = " + json.dumps("postgres") + "\n"
-        + "duckdb_path = " + json.dumps(str(tmp_path / "factpull.duckdb")) + "\n"
-        + "postgres_url = " + json.dumps(url) + "\n"
+        "paths = [\"sources\"]\n"
+        "\n"
+        "[model]\n"
+        "provider = \"none\"\n"
+        "\n"
+        "[output]\n"
+        "target = \"postgres\"\n"
+        "duckdb_path = " + json.dumps(str(tmp_path / "factpull.duckdb")) + "\n"
+        "postgres_url = " + json.dumps(url) + "\n"
     )
     (w / "factpull.toml").write_text(toml, encoding="utf-8")
     return w
@@ -78,40 +79,27 @@ def _make_workspace(tmp_path):
 def _read_log(log_path):
     if not log_path.exists():
         return []
-    return [l for l in log_path.read_text(encoding="utf-8").splitlines() if l]
+    return [line for line in log_path.read_text(encoding="utf-8").splitlines() if line]
 
 
-def _step(kind, detail):
-    return {"kind": kind, "relation_key": "public.t", "reasons": [{"detail": detail}]}
-
-
-def test_ac_build_015(tmp_path, monkeypatch, capsys):
+def test_ac_build_015_empties_only_when_plan_needs_room(tmp_path, monkeypatch, capsys):
     log_path = tmp_path / "dmt.log"
     plan_src = tmp_path / "plan.json"
-    dmt = _write_fake_dmt(tmp_path, log_path, plan_src)
-    monkeypatch.setenv("FACTPULL_DMT", str(dmt))
-    monkeypatch.setenv("PGCONNECT_TIMEOUT", "5")
+    template = tmp_path / "template.duckdb"
+    fake = _make_fake_dmt(tmp_path, log_path, plan_src, template)
+    monkeypatch.setenv("FACTPULL_DMT", str(fake))
+    monkeypatch.delenv("FACTPULL_PG_PASSWORD", raising=False)
+
     w = _make_workspace(tmp_path)
+    argv = ["build", "--workspace", str(w), "--force"]
     build_json = w / ".factpull" / "build.json"
 
-    def run():
-        if log_path.exists():
-            log_path.unlink()
-        capsys.readouterr()
-        code = build_task.main(["build", "--workspace", str(w), "--force"])
-        out, err = capsys.readouterr()
-        return code, _read_log(log_path), out, err
+    def step(kind, detail):
+        return {"kind": kind, "relation_key": "public.t", "reasons": [{"detail": detail}]}
 
-    # No plan file at all.
-    assert not plan_src.exists()
-    code, log, out, err = run()
-    assert code == 1, (out, err)
-    assert log == ["compile", "plan", "apply"], (log, out, err)
-    assert "Emptied" not in out
-    assert "factpull: load failed: " in err
-    assert "the tables are empty" not in err
-
+    # First group: no plan.json, then plans that do not need room.
     no_room = [
+        None,
         ("create_table", {}),
         ("drop_table", {}),
         ("drop_column", {}),
@@ -120,15 +108,26 @@ def test_ac_build_015(tmp_path, monkeypatch, capsys):
         ("alter_column_type", {"change": "widening"}),
         ("alter_column_nullable", {"nullable": True}),
     ]
-    for kind, detail in no_room:
-        plan_src.write_text(json.dumps({"steps": [_step(kind, detail)]}), encoding="utf-8")
-        code, log, out, err = run()
-        assert code == 1, (kind, detail, out, err)
-        assert log == ["compile", "plan", "apply"], (kind, detail, log, out, err)
-        assert "Emptied" not in out, (kind, detail, out)
-        assert "factpull: load failed: " in err, (kind, detail, err)
-        assert "the tables are empty" not in err, (kind, detail, err)
+    capsys.readouterr()
+    for case in no_room:
+        if case is None:
+            if plan_src.exists():
+                plan_src.unlink()
+        else:
+            plan_src.write_text(json.dumps({"steps": [step(case[0], case[1])]}), encoding="utf-8")
+        if log_path.exists():
+            log_path.unlink()
 
+        rc = build_task.main(argv)
+        out, err = capsys.readouterr()
+
+        assert rc == 1, (case, out, err)
+        assert _read_log(log_path) == ["compile", "plan", "apply"], (case, out, err)
+        assert "Emptied" not in out, (case, out)
+        assert "factpull: load failed: " in err, (case, err)
+        assert "the tables are empty" not in err, (case, err)
+
+    # Second group: plans that need room; build.json written by the test first.
     needs_room = [
         ("add_column", {"requires_empty_table": True}),
         ("alter_column_type", {"change": "incompatible"}),
@@ -138,7 +137,9 @@ def test_ac_build_015(tmp_path, monkeypatch, capsys):
         ("rebuild_table", {}),
     ]
     for kind, detail in needs_room:
-        plan_src.write_text(json.dumps({"steps": [_step(kind, detail)]}), encoding="utf-8")
+        plan_src.write_text(json.dumps({"steps": [step(kind, detail)]}), encoding="utf-8")
+        if log_path.exists():
+            log_path.unlink()
         build_json.parent.mkdir(parents=True, exist_ok=True)
         build_json.write_text(
             json.dumps(
@@ -149,9 +150,13 @@ def test_ac_build_015(tmp_path, monkeypatch, capsys):
             + "\n",
             encoding="utf-8",
         )
-        code, log, out, err = run()
-        assert code == 1, (kind, detail, out, err)
-        assert log == ["compile", "plan"], (kind, detail, log, out, err)
+        assert build_json.exists()
+
+        rc = build_task.main(argv)
+        out, err = capsys.readouterr()
+
+        assert rc == 1, (kind, detail, out, err)
+        assert _read_log(log_path) == ["compile", "plan"], (kind, detail, out, err)
         assert "factpull: load failed: " in err, (kind, detail, err)
         assert "the tables are empty" not in err, (kind, detail, err)
         assert not build_json.exists(), (kind, detail)

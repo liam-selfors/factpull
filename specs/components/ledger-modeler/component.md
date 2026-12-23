@@ -51,3 +51,4 @@ None.
 - Initial draft (disagreement as data, plan doc 2026-12-09).
 - Discrepancy kinds dropped and contradiction (2026-12-12).
 - Discrepancy kind cross_source (2026-12-12).
+- Claim IDs, a value row per wording of a joined claim and the `claim_join` table, D9 (2026-12-23).

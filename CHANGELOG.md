@@ -7,6 +7,19 @@ the tables it builds.
 
 ## Unreleased
 
+### Added
+- Claims keep a durable ID across passes and builds (D9). When a later
+  pass names a claim differently ("jog-dial for volume", then
+  "jog-dial as volume control"), it stays one claim with the same key,
+  so it is no longer reported as two unstable claims, and its
+  discrepancies keep their ids. Matching uses names, slots, values and
+  quoted spans, without a model call. The IDs are kept in
+  `.factpull/ledger/claims.jsonl`; an existing ledger is numbered on its
+  first build. A joined claim keeps every wording: `claim_value` has a
+  row per wording, the new `claim_join` table holds both wordings and
+  quotes of each join, `observation` and `claim` have a `claim_id`
+  column, and `factpull report` lists other wordings under a claim.
+
 ### Fixed
 - `factpull build` with an unknown argument prints the usage line again
   (`factpull: bad argument: <x>; usage: factpull build [--workspace DIR]

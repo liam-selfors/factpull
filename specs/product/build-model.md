@@ -51,7 +51,8 @@ Kind: generated-test
 
 ```gherkin
 Given a workspace that "factpull build" has built from customers.csv
-  holding 3 rows
+  holding 3 rows, with the model provider "none", the target "duckdb" and
+  the real dmt command, found as in CS-MODEL-003, with no fake dmt
 When "factpull query 'select count(*) from customers'" runs
 Then it prints 3
 ```

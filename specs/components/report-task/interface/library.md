@@ -69,9 +69,10 @@ code given:
 
 The database is opened with `duckdb.connect(path, read_only=True)` and
 its tables are read from the `main` schema, by the column names below
-only. The tables `message` (`message_id`, `conversation_id`, `sent_at`)
-and `conversation` (`conversation_id`, `started_at`) are read when they
-exist; a missing one counts as having no rows.
+only. The tables `message` (`message_id`, `conversation_id`, `sent_at`),
+`conversation` (`conversation_id`, `started_at`) and `claim_value`
+(`claim_key`, `value`, `first_seen`) are read when they exist; a missing
+one counts as having no rows.
 
 ## Current claims
 
@@ -90,6 +91,10 @@ exist; a missing one counts as having no rows.
   with its `claim_key`: `observation_id`, `source_id`, `message_id`,
   `location`, `quote` and `confidence` (a float). Its `where` is
   `message <message_id>` when it has one, else its `location`.
+- **Other wordings.** A claim's other wordings are the `value`s of the
+  `claim_value` rows with its `claim_key` whose `normalize(value)`
+  differs from `normalize(entity_name)`, ordered by `first_seen`, then
+  `value`: the other ways a joined claim was worded.
 - **Said time.** An observation's said time is the `sent_at` of the
   `message` row whose `message_id` is its own; when that is `NULL` or
   there is no such row, the `started_at` of that message's
@@ -164,6 +169,7 @@ are:
 ```
 - <date>  <entity_name> (<name>: <value>; <name>: <value>), decided by <decided_by joined by ", ">
     "<quote>" <source_id> [<where>]
+    also worded as: "<wording>", "<wording>"
     open discrepancies: <ids joined by ", ">
 ```
 
@@ -171,17 +177,19 @@ where `<date>` is followed by ` (first read)` when its date source is
 `first_read`, the parenthesis is left out when it has no attributes,
 `, decided by …` when `decided_by` is empty, and the last line when it
 has no open discrepancies. The second line is its first evidence item,
-left out when it has none. An item's lines are:
+left out when it has none; the `also worded as` line lists its other
+wordings and is left out when it has none. An item's lines are:
 
 ```
 - <entity_name>  owner: <owner>  due: <due>  status: <status>  OVERDUE  NEW
     "<quote>" <source_id> [<where>]
+    also worded as: "<wording>", "<wording>"
     open discrepancies: <ids joined by ", ">
 ```
 
 where `owner` and `due` are `-` when `None`, `  status: <status>` is
 left out when `status` is `None`, `  OVERDUE` when not overdue, `  NEW`
-when not new, and the last two lines as for a decision. Every line ends
+when not new, and the last three lines as for a decision. Every line ends
 with `\n`. Return 0.
 
 ## Report JSON
@@ -190,11 +198,12 @@ With `--json`, stdout is exactly `json.dumps(report, ensure_ascii=False,
 indent=2) + "\n"`, where `report` has these keys in this order: `since`,
 `until`, `decisions` and `action_items`. Each decision is a dict with
 the keys `claim_key`, `name` (its `entity_name`), `date`,
-`date_source`, `attributes`, `decided_by`, `open_discrepancies` and
+`date_source`, `attributes`, `decided_by`, `open_discrepancies`,
 `evidence` (a list of dicts with the evidence item's keys in the order
-above, `where` not included); each item a dict with the keys
-`claim_key`, `name`, `date`, `date_source`, `owner`, `due`, `status`,
-`overdue`, `new`, `open_discrepancies` and `evidence`, in those orders.
+above, `where` not included) and `also_worded_as` (its other wordings, a
+list); each item a dict with the keys `claim_key`, `name`, `date`,
+`date_source`, `owner`, `due`, `status`, `overdue`, `new`,
+`open_discrepancies`, `evidence` and `also_worded_as`, in those orders.
 Return 0.
 
 ## Review

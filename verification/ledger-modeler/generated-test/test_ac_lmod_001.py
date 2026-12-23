@@ -1,17 +1,11 @@
-# hotdocs-criterion: sha256:d58c1426f2aaae5ad8094d23489f74d41ef121d23f72df6a39d03555150d3b53
+# hotdocs-criterion: sha256:cba50b4f68fce462ce5075d0c2c90f7eaf2a9d223cde38a024721e74dcec75f0
 import types
-from pathlib import Path
 
 import ledger_modeler
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-def _repo_root():
-    gen = next(p for p in Path(ledger_modeler.__file__).resolve().parents if p.name == "gen")
-    return str(gen.parent)
 
 
 def _run(run_id, source_id):
@@ -28,7 +22,7 @@ def _run(run_id, source_id):
     }
 
 
-def _call():
+def _build():
     ledger = types.SimpleNamespace(
         runs=[_run("r1", "s2"), _run("r2", "s1")],
         observations=[],
@@ -36,7 +30,7 @@ def _call():
     )
     detection = types.SimpleNamespace(claims=[], values=[], discrepancies=[])
     return ledger_modeler.model_ledger(
-        ledger, detection, reserved=["claim", "audit_event_2"], repo_root=_repo_root()
+        ledger, detection, reserved=["claim", "audit_event_2"]
     )
 
 
@@ -44,18 +38,18 @@ def _entity(model, name):
     for et in field(model, "entity_types"):
         if field(et, "name") == name:
             return et
-    raise AssertionError("entity type not found: " + name)
+    raise AssertionError("no entity type " + repr(name))
 
 
 def _field_of(et, name):
     for f in field(et, "fields"):
         if field(f, "name") == name:
             return f
-    raise AssertionError("field not found: " + name)
+    raise AssertionError("no field " + repr(name))
 
 
-def test_ac_lmod_001_model_tables_fields_keys_relationships_and_batches():
-    result = _call()
+def test_ac_lmod_001_model_tables_keys_relationships_and_batches():
+    result = _build()
     model, batches = result[0], result[1]
 
     expected_names = [
@@ -67,6 +61,7 @@ def test_ac_lmod_001_model_tables_fields_keys_relationships_and_batches():
         "discrepancy_observation",
         "audit_event",
         "open_discrepancy",
+        "claim_join",
     ]
     entity_types = list(field(model, "entity_types"))
     assert [field(et, "name") for et in entity_types] == expected_names
@@ -92,19 +87,21 @@ def test_ac_lmod_001_model_tables_fields_keys_relationships_and_batches():
     assert list(field(er, "primary_key")) == ["run_id"]
 
     # keys
-    assert list(field(_entity(model, "claim_value"), "primary_key")) == ["claim_key", "value"]
-    assert list(field(_entity(model, "discrepancy_observation"), "primary_key")) == [
-        "discrepancy_id",
-        "observation_id",
+    assert list(field(_entity(model, "claim_value"), "primary_key")) == [
+        "claim_key",
+        "value",
     ]
+    assert list(
+        field(_entity(model, "discrepancy_observation"), "primary_key")
+    ) == ["discrepancy_id", "observation_id"]
 
-    # discrepancy status / opened_at
+    # discrepancy
     disc = _entity(model, "discrepancy")
     status = _field_of(disc, "status")
     assert list(field(status, "accepted_values")) == ["open", "accepted", "resolved"]
     assert field(_field_of(disc, "opened_at"), "nullable") is True
 
-    # open_discrepancy field order
+    # open_discrepancy
     od = _entity(model, "open_discrepancy")
     assert [field(f, "name") for f in field(od, "fields")] == [
         "discrepancy_id",
@@ -123,7 +120,6 @@ def test_ac_lmod_001_model_tables_fields_keys_relationships_and_batches():
     ]
 
     # relationships
-    rels = list(field(model, "relationships"))
     expected_rels = [
         ("observation_run_id", "observation", ["run_id"], "extraction_run", ["run_id"]),
         ("claim_value_claim_key", "claim_value", ["claim_key"], "claim_2", ["claim_key"]),
@@ -149,7 +145,22 @@ def test_ac_lmod_001_model_tables_fields_keys_relationships_and_batches():
             "discrepancy",
             ["discrepancy_id"],
         ),
+        (
+            "claim_join_observation_id",
+            "claim_join",
+            ["observation_id"],
+            "observation",
+            ["observation_id"],
+        ),
+        (
+            "claim_join_matched_observation_id",
+            "claim_join",
+            ["matched_observation_id"],
+            "observation",
+            ["observation_id"],
+        ),
     ]
+    rels = list(field(model, "relationships"))
     actual_rels = [
         (
             field(r, "name"),
@@ -166,8 +177,7 @@ def test_ac_lmod_001_model_tables_fields_keys_relationships_and_batches():
 
     # batches
     batches = list(batches)
-    assert len(batches) == 8
-    assert [field(b, "entity") for b in batches] == expected_names
+    assert len(batches) == 9
     assert [list(row) for row in field(batches[0], "rows")] == [
         ["r1", "extract", "s2", "h", "m", "p", "1", "d1", "2026-12-09T10:00:00Z"],
         ["r2", "extract", "s1", "h", "m", "p", "1", "d1", "2026-12-09T10:00:00Z"],

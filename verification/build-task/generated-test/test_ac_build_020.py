@@ -1,205 +1,211 @@
-# hotdocs-criterion: sha256:4a289a9d628d668dd21290d0774191bffd606c5e870a430c248cfedcec14153d
-import json
+# hotdocs-criterion: sha256:ee18e79526ea9cdb43db56bc656c0b3e1cebcc66523897e88f6e904f85ae4fea
 import os
 import stat
 import sys
+from pathlib import Path
 
 import duckdb
 
 import build_task
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
+def _repo_root():
+    gen = next(p for p in Path(build_task.__file__).resolve().parents if p.name == "gen")
+    return str(gen.parent)
 
 
-FAKE_DMT_BODY = (
-    "import json, os, shutil, sys\n"
-    "cmd = sys.argv[1] if len(sys.argv) > 1 else ''\n"
-    "with open(os.path.join(TMP, 'dmt.log'), 'a') as f:\n"
-    "    f.write(cmd + '\\n')\n"
-    "if cmd == 'apply':\n"
-    "    tpl = os.path.join(TMP, 'template.duckdb')\n"
-    "    if os.path.exists(tpl):\n"
-    "        target = None\n"
-    "        with open('profiles.yml', encoding='utf-8') as f:\n"
-    "            for line in f:\n"
-    "                s = line.strip()\n"
-    "                if s.startswith('path:'):\n"
-    "                    v = s[len('path:'):].strip()\n"
-    "                    if len(v) >= 2 and v[0] == v[-1] and v[0] in '\\'\"':\n"
-    "                        v = v[1:-1]\n"
-    "                    target = v\n"
-    "        if target:\n"
-    "            shutil.copyfile(tpl, target)\n"
-    "fail_path = os.path.join(TMP, 'dmt_fail.json')\n"
-    "if os.path.exists(fail_path):\n"
-    "    with open(fail_path, encoding='utf-8') as f:\n"
-    "        spec = json.load(f)\n"
-    "    if spec['cmd'] == cmd:\n"
-    "        if spec.get('stderr'):\n"
-    "            sys.stderr.write(spec['stderr'] + '\\n')\n"
-    "            sys.stderr.flush()\n"
-    "        sys.exit(spec['code'])\n"
-    "if cmd == 'test':\n"
-    "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
-    "sys.exit(0)\n"
-)
-
-
-def make_fake_dmt(tmp_path):
-    path = tmp_path / "fake_dmt"
-    source = "#!" + sys.executable + "\n" + "TMP = " + repr(str(tmp_path)) + "\n" + FAKE_DMT_BODY
-    path.write_text(source, encoding="utf-8")
-    path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-    return str(path)
-
-
-def set_failure(tmp_path, cmd, code, stderr_text=""):
-    (tmp_path / "dmt_fail.json").write_text(
-        json.dumps({"cmd": cmd, "code": code, "stderr": stderr_text}), encoding="utf-8"
-    )
-
-
-def clear_failure(tmp_path):
-    p = tmp_path / "dmt_fail.json"
-    if p.exists():
-        p.unlink()
-
-
-def make_template(tmp_path, create_sql):
-    tpl = tmp_path / "template.duckdb"
-    for p in (tpl, tmp_path / "template.duckdb.wal"):
-        if p.exists():
-            p.unlink()
-    con = duckdb.connect(str(tpl))
+FAKE_BODY = r'''
+def profile_path():
     try:
-        con.execute(create_sql)
-        con.execute("CHECKPOINT")
+        with open("profiles.yml", encoding="utf-8") as f:
+            for line in f:
+                s = line.strip()
+                if s.startswith("path:"):
+                    v = s[5:].strip()
+                    if len(v) >= 2 and v[0] == v[-1] and v[0] in ("\"", "'"):
+                        v = v[1:-1]
+                    return v
+    except OSError:
+        return None
+    return None
+
+
+cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+with open(LOG, "a", encoding="utf-8") as f:
+    f.write(cmd + "\n")
+
+if cmd == "compile":
+    if os.path.exists(FAIL_COMPILE):
+        sys.stderr.write("compile failed\n")
+        sys.exit(1)
+    sys.exit(0)
+
+if cmd == "apply":
+    dest = profile_path()
+    if os.path.exists(TEMPLATE) and dest:
+        shutil.copyfile(TEMPLATE, dest)
+    if os.path.exists(FAIL_APPLY):
+        sys.stderr.write("NOT NULL constraint failed: t.extra\n")
+        sys.exit(1)
+    sys.exit(0)
+
+if cmd == "test":
+    print("Tests: 1 passed, 0 failed, 0 errored")
+    sys.exit(0)
+
+sys.exit(0)
+'''
+
+
+def _write_fake_dmt(tmp_path):
+    script = tmp_path / "fake_dmt.py"
+    log = tmp_path / "dmt.log"
+    template = tmp_path / "template.duckdb"
+    fail_apply = tmp_path / "fail_apply.flag"
+    fail_compile = tmp_path / "fail_compile.flag"
+    text = (
+        "#!" + sys.executable + "\n"
+        + "import os\n"
+        + "import shutil\n"
+        + "import sys\n"
+        + "LOG = " + repr(str(log)) + "\n"
+        + "TEMPLATE = " + repr(str(template)) + "\n"
+        + "FAIL_APPLY = " + repr(str(fail_apply)) + "\n"
+        + "FAIL_COMPILE = " + repr(str(fail_compile)) + "\n"
+        + FAKE_BODY
+    )
+    script.write_text(text, encoding="utf-8")
+    script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return script, template, fail_apply, fail_compile
+
+
+def _make_template(template, sql):
+    if template.exists():
+        template.unlink()
+    wal = Path(str(template) + ".wal")
+    if wal.exists():
+        wal.unlink()
+    con = duckdb.connect(str(template))
+    try:
+        con.execute(sql)
     finally:
         con.close()
 
 
-def make_workspace(root, duckdb_path, csv_text):
+def _make_workspace(root, db_path):
     root.mkdir(parents=True, exist_ok=True)
-    (root / "src").mkdir(exist_ok=True)
+    (root / "sources").mkdir(exist_ok=True)
     toml = (
         "[sources]\n"
-        + "paths = [" + json.dumps("src") + "]\n"
+        + "paths = [\"sources\"]\n"
         + "\n[model]\n"
-        + "provider = " + json.dumps("none") + "\n"
+        + "provider = \"none\"\n"
         + "\n[output]\n"
-        + "duckdb_path = " + json.dumps(str(duckdb_path)) + "\n"
+        + "duckdb_path = " + repr(str(db_path)) + "\n"
     )
     (root / "factpull.toml").write_text(toml, encoding="utf-8")
-    (root / "src" / "t.csv").write_text(csv_text, encoding="utf-8")
-    return str(root)
 
 
-def snapshot_model(model_dir):
-    result = {}
-    for dirpath, _dirnames, filenames in os.walk(model_dir):
-        for name in filenames:
+def _snapshot(model_dir):
+    snap = {}
+    for dirpath, _dirs, files in os.walk(model_dir):
+        for name in files:
             full = os.path.join(dirpath, name)
-            rel = os.path.relpath(full, model_dir)
+            rel = os.path.relpath(full, model_dir).replace(os.sep, "/")
             with open(full, "rb") as f:
-                result[rel] = f.read()
-    return result
+                snap[rel] = f.read()
+    return snap
 
 
-def profiles_path_value(model_dir):
-    with open(os.path.join(model_dir, "profiles.yml"), encoding="utf-8") as f:
-        for line in f:
-            s = line.strip()
-            if s.startswith("path:"):
-                v = s[len("path:"):].strip()
-                if len(v) >= 2 and v[0] == v[-1] and v[0] in "'\"":
-                    v = v[1:-1]
-                return v
+def _dirs_in(path):
+    return {e.name for e in os.scandir(path) if e.is_dir()}
+
+
+def _profile_path(profiles):
+    for line in profiles.read_text(encoding="utf-8").splitlines():
+        s = line.strip()
+        if s.startswith("path:"):
+            v = s[5:].strip()
+            if len(v) >= 2 and v[0] == v[-1] and v[0] in ("\"", "'"):
+                v = v[1:-1]
+            return v
     return None
 
 
-def dirs_in(path):
-    return {name for name in os.listdir(path) if os.path.isdir(os.path.join(path, name))}
-
-
 def test_ac_build_020(tmp_path, monkeypatch, capsys):
-    dmt = make_fake_dmt(tmp_path)
-    monkeypatch.setenv("FACTPULL_DMT", dmt)
+    repo_root = _repo_root()
+    script, template, fail_apply, fail_compile = _write_fake_dmt(tmp_path)
+    monkeypatch.setenv("FACTPULL_DMT", str(script))
 
-    duckdb_path = tmp_path / "f.duckdb"
-    w_root = tmp_path / "w"
-    w = make_workspace(w_root, duckdb_path, "id,x\n1,a\n")
-    model_dir = os.path.join(w, "model")
+    w = tmp_path / "w"
+    db = tmp_path / "out.duckdb"
+    _make_workspace(w, db)
+    csv = w / "sources" / "t.csv"
+    model_dir = w / "model"
 
-    # First build
-    clear_failure(tmp_path)
-    make_template(tmp_path, "CREATE TABLE main.t (id INTEGER, x VARCHAR)")
-    rc = build_task.main(["build", "--workspace", w])
+    # First build.
+    csv.write_bytes(b"id,x\n1,a\n")
+    _make_template(template, "CREATE TABLE main.t (id INTEGER, x VARCHAR)")
+    rc = build_task.main(["build", "--workspace", str(w)], repo_root=repo_root)
     out = capsys.readouterr()
-    assert rc == 0, out.out + out.err
+    assert rc == 0, out.err
 
-    # Second build
-    (w_root / "src" / "t.csv").write_text("id,x,extra\n1,a,q\n", encoding="utf-8")
-    make_template(tmp_path, "CREATE TABLE main.t (id INTEGER, x VARCHAR, extra VARCHAR NOT NULL)")
-    rc = build_task.main(["build", "--workspace", w])
+    # Second build.
+    csv.write_bytes(b"id,x,extra\n1,a,q\n")
+    _make_template(
+        template, "CREATE TABLE main.t (id INTEGER, x VARCHAR, extra VARCHAR NOT NULL)"
+    )
+    rc = build_task.main(["build", "--workspace", str(w)], repo_root=repo_root)
     out = capsys.readouterr()
-    assert rc == 0, out.out + out.err
+    assert rc == 0, out.err
 
-    after_second = snapshot_model(model_dir)
-    assert after_second
-    parent_dirs_before = dirs_in(os.path.dirname(model_dir))
+    snap = _snapshot(str(model_dir))
+    assert snap, "the second build wrote no project files"
+    dirs_before = _dirs_in(str(w))
 
-    # Third build: apply fails
-    (w_root / "src" / "t.csv").write_text("id,x,extra\n1,a,q\n2,b,r\n", encoding="utf-8")
-    set_failure(tmp_path, "apply", 1, "NOT NULL constraint failed: t.extra")
-    rc = build_task.main(["build", "--workspace", w])
+    # Third build: apply fails.
+    csv.write_bytes(b"id,x,extra\n1,a,q\n2,b,r\n")
+    fail_apply.write_text("1", encoding="utf-8")
+    rc = build_task.main(["build", "--workspace", str(w)], repo_root=repo_root)
     out = capsys.readouterr()
-    assert rc == 1, out.out + out.err
+    assert rc == 1
     assert "factpull: dmt apply failed (exit 1)" in out.err
     assert "  NOT NULL constraint failed: t.extra" in out.err
 
-    con = duckdb.connect(str(duckdb_path), read_only=True)
+    con = duckdb.connect(str(db), read_only=True)
     try:
         rows = con.execute("SELECT * FROM main.t").fetchall()
     finally:
         con.close()
-    assert [tuple(r) for r in rows] == [(1, "a", "q")]
+    assert rows == [(1, "a", "q")]
 
-    assert not os.path.exists(str(duckdb_path) + ".next")
+    assert not os.path.exists(str(db) + ".next")
 
-    named = profiles_path_value(model_dir)
+    named = _profile_path(model_dir / "profiles.yml")
     assert named is not None
-    assert os.path.realpath(named) == os.path.realpath(str(duckdb_path))
+    assert os.path.abspath(named) == os.path.abspath(str(db))
 
-    after_third = snapshot_model(model_dir)
-    assert set(after_third) == set(after_second), "files under model were added or removed"
-    for rel, data in after_second.items():
-        assert after_third[rel] == data, rel
+    assert _snapshot(str(model_dir)) == snap
+    assert _dirs_in(str(w)) - dirs_before == set()
 
-    parent_dirs_after = dirs_in(os.path.dirname(model_dir))
-    assert parent_dirs_after - parent_dirs_before == set()
-
-    # Fourth build: compile fails
-    (w_root / "src" / "t.csv").write_text("id,x,extra,city\n1,a,q,Oslo\n", encoding="utf-8")
-    set_failure(tmp_path, "compile", 1)
-    rc = build_task.main(["build", "--workspace", w])
+    # Fourth build: compile fails.
+    fail_apply.unlink()
+    csv.write_bytes(b"id,x,extra,city\n1,a,q,Oslo\n")
+    fail_compile.write_text("1", encoding="utf-8")
+    rc = build_task.main(["build", "--workspace", str(w)], repo_root=repo_root)
     out = capsys.readouterr()
-    assert rc == 1, out.out + out.err
-
-    after_fourth = snapshot_model(model_dir)
-    for rel, data in after_second.items():
-        assert rel in after_fourth, rel
-        assert after_fourth[rel] == data, rel
-    for rel, data in after_fourth.items():
+    assert rc == 1
+    after = _snapshot(str(model_dir))
+    assert after == snap
+    for rel, data in after.items():
         assert b"city" not in data, rel
 
-    # Fresh workspace w2 without a model folder, compile fails
-    w2_root = tmp_path / "w2"
-    w2 = make_workspace(w2_root, tmp_path / "f2.duckdb", "id\n1\n")
-    assert not os.path.exists(os.path.join(w2, "model"))
-    set_failure(tmp_path, "compile", 1)
-    rc = build_task.main(["build", "--workspace", w2])
-    out = capsys.readouterr()
-    assert rc == 1, out.out + out.err
-    assert not os.path.exists(os.path.join(w2, "model"))
+    # Fresh workspace with no model folder, compile fails.
+    w2 = tmp_path / "w2"
+    db2 = tmp_path / "out2.duckdb"
+    _make_workspace(w2, db2)
+    (w2 / "sources" / "t.csv").write_bytes(b"id\n1\n")
+    rc = build_task.main(["build", "--workspace", str(w2)], repo_root=repo_root)
+    capsys.readouterr()
+    assert rc == 1
+    assert not (w2 / "model").exists()

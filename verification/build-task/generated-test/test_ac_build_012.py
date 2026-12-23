@@ -1,8 +1,4 @@
-# hotdocs-criterion: sha256:d17425af2885babaa62c8f900e3353854890306064d987c073840eff4de5a266
-"""AC-BUILD-012: a log source's table is read and batched through table-ingest.
-
-Covers R-BUILD-002.
-"""
+# hotdocs-criterion: sha256:0113d9943b0b5906a29d608bace563c8249e59e3358111046eb72b539f7ce3f7
 import datetime
 import json
 import os
@@ -14,6 +10,10 @@ import duckdb
 import build_task
 
 
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
 LOG_TEXT = (
     "2001-03-30 09:14:02,250 INFO deal D-101 approved\n"
     "2001-03-30 09:14:03 ERROR pricing failed\n"
@@ -21,64 +21,49 @@ LOG_TEXT = (
 )
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
 def _write_fake_dmt(tmp_path):
     log_path = str(tmp_path / "dmt_calls.log")
     template = str(tmp_path / "template.duckdb")
-    script_path = tmp_path / "fake_dmt.py"
-    lines = [
-        "#!" + sys.executable,
-        "import os",
-        "import shutil",
-        "import sys",
-        "LOG = " + repr(log_path),
-        "TEMPLATE = " + repr(template),
-        "arg = sys.argv[1] if len(sys.argv) > 1 else ''",
-        "with open(LOG, 'a', encoding='utf-8') as f:",
-        "    f.write(arg + '\\n')",
-        "if arg == 'apply' and os.path.exists(TEMPLATE):",
-        "    target = None",
-        "    with open('profiles.yml', encoding='utf-8') as f:",
-        "        for line in f:",
-        "            s = line.strip()",
-        "            if s.startswith('path:'):",
-        "                target = s[len('path:'):].strip()",
-        "                if len(target) >= 2 and target[0] == target[-1] and target[0] in ('\"', \"'\"):",
-        "                    target = target[1:-1]",
-        "    if target:",
-        "        shutil.copyfile(TEMPLATE, target)",
-        "if arg == 'test':",
-        "    print('Tests: 1 passed, 0 failed, 0 errored')",
-        "sys.exit(0)",
-    ]
-    script_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    mode = os.stat(script_path).st_mode
-    os.chmod(script_path, mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    script_path = tmp_path / "fake_dmt"
+    source = (
+        "#!" + sys.executable + "\n"
+        "import os\n"
+        "import shutil\n"
+        "import sys\n"
+        "LOG = " + repr(log_path) + "\n"
+        "TEMPLATE = " + repr(template) + "\n"
+        "cmd = sys.argv[1] if len(sys.argv) > 1 else ''\n"
+        "with open(LOG, 'a', encoding='utf-8') as f:\n"
+        "    f.write(cmd + '\\n')\n"
+        "if cmd == 'apply' and os.path.exists(TEMPLATE):\n"
+        "    target = None\n"
+        "    with open('profiles.yml', encoding='utf-8') as f:\n"
+        "        for line in f:\n"
+        "            s = line.strip()\n"
+        "            if s.startswith('path:'):\n"
+        "                target = s[len('path:'):].strip().strip(\"'\").strip('\"')\n"
+        "    if target:\n"
+        "        shutil.copyfile(TEMPLATE, target)\n"
+        "if cmd == 'test':\n"
+        "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
+        "sys.exit(0)\n"
+    )
+    script_path.write_text(source, encoding="utf-8")
+    os.chmod(
+        str(script_path),
+        os.stat(str(script_path)).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH,
+    )
     return str(script_path), log_path
 
 
-def _make_template(tmp_path):
-    template = str(tmp_path / "template.duckdb")
-    con = duckdb.connect(template)
-    try:
-        con.execute(
-            "CREATE TABLE main.desk (desk_key BIGINT, log_line INTEGER, "
-            "time TIMESTAMP, level VARCHAR, message VARCHAR)"
-        )
-        con.execute("CHECKPOINT")
-    finally:
-        con.close()
+def test_ac_build_012_log_rows_and_provenance(tmp_path, monkeypatch, capsys):
+    workspace = tmp_path / "w"
+    sources = workspace / "sources"
+    sources.mkdir(parents=True)
+    with open(str(sources / "desk.log"), "w", encoding="utf-8", newline="") as f:
+        f.write(LOG_TEXT)
 
-
-def test_ac_build_012_log_table_batches_through_table_ingest(tmp_path, monkeypatch, capsys):
-    w = tmp_path / "w"
-    (w / "sources").mkdir(parents=True)
-    (w / "sources" / "desk.log").write_bytes(LOG_TEXT.encode("utf-8"))
-
-    duckdb_path = str(tmp_path / "factpull.duckdb")
+    duckdb_path = str(tmp_path / "out.duckdb")
     toml_text = (
         "[model]\n"
         "provider = \"none\"\n"
@@ -86,25 +71,37 @@ def test_ac_build_012_log_table_batches_through_table_ingest(tmp_path, monkeypat
         "[output]\n"
         "duckdb_path = " + json.dumps(duckdb_path) + "\n"
     )
-    (w / "factpull.toml").write_text(toml_text, encoding="utf-8")
+    (workspace / "factpull.toml").write_text(toml_text, encoding="utf-8")
+
+    template = str(tmp_path / "template.duckdb")
+    con = duckdb.connect(template)
+    try:
+        con.execute(
+            "CREATE TABLE main.desk (desk_key BIGINT, log_line INTEGER, "
+            "time TIMESTAMP, level VARCHAR, message VARCHAR)"
+        )
+    finally:
+        con.close()
 
     dmt_path, dmt_log = _write_fake_dmt(tmp_path)
-    _make_template(tmp_path)
     monkeypatch.setenv("FACTPULL_DMT", dmt_path)
 
-    rc = build_task.main(["build", "--workspace", str(w)])
-    out = capsys.readouterr().out
+    rc = build_task.main(["build", "--workspace", str(workspace)])
+    captured = capsys.readouterr()
 
-    assert rc == 0, out
-    assert out.splitlines()[0] == (
-        "Read 1 table(s) from 1 source(s); skipped 0 source(s) of other kinds"
-    )
+    assert rc == 0, "stdout:\n" + captured.out + "\nstderr:\n" + captured.err
+    lines = captured.out.splitlines()
+    assert lines, "no stdout"
+    assert lines[0] == "Read 1 table(s) from 1 source(s); skipped 0 source(s) of other kinds"
+
+    with open(dmt_log, encoding="utf-8") as f:
+        calls = [line.strip() for line in f if line.strip()]
+    assert "apply" in calls
 
     con = duckdb.connect(duckdb_path, read_only=True)
     try:
         rows = con.execute(
-            "SELECT desk_key, log_line, time, level, message FROM main.desk "
-            "ORDER BY desk_key"
+            "SELECT desk_key, log_line, time, level, message FROM main.desk ORDER BY desk_key"
         ).fetchall()
         prov = con.execute(
             "SELECT entity, entity_key, field, source_id, location, quote, confidence "
@@ -121,21 +118,22 @@ def test_ac_build_012_log_table_batches_through_table_ingest(tmp_path, monkeypat
 
     message_rows = [
         r for r in prov
-        if r[0] == "desk" and r[1] == "2" and r[2] == "message"
-    ]
-    assert any(
-        r[3] == "sources/desk.log"
+        if r[0] == "desk"
+        and r[1] == "2"
+        and r[2] == "message"
+        and r[3] == "sources/desk.log"
         and r[4] == "line 2, field message"
         and r[5] == "pricing failed\n  at quote()"
         and r[6] == 1.0
-        for r in message_rows
-    ), prov
+    ]
+    assert message_rows, "no matching message provenance row in " + repr(prov)
 
-    assert any(
-        r[0] == "desk"
+    time_rows = [
+        r for r in prov
+        if r[0] == "desk"
         and r[1] == "1"
         and r[2] == "time"
         and r[4] == "line 1, field time"
         and r[5] == "2001-03-30 09:14:02,250"
-        for r in prov
-    ), prov
+    ]
+    assert time_rows, "no matching time provenance row in " + repr(prov)

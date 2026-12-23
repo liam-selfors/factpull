@@ -28,3 +28,14 @@ contradiction finding, party merging and cross-source checks.
 The cache is keyed on the request, so it goes stale (extraction calls run
 live again) if the conversation samples, the chunker or the extraction
 prompts or schema change.
+
+## claim-joins.json
+
+123 pairs of observations from three saved `factpull eval` runs of the
+cases in `examples/eval/` (conversations and documents) that D9's claim
+matching joined, each checked by hand: `correct` is true when both
+observations state the same claim. They are every join at score 2 and
+4, and 30 of each case's joins at score 3. `sources` maps each
+`run_id` to its source. claim-identity's AC-CID-002 checks the matching
+rules against them, so a later change to the rules is measured against
+the same pairs.

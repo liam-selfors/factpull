@@ -40,6 +40,6 @@ When main(["report", "--json", "--since", "2026-12-01", "--workspace", w]) is ca
 Then json.loads(stdout) has since "2026-12-01", until "2026-12-07", action_items [], and decisions holding one dict, with
   keys in this order: {"claim_key": "kd5", "name": "Kickoff venue", "date": "2026-12-01", "date_source": "said",
   "attributes": [], "decided_by": [], "open_discrepancies": [], "evidence": [{"observation_id": "o08", "source_id": "a.vtt",
-  "message_id": "m0", "location": "chars 0-7", "quote": "Kickoff", "confidence": 0.9}]}
+  "message_id": "m0", "location": "chars 0-7", "quote": "Kickoff", "confidence": 0.9}], "also_worded_as": []}
 And stdout is exactly json.dumps(json.loads(stdout), ensure_ascii=False, indent=2) + "\n"
 ```
