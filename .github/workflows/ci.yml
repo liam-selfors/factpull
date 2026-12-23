@@ -45,7 +45,7 @@ jobs:
       # The runner's environment differs from the one each record was made
       # in, so every component's gates and every capability's committed
       # scenario tests run again here (no model, nothing written). This is
-      # the slow job: about 45 minutes.
+      # the slow job: about 50 to 55 minutes.
       - name: hotdocs verify
         run: hotdocs verify --no-model --rerun-on-env-drift
 
