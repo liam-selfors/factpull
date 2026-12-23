@@ -8,6 +8,11 @@ the tables it builds.
 ## Unreleased
 
 ### Added
+- Editing a source now re-reads only the part around the edit (D12). Chunks
+  end at points chosen from the text itself, and the text sent to the model
+  leaves out message and paragraph numbers, so adding a message no longer
+  changes every later chunk. A workspace built earlier keeps its cached
+  replies until a source is edited.
 - Claims keep a durable ID across passes and builds (D9). When a later
   pass names a claim differently ("jog-dial for volume", then
   "jog-dial as volume control"), it stays one claim with the same key,
