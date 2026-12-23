@@ -1,28 +1,50 @@
-# hotdocs-criterion: sha256:9768ca4d89c6f2ea69d21924d51087242c98a93420ee92ce565ccea85629ad2c
-import json
+# hotdocs-criterion: sha256:acbbd3575fb8b9cb7fa61a7d36af99e9f2146a161eb5be300c5a5d5ab5cbcde5
+"""CS-MODEL-002: after "factpull build" over customers.csv with 3 rows,
+"factpull query 'select count(*) from customers'" prints 3."""
+
 import os
 import stat
 import sys
-from pathlib import Path
 
 import duckdb
 
 import build_task
+import factpull_cli
 import query_task
 
 
-def tool_root():
-    gen = next(p for p in Path(build_task.__file__).resolve().parents if p.name == "gen")
-    return str(gen.parent)
+def _write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
 
 
-def write_fake_dmt(tmp_path):
+def _real_dmt():
+    candidate = os.path.join(os.path.dirname(sys.executable), "dmt")
+    if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+        return candidate
+    return None
+
+
+def _make_fake_dmt(tmp_path):
     log_path = str(tmp_path / "dmt.log")
     template = str(tmp_path / "template.duckdb")
-    script = tmp_path / "fake_dmt"
-    source = (
+
+    # Template database: the tables a real "dmt apply" would create.
+    con = duckdb.connect(template)
+    try:
+        con.execute(
+            'CREATE TABLE main."customers" ('
+            '"customers_key" VARCHAR, "customer_id" VARCHAR, '
+            '"name" VARCHAR, "email" VARCHAR)'
+        )
+    finally:
+        con.close()
+
+    script = (
         "#!" + sys.executable + "\n"
         "import os\n"
+        "import re\n"
         "import shutil\n"
         "import sys\n"
         "LOG = " + repr(log_path) + "\n"
@@ -34,74 +56,58 @@ def write_fake_dmt(tmp_path):
         "    target = None\n"
         "    with open('profiles.yml', encoding='utf-8') as f:\n"
         "        for line in f:\n"
-        "            s = line.strip()\n"
-        "            if s.startswith('path:'):\n"
-        "                v = s[len('path:'):].strip()\n"
-        "                if len(v) >= 2 and v[0] == v[-1] and v[0] in ('\"', \"'\"):\n"
-        "                    v = v[1:-1]\n"
-        "                target = v\n"
+        "            m = re.match(r'^\\s*path:\\s*(.+?)\\s*$', line)\n"
+        "            if m:\n"
+        "                target = m.group(1).strip().strip('\\'\"')\n"
         "    if target:\n"
         "        shutil.copyfile(TEMPLATE, target)\n"
+        "if arg == 'plan':\n"
+        "    os.makedirs('target', exist_ok=True)\n"
+        "    with open(os.path.join('target', 'plan.json'), 'w', encoding='utf-8') as f:\n"
+        "        f.write('{\"steps\": []}')\n"
         "if arg == 'test':\n"
         "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
         "sys.exit(0)\n"
     )
-    script.write_text(source, encoding="utf-8")
-    script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-    return str(script), log_path
+    fake = tmp_path / "dmt"
+    fake.write_text(script, encoding="utf-8")
+    fake.chmod(fake.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return str(fake)
 
 
-def make_template(tmp_path):
-    con = duckdb.connect(str(tmp_path / "template.duckdb"))
-    try:
-        con.execute(
-            "CREATE TABLE main.customers (customer_id VARCHAR, city VARCHAR, customers_key VARCHAR)"
-        )
-        con.execute(
-            "CREATE TABLE main.party (party_id VARCHAR, kind VARCHAR, name VARCHAR, "
-            "email VARCHAR, members VARCHAR)"
-        )
-        con.execute(
-            "CREATE TABLE main.party_member (member_kind VARCHAR, member_ref VARCHAR, "
-            "party_id VARCHAR, source_id VARCHAR, name VARCHAR, email VARCHAR)"
-        )
-        con.execute("CHECKPOINT")
-    finally:
-        con.close()
-
-
-def test_cs_model_002_query_counts_built_rows(tmp_path, monkeypatch, capsys):
-    workspace = tmp_path / "ws"
-    sources = workspace / "sources"
-    sources.mkdir(parents=True)
-    (sources / "customers.csv").write_text(
-        "customer_id,city\n1,Oslo\n2,Rome\n3,Lima\n", encoding="utf-8"
-    )
-    duckdb_path = str(workspace / "factpull.duckdb")
-    config = (
+def test_query_counts_built_rows(tmp_path, monkeypatch, capsys):
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    db_path = str(ws / "factpull.duckdb")
+    _write(
+        str(ws / "factpull.toml"),
         "[model]\n"
         "provider = \"none\"\n"
         "\n"
         "[output]\n"
         "target = \"duckdb\"\n"
-        "duckdb_path = " + json.dumps(duckdb_path) + "\n"
+        "duckdb_path = " + repr(db_path).replace("'", '"') + "\n",
     )
-    (workspace / "factpull.toml").write_text(config, encoding="utf-8")
+    _write(
+        str(ws / "sources" / "customers.csv"),
+        "customer_id,name,email\n"
+        "1,Ann,ann@example.com\n"
+        "2,Bob,bob@example.com\n"
+        "3,Cy,cy@example.com\n",
+    )
 
-    make_template(tmp_path)
-    dmt_path, log_path = write_fake_dmt(tmp_path)
-    monkeypatch.setenv("FACTPULL_DMT", dmt_path)
-    monkeypatch.chdir(str(workspace))
+    dmt = _real_dmt() or _make_fake_dmt(tmp_path)
+    monkeypatch.setenv("FACTPULL_DMT", dmt)
+    monkeypatch.chdir(ws)
 
-    root = tool_root()
-    code = build_task.main(["build", "--workspace", str(workspace)], repo_root=root)
-    built = capsys.readouterr()
-    assert code == 0, "build failed:\n" + built.out + "\n" + built.err
-    assert os.path.exists(duckdb_path)
-
-    code = query_task.main(["query", "select count(*) from customers"], repo_root=root)
+    code = factpull_cli.main(["build"])
     out = capsys.readouterr()
-    assert code == 0, out.err
-    lines = [line for line in out.out.splitlines() if line != ""]
-    assert lines, out.out
-    assert lines[-1] == "3", out.out
+    assert code == 0, "build failed:\n" + out.out + "\n" + out.err
+    assert os.path.isfile(db_path)
+
+    code = factpull_cli.main(["query", "select count(*) from customers"])
+    out = capsys.readouterr()
+    assert code == 0, "query failed:\n" + out.out + "\n" + out.err
+    lines = [line for line in out.out.splitlines() if line.strip() != ""]
+    assert lines, "query printed nothing"
+    assert lines[-1].strip() == "3", out.out

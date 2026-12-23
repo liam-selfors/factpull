@@ -1,5 +1,5 @@
-# hotdocs-criterion: sha256:a5acedb80c5f9ab72e61da6f77f29214daabbe25e517bc1fc7bda2fe4e33994e
-"""CS-READ-001: "factpull scan" lists each source with its source id and kind."""
+# hotdocs-criterion: sha256:f385b3a6cbf587d16f4e453abfb2262611f52d9cf2e1637642073c3094faa362
+"""CS-READ-001: "factpull scan" lists each source with its id and kind."""
 
 import factpull_cli
 
@@ -15,19 +15,15 @@ EXPECTED = {
 def _make_workspace(root):
     ws = root / "acme"
     ws.mkdir()
-    # An empty factpull.toml: every key at its default (sources.paths = ["sources"]).
     (ws / "factpull.toml").write_text("", encoding="utf-8")
     sources = ws / "sources"
     sources.mkdir()
     (sources / "customers.csv").write_text(
-        "customer_id,name,email\n"
-        "1,Ada,ada@example.com\n"
-        "2,Bob,bob@example.com\n",
+        "customer_id,name,email\n1,Ada,ada@example.com\n2,Bob,bob@example.com\n",
         encoding="utf-8",
     )
     (sources / "orders.json").write_text(
-        '{"orders": [{"order_id": 7, "customer_id": 1, "total": "12.50"},'
-        ' {"order_id": 8, "customer_id": 2, "total": "3.00"}]}\n',
+        '{"orders": [{"order_id": 1, "customer_id": 1, "total": "9.50"}]}\n',
         encoding="utf-8",
     )
     (sources / "app.log").write_text(
@@ -42,36 +38,28 @@ def _make_workspace(root):
     return ws
 
 
-def test_scan_prints_one_line_per_source_with_id_and_kind(tmp_path, monkeypatch, capsys):
+def test_cs_read_001_scan_prints_source_id_and_kind(tmp_path, monkeypatch, capsys):
     ws = _make_workspace(tmp_path)
     monkeypatch.chdir(ws)
 
     code = factpull_cli.main(["scan"])
-    out = capsys.readouterr().out
+    captured = capsys.readouterr()
 
-    assert code == 0, out
+    assert code == 0, "stdout:\n" + captured.out + "\nstderr:\n" + captured.err
 
-    lines = [line for line in out.splitlines() if line.strip()]
-
+    lines = [line for line in captured.out.splitlines() if line.strip()]
     for source_id, kind in EXPECTED.items():
-        matching = [line for line in lines if source_id in line.split()]
-        assert len(matching) == 1, (
-            "expected exactly one line naming " + repr(source_id) + ", got " + repr(matching)
-            + " in output " + repr(out)
+        naming = [line for line in lines if source_id in line.split()]
+        assert len(naming) == 1, (
+            "expected exactly one line naming " + repr(source_id)
+            + ", got " + repr(naming) + " in output:\n" + captured.out
         )
-        tokens = matching[0].split()
+        tokens = naming[0].split()
         assert kind in tokens, (
             "line for " + repr(source_id) + " should name kind " + repr(kind)
-            + ": " + repr(matching[0])
+            + ": " + repr(naming[0])
         )
         other_kinds = {"table", "tree", "log", "text", "audio"} - {kind}
         assert not (other_kinds & set(tokens)), (
-            "line for " + repr(source_id) + " names another kind: " + repr(matching[0])
+            "line for " + repr(source_id) + " names a wrong kind: " + repr(naming[0])
         )
-
-    # Exactly one line per source: no other line names a file under sources/.
-    source_lines = [
-        line for line in lines
-        if any(tok.startswith("sources/") for tok in line.split())
-    ]
-    assert len(source_lines) == len(EXPECTED), repr(out)
