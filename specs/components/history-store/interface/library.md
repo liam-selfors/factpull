@@ -40,7 +40,8 @@ built by keyword, with these fields in this order:
   int, tables: list[str], causes: list[str], seconds: float)`: where the
   history is (the file path, or `postgres:factpull_history`), the new
   build's id, how many versions it wrote that are not tombstones, how
-  many tombstones, the tables it wrote versions to (sorted), the build's
+  many tombstones, the tables it wrote any row to, versions or tombstones
+  (sorted), the build's
   causes, and the call's duration.
 - `AsOf(connection: object, at: datetime, starts: datetime, tables:
   list[str], warnings: list[str])`: an open connection whose tables are
