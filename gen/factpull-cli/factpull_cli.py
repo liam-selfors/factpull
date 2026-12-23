@@ -1,10 +1,10 @@
 """The `factpull` command: routes each verb to its task component."""
 
+import importlib.metadata
 import importlib.util
 import os
 import sys
-
-VERSION = "0.1.0a4"
+import tomllib
 
 _VERBS = [
     ("init", "scan-task", "Create factpull.toml and a sources folder"),
@@ -23,21 +23,46 @@ _VERBS = [
 _USAGE = "usage: factpull <verb> [args]"
 
 
+def _gen_parent():
+    current = os.path.dirname(os.path.abspath(__file__))
+    while True:
+        if os.path.basename(current) == "gen":
+            return os.path.dirname(current)
+        parent = os.path.dirname(current)
+        if parent == current:
+            return None
+        current = parent
+
+
 def verbs():
     return list(_VERBS)
 
 
-def _default_tool_root():
-    path = os.path.dirname(os.path.abspath(__file__))
-    while os.path.basename(path) != "gen":
-        path = os.path.dirname(path)
-    return os.path.dirname(path)
+def version():
+    root = _gen_parent()
+    if root is None:
+        return "0+unknown"
+    path = os.path.join(root, "pyproject.toml")
+    if os.path.exists(path):
+        try:
+            with open(path, "rb") as handle:
+                data = tomllib.load(handle)
+        except (OSError, tomllib.TOMLDecodeError, UnicodeDecodeError):
+            data = None
+        if data is not None:
+            project = data.get("project", {})
+            if project.get("name") == "factpull":
+                return project.get("version")
+    try:
+        return importlib.metadata.version("factpull")
+    except importlib.metadata.PackageNotFoundError:
+        return "0+unknown"
 
 
-def _print_usage():
-    print(_USAGE)
+def _print_usage(stream):
+    print(_USAGE, file=stream)
     for verb, _slug, description in _VERBS:
-        print(f"  {verb:<8} {description}")
+        print(f"  {verb:<8} {description}", file=stream)
 
 
 def _load(slug, tool_root):
@@ -45,23 +70,30 @@ def _load(slug, tool_root):
     directory = os.path.join(tool_root, "gen", slug)
     path = os.path.join(directory, module_name + ".py")
     if not os.path.isfile(path):
-        raise ImportError(f"no module {module_name} in {directory}")
-    spec = importlib.util.spec_from_file_location(module_name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    spec.loader.exec_module(module)
+        raise _LoadError(f"no module {module_name} in {directory}")
+    try:
+        spec = importlib.util.spec_from_file_location(module_name, path)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[module_name] = module
+        spec.loader.exec_module(module)
+    except Exception as exc:
+        raise _LoadError(str(exc)) from exc
     return module
+
+
+class _LoadError(Exception):
+    pass
 
 
 def main(argv, *, tool_root=None):
     if tool_root is None:
-        tool_root = _default_tool_root()
+        tool_root = _gen_parent()
     if not argv or argv[0] in ("help", "--help", "-h"):
-        _print_usage()
+        _print_usage(sys.stdout)
         return 0
     first = argv[0]
     if first in ("--version", "-V"):
-        print(f"factpull {VERSION}")
+        print(f"factpull {version()}")
         return 0
     routes = {verb: slug for verb, slug, _description in _VERBS}
     if first not in routes:
@@ -71,7 +103,7 @@ def main(argv, *, tool_root=None):
     slug = routes[first]
     try:
         module = _load(slug, tool_root)
-    except Exception as exc:
+    except _LoadError as exc:
         print(f"factpull: cannot load {slug}: {exc}", file=sys.stderr)
         return 3
     return int(module.main(argv, repo_root=tool_root) or 0)
