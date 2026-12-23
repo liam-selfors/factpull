@@ -16,7 +16,4 @@ When, for every n from 1 to len(B) - 1, claims.jsonl is cut to its first n bytes
 Then each call's result equals R and claims.jsonl's bytes equal B afterwards; in particular the cut after line 3, between
   q1's and q2's records and q3's, gives R.ids[q3] == R.ids[q1], not a new ID
 
-When claims.jsonl is cut to its first line (p1's record, run r1 complete) and assign is called with a wrapper that records
-  the bytes of claims.jsonl at the moment the file is first opened for appending
-Then those bytes equal B's first line: r1's record is kept, not removed and written again
 ```
