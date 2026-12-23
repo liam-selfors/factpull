@@ -1,5 +1,5 @@
-# hotdocs-criterion: sha256:29417095ffc8c4543845236456d63af3d8ac6698e37de90936e8b0c35e3b6b97
-import json
+# hotdocs-criterion: sha256:b86b947e5be634de59d12bde9b9afb41f5f9d17c8b4cacd6a3c84a488c514605
+import copy
 import types
 
 import conversation_pipeline
@@ -19,33 +19,29 @@ REPLY = {
 }
 
 
-def test_ac_cpipe_001(tmp_path, monkeypatch):
-    work = tmp_path / "work"
-    (work / "sources").mkdir(parents=True)
-    vtt = work / "sources" / "b.vtt"
+def test_ac_cpipe_001_build_conversations(tmp_path):
+    src_dir = tmp_path / "sources"
+    src_dir.mkdir()
+    vtt = src_dir / "b.vtt"
     vtt.write_text(
         "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Ada>Fred owns the plan.\n",
         encoding="utf-8",
     )
-    csv = work / "sources" / "a.csv"
-    csv.write_text("id,name\n1,Ada\n", encoding="utf-8")
-    zf = work / "sources" / "c.zip"
-    zf.write_bytes(b"this is not a zip file at all\n")
-
-    # Run from a directory without gen/, so dependencies come from the tool root.
-    monkeypatch.chdir(work)
+    csv = src_dir / "a.csv"
+    csv.write_text("id,name\n1,x\n", encoding="utf-8")
+    zp = src_dir / "c.zip"
+    zp.write_bytes(b"this is not a zip file")
 
     b = types.SimpleNamespace(source_id="sources/b.vtt", path=str(vtt), media_type="text/vtt")
     a = types.SimpleNamespace(source_id="sources/a.csv", path=str(csv), media_type="text/csv")
-    c = types.SimpleNamespace(source_id="sources/c.zip", path=str(zf), media_type="application/zip")
+    c = types.SimpleNamespace(source_id="sources/c.zip", path=str(zp), media_type="application/zip")
     sources = [b, a, c]
 
-    log_path = tmp_path / "calls.log"
+    calls = []
 
-    def stub(system, user, schema, *, model=None, cache_dir=None, **kwargs):
-        with open(log_path, "a", encoding="utf-8") as fh:
-            fh.write(json.dumps({"model": model, "user": user}) + "\n")
-        return json.loads(json.dumps(REPLY))
+    def stub(system, user, schema, *args, **kwargs):
+        calls.append((system, user, schema, args, kwargs))
+        return copy.deepcopy(REPLY)
 
     assert conversation_pipeline.is_conversation_source(b) is True
     assert conversation_pipeline.is_conversation_source(c) is True
@@ -58,9 +54,7 @@ def test_ac_cpipe_001(tmp_path, monkeypatch):
     assert skipped[0][0] == "sources/c.zip"
     assert "not a Slack export" in skipped[0][1]
 
-    lines = [ln for ln in log_path.read_text(encoding="utf-8").splitlines() if ln.strip()] \
-        if log_path.exists() else []
-    assert len(lines) == 1
+    assert len(calls) == 1
 
     batches = field(result, "batches")
     fact_batches = [bt for bt in batches if field(bt, "entity") == "fact"]
