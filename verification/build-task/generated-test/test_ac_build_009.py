@@ -1,4 +1,5 @@
-# hotdocs-criterion: sha256:0b25febd2c328aafd80da741c54e486c5d14bb1e91d3313b5dc2f9e4aef3e6eb
+# hotdocs-criterion: sha256:0acb09993a5c371cfb43adbee51b987bc5a9d0c75af46410ba940d00496e6201
+import json
 import os
 import stat
 import sys
@@ -9,7 +10,8 @@ import build_task
 
 
 def _write_fake_dmt(tmp_path, log_path, template_path):
-    script = (
+    script = tmp_path / "fake_dmt.py"
+    src = (
         "#!" + sys.executable + "\n"
         "import os\n"
         "import shutil\n"
@@ -17,56 +19,51 @@ def _write_fake_dmt(tmp_path, log_path, template_path):
         "LOG = " + repr(str(log_path)) + "\n"
         "TEMPLATE = " + repr(str(template_path)) + "\n"
         "args = sys.argv[1:]\n"
-        "with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "    f.write(' '.join(args) + '\\n')\n"
+        "with open(LOG, 'a', encoding='utf-8') as fh:\n"
+        "    fh.write(' '.join(args) + '\\n')\n"
+        "def profile_path():\n"
+        "    with open('profiles.yml', encoding='utf-8') as fh:\n"
+        "        for line in fh:\n"
+        "            s = line.strip()\n"
+        "            if s.startswith('path:'):\n"
+        "                v = s[len('path:'):].strip()\n"
+        "                if len(v) >= 2 and v[0] == v[-1] and v[0] in ('\"', \"'\"):\n"
+        "                    v = v[1:-1]\n"
+        "                return v\n"
+        "    return None\n"
         "if args and args[0] == 'apply' and os.path.exists(TEMPLATE):\n"
-        "    target = None\n"
-        "    if os.path.exists('profiles.yml'):\n"
-        "        with open('profiles.yml', encoding='utf-8') as f:\n"
-        "            for line in f:\n"
-        "                s = line.strip()\n"
-        "                if s.startswith('path:'):\n"
-        "                    v = s[len('path:'):].strip()\n"
-        "                    if len(v) >= 2 and v[0] == v[-1] and v[0] in ('\\'', '\"'):\n"
-        "                        v = v[1:-1]\n"
-        "                    target = v\n"
-        "    if target:\n"
-        "        shutil.copyfile(TEMPLATE, target)\n"
+        "    p = profile_path()\n"
+        "    if p:\n"
+        "        shutil.copyfile(TEMPLATE, p)\n"
         "if args and args[0] == 'test':\n"
         "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
         "sys.exit(0)\n"
     )
-    dmt_path = tmp_path / "fake_dmt"
-    dmt_path.write_text(script, encoding="utf-8")
-    mode = os.stat(dmt_path).st_mode
-    os.chmod(dmt_path, mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-    return dmt_path
+    script.write_text(src, encoding="utf-8")
+    script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return script
 
 
-def test_ac_build_009_runs_dmt_commands_in_order(tmp_path, monkeypatch):
+def test_ac_build_009(tmp_path, monkeypatch):
     w = tmp_path / "w"
-    sources = w / "sources"
-    sources.mkdir(parents=True)
-    (sources / "t.csv").write_text("id\n1\n", encoding="utf-8")
-
-    duckdb_path = w / "factpull.duckdb"
+    (w / "sources").mkdir(parents=True)
+    (w / "sources" / "t.csv").write_text("id\n1\n", encoding="utf-8")
+    duckdb_path = tmp_path / "factpull.duckdb"
     (w / "factpull.toml").write_text(
-        "[output]\nduckdb_path = " + repr(str(duckdb_path)).replace("'", '"') + "\n"
-        if "\\" not in str(duckdb_path) and '"' not in str(duckdb_path)
-        else "[output]\nduckdb_path = 'factpull.duckdb'\n",
+        "[output]\n" + "duckdb_path = " + json.dumps(str(duckdb_path)) + "\n",
         encoding="utf-8",
     )
 
-    template = tmp_path / "template.duckdb"
-    con = duckdb.connect(str(template))
+    template_path = tmp_path / "template.duckdb"
+    con = duckdb.connect(str(template_path))
     try:
         con.execute("CREATE TABLE t (id BIGINT)")
     finally:
         con.close()
 
     log_path = tmp_path / "dmt.log"
-    dmt_path = _write_fake_dmt(tmp_path, log_path, template)
-    monkeypatch.setenv("FACTPULL_DMT", str(dmt_path))
+    script = _write_fake_dmt(tmp_path, log_path, template_path)
+    monkeypatch.setenv("FACTPULL_DMT", str(script))
 
     rc = build_task.main(["build", "--workspace", str(w)])
 
