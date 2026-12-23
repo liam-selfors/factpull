@@ -55,3 +55,4 @@ None.
 ## Change log
 
 - Initial draft.
+- `[output] history` (2026-12-23, D8): on by default; `false` keeps no history.

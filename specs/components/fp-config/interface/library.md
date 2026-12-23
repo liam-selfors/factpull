@@ -12,6 +12,9 @@ class ConfigError(ValueError)
 `Config` and its parts are dataclasses (`eq=True`) with the fields of
 `interface/data/Config.md`, in that order, built by keyword.
 
+`OutputConfig.history` defaults to `True` in the dataclass too, so
+code that builds an `OutputConfig` without it gets `True`.
+
 `environ` defaults to `os.environ` and is the only place `${VAR}` values
 are read from.
 
@@ -58,6 +61,7 @@ project_dir = "model"        # str, relative to the workspace or absolute
 target = "duckdb"            # "duckdb" or "postgres"
 duckdb_path = "factpull.duckdb"     # str, relative to the workspace or absolute
 postgres_url = ""            # str; required (non-empty) when target is "postgres"
+history = true               # bool; false: builds keep no history and never open the history store
 ```
 
 The fields resolved against the workspace are exactly `sources.paths`,
