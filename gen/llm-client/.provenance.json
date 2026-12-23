@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T12:34:02Z",
+  "generated_at": "2026-12-23T03:17:02Z",
   "verification_run_id": "llm-client-attempt-3",
   "verification_report": {
     "component_id": "comp-llm-client",
@@ -149,7 +149,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -245,5 +245,12 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/llm-client/llm_client.py": "sha256:a307bd6ef023b4b915b7a8e75692912e68589e8fd4f30d2f2f6e6c8bed8424c4",
+    "verification/llm-client/generated-test/test_ac_llm_001.py": "sha256:8085cd14445760809e5678a968f671969b69872c4c976afc0a843e1c7e1584f4",
+    "verification/llm-client/generated-test/test_ac_llm_002.py": "sha256:f823a8264f60238adda70bc622a8fa59cdcaaa751583b719eebdfa745f549ab3",
+    "verification/llm-client/generated-test/test_ac_llm_003.py": "sha256:e32b28109a9128bf4d291b9417eef029428c436790de7d888da4a021d04deb5a",
+    "verification/llm-client/generated-test/test_ac_llm_004.py": "sha256:50a47943b7cfb0944622e9475bc8d2d0ea1c350c14f4965306cfa7512d068f95"
+  }
 }

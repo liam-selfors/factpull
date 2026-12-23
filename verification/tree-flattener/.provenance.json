@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T12:42:54Z",
+  "generated_at": "2026-12-23T03:28:05Z",
   "verification_run_id": "tree-flattener-attempt-1",
   "verification_report": {
     "component_id": "comp-tree-flattener",
@@ -145,7 +145,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -241,5 +241,12 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/tree-flattener/tree_flattener.py": "sha256:ab235433563a6eee60d4cf302131a501bac41bbd35af91489090ddad87fd5ed7",
+    "verification/tree-flattener/generated-test/test_ac_flat_001.py": "sha256:7bc3e78b3ed1cdca3c35270bd59e8f5da4077f7528bc8395b6a0a439837aca78",
+    "verification/tree-flattener/generated-test/test_ac_flat_002.py": "sha256:73b5424c2c348811e69355375d80c64f7023a6a9ac295cd25a11d86640bd5fc8",
+    "verification/tree-flattener/generated-test/test_ac_flat_003.py": "sha256:c2d3c2e6909e98d303083995401fd0e4e60bf320f054519f7b67f37468c222ac",
+    "verification/tree-flattener/generated-test/test_ac_flat_004.py": "sha256:98302514dc6c4071125b6f0f474540b6d47ec75ee779a2b123c7b38b8cf62acf"
+  }
 }

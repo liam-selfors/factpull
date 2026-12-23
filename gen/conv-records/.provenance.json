@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T12:20:11Z",
+  "generated_at": "2026-12-23T03:02:32Z",
   "verification_run_id": "conv-records-attempt-12",
   "verification_report": {
     "component_id": "comp-conv-records",
@@ -156,7 +156,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -252,5 +252,14 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/conv-records/conv_records.py": "sha256:e4d6fbbae4a1949fd815ee663094ee5ff64158783b40ec62bf7794bf71fe2ac1",
+    "verification/conv-records/generated-test/test_ac_conv_001.py": "sha256:b7b2596917f5ce1969236e8f0a3543314510e61e5e8cf9ae98f30f1ff4b4824f",
+    "verification/conv-records/generated-test/test_ac_conv_002.py": "sha256:5242f6581ce042308dd18b4b00cd41ee850a9138122bd4e459db144da9c16052",
+    "verification/conv-records/generated-test/test_ac_conv_003.py": "sha256:7dc757fcca834790c9072477951d4bfa131e6d4e6c98e5aaa62118ef8f2fb5cc",
+    "verification/conv-records/generated-test/test_ac_conv_004.py": "sha256:ba3db560f5e01e9bd1d6990966984977ffab796270b7cbae349c89c184b54550",
+    "verification/conv-records/generated-test/test_ac_conv_005.py": "sha256:6ff13e0dd340f7aec865fc4e0856df6fc5c5ac1fb8615f148f55866b8e8bc66a",
+    "verification/conv-records/generated-test/test_ac_conv_006.py": "sha256:1109f60903b63663edb0b1a5b77a358b2ab5a160b5b09abd368cdc1ef45a458e"
+  }
 }

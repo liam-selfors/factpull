@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T12:18:21Z",
+  "generated_at": "2026-12-23T03:00:42Z",
   "verification_run_id": "claim-matcher-attempt-3",
   "verification_report": {
     "component_id": "comp-claim-matcher",
@@ -162,7 +162,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -258,5 +258,13 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/claim-matcher/claim_matcher.py": "sha256:45a3012e358c357c14a3eb57bfd942110f46a955fe89b55f35d67770c7c0ed36",
+    "verification/claim-matcher/generated-test/test_ac_cmatch_001.py": "sha256:12f3181e04560a8d92c608b59356b0431faee886a7292014c2e65e232ac79b02",
+    "verification/claim-matcher/generated-test/test_ac_cmatch_002.py": "sha256:8529a7028a670419b0e41cf94064e2861ccfd4d62965fae356bc38de9333f5f5",
+    "verification/claim-matcher/generated-test/test_ac_cmatch_003.py": "sha256:9854f0c68f6a44008a79345b34a22b96f95e0aea4d10c2f326ec47e7b1b20335",
+    "verification/claim-matcher/generated-test/test_ac_cmatch_004.py": "sha256:89ca1e7b80090c36a0aecddd093e681e9a87a8781ffbb000d8e5b64314644370",
+    "verification/claim-matcher/generated-test/test_ac_cmatch_005.py": "sha256:034efea6a9285e9f3fe1d524a52cd3bb59180b424e9bf0f8647deac3a9e75673"
+  }
 }

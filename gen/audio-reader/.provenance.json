@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T12:04:40Z",
+  "generated_at": "2026-12-23T02:39:31Z",
   "verification_run_id": "audio-reader-attempt-1",
   "verification_report": {
     "component_id": "comp-audio-reader",
@@ -136,7 +136,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -232,5 +232,11 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/audio-reader/audio_reader.py": "sha256:32be7256cbcbcb2f18d534f2d41dc46a460b5bc3f8ed77ad7be344bd04b825f9",
+    "verification/audio-reader/generated-test/test_ac_audio_001.py": "sha256:d143447a4ecd78a039572c22f65009de45c8fe10145e54cf25acc29cdaa966c9",
+    "verification/audio-reader/generated-test/test_ac_audio_002.py": "sha256:ae0a95f598d236a7ac72b99032bc604e33ccde8657c78a624a2d1d3b484f439f",
+    "verification/audio-reader/generated-test/test_ac_audio_003.py": "sha256:9ef4ebb3b12db187545c51adf5f24c53b3a30da80b2d7505002ed9649ea40e3c"
+  }
 }

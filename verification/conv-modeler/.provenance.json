@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T19:04:37Z",
+  "generated_at": "2026-12-23T03:02:08Z",
   "verification_run_id": "conv-modeler-attempt-10",
   "verification_report": {
     "component_id": "comp-conv-modeler",
@@ -165,7 +165,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
@@ -174,42 +174,42 @@
     "matches": [],
     "allowed": [
       {
+        "rule_id": "Hex High Entropy String",
         "file": "specs/components/fact-ledger/acceptance/AC-LED-003.md",
-        "line": 14,
-        "rule_id": "Hex High Entropy String"
+        "line": 14
       },
       {
+        "rule_id": "Hex High Entropy String",
         "file": "specs/components/ledger-pipeline/acceptance/AC-LPIPE-001.md",
-        "line": 27,
-        "rule_id": "Hex High Entropy String"
+        "line": 27
       },
       {
+        "rule_id": "Hex High Entropy String",
         "file": "verification/fact-ledger/generated-test/test_ac_led_003.py",
-        "line": 59,
-        "rule_id": "Hex High Entropy String"
+        "line": 59
       },
       {
+        "rule_id": "Hex High Entropy String",
         "file": "verification/fp-records/generated-test/test_ac_rec_007.py",
-        "line": 54,
-        "rule_id": "Hex High Entropy String"
+        "line": 54
       },
       {
+        "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 133,
-        "rule_id": "Hex High Entropy String"
+        "line": 133
       }
     ],
     "digests": [
       {
+        "rule_id": "Hex High Entropy String",
         "file": "verification/fp-records/generated-test/test_ac_rec_005.py",
-        "line": 45,
-        "rule_id": "Hex High Entropy String"
+        "line": 45
       }
     ],
     "unused_allowlist_entries": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "assets": [
     {
@@ -261,5 +261,15 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/conv-modeler/conv_modeler.py": "sha256:edd047f3924c571d0df3a4947d7eac2f23a0b7ddb9ceda4709211f9636585397",
+    "verification/conv-modeler/generated-test/test_ac_cmod_001.py": "sha256:631c12b2f4fd23794d5b1430fd861ea60764d3a804c346ecf305eb00cba8b648",
+    "verification/conv-modeler/generated-test/test_ac_cmod_002.py": "sha256:545113d0b69ef7609f251f70903a10293784df2649e90231eea074bfd25cbcec",
+    "verification/conv-modeler/generated-test/test_ac_cmod_003.py": "sha256:cf0fe2598032ccdb0dc99fb1b5bd29d154f4936790626504ee72df9698d08707",
+    "verification/conv-modeler/generated-test/test_ac_cmod_004.py": "sha256:980125819cff0d066db5649884b180bfc7872d2326d6965b2134dbc65c757929",
+    "verification/conv-modeler/generated-test/test_ac_cmod_005.py": "sha256:e080976d71440cb2f548ca689ff3ddf45f322ee9271d50d1d1cc354be4d1b22f",
+    "verification/conv-modeler/generated-test/test_ac_cmod_006.py": "sha256:0a5c4d127e2f0fa012092d25dd7de19408cda46c8512b75667fe5aaded1bc1e1",
+    "verification/conv-modeler/generated-test/test_ac_cmod_007.py": "sha256:1f2cd0d965d6d239d3980fcd68c3842b267a6cec56f7881250d013768e5f3f70"
+  }
 }

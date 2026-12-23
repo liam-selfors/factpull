@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T12:34:27Z",
+  "generated_at": "2026-12-23T03:17:28Z",
   "verification_run_id": "log-reader-attempt-1",
   "verification_report": {
     "component_id": "comp-log-reader",
@@ -248,5 +248,13 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/log-reader/log_reader.py": "sha256:a0195f48c519b178843ef7ab1508c2b547808025f63a8044b320d2aa70e7e42c",
+    "verification/log-reader/generated-test/test_ac_log_001.py": "sha256:2eda3cc3105a2058da5003cf5f49c04b5bd4ad5c73b821b3907e68b02f4e35d8",
+    "verification/log-reader/generated-test/test_ac_log_002.py": "sha256:a40d80fc3b2fd6c949f1a7e2720c1818ffbd379bb22e67e987094ee7b900e058",
+    "verification/log-reader/generated-test/test_ac_log_003.py": "sha256:d745ded3e88feecc46bf51318a6bd0279cf9a627cbb6e113d36d9df8f5a8fbb9",
+    "verification/log-reader/generated-test/test_ac_log_004.py": "sha256:973a201e5565d6aac6190516000b18842226bc98bbcffbfab80bf9c76619bb1a",
+    "verification/log-reader/generated-test/test_ac_log_005.py": "sha256:3fc0c10b2c7119def3f64e626e959af44641e8a1a6ce2c17c60b3a9bbc31e399"
+  }
 }

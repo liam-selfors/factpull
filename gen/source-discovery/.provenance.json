@@ -52,7 +52,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T12:40:19Z",
+  "generated_at": "2026-12-23T03:25:15Z",
   "verification_run_id": "source-discovery-attempt-7",
   "verification_report": {
     "component_id": "comp-source-discovery",
@@ -176,7 +176,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -272,5 +272,14 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/source-discovery/source_discovery.py": "sha256:8a0668acbd80bbef4ca67e2695ff74e7e0142eaa6b6fc70361bbd76b8c9323a0",
+    "verification/source-discovery/generated-test/test_ac_disc_001.py": "sha256:1382cb3f3e5f43604c53cc06677632273e255e3441c1c30546f4ac0fb6c2c16b",
+    "verification/source-discovery/generated-test/test_ac_disc_002.py": "sha256:656a09d3447d5f2a59731da6c9a378d1da24cc08462b8350792c13f28ce98548",
+    "verification/source-discovery/generated-test/test_ac_disc_003.py": "sha256:edf921a804669c660c07e64ec997077171214a4de911d63b3191a84a913c133d",
+    "verification/source-discovery/generated-test/test_ac_disc_004.py": "sha256:f5fcc9a3e3dab2ba93be5c26c32a5a29d92ab3b8bff67d6e3effb3d7c076580e",
+    "verification/source-discovery/generated-test/test_ac_disc_005.py": "sha256:9ec4d8e336800356ddfb4b6edaa957622ea983bf8c2fcee12efb657c6d883603",
+    "verification/source-discovery/generated-test/test_ac_disc_006.py": "sha256:5c6e5ec85fa85a272564ec79a6e300f556d69595e7f178a5a5ac8d66a16a205f"
+  }
 }

@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T19:08:57Z",
+  "generated_at": "2026-12-23T03:18:40Z",
   "verification_run_id": "party-resolver-attempt-7",
   "verification_report": {
     "component_id": "comp-party-resolver",
@@ -176,7 +176,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
@@ -272,5 +272,15 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/party-resolver/party_resolver.py": "sha256:e04e6db88822982e591a3af45f887450489c82f01875b5205112cbba4bed3d2a",
+    "verification/party-resolver/generated-test/test_ac_party_001.py": "sha256:b6e58ef726686e54d4b386e7fc3a427064f3e8c28d958fbdb4187a9e3e1ca173",
+    "verification/party-resolver/generated-test/test_ac_party_002.py": "sha256:43ad735397c8c91ccba323dfc0b81ef6e3724b7dd1e766a69d8851baba999e97",
+    "verification/party-resolver/generated-test/test_ac_party_003.py": "sha256:eeced7a9f69384e5aa5cbe40d52d349110a024d9ef0a2c07d1de141de58a4b4b",
+    "verification/party-resolver/generated-test/test_ac_party_004.py": "sha256:46198a04cf6f4bf85b419ee7e07439849755bcac480aad1f27929648bf680b3a",
+    "verification/party-resolver/generated-test/test_ac_party_005.py": "sha256:e378aaf6b80e81713c7df57b8c16583d8caa85ed7d3e010054d67e33f217e354",
+    "verification/party-resolver/generated-test/test_ac_party_006.py": "sha256:1b8cac6d5bda3b35936338928f330947190e76191a8e7ff105bbf5d1f3ed0323",
+    "verification/party-resolver/generated-test/test_ac_party_007.py": "sha256:83081bbd6fc5e5633c7a33b706e9313f83ebdc6ebb6dd6c1a139722019b390d5"
+  }
 }

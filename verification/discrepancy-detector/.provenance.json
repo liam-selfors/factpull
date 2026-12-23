@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T12:23:18Z",
+  "generated_at": "2026-12-23T03:05:39Z",
   "verification_run_id": "discrepancy-detector-attempt-14",
   "verification_report": {
     "component_id": "comp-discrepancy-detector",
@@ -212,7 +212,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -308,5 +308,21 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/discrepancy-detector/discrepancy_detector.py": "sha256:b8f7fa28d5828109e950065778424036e11d53cc6844ef9bd112c67e5dd1257d",
+    "verification/discrepancy-detector/generated-test/test_ac_disc2_001.py": "sha256:85f24327ec185bd310081a9184a9f6d5d329855de6aed9a45a886bafe951ad68",
+    "verification/discrepancy-detector/generated-test/test_ac_disc2_002.py": "sha256:d55914372c55b79ad57e030940c4224b122967f55447be0ef381bb21849eef6a",
+    "verification/discrepancy-detector/generated-test/test_ac_disc2_003.py": "sha256:2ed03531788e6a5655c95e002bbcdde0571a8e5905aa6b64f4d80084d31f8b4b",
+    "verification/discrepancy-detector/generated-test/test_ac_disc2_004.py": "sha256:21e2ddd8c929146a0527deb97af4917675cb68320b9268bf3ceed17ffd7506e9",
+    "verification/discrepancy-detector/generated-test/test_ac_disc2_005.py": "sha256:c92b92f347659d41533edf65341bfc38f5efabe96ecec186a823002007100e33",
+    "verification/discrepancy-detector/generated-test/test_ac_disc2_006.py": "sha256:02a2589608e0013d63156eb9c37b7e153d8bec8b67ec5c5de3e450b099c90198",
+    "verification/discrepancy-detector/generated-test/test_ac_disc2_007.py": "sha256:5ea1ee123c6af63ad08f25846eafbd6cc12e0c4b635091d048f0978f5e5d4fb2",
+    "verification/discrepancy-detector/generated-test/test_ac_disc2_008.py": "sha256:cf560e215ddcf6f804aa6329a8829bd73215235fe38aad676109fdbeecd04c24",
+    "verification/discrepancy-detector/generated-test/test_ac_disc2_009.py": "sha256:eb49171a7829cff87fc7e2aadf17144437b8cca415a6733827ee519b2102a651",
+    "verification/discrepancy-detector/generated-test/test_ac_disc2_010.py": "sha256:4bb41fcc5802bd8adbbda4b765ca0e513016b0d1e3b2ac0f02c404dafb923536",
+    "verification/discrepancy-detector/generated-test/test_ac_disc2_011.py": "sha256:eee2363d2137a1af7b392fc172c6e1be4ff9e4eff9775ad32caf4f5ef4206d0e",
+    "verification/discrepancy-detector/generated-test/test_ac_disc2_012.py": "sha256:41b64fadd4772814fbd2a1b92111c8662ddf471063b83bccd949b660c362c202",
+    "verification/discrepancy-detector/generated-test/test_ac_disc2_013.py": "sha256:0ce1f816ea7be636c54480f76e80b8185ac681f668c4dc57d28ede2a79678031"
+  }
 }

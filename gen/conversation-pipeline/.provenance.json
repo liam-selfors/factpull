@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T12:20:54Z",
+  "generated_at": "2026-12-23T03:03:13Z",
   "verification_run_id": "conversation-pipeline-attempt-21",
   "verification_report": {
     "component_id": "comp-conversation-pipeline",
@@ -173,7 +173,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -269,5 +269,16 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/conversation-pipeline/conversation_pipeline.py": "sha256:5c348616722196e9fffdd2186487324f6d68bf61ab8c491419e084808c53a8db",
+    "verification/conversation-pipeline/generated-test/test_ac_cpipe_001.py": "sha256:2897b7328d6c10f069a9076a5a8828d51435b714d8a2c797b735a984108b3ce6",
+    "verification/conversation-pipeline/generated-test/test_ac_cpipe_002.py": "sha256:e7f4c07d0e6cf0a01993da5f80da2a5ee19c4917d020204cafc1e3f09f6ba01f",
+    "verification/conversation-pipeline/generated-test/test_ac_cpipe_003.py": "sha256:fd4f3f646874a8f2b956084c52a0b6cd1a0efcd76133caad9e48ca9525822710",
+    "verification/conversation-pipeline/generated-test/test_ac_cpipe_004.py": "sha256:8cc65136e7eb24f3db62c7483a34a5fdbb98654e9df7cef28c4a4a7c2a603e94",
+    "verification/conversation-pipeline/generated-test/test_ac_cpipe_005.py": "sha256:fa8349626f432455185cb12290da3a6c1a1362521f147e0c817b7243c453d16f",
+    "verification/conversation-pipeline/generated-test/test_ac_cpipe_006.py": "sha256:e1af7676372f7663700c1725e0f4e50c994967df249842573ac02b10bf716499",
+    "verification/conversation-pipeline/generated-test/test_ac_cpipe_007.py": "sha256:64328dfab366d9b9491a6af9c200d681e82c741a82558afbff33caa55fba22f7",
+    "verification/conversation-pipeline/generated-test/test_ac_cpipe_008.py": "sha256:f675cc96c85c111e7e90229da558cbc0d51d95fe9e7322ab8372799b485097ee"
+  }
 }

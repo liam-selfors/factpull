@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T12:25:18Z",
+  "generated_at": "2026-12-23T03:07:41Z",
   "verification_run_id": "dmt-writer-attempt-1",
   "verification_report": {
     "component_id": "comp-dmt-writer",
@@ -165,7 +165,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -261,5 +261,15 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/dmt-writer/dmt_writer.py": "sha256:57a978c690e641bd1f8f4325eb672be8628cb054dbba8a539238432981dd6e9e",
+    "verification/dmt-writer/generated-test/test_ac_dmtw_001.py": "sha256:6ad7184948335f0510ff42a30f6ec6da24f23590865a94644ee5aef3b4418954",
+    "verification/dmt-writer/generated-test/test_ac_dmtw_002.py": "sha256:6040f6b023855e9c0f7e8ad7f8100d50ad1287debe33e34630a17bd203552252",
+    "verification/dmt-writer/generated-test/test_ac_dmtw_003.py": "sha256:58519c022076453bac3f146ec0a66d7e20984ecbe7ac9a9993cbe9ef737ead68",
+    "verification/dmt-writer/generated-test/test_ac_dmtw_004.py": "sha256:1e6efa09eb6fd91d02e9980d6db7841516d462bcd23fe1654449e5046f847370",
+    "verification/dmt-writer/generated-test/test_ac_dmtw_005.py": "sha256:d13fd5c4ebcca915c50eb8285b7ad6aa6a5c8f743e760e5b95e7535eb655dfff",
+    "verification/dmt-writer/generated-test/test_ac_dmtw_006.py": "sha256:65aef9bd18163e78e1d09eacc9a6ab8e2e7c5a3daf9cf4d0e3beee2e170cfd36",
+    "verification/dmt-writer/generated-test/test_ac_dmtw_007.py": "sha256:a430041e98588f81d99c96727b5a743d592304f68f7f85edc8adbffe83eecbe0"
+  }
 }

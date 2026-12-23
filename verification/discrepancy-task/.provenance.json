@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T12:24:13Z",
+  "generated_at": "2026-12-23T03:06:36Z",
   "verification_run_id": "discrepancy-task-attempt-4",
   "verification_report": {
     "component_id": "comp-discrepancy-task",
@@ -154,7 +154,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -250,5 +250,12 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/discrepancy-task/discrepancy_task.py": "sha256:bfef0c89af11a1c9a3e8c6bf0442095209c6085d8f903103a57f5ae726c7c62a",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_001.py": "sha256:99d52d4686a750291e5f459b28be7abca29aa415d9215ce0a8dada2309107843",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_002.py": "sha256:f510bf9b0d8fdcc3b282c6baa31071aca64cf1c818734c0a98cb1d8d0dfd37f2",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_003.py": "sha256:10ef3cf2345c5b29bee198e84364c4e89373b4940b5716551126e4adca0df941",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_004.py": "sha256:40f91e016e7e8413e54dc569318e0f0d710a89c536fa268f2d599ba82439c92d"
+  }
 }

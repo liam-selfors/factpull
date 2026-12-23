@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T12:24:47Z",
+  "generated_at": "2026-12-23T03:07:10Z",
   "verification_run_id": "dmt-runner-attempt-1",
   "verification_report": {
     "component_id": "comp-dmt-runner",
@@ -146,7 +146,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -242,5 +242,12 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/dmt-runner/dmt_runner.py": "sha256:4e34d80538cc839b355c21b8b4100cb9aa35c1d5c2743ed9af0d2c49f2d4da5b",
+    "verification/dmt-runner/generated-test/test_ac_run_001.py": "sha256:8fb73a5330dfe8f8b8c8b9677743c24afa8b0f55f1e50547f99ce8bd717b111e",
+    "verification/dmt-runner/generated-test/test_ac_run_002.py": "sha256:a5c8d6144760a8bcbeff35f3e15ed8ff6408b122c739e279f4b5683415fe3b8b",
+    "verification/dmt-runner/generated-test/test_ac_run_003.py": "sha256:e98347a16c3da640e6c0fb8771cdc49493c0569831601dabc76ae32775273917",
+    "verification/dmt-runner/generated-test/test_ac_run_004.py": "sha256:e7146cebe8525015aaf2f9790c56a5f64edeeedad5895ffb411d44360cb5eae4"
+  }
 }

@@ -50,7 +50,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T18:10:10Z",
+  "generated_at": "2026-12-23T03:22:15Z",
   "verification_run_id": "record-loader-attempt-2",
   "verification_report": {
     "component_id": "comp-record-loader",
@@ -225,7 +225,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
@@ -321,5 +321,21 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/record-loader/record_loader.py": "sha256:493a757827fe56bd9433c0afb4dcc6cd42319b3c6f8fcf70b5d0b85896decfa7",
+    "verification/record-loader/generated-test/test_ac_load_001.py": "sha256:7df0e84e8ab0990c2aff71c713ef912f01d36d340c4ed939816126eb123d97d7",
+    "verification/record-loader/generated-test/test_ac_load_002.py": "sha256:9ba097817718306d122ec8f21b0989f9bc3495bb448e6d51156e3952c179c391",
+    "verification/record-loader/generated-test/test_ac_load_003.py": "sha256:bfc2b72654e4e41aa1000fd9e5c651ebf0ac1e7066221bf1d27b0d442b832883",
+    "verification/record-loader/generated-test/test_ac_load_004.py": "sha256:1aab93f3529b7561ca7fa159abebb0110dcd440754520c558d33bfdf879ffa65",
+    "verification/record-loader/generated-test/test_ac_load_005.py": "sha256:ed4e29455490c6213c723f60e9338d1dbf915076eb6231361e3073e50e64812f",
+    "verification/record-loader/generated-test/test_ac_load_006.py": "sha256:9de9d2ef7d53b1faec251e1dcb11ad7ccfb9fbcaa7c27fd20ae26f42c0247a1a",
+    "verification/record-loader/generated-test/test_ac_load_007.py": "sha256:4572dc949200922f42e10fc6c7eaecea005c8e5857d3751732c2eda391c377fa",
+    "verification/record-loader/generated-test/test_ac_load_008.py": "sha256:fde88e02036c23df91dda147a65a0cb124d1bd2e452b921cfe0cdbe3b14bc5e0",
+    "verification/record-loader/generated-test/test_ac_load_009.py": "sha256:8f6f77a3b301d887505628b1339e09ed6b2d4669311fe22a861610cb7c39b905",
+    "verification/record-loader/generated-test/test_ac_load_010.py": "sha256:cbd507646b7c7d48c4d0a89f8c672340853da72ce0fe36761e6d989535c6c1d8",
+    "verification/record-loader/generated-test/test_ac_load_011.py": "sha256:fdd9dd5afcbccb2cc95d2f011f12b3e73aa6a850196d2e107c105bf55fb29652",
+    "verification/record-loader/generated-test/test_ac_load_012.py": "sha256:9a541a30eeab223cc130bdb601a533c90279f45e5634a3a8143dfe8769b412ab",
+    "verification/record-loader/generated-test/test_ac_load_013.py": "sha256:40c7299cfd43314fe555d82797867301c0b6ba020b2cb0dcf381b6d033b3c3d9"
+  }
 }

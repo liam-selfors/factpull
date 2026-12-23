@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T12:31:22Z",
+  "generated_at": "2026-12-23T03:13:47Z",
   "verification_run_id": "fact-extractor-attempt-12",
   "verification_report": {
     "component_id": "comp-fact-extractor",
@@ -157,7 +157,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -253,5 +253,13 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/fact-extractor/fact_extractor.py": "sha256:805a60b8a9acc937c9f315df3a0cd409c7f4dd5f3eac8294856d0f0e6cbe5db6",
+    "verification/fact-extractor/generated-test/test_ac_fx_001.py": "sha256:452e50ae1631f70a441cac13c4ee488d9274514abce62181e2ec75bec723cb3f",
+    "verification/fact-extractor/generated-test/test_ac_fx_002.py": "sha256:b5ea23ad74e8e1d4e563394e30a51856c764c346127f1a739a81a287a2a81fb5",
+    "verification/fact-extractor/generated-test/test_ac_fx_003.py": "sha256:81be95ba61b0762932ee366d9fb4abe6c664acb9a7bbce4cdb038dba562e4763",
+    "verification/fact-extractor/generated-test/test_ac_fx_004.py": "sha256:ca4a4351b7eda0b9709ec5f6d66eed49f9a57054c0ae6372e08357b92d86d793",
+    "verification/fact-extractor/generated-test/test_ac_fx_005.py": "sha256:0ccbec23a82d8b2f3bd4fcf74d6ed9239327ae66bcf02e72ec39fb1025fb46c0"
+  }
 }
