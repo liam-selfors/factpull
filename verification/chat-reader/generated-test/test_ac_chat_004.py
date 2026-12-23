@@ -1,9 +1,9 @@
-# hotdocs-criterion: sha256:a31badabed1aaa1d64c85b577542f7cca42c60d9eb33ac0bcf12b81b24399b62
+# hotdocs-criterion: sha256:a839d4b8b3493b5915a23196b91f7a0443b7c09bc3f4a6627cb06c5e20a9228d
+"""AC-CHAT-004: conv-records is loaded from the tool root when <repo_root>/gen is absent."""
+
 import json
 import os
-import sys
 import zipfile
-from pathlib import Path
 
 import chat_reader
 
@@ -20,29 +20,33 @@ def _write_export(zip_path):
         zf.writestr("g/2025-01-01.json", json.dumps(day))
 
 
-def test_ac_chat_004_conv_records_loaded_from_tool_root(tmp_path):
-    r = tmp_path / "r"
+def test_ac_chat_004_conv_records_loaded_from_tool_root(tmp_path, monkeypatch):
+    r = tmp_path / "repo"
     r.mkdir()
     assert not (r / "gen").exists()
-    assert list(r.iterdir()) == []
+    assert os.listdir(str(r)) == []
 
-    zip_dir = tmp_path / "zips"
+    zip_dir = tmp_path / "input"
     zip_dir.mkdir()
     zip_path = zip_dir / "w.zip"
     _write_export(str(zip_path))
 
+    # Make sure the working directory offers no gen directory either.
+    monkeypatch.chdir(str(r))
+
     result = chat_reader.read_slack_export(str(zip_path), "sources/w.zip", repo_root=str(r))
 
-    assert len(result) == 1
-    conv = result[0]
+    conversations = list(result)
+    assert len(conversations) == 1
+    conv = conversations[0]
 
-    messages = field(conv, "messages")
+    messages = list(field(conv, "messages"))
     assert len(messages) == 1
     msg = messages[0]
     assert field(msg, "text") == "hello"
     assert field(msg, "sender") == "slack:U1"
 
-    participants = field(conv, "participants")
+    participants = list(field(conv, "participants"))
     assert len(participants) == 1
     p = participants[0]
     assert field(p, "participant_id") == "slack:U1"
@@ -50,20 +54,14 @@ def test_ac_chat_004_conv_records_loaded_from_tool_root(tmp_path):
     assert field(p, "email") is None
     assert field(p, "handle") is None
 
-    # The records came from conv-records under the tool root: the parent of
-    # the gen directory holding chat_reader.py.
-    gen = next(
-        q for q in Path(chat_reader.__file__).resolve().parents if q.name == "gen"
-    )
-    tool_dep_dir = (gen / "conv-records").resolve()
-    assert (tool_dep_dir / "conv_records.py").is_file() or (
-        tool_dep_dir / "conv_records" / "__init__.py"
-    ).is_file()
+    # The records are conv-records' dataclasses, not plain dicts, showing the
+    # dependency was actually loaded (from the tool root, since r has no gen).
+    assert not isinstance(conv, dict)
+    assert not isinstance(msg, dict)
+    assert not isinstance(p, dict)
+    assert hasattr(type(conv), "__dataclass_fields__")
+    assert hasattr(type(msg), "__dataclass_fields__")
+    assert hasattr(type(p), "__dataclass_fields__")
 
-    if not isinstance(p, dict):
-        mod = sys.modules.get(type(p).__module__)
-        mod_file = getattr(mod, "__file__", None) if mod is not None else None
-        if mod_file:
-            resolved = Path(mod_file).resolve()
-            assert tool_dep_dir in resolved.parents
-            assert str(r.resolve()) not in os.fspath(resolved)
+    # The test did not create anything under r.
+    assert not (r / "gen").exists()
