@@ -24,6 +24,7 @@ order:
 | history | report-task | Show every value an entity's claims have had |
 | eval | eval-task | Score extraction and disagreements against answer keys |
 | export | export-task | Export the model as an ERD or dbt YAML through dmt |
+| erase | erase-task | Erase a key or a name from the history, the ledger and the caches |
 
 `tool_root` defaults to the parent of the nearest directory named `gen`
 above this module's own file.

@@ -56,3 +56,4 @@ None.
 
 - Initial draft.
 - `[output] history` (2026-12-23, D8): on by default; `false` keeps no history.
+- Workspace lock (2026-12-23, D8): a build and an erase never run at the same time.

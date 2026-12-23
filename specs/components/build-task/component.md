@@ -67,3 +67,4 @@ None.
 - Reading, profiling and the table entities' rows and provenance moved to table-ingest, unchanged in behavior (2026-12-23).
 - A ledger or claim registry that cannot be read stops the build with its message (2026-12-23).
 - History (2026-12-23, D8): step 2c refuses a history it cannot read; step 9b records the build in history-store before build.json; build.json keeps whether it did.
+- Workspace lock (2026-12-23, D8): a build holds the workspace lock, so it never runs during an erase.

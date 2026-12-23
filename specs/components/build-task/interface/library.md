@@ -18,6 +18,9 @@ dependency is reached through dependency loading with `repo_root`. The
 
 1. Workspace: `fp-config` `find_workspace(DIR or the current directory)`,
    then `load_config`.
+1a. Lock: the rest of the build runs inside `fp-config`
+   `lock_workspace(<workspace>)`. A `WorkspaceBusy` prints `factpull:
+   <message>` to stderr and returns 3, before any other step.
 2. Sources: `source-discovery` `discover(config.sources.paths,
    config.sources.exclude, workspace)`. Table sources are those of kind
    `table`; conversation sources are those for which
@@ -76,11 +79,10 @@ dependency is reached through dependency loading with `repo_root`. The
    replaces the file, so they are gone after it, and a build that fails
    before step 9 leaves them as they were. PostgreSQL is not checked (D4).
 2c. History check, when `config.output.history` is true: `history-store`
-   `check(config.output.target, config.output.duckdb_path,
-   config.output.postgres_url)`. A `HistoryError` prints `factpull:
-   <message>` to stderr and returns 3, before any other step, so nothing
-   is changed. The build's *start time* is
-   `datetime.datetime.now(datetime.timezone.utc)`, taken before step 2c.
+   `check(<target>, <duckdb_path>, <postgres_url>)`; a `HistoryError`
+   prints `factpull: <message>` to stderr and returns 3, changing
+   nothing. The *start time*, `datetime.now(timezone.utc)`, is taken
+   before step 2c.
 3. Tables: `table-ingest` `read_tables(<the table, tree and log
    sources>)`, the build's *table set*; its tables, in its order, are
    the tables of the build.
@@ -173,22 +175,18 @@ dependency is reached through dependency loading with `repo_root`. The
    When any step before 9, or `carry_audit`, fails, `<next>` and `<next>.wal` are removed,
    the previous database is untouched, and the project is put back, as
    "Project on failure" states.
-9b. History, when `config.output.history` is true and dmt's test result
-   is `ok`, after step 9a: `history-store` `record(config.output.target,
-   config.output.duckdb_path, config.output.postgres_url,
-   <project_dir>/models/factpull.yml, info)` with `info` a `BuildInfo`:
-   `built_at` the start time; `factpull` the factpull version (step 2a);
-   `config_sha256` as in step 2a; `table_sources_changed` and
-   `other_sources_changed` whether `compare(sources, <state.json>)` (an
-   absent `state.json` read as no earlier sources) has any `new`,
-   `changed` or `removed` source that is a table, tree or log source
-   (step 2), or any other source, respectively; `table_entities` the names of the table model's entity types
-   (step 5); `previous_history` the `history` value of the existing
-   `build.json` when it is a JSON object whose `history` is a boolean,
-   else `None`. A `HistoryError` (including `HistoryCheckError`) prints
-   `factpull: <message>` and then `factpull: the database was built;
-   set history = false under [output] to build without history` to
-   stderr and returns 1, without step 10.
+9b. History, when `config.output.history` is true and the tests are
+   `ok`: `history-store` `record(<target>, <duckdb_path>, <postgres_url>,
+   <project_dir>/models/factpull.yml, BuildInfo(...))`: `built_at` the
+   start time; `factpull` and `config_sha256` as in step 2a;
+   `table_sources_changed`/`other_sources_changed` whether
+   `compare(sources, <state.json>)` (none when absent) has a new, changed
+   or removed table, tree or log source, or other source;
+   `table_entities` the table model's entity names; `previous_history` the existing
+   `build.json`'s boolean `history`, else `None`. A `HistoryError` prints
+   `factpull: <message>` then `factpull: the database was built; set
+   history = false under [output] to build without history` to stderr
+   and returns 1, without step 10.
 10. State: `source-discovery` `save_state(sources, <workspace>/.factpull/state.json)`
     with every discovered source, then write `<workspace>/.factpull/build.json`
     as `json.dumps({"config_sha256": ..., "factpull": ..., "history":

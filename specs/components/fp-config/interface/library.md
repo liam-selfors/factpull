@@ -7,6 +7,8 @@ find_workspace(start: str) -> str
 load_config(workspace: str, environ: dict | None = None) -> Config
 default_config_text() -> str
 class ConfigError(ValueError)
+lock_workspace(workspace: str)
+class WorkspaceBusy(Exception)
 ```
 
 `Config` and its parts are dataclasses (`eq=True`) with the fields of
@@ -28,6 +30,21 @@ and its parent directories, nearest first, that contains a file named
 workspace whose `factpull.toml` is exactly that text returns the same
 `Config` as an empty `factpull.toml`: every key at its default below
 (`sources.paths` `["sources"]`, `exclude` `[]`, no connections).
+
+## Workspace lock
+
+`lock_workspace(workspace)` is a context manager that holds an exclusive
+lock on `<workspace>/.factpull/lock` (the folder and file are created
+when missing) from entering until leaving, so a build and an erase
+never run at the same time in one workspace. It opens the file and takes
+the lock without waiting: `fcntl.flock(fd, LOCK_EX | LOCK_NB)` on POSIX,
+`msvcrt.locking(fd, LK_NBLCK, 1)` on Windows. When the lock is held by
+anyone else (another process, or another `lock_workspace` of the same
+workspace in this process) it raises `WorkspaceBusy("another build or
+erase is running in <workspace>; try again when it has finished")`.
+Leaving unlocks and closes the file, and leaves it in place. The lock
+ends with the process, so a killed build never leaves the workspace
+locked.
 
 ## The file
 
