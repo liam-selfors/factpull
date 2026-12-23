@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:ad6d61e397e2a046ac731b6004a03624d6b4dab1d81765c96b5db5cba8a9d163",
+  "spec_bundle_hash": "sha256:5fb4429cd07467211db0e4db97be20a4ea9435882c0c189241c3ee15287be244",
   "spec_bundle_parts": {
-    "spec": "sha256:05b2650eb5e3b17b829a679bc9b02d4c2e40f4179d78c9b9ecf78bdf9f1e5f45",
-    "dependency_code": "sha256:29323c4380b018c7a4dc7f8831f71a332be69c15dc9d690738e43cf2bf90c965"
+    "spec": "sha256:cf2e1d99f81f656cb06c65b2f67c647dab0f60d8b1784550b5878a28fecdf828",
+    "dependency_code": "sha256:845ae1f240ce9f0a824a371226ec8233c4ceffe6d9ea786c27aa3073bdb913fa"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -15,18 +15,10 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 2,
+  "attempts": 1,
   "attempt_history": [
     {
       "number": 1,
-      "outcome": "verification_failed",
-      "retry_feedback": [],
-      "error_category": null,
-      "failed_requirements": [],
-      "transcript_sha256": null
-    },
-    {
-      "number": 2,
       "outcome": "passed",
       "retry_feedback": [],
       "error_category": null,
@@ -44,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T19:13:51Z",
-  "verification_run_id": "claim-identity-attempt-2",
+  "generated_at": "2026-12-23T19:49:39Z",
+  "verification_run_id": "claim-identity-attempt-1",
   "verification_report": {
     "component_id": "comp-claim-identity",
     "criteria": [
@@ -59,13 +51,7 @@
         "id": "AC-CID-002",
         "covers": "R-CID-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-CID-003",
@@ -90,31 +76,38 @@
         "covers": "R-CID-003",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-CID-007",
+        "covers": "R-CID-004",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
       "R-CID-001": "pass",
       "R-CID-002": "pass",
-      "R-CID-003": "pass"
+      "R-CID-003": "pass",
+      "R-CID-004": "pass"
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.8734177215189873,
+    "mutation_score": 0.8701298701298701,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 79,
-    "mutation_killed": 69,
+    "mutation_mutants": 77,
+    "mutation_killed": 67,
     "mutation_survivors": [
-      "claim_identity.py:144: isinstance(obj, dict) and all((k in obj for k in _FIELDS)) -> isinstance(obj, dict) or all((k in obj for k in _FIELDS))",
-      "claim_identity.py:203: fx.bucket[0] == 'attribute' -> fx.bucket[0] != 'attribute'",
-      "claim_identity.py:82: _is_number(start) and _is_number(end) -> _is_number(start) or _is_number(end)",
-      "claim_identity.py:253: f.value is not None -> f.value is None",
-      "claim_identity.py:64: at and bt -> at or bt",
-      "claim_identity.py:195: (a + 1) // 2 -> (a + 1) % 2",
-      "claim_identity.py:195: 2 * a - 3 * j -> 2 * a + 3 * j",
-      "claim_identity.py:117: kind == 'entity' -> kind != 'entity'",
-      "claim_identity.py:195: a + 1 -> a - 1",
-      "claim_identity.py:317: False -> True"
+      "claim_identity.py:57: mod is not None and getattr(mod, '__file__', None) and (os.path.realpath(mod.__file__) == path) -> mod is not None or getattr(mod, '__file__', None) or os.path.realpath(mod.__file__) == path",
+      "claim_identity.py:157: isinstance(record, dict) and all((field in record for field in _FIELDS)) -> isinstance(record, dict) or all((field in record for field in _FIELDS))",
+      "claim_identity.py:57: mod is not None -> mod is None",
+      "claim_identity.py:57: os.path.realpath(mod.__file__) == path -> os.path.realpath(mod.__file__) != path",
+      "claim_identity.py:101: _number(start) and _number(end) -> _number(start) or _number(end)",
+      "claim_identity.py:73: ta and tb -> ta or tb",
+      "claim_identity.py:73: len(ta & tb) / len(ta | tb) -> len(ta & tb) * len(ta | tb)",
+      "claim_identity.py:127: a.kind == 'entity' -> a.kind != 'entity'",
+      "claim_identity.py:308: entry[2]['observation_id'] in run_by_oid -> entry[2]['observation_id'] not in run_by_oid",
+      "claim_identity.py:294: False -> True"
     ],
     "assets": [
       {
@@ -185,15 +178,8 @@
   "secret_scan": {
     "scope": "full",
     "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
-    "flagged": true,
-    "matches": [
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "README.md",
-        "line": 61
-      }
-    ],
+    "flagged": false,
+    "matches": [],
     "allowed": [
       {
         "rule_id": "Hex High Entropy String",
@@ -208,7 +194,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/fact-ledger/generated-test/test_ac_led_003.py",
-        "line": 59
+        "line": 54
       },
       {
         "rule_id": "Hex High Entropy String",
@@ -285,12 +271,13 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/claim-identity/claim_identity.py": "sha256:29b4a591aa0f890742369522fa154e7ce83d425ea8bc9e5efb17809540a21b48",
-    "verification/claim-identity/generated-test/test_ac_cid_001.py": "sha256:0af8ba024fb728c42cd3252de419f204778c797d5be6fe9a54566c8ff1ef2030",
-    "verification/claim-identity/generated-test/test_ac_cid_002.py": "sha256:72476c28f3901c742664862c00d3d0c4c1b862303d2d61115a22946c1e30c8c8",
-    "verification/claim-identity/generated-test/test_ac_cid_003.py": "sha256:a4b05d64521c2577c6aaf3f8d5fc0080627b6e0352cc9ae804fff0ba01bef11d",
-    "verification/claim-identity/generated-test/test_ac_cid_004.py": "sha256:fa0625c22c463dfd58b25fd93bae60c3293de334687273446a9d9b1bf65584a6",
-    "verification/claim-identity/generated-test/test_ac_cid_005.py": "sha256:de84e1e3b79a4d5de18d655e2264a4554361e28232ceb31727edd1e3b51a4239",
-    "verification/claim-identity/generated-test/test_ac_cid_006.py": "sha256:3606198953de6c5f6a278c554d98b9d027982b1c58346f68be4f4faedf7097bb"
+    "gen/claim-identity/claim_identity.py": "sha256:2be51b8d8474e440d4d31e9a24d067fcb3f9cb98a382e274b755cfa40996a07e",
+    "verification/claim-identity/generated-test/test_ac_cid_001.py": "sha256:5213b6da96bc445d0bfe48801970fc96e5aec54313a9ef3e6bf9351fcacf1278",
+    "verification/claim-identity/generated-test/test_ac_cid_002.py": "sha256:94f100b9e74d1c1b6396765030aac9faf42e910e08e090a941735b9705dbb596",
+    "verification/claim-identity/generated-test/test_ac_cid_003.py": "sha256:a9d4862a74689cd58c64cdf7116e6efc5df27e1576edd3550971bdcb89310e23",
+    "verification/claim-identity/generated-test/test_ac_cid_004.py": "sha256:e7372239edab8dc8892e85e9024aa94d07fdc2e37b66d0fb35c3916a15be53ac",
+    "verification/claim-identity/generated-test/test_ac_cid_005.py": "sha256:cc573ce3d1afc8a1ac893df5d198f28f00f44f82a76269b7017ea2fe3ce1aa80",
+    "verification/claim-identity/generated-test/test_ac_cid_006.py": "sha256:2bbc43ccb29a8f7a8172c34b560977c133ab45179060627b497fd50d2500e655",
+    "verification/claim-identity/generated-test/test_ac_cid_007.py": "sha256:d610bde399f2f85f818f9ac88b0da40087ce104fcdc0475c3b1827e2cf410770"
   }
 }

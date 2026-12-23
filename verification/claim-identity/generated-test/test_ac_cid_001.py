@@ -1,165 +1,147 @@
-# hotdocs-criterion: sha256:4c2cdacfa550432ac609fb51eafbe7989b2ccec2af6f98baf2504164b3c1a947
-"""AC-CID-001: score, similar and tokens compare observations as the
-interface's "Matching" section states (covers R-CID-001)."""
+# hotdocs-criterion: sha256:7e36fe161dc3ac6b9caa8c1462781f43e7bfa275ae67e84458c6886cef8b13d6
+"""AC-CID-001: score, similar and tokens compare observations as the Matching section states."""
+
+import importlib.util
+import sys
+from pathlib import Path
 
 import claim_identity
 
 
-SOURCES = {"r1": "s", "r2": "s", "r3": "t"}
+def load_module(path, module_name):
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
-def _normalize(text):
-    # fact-ledger normalize, as its interface documents it
+def _local_normalize(text):
     if text is None:
         return ""
     return " ".join(str(text).casefold().split())
 
 
-def claim_key(fact):
-    # fact-ledger claim_key(fact), as its interface documents it
+def _local_claim_key(fact):
+    n = _local_normalize
     kind = fact["kind"]
     if kind == "entity":
-        parts = ["entity", fact["entity_type"], _normalize(fact["entity_name"])]
+        parts = ["entity", fact["entity_type"], n(fact["entity_name"])]
     elif kind == "attribute":
-        parts = [
-            "attribute",
-            fact["entity_type"],
-            _normalize(fact["entity_name"]),
-            _normalize(fact["attribute"]),
-        ]
+        parts = ["attribute", fact["entity_type"], n(fact["entity_name"]), n(fact["attribute"])]
     else:
         parts = [
             "relationship",
             fact["entity_type"],
-            _normalize(fact["entity_name"]),
-            _normalize(fact["relation"]),
+            n(fact["entity_name"]),
+            n(fact["relation"]),
             fact["target_type"],
-            _normalize(fact["target_name"]),
+            n(fact["target_name"]),
         ]
     return "|".join(parts)
 
 
-def evidence(start=None, end=None):
-    return {
-        "source_id": "s",
-        "location": {"start": start, "end": end},
-        "quote": "q",
-        "confidence": 0.9,
-    }
+def _fact_ledger():
+    here = Path(claim_identity.__file__).resolve()
+    gen = next((p for p in here.parents if p.name == "gen"), None)
+    if gen is None:
+        return None
+    base = gen / "fact-ledger"
+    flat = base / "fact_ledger.py"
+    pkg = base / "fact_ledger" / "__init__.py"
+    path = flat if flat.is_file() else pkg
+    if not path.is_file():
+        return None
+    existing = sys.modules.get("fact_ledger")
+    if existing is not None and getattr(existing, "__file__", None):
+        try:
+            if Path(existing.__file__).resolve() == path.resolve():
+                return existing
+        except OSError:
+            pass
+    return load_module(str(path), "fact_ledger")
 
 
-def fact(
-    kind,
-    name,
-    *,
-    entity_type="decision",
-    attribute=None,
-    value=None,
-    value_type=None,
-    target_type=None,
-    target_name=None,
-    relation=None,
-    start=None,
-    end=None,
-):
-    return {
+_FL = _fact_ledger()
+
+
+def claim_key(fact):
+    if _FL is not None:
+        return _FL.claim_key(fact)
+    return _local_claim_key(fact)
+
+
+SOURCES = {"r1": "s", "r2": "s", "r3": "t"}
+
+_counter = [0]
+
+
+def obs(run_id, kind, name, *, entity_type="decision", attribute=None, value=None,
+        relation=None, target_type=None, target_name=None, start=None, end=None):
+    fact = {
         "kind": kind,
         "entity_type": entity_type,
         "entity_name": name,
         "attribute": attribute,
         "value": value,
-        "value_type": value_type,
+        "value_type": None if value is None else "string",
         "target_type": target_type,
         "target_name": target_name,
         "relation": relation,
-        "evidence": evidence(start, end),
+        "evidence": {
+            "source_id": "s",
+            "location": {"start": start, "end": end},
+            "quote": "q",
+            "confidence": 0.9,
+        },
     }
-
-
-_counter = [0]
-
-
-def obs(run_id, f):
     _counter[0] += 1
     return {
-        "observation_id": "obs" + str(_counter[0]),
+        "observation_id": "o" + str(_counter[0]),
         "run_id": run_id,
-        "claim_key": claim_key(f),
-        "fact": f,
+        "claim_key": claim_key(fact),
+        "fact": fact,
     }
 
 
-def test_same_key_entities_score_99():
-    x = obs("r1", fact("entity", "LCD screen"))
-    y = obs("r2", fact("entity", "lcd  Screen"))
+def test_same_claim_key_scores_99():
+    x = obs("r1", "entity", "LCD screen")
+    y = obs("r2", "entity", "lcd  Screen")
     assert claim_identity.score(x, y, SOURCES) == 99
 
 
-def test_similar_entities_with_overlapping_spans_score_3():
-    x = obs("r1", fact("entity", "jog-dial for volume", start=0, end=10))
-    y = obs("r2", fact("entity", "jog-dial as volume control", start=5, end=20))
+def test_entity_similar_names_overlapping_spans_score_3():
+    x = obs("r1", "entity", "jog-dial for volume", start=0, end=10)
+    y = obs("r2", "entity", "jog-dial as volume control", start=5, end=20)
     assert claim_identity.score(x, y, SOURCES) == 3
 
 
-def test_other_source_scores_0():
-    x = obs("r1", fact("entity", "jog-dial for volume", start=0, end=10))
-    y = obs("r3", fact("entity", "jog-dial as volume control", start=5, end=20))
+def test_entity_other_source_scores_0():
+    x = obs("r1", "entity", "jog-dial for volume", start=0, end=10)
+    y = obs("r3", "entity", "jog-dial as volume control", start=5, end=20)
     assert claim_identity.score(x, y, SOURCES) == 0
 
 
-def test_attribute_slot_or_value_condition():
-    x = obs(
-        "r1",
-        fact("attribute", "LCD screen", attribute="value", value="very small", value_type="string"),
-    )
-    y_diff = obs(
-        "r2",
-        fact("attribute", "LCD screen", attribute="size", value="basic", value_type="string"),
-    )
-    assert claim_identity.score(x, y_diff, SOURCES) == 0
+def test_attribute_needs_same_slot_or_value():
+    x = obs("r1", "attribute", "LCD screen", attribute="value", value="very small")
+    y = obs("r2", "attribute", "LCD screen", attribute="size", value="basic")
+    assert claim_identity.score(x, y, SOURCES) == 0
 
-    y_same_slot = obs(
-        "r2",
-        fact("attribute", "the LCD screen", attribute="Value", value="basic, small", value_type="string"),
-    )
-    assert x["claim_key"] != y_same_slot["claim_key"]
-    assert claim_identity.score(x, y_same_slot, SOURCES) == 2
+    z = obs("r2", "attribute", "the LCD screen", attribute="Value", value="basic, small")
+    assert x["claim_key"] != z["claim_key"]
+    assert claim_identity.score(x, z, SOURCES) == 2
 
 
-def test_relationship_target_condition():
-    x = obs(
-        "r1",
-        fact(
-            "relationship",
-            "remove LCD display",
-            relation="supersedes",
-            target_type="decision",
-            target_name="include small LCD screen",
-        ),
-    )
-    y_other = obs(
-        "r2",
-        fact(
-            "relationship",
-            "remove LCD display",
-            relation="supersedes",
-            target_type="decision",
-            target_name="interface type",
-        ),
-    )
-    assert claim_identity.score(x, y_other, SOURCES) == 0
+def test_relationship_needs_similar_target():
+    x = obs("r1", "relationship", "remove LCD display", relation="supersedes",
+            target_type="decision", target_name="include small LCD screen")
+    y = obs("r2", "relationship", "remove LCD display", relation="supersedes",
+            target_type="decision", target_name="interface type")
+    assert claim_identity.score(x, y, SOURCES) == 0
 
-    y_similar = obs(
-        "r2",
-        fact(
-            "relationship",
-            "remove LCD display",
-            relation="supersedes",
-            target_type="decision",
-            target_name="include basic LCD screen",
-        ),
-    )
-    assert claim_identity.score(x, y_similar, SOURCES) == 2
+    z = obs("r2", "relationship", "remove LCD display", relation="supersedes",
+            target_type="decision", target_name="include basic LCD screen")
+    assert claim_identity.score(x, z, SOURCES) == 2
 
 
 def test_similar_and_tokens():
