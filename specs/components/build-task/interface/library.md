@@ -182,10 +182,7 @@ dependency is reached through dependency loading with `repo_root`. The
    `other_sources_changed` whether `compare(sources, <state.json>)` (an
    absent `state.json` read as no earlier sources) has any `new`,
    `changed` or `removed` source that is a table, tree or log source
-   (step 2), or any other source, respectively; `ledger_runs` and
-   `ledger_events` the number of `runs` and `events` of `fact-ledger`
-   `read(<workspace>/.factpull/ledger)` (both 0 when that folder does not
-   exist); `table_entities` the names of the table model's entity types
+   (step 2), or any other source, respectively; `table_entities` the names of the table model's entity types
    (step 5); `previous_history` the `history` value of the existing
    `build.json` when it is a JSON object whose `history` is a boolean,
    else `None`. A `HistoryError` (including `HistoryCheckError`) prints

@@ -22,7 +22,7 @@ Given the fixture: a temporary directory d; a DuckDB file d/"cur.duckdb" with, i
   ["a", "b"], entity and decision ["entity_key"], claim ["claim_key"], claim_value ["claim_key", "value"], fact
   ["fact_id"]) and "foreign_keys" [], types as the column types in lowercase;
   and b = BuildInfo(built_at=2026-12-02 10:00 UTC, factpull="0.1.0a6", config_sha256="c1",
-  table_sources_changed=True, other_sources_changed=True, ledger_runs=1, ledger_events=0,
+  table_sources_changed=True, other_sources_changed=True,
   table_entities=["customers", "lines", "pairs"], previous_history=None)
 When record("duckdb", d/"cur.duckdb", "", d/"factpull.yml", b) is called
 Then it returns location d/"cur.history.duckdb", build_id 1, versions 11, deleted 0, tables ["claim", "claim_value",

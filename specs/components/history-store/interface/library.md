@@ -27,12 +27,10 @@ built by keyword, with these fields in this order:
 
 - `BuildInfo(built_at: datetime, factpull: str, config_sha256: str,
   table_sources_changed: bool, other_sources_changed: bool,
-  ledger_runs: int, ledger_events: int, table_entities: list[str],
-  previous_history: bool | None)`. `built_at` is timezone-aware.
+  table_entities: list[str], previous_history: bool | None)`. `built_at` is timezone-aware.
   `table_sources_changed` is true when a table, tree or log source is
   new, changed or removed since the last build, `other_sources_changed`
-  the same for any other source; `ledger_runs` and `ledger_events` count
-  the workspace ledger's runs and audit events after the build;
+  the same for any other source;
   `table_entities` names the entity types of the table model;
   `previous_history` is the `history` value of the previous build's
   `build.json`, `None` when it has none.
@@ -75,7 +73,10 @@ Bookkeeping tables (types in DuckDB; in PostgreSQL `VARCHAR` is `text`,
   factpull VARCHAR, causes VARCHAR, config_sha256 VARCHAR, ledger_runs
   BIGINT, ledger_events BIGINT, versions BIGINT, deleted BIGINT, seconds
   DOUBLE)`: one row per recorded build; `build_id` counts from 1;
-  `causes` is the causes joined by `,`.
+  `causes` is the causes joined by `,`; `ledger_runs` and
+  `ledger_events` are the row counts of the current tables
+  `extraction_run` and `audit_event` (0 for a missing table), one row per
+  ledger run and audit event.
 - `schema_log(build_id BIGINT, table_name VARCHAR, column_name VARCHAR,
   change VARCHAR, old_value VARCHAR, new_value VARCHAR)`: `change` is
   `added` (`old_value` null, `new_value` the type), `widened` (old and

@@ -55,7 +55,7 @@ Components are a flat namespace; the layers below are for reading only.
 | model | `record-loader` | Inserts entity rows and the provenance table into the target after `dmt apply`. | `fp-records`, `fp-config` |
 | model | `history-store` | Append-only history of the model's tables beside the current database (D8): durable row keys, a version per changed row with when it was recorded, when a source stated it and why; refuses an unreadable or newer history; the tables as of a moment. | — |
 | tasks | `scan-task` | `init` and `scan` verbs. | `fp-config`, `source-discovery` |
-| tasks | `build-task` | `build` verb: the whole pipeline, tables and conversations. | `fp-config`, `source-discovery`, `table-ingest`, `table-modeler`, `dmt-writer`, `dmt-runner`, `record-loader`, `conversation-pipeline`, `party-resolver`, `fact-ledger`, `history-store` |
+| tasks | `build-task` | `build` verb: the whole pipeline, tables and conversations. | `fp-config`, `source-discovery`, `table-ingest`, `table-modeler`, `dmt-writer`, `dmt-runner`, `record-loader`, `conversation-pipeline`, `party-resolver`, `history-store` |
 | tasks | `query-task` | `query` verb, also as of a moment from the history. | `fp-config`, `history-store` |
 | tasks | `export-task` | `export` verb: ERD (Mermaid, DBML, PlantUML, dot, SVG) and dbt YAML from the built dmt project, through dmt's CLI. | `fp-config`, `dmt-runner` |
 | tasks | `discrepancy-task` | `discrepancies` and `resolve` verbs: discrepancies with evidence as text or JSON; decisions as ledger audit events. | `fp-config`, `fact-ledger` |
