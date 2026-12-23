@@ -54,3 +54,4 @@ None.
 - Passes participants, entities and the build's tables to the ledger (2026-12-12).
 - Reads PDF, Word and HTML sources through `document-reader` (2026-12-15).
 - Reads meeting recordings through `audio-reader` (2026-12-20).
+- Stable chunks (2026-12-23): layout 1 kept while every pass is cached, else layout 2.

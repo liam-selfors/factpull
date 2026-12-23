@@ -1,4 +1,6 @@
-# hotdocs-criterion: sha256:7cc945a66a5fcd98e048bb6bf13109fd27cd5c6fec1e0975d5a764ee79c227fc
+# hotdocs-criterion: sha256:49f6e43ab6fe7e54f483ec2f6a20b8ab2c42eb15e785f169f38b7f91c0f342b1
+"""AC-CCH-001: render(layout=1) builds the exact text and message spans (R-CCH-001)."""
+
 from types import SimpleNamespace
 
 import conv_chunker
@@ -19,13 +21,6 @@ def _conversations():
         location="message 3",
         text="Yes.",
     )
-    m3 = SimpleNamespace(
-        message_id="m3",
-        sender="slack:U1",
-        sent_at=None,
-        location="g/d.json message 1",
-        text="ok",
-    )
     a = SimpleNamespace(
         source_id="s",
         conversation_id="c1",
@@ -33,6 +28,13 @@ def _conversations():
         medium="email",
         participants=[SimpleNamespace(participant_id="ada@x", display_name="Ada")],
         messages=[m1, m2],
+    )
+    m3 = SimpleNamespace(
+        message_id="m3",
+        sender="slack:U1",
+        sent_at=None,
+        location="g/d.json message 1",
+        text="ok",
     )
     b = SimpleNamespace(
         source_id="s",
@@ -45,30 +47,33 @@ def _conversations():
     return [a, b]
 
 
-def test_render_builds_text_and_spans():
-    result = conv_chunker.render(_conversations())
+EXPECTED_TEXT = (
+    "== Launch (email)\n"
+    "[message 1] Ada 2025-03-01T09:00:00Z: Ship Friday?\n"
+    "[message 3] bo@x: Yes.\n"
+    "\n"
+    "== c2 (chat)\n"
+    "[g/d.json message 1] slack:U1: ok\n"
+)
+
+EXPECTED_SPANS = [("m1", 18, 69), ("m2", 69, 92), ("m3", 106, 140)]
+
+
+def test_render_layout_1_text_and_spans():
+    result = conv_chunker.render(_conversations(), layout=1)
     text, spans = result
 
-    expected_text = (
-        "== Launch (email)\n"
-        "[message 1] Ada 2025-03-01T09:00:00Z: Ship Friday?\n"
-        "[message 3] bo@x: Yes.\n"
-        "\n"
-        "== c2 (chat)\n"
-        "[g/d.json message 1] slack:U1: ok\n"
-    )
-    assert text == expected_text
+    assert text == EXPECTED_TEXT
 
-    expected_spans = [("m1", 18, 69), ("m2", 69, 92), ("m3", 106, 140)]
-    assert [tuple(s) for s in spans] == expected_spans
+    normalized = [tuple(s) for s in spans]
+    assert normalized == EXPECTED_SPANS
 
 
-def test_render_spans_cover_whole_message_lines():
-    text, spans = conv_chunker.render(_conversations())
-    lines = {
-        "m1": "[message 1] Ada 2025-03-01T09:00:00Z: Ship Friday?\n",
-        "m2": "[message 3] bo@x: Yes.\n",
-        "m3": "[g/d.json message 1] slack:U1: ok\n",
-    }
-    for message_id, start, end in (tuple(s) for s in spans):
-        assert text[start:end] == lines[message_id]
+def test_render_layout_1_spans_cover_whole_message_lines():
+    text, spans = conv_chunker.render(_conversations(), layout=1)
+    for span in spans:
+        _mid, start, end = tuple(span)
+        line = text[start:end]
+        assert line.endswith("\n")
+        assert line.count("\n") == 1
+        assert line.startswith("[")

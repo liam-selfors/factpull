@@ -1,5 +1,6 @@
-# hotdocs-criterion: sha256:561a1ceecf0d20259258c1e5f9d77da6794612423629cda887fe88e8f31a74af
+# hotdocs-criterion: sha256:89f205f45e3f042dd3f281bc01c49a9f824dc35087b88922cdc31521971fa788
 import importlib.util
+import inspect
 import sys
 from pathlib import Path
 
@@ -19,13 +20,14 @@ def field(value, name):
 
 
 def _tool_root():
-    here = Path(fact_extractor.__file__).resolve()
-    gen = next(p for p in here.parents if p.name == "gen")
+    gen = next(
+        p for p in Path(fact_extractor.__file__).resolve().parents if p.name == "gen"
+    )
     return gen.parent
 
 
-def _fp_records_path(tool_root):
-    base = tool_root / "gen" / "fp-records"
+def _tool_fp_records_path():
+    base = _tool_root() / "gen" / "fp-records"
     flat = base / "fp_records.py"
     if flat.is_file():
         return flat
@@ -33,23 +35,23 @@ def _fp_records_path(tool_root):
 
 
 def test_ac_fx_003_falls_back_to_tool_root_fp_records(tmp_path):
-    r = tmp_path / "r"
+    r = tmp_path / "repo"
     r.mkdir()
     assert not (r / "gen").exists()
     assert list(r.iterdir()) == []
 
-    tool_root = _tool_root()
-    fp_path = _fp_records_path(tool_root)
+    fp_path = _tool_fp_records_path()
     assert fp_path.is_file()
+    fp_records = load_module(str(fp_path), "fp_records")
 
-    sentinel = object()
-    previous = sys.modules.get("fp_records", sentinel)
-    try:
-        fp_records = load_module(str(fp_path), "fp_records")
+    chunk = fp_records.Chunk(source_id="s", index=0, start=0, end=3, text="Ada")
 
-        chunk = fp_records.Chunk(source_id="s", index=0, start=0, end=3, text="Ada")
+    calls = []
 
-        reply = {
+    def stub(system, prompt, schema, *, model, cache_dir=None, timeout=300,
+             runner=None, environ=None):
+        calls.append((system, prompt, model, cache_dir))
+        return {
             "facts": [
                 {
                     "kind": "entity",
@@ -61,23 +63,15 @@ def test_ac_fx_003_falls_back_to_tool_root_fp_records(tmp_path):
             ]
         }
 
-        def stub(system, prompt, schema, *, model, cache_dir=None, timeout=300,
-                 runner=None, environ=None):
-            return {
-                "facts": [dict(item) for item in reply["facts"]]
-            }
+    result = fact_extractor.extract([chunk], model="m", call=stub, repo_root=str(r))
 
-        result = fact_extractor.extract([chunk], model="m", call=stub, repo_root=str(r))
+    assert len(calls) == 1
+    facts = field(result, "facts")
+    assert len(facts) == 1
+    fact = facts[0]
 
-        facts = field(result, "facts")
-        assert len(facts) == 1
-        fact = facts[0]
-        assert isinstance(fact, fp_records.Fact), (
-            "fact is " + repr(type(fact)) + ", expected Fact from " + repr(str(fp_path))
-        )
-        assert field(fact, "entity_name") == "Ada"
-    finally:
-        if previous is sentinel:
-            sys.modules.pop("fp_records", None)
-        else:
-            sys.modules["fp_records"] = previous
+    assert isinstance(fact, fp_records.Fact)
+    assert Path(inspect.getfile(type(fact))).resolve() == fp_path.resolve()
+    assert field(fact, "kind") == "entity"
+    assert field(fact, "entity_type") == "person"
+    assert field(fact, "entity_name") == "Ada"

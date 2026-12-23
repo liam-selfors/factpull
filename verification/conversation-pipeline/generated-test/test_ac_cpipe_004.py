@@ -1,5 +1,4 @@
-# hotdocs-criterion: sha256:33c0a5ebe3c49571ac3dfd4a43255dbcc204ea94a20568ffd5632793f267e6e7
-import copy
+# hotdocs-criterion: sha256:c6451e53130e3c19131272d1200e6d02d09df47b0097b2c63633501a8bf649f1
 import json
 import os
 import re
@@ -8,30 +7,28 @@ import types
 import conversation_pipeline
 
 
-VTT_TEXT = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Ada>Fred owns the plan.\n"
-FACT_REPLY = {
-    "facts": [
-        {
-            "kind": "entity",
-            "entity_type": "action_item",
-            "entity_name": "Prepare plan",
-            "quote": "Fred owns the plan",
-            "confidence": 0.9,
-        }
-    ]
-}
-NOW = "2026-12-09T11:00:00Z"
-
-
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def make_source(base):
-    src_dir = base / "src"
+VTT_TEXT = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Ada>Fred owns the plan.\n"
+
+FACT = {
+    "kind": "entity",
+    "entity_type": "action_item",
+    "entity_name": "Prepare plan",
+    "quote": "Fred owns the plan",
+    "confidence": 0.9,
+}
+
+NOW = "2026-12-09T11:00:00Z"
+
+
+def make_source(tmp_path):
+    src_dir = tmp_path / "srcfiles"
     src_dir.mkdir(parents=True, exist_ok=True)
     path = src_dir / "b.vtt"
-    path.write_bytes(VTT_TEXT.encode("utf-8"))
+    path.write_text(VTT_TEXT, encoding="utf-8")
     return types.SimpleNamespace(
         source_id="sources/b.vtt",
         path=str(path),
@@ -40,32 +37,25 @@ def make_source(base):
     )
 
 
-def make_stub(replies):
-    """A stub call recording its arguments.
-
-    `replies` is a list of replies; the last one is repeated once the list
-    is exhausted.
-    """
+def make_recording_stub(responses_fn):
     calls = []
 
     def stub(*args, **kwargs):
         calls.append({"args": args, "kwargs": dict(kwargs)})
-        index = min(len(calls) - 1, len(replies) - 1)
-        return copy.deepcopy(replies[index])
+        return responses_fn(len(calls))
 
     return stub, calls
 
 
-def entity_type_names(model):
-    return [field(entity_type, "name") for entity_type in field(model, "entity_types")]
-
-
-def test_two_passes_recorded_in_ledger(tmp_path):
+def test_ac_cpipe_004_passes_and_ledger(tmp_path):
     source = make_source(tmp_path)
+
+    # Scenario 1: two passes with ledger and cache_dir
     d = tmp_path / "d"
     d.mkdir()
-    stub, calls = make_stub([FACT_REPLY])
-
+    stub, calls = make_recording_stub(
+        lambda n: {"facts": [dict(FACT)]}
+    )
     result = conversation_pipeline.build_conversations(
         [source],
         model="m",
@@ -76,12 +66,10 @@ def test_two_passes_recorded_in_ledger(tmp_path):
         now=NOW,
     )
 
-    # The stub was called twice, with the pass cache directories in order.
     assert len(calls) == 2
-    assert calls[0]["kwargs"].get("cache_dir") == str(d / "llm")
-    assert calls[1]["kwargs"].get("cache_dir") == os.path.join(str(d / "llm"), "pass-2")
+    cache_dirs = [c["kwargs"].get("cache_dir") for c in calls]
+    assert cache_dirs == [str(d / "llm"), os.path.join(str(d / "llm"), "pass-2")]
 
-    # Counts.
     assert field(result, "facts") == 1
     ledger = field(result, "ledger")
     assert ledger is not None
@@ -90,58 +78,54 @@ def test_two_passes_recorded_in_ledger(tmp_path):
     assert field(ledger, "open") == 0
     assert dict(field(ledger, "open_by_kind")) == {}
 
-    # The model holds the conversation tables, the typed table and the ledger tables.
-    names = entity_type_names(field(result, "model"))
+    model = field(result, "model")
+    names = [field(et, "name") for et in field(model, "entity_types")]
     for expected in ("message", "action_item", "extraction_run", "open_discrepancy"):
         assert expected in names
 
-    # The ledger's runs file holds the two passes.
     runs_path = d / "led" / "runs.jsonl"
     assert runs_path.is_file()
-    lines = [line for line in runs_path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    runs = [json.loads(line) for line in lines]
+    runs = [
+        json.loads(line)
+        for line in runs_path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
     assert len(runs) == 2
-    assert sorted(run["pass_no"] for run in runs) == [1, 2]
-    expected_version = conversation_pipeline.prompt_version()
-    for run in runs:
-        assert run["prompt_version"] == expected_version
+    assert sorted(r["pass_no"] for r in runs) == [1, 2]
+    pv = conversation_pipeline.prompt_version()
+    for r in runs:
+        assert r["prompt_version"] == pv
 
-
-def test_fact_missing_from_second_pass_is_unstable(tmp_path):
-    source = make_source(tmp_path)
+    # Scenario 2: unstable fact across passes, no cache_dir
     e = tmp_path / "e"
     e.mkdir()
-    stub, calls = make_stub([FACT_REPLY, {"facts": []}])
-
-    result = conversation_pipeline.build_conversations(
+    stub2, calls2 = make_recording_stub(
+        lambda n: {"facts": [dict(FACT)]} if n == 1 else {"facts": []}
+    )
+    result2 = conversation_pipeline.build_conversations(
         [source],
         model="m",
-        call=stub,
+        call=stub2,
         passes=2,
         ledger_dir=str(e / "led"),
         now=NOW,
     )
+    assert field(result2, "facts") == 1
+    ledger2 = field(result2, "ledger")
+    assert ledger2 is not None
+    assert field(ledger2, "open") == 1
+    assert dict(field(ledger2, "open_by_kind")) == {"unstable": 1}
 
-    assert field(result, "facts") == 1
-    ledger = field(result, "ledger")
-    assert ledger is not None
-    assert field(ledger, "open") == 1
-    assert dict(field(ledger, "open_by_kind")) == {"unstable": 1}
-
-
-def test_no_ledger_dir_gives_no_ledger(tmp_path):
-    source = make_source(tmp_path)
-    stub, calls = make_stub([FACT_REPLY])
-
-    result = conversation_pipeline.build_conversations([source], model="m", call=stub)
-
-    assert field(result, "ledger") is None
+    # Scenario 3: no ledger_dir gives ledger None
+    result3 = conversation_pipeline.build_conversations(
+        [source], model="m", call=stub2
+    )
+    assert field(result3, "ledger") is None
 
 
-def test_prompt_version_is_stable_12_hex():
+def test_ac_cpipe_004_prompt_version():
     first = conversation_pipeline.prompt_version()
     second = conversation_pipeline.prompt_version()
-
     assert isinstance(first, str)
-    assert re.fullmatch(r"[0-9a-f]{12}", first) is not None
+    assert re.fullmatch(r"[0-9a-f]{12}", first)
     assert first == second
