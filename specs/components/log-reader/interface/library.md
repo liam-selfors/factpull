@@ -15,7 +15,9 @@ when the file cannot be opened.
 
 ## Lines
 
-Bytes are decoded as UTF-8 with undecodable bytes replaced by U+FFFD; a
+Bytes are decoded as UTF-8 with `errors="surrogateescape"`, so a byte
+that is not UTF-8 becomes a lone surrogate (`\xff` becomes `\udcff`),
+which `table-ingest` replaces (D13); a
 leading byte-order mark is dropped. Lines are split on `\n`, and a
 trailing `\r` is removed from each. Line numbers are 1-based over all
 lines, blank or not. A line is *blank* when it is empty after stripping

@@ -16,7 +16,9 @@ through dependency loading with `repo_root`.
 
 ## Files
 
-The file is read as UTF-8 (a leading byte-order mark is dropped; `\r\n`
+The file is read as UTF-8 with `errors="surrogateescape"`, so a byte
+that is not UTF-8 becomes a lone surrogate (`\xff` becomes `\udcff`),
+which `conversation-pipeline` replaces (D13) (a leading byte-order mark is dropped; `\r\n`
 and `\r` become `\n`). Its extension, compared case-insensitively, picks
 the format: `.vtt` must have a first line starting with `WEBVTT`, `.srt`
 needs no header. Any other extension, a `.vtt` without the header, or a

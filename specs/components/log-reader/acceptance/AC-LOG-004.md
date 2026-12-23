@@ -18,5 +18,5 @@ Given a file "plain.log" whose bytes are "first line  \r\n\xff second\r\n"
 When read_log(path) is called
 Then it returns LogRead(format="lines", records=[
   {"log_line": "1", "message": "first line"},
-  {"log_line": "2", "message": "\ufffd second"}], written=[{}, {}])
+  {"log_line": "2", "message": "\udcff second"}], written=[{}, {}])
 ```

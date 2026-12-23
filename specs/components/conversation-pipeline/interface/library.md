@@ -41,6 +41,18 @@ For each conversation source, in `source_id` order (others are ignored):
    (transcripts are cached beside the model replies). When the
    reader raises, the source is added to `skipped` as `[source_id,
    str(error)]` and the next source is handled.
+1a. Clean (D13): every code point from `"\ud800"` to `"\udfff"` (a lone
+   surrogate, which a JSON `\ud83d` escape or a reader's
+   `surrogateescape` decoding leaves, and which UTF-8 cannot encode) in
+   any `str` the source's conversations hold is replaced by U+FFFD, in
+   place, before any later step. That is every `str` field of each
+   `Conversation`, `Message` and `Participant`, and every `str` inside
+   their list, tuple and dict fields (dict keys too). A `str` without one
+   is unchanged. When any was replaced, `[source_id, <n>, <location>]`
+   is appended to `replaced`: `<n>` the number of code points replaced
+   in the source, `<location>` the (clean) `location` of the first
+   message, in conversation then message order, whose fields held one,
+   or `None` when none did.
 2. Chunk: the *layout* is 1 when `model` and `cache_dir` are not `None`
    and, for the chunks `K1` of `conv-chunker`
    `chunk_conversations(conversations, max_chars=max_chars, layout=1)`,
