@@ -1,10 +1,10 @@
 {
-  "spec_bundle_hash": "sha256:fedefdc62fbf21d62f6f028b91bf8e1e3ef2136175875a1bc92484c09061248d",
+  "spec_bundle_hash": "sha256:4cab1d5d32ad81d74861115d260261478c1055231ec4452a64f6dc32eeaa53f0",
   "spec_bundle_parts": {
-    "spec": "sha256:8dd88438f137bd9bb3bfbcf39a14ebfe5db58c71231b76cb1bde1a18ea4ac32e",
+    "spec": "sha256:5d0dff81861caab5900b353d0242f2891ea4272fa6d0c923acf675aaa4d08329",
     "dependency_code": "sha256:bfb01d523371ab33996ea221499573e35ca7c4e0117b0efc8ede398fb095751d"
   },
-  "model_pin": "claude-cli:claude-fable-5-2",
+  "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
   "retry_feedback": null,
   "generation": {
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 12,
+  "attempts": 1,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T03:13:47Z",
-  "verification_run_id": "fact-extractor-attempt-12",
+  "generated_at": "2026-12-23T20:44:57Z",
+  "verification_run_id": "fact-extractor-attempt-1",
   "verification_report": {
     "component_id": "comp-fact-extractor",
     "criteria": [
@@ -70,28 +70,35 @@
         "covers": "R-FX-004",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-FX-006",
+        "covers": "R-FX-005",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
       "R-FX-001": "pass",
       "R-FX-002": "pass",
       "R-FX-003": "pass",
-      "R-FX-004": "pass"
+      "R-FX-004": "pass",
+      "R-FX-005": "pass"
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.8181818181818182,
+    "mutation_score": 0.8285714285714286,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 33,
-    "mutation_killed": 27,
+    "mutation_mutants": 35,
+    "mutation_killed": 29,
     "mutation_survivors": [
-      "fact_extractor.py:47: False -> True",
-      "fact_extractor.py:96: False -> True",
-      "fact_extractor.py:160: existing_file and os.path.realpath(existing_file) == os.path.realpath(path) -> existing_file or os.path.realpath(existing_file) == os.path.realpath(path)",
-      "fact_extractor.py:115: True -> False",
-      "fact_extractor.py:53: False -> True",
-      "fact_extractor.py:102: False -> True"
+      "fact_extractor.py:45: False -> True",
+      "fact_extractor.py:77: False -> True",
+      "fact_extractor.py:96: True -> False",
+      "fact_extractor.py:104: True -> False",
+      "fact_extractor.py:51: False -> True",
+      "fact_extractor.py:83: False -> True"
     ],
     "assets": [
       {
@@ -188,7 +195,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 133
+        "line": 132
       }
     ],
     "digests": [
@@ -255,11 +262,12 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/fact-extractor/fact_extractor.py": "sha256:805a60b8a9acc937c9f315df3a0cd409c7f4dd5f3eac8294856d0f0e6cbe5db6",
-    "verification/fact-extractor/generated-test/test_ac_fx_001.py": "sha256:452e50ae1631f70a441cac13c4ee488d9274514abce62181e2ec75bec723cb3f",
-    "verification/fact-extractor/generated-test/test_ac_fx_002.py": "sha256:b5ea23ad74e8e1d4e563394e30a51856c764c346127f1a739a81a287a2a81fb5",
-    "verification/fact-extractor/generated-test/test_ac_fx_003.py": "sha256:81be95ba61b0762932ee366d9fb4abe6c664acb9a7bbce4cdb038dba562e4763",
-    "verification/fact-extractor/generated-test/test_ac_fx_004.py": "sha256:ca4a4351b7eda0b9709ec5f6d66eed49f9a57054c0ae6372e08357b92d86d793",
-    "verification/fact-extractor/generated-test/test_ac_fx_005.py": "sha256:0ccbec23a82d8b2f3bd4fcf74d6ed9239327ae66bcf02e72ec39fb1025fb46c0"
+    "gen/fact-extractor/fact_extractor.py": "sha256:7c6061e21e9e9b6a9e39330947c76686dc0583d330a03b0adbb162c387ceac74",
+    "verification/fact-extractor/generated-test/test_ac_fx_001.py": "sha256:09f3ce6a538432116a2cf329103647d7dd391cef6329a4de5981c23e4d0ad1da",
+    "verification/fact-extractor/generated-test/test_ac_fx_002.py": "sha256:8c010630029b6f98c60776d0e5e5ac358c356cc8de2a1eba8aab5934d60c361e",
+    "verification/fact-extractor/generated-test/test_ac_fx_003.py": "sha256:12f7df370f15058e69230f14213000cfe1bf1b948431a73507ce08b091284073",
+    "verification/fact-extractor/generated-test/test_ac_fx_004.py": "sha256:d28a69fc15a3137bb858e9a4f9eb3feb0849e5644989dff4d1e8ea6203939ea8",
+    "verification/fact-extractor/generated-test/test_ac_fx_005.py": "sha256:513db8046ac8b945a066269cf15998800e307462e91bc0f1eab3a1156801fc21",
+    "verification/fact-extractor/generated-test/test_ac_fx_006.py": "sha256:3098404a533a884c3e5b23e91a18a62ae84e0f9e400305e77337972daa21fee4"
   }
 }
