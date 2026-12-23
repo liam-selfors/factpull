@@ -1,0 +1,306 @@
+{
+  "spec_bundle_hash": "sha256:b2bbf6d8a97bbd6c7e93c7cd320d2c1e2360c243fe69052a58fc7f5a4cc16f2c",
+  "spec_bundle_parts": {
+    "spec": "sha256:1658e72735ba7c1d4d49da4cd7ae422b419c5a436a788a50c82cd1e4e5c2abd7",
+    "dependency_code": "sha256:29323c4380b018c7a4dc7f8831f71a332be69c15dc9d690738e43cf2bf90c965"
+  },
+  "model_pin": "claude-opus-5-5",
+  "prompt_version": "v12",
+  "retry_feedback": [
+    "R-CID-001"
+  ],
+  "generation": {
+    "mode": "single",
+    "generator_version": "generator@3.2.0+v12",
+    "transcript_sha256": null,
+    "turns": 1,
+    "tool_calls": 0,
+    "isolation": null
+  },
+  "attempts": 3,
+  "attempt_history": [
+    {
+      "number": 1,
+      "outcome": "verification_failed",
+      "retry_feedback": [],
+      "error_category": null,
+      "failed_requirements": [
+        "R-CID-001"
+      ],
+      "transcript_sha256": null
+    },
+    {
+      "number": 2,
+      "outcome": "verification_failed",
+      "retry_feedback": [
+        "R-CID-001",
+        "interface drift: score(x, y, sources) is documented, but gen/claim-identity/claim_identity.py defines score(x, y, sources, repo_root)",
+        "interface drift: similar(a, b) is documented, but gen/claim-identity/claim_identity.py defines similar(a, b, repo_root)",
+        "interface drift: tokens(text) is documented, but gen/claim-identity/claim_identity.py defines tokens(text, repo_root)"
+      ],
+      "error_category": null,
+      "failed_requirements": [
+        "R-CID-001"
+      ],
+      "transcript_sha256": null
+    },
+    {
+      "number": 3,
+      "outcome": "passed",
+      "retry_feedback": [
+        "R-CID-001"
+      ],
+      "error_category": null,
+      "failed_requirements": [],
+      "transcript_sha256": null
+    }
+  ],
+  "pipeline_version": "v1",
+  "gate_versions": {
+    "compiler": "criterion-compiler@1.0.0",
+    "generated_test": "generated_test@3.0.0",
+    "verifier": "verifier-orchestrator@5.0.0",
+    "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
+    "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
+    "generator": "generator@3.2.0+v12"
+  },
+  "provenance_hit": false,
+  "generated_at": "2026-12-23T14:39:54Z",
+  "verification_run_id": "claim-identity-attempt-3",
+  "verification_report": {
+    "component_id": "comp-claim-identity",
+    "criteria": [
+      {
+        "id": "AC-CID-001",
+        "covers": "R-CID-001",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
+      },
+      {
+        "id": "AC-CID-002",
+        "covers": "R-CID-001",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-CID-003",
+        "covers": "R-CID-002",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-CID-004",
+        "covers": "R-CID-002",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-CID-005",
+        "covers": "R-CID-003",
+        "kind": "generated-test",
+        "result": "pass"
+      }
+    ],
+    "requirement_results": {
+      "R-CID-001": "pass",
+      "R-CID-002": "pass",
+      "R-CID-003": "pass"
+    },
+    "interface_drift": false,
+    "interface_drift_findings": [],
+    "mutation_score": 0.8505747126436781,
+    "mutation_error": null,
+    "mutation_threshold": 0.8,
+    "mutation_mutants": 87,
+    "mutation_killed": 74,
+    "mutation_survivors": [
+      "claim_identity.py:76: ta and tb -> ta or tb",
+      "claim_identity.py:78: False -> True",
+      "claim_identity.py:122: _is_num(start) and _is_num(end) -> _is_num(start) or _is_num(end)",
+      "claim_identity.py:174: isinstance(obj, dict) and all((f in obj for f in _FIELDS)) -> isinstance(obj, dict) or all((f in obj for f in _FIELDS))",
+      "claim_identity.py:53: os.path.realpath(existing_file) == path -> os.path.realpath(existing_file) != path",
+      "claim_identity.py:158: kind == 'entity' -> kind != 'entity'",
+      "claim_identity.py:243: pos < c['first'] -> pos >= c['first']",
+      "claim_identity.py:221: _g(ledger, 'runs') or [] -> _g(ledger, 'runs') and []",
+      "claim_identity.py:246: pos < prev[0] -> pos >= prev[0]",
+      "claim_identity.py:291: s == best -> s != best",
+      "claim_identity.py:291: cpos < bpos -> cpos >= bpos",
+      "claim_identity.py:327: False -> True",
+      "claim_identity.py:327: True -> False"
+    ],
+    "assets": [
+      {
+        "kind": "python",
+        "path": ".",
+        "definition_sha256": null,
+        "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
+        "versions": {
+          "python": "3.14.10",
+          "packages": {
+            "anyio": "4.16.0",
+            "av": "18.1.1",
+            "beautifulsoup4": "4.15.0",
+            "click": "8.5.1",
+            "ctranslate2": "4.9.4",
+            "duckdb": "2.0.0",
+            "et-xmlfile": "2.0.0",
+            "faster-whisper": "1.2.1",
+            "filelock": "4.7.0",
+            "flatbuffers": "26.12.11",
+            "fsspec": "2026.9.0",
+            "h11": "0.16.0",
+            "hf-xet": "1.8.2",
+            "httpcore2": "2.18.1",
+            "httpx2": "2.18.1",
+            "huggingface-hub": "2.8.0",
+            "idna": "3.22",
+            "iniconfig": "2.3.1",
+            "lxml": "6.2.1",
+            "numpy": "2.5.5",
+            "onnxruntime": "1.32.0",
+            "openpyxl": "3.1.5",
+            "packaging": "26.4",
+            "pluggy": "1.7.0",
+            "protobuf": "7.37.1",
+            "psycopg": "3.3.10",
+            "pygments": "2.21.0",
+            "pypdf": "7.4.2",
+            "pytest": "9.2.0",
+            "python-docx": "1.2.0",
+            "pyyaml": "6.0.3",
+            "soupsieve": "4.1.6",
+            "tokenizers": "0.23.3",
+            "tqdm": "4.70.2",
+            "truststore": "0.10.5",
+            "typing-extensions": "4.16.0"
+          }
+        },
+        "lockfile_sha256": null
+      }
+    ],
+    "drivers": [],
+    "overall": "pass"
+  },
+  "license_scan": {
+    "component_id": "comp-claim-identity",
+    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
+    "evaluated": false,
+    "reason": "no-reference-corpus",
+    "similarity_score": null,
+    "block_threshold": null,
+    "blocked": false,
+    "matches": [],
+    "notified": false,
+    "notification_delivery_error": null,
+    "cache_hit": true
+  },
+  "secret_scan": {
+    "scope": "full",
+    "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
+    "flagged": false,
+    "matches": [],
+    "allowed": [
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "specs/components/fact-ledger/acceptance/AC-LED-003.md",
+        "line": 14
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "specs/components/ledger-pipeline/acceptance/AC-LPIPE-001.md",
+        "line": 27
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "verification/fact-ledger/generated-test/test_ac_led_003.py",
+        "line": 59
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "verification/fp-records/generated-test/test_ac_rec_007.py",
+        "line": 54
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
+        "line": 133
+      }
+    ],
+    "digests": [
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "verification/fp-records/generated-test/test_ac_rec_005.py",
+        "line": 45
+      }
+    ],
+    "unused_allowlist_entries": [],
+    "notified": false,
+    "notification_delivery_error": null,
+    "cache_hit": false
+  },
+  "assets": [
+    {
+      "kind": "python",
+      "path": ".",
+      "definition_sha256": null,
+      "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
+      "versions": {
+        "python": "3.14.10",
+        "packages": {
+          "anyio": "4.16.0",
+          "av": "18.1.1",
+          "beautifulsoup4": "4.15.0",
+          "click": "8.5.1",
+          "ctranslate2": "4.9.4",
+          "duckdb": "2.0.0",
+          "et-xmlfile": "2.0.0",
+          "faster-whisper": "1.2.1",
+          "filelock": "4.7.0",
+          "flatbuffers": "26.12.11",
+          "fsspec": "2026.9.0",
+          "h11": "0.16.0",
+          "hf-xet": "1.8.2",
+          "httpcore2": "2.18.1",
+          "httpx2": "2.18.1",
+          "huggingface-hub": "2.8.0",
+          "idna": "3.22",
+          "iniconfig": "2.3.1",
+          "lxml": "6.2.1",
+          "numpy": "2.5.5",
+          "onnxruntime": "1.32.0",
+          "openpyxl": "3.1.5",
+          "packaging": "26.4",
+          "pluggy": "1.7.0",
+          "protobuf": "7.37.1",
+          "psycopg": "3.3.10",
+          "pygments": "2.21.0",
+          "pypdf": "7.4.2",
+          "pytest": "9.2.0",
+          "python-docx": "1.2.0",
+          "pyyaml": "6.0.3",
+          "soupsieve": "4.1.6",
+          "tokenizers": "0.23.3",
+          "tqdm": "4.70.2",
+          "truststore": "0.10.5",
+          "typing-extensions": "4.16.0"
+        }
+      },
+      "lockfile_sha256": null
+    }
+  ],
+  "drivers": [],
+  "code_files": {
+    "gen/claim-identity/claim_identity.py": "sha256:9922b4c21b4b9c14c81b4ec1e4e797212f9fff36111402e942b8f5bffa8e20a7",
+    "verification/claim-identity/generated-test/test_ac_cid_001.py": "sha256:88c4b01a05b54952df3955042c6cd3f32edec8ce13766cfb67700ba5cb96f17a",
+    "verification/claim-identity/generated-test/test_ac_cid_002.py": "sha256:d90ce92d33209d2f50a15fa00d2bacfd3ac7d9b20535622a4799379906342582",
+    "verification/claim-identity/generated-test/test_ac_cid_003.py": "sha256:f6a0c6c229048fca99747df7f2169c399719ee2292fc3cdb0b5a97c18750d820",
+    "verification/claim-identity/generated-test/test_ac_cid_004.py": "sha256:84a7fa47383d74124229465e87cba17a3f0cf75659ba4b3dad2a43dd3cea0989",
+    "verification/claim-identity/generated-test/test_ac_cid_005.py": "sha256:f5f861958e7147a66b28e17a2117aace9e515d56f47ec264b2c941ca031ab453"
+  }
+}
