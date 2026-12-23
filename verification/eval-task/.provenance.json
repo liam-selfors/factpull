@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:3d8f3d004c525d95bf17b8cc1f9234557512b4dd1bab6040e935e52b8ddb00fd",
+  "spec_bundle_hash": "sha256:62c4363d686ab5d47140aca39ed6ffabf5e788d129371cd3f62625b5c88a6c41",
   "spec_bundle_parts": {
-    "spec": "sha256:dbfe2c1183a60d6d47863aaf3e0246ffaf0ec665233de21a2aff69702b190ea4",
-    "dependency_code": "sha256:52959c5ac72be5960c080d81c41ec5efe6caf3d033bb4dfe7cc755aae519b8cc"
+    "spec": "sha256:0876f6186879ab8b46cf4f48b0f7ff09ce4056febfe604af560ce34e02104793",
+    "dependency_code": "sha256:fcc9dbfa6be6b23d6530081474098f83656c09769f5e1b9da8ccdd7d97375c22"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T08:27:49Z",
+  "generated_at": "2026-12-23T13:57:24Z",
   "verification_run_id": "eval-task-attempt-1",
   "verification_report": {
     "component_id": "comp-eval-task",
@@ -168,7 +168,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
@@ -177,42 +177,42 @@
     "matches": [],
     "allowed": [
       {
-        "rule_id": "Hex High Entropy String",
         "file": "specs/components/fact-ledger/acceptance/AC-LED-003.md",
-        "line": 14
+        "line": 14,
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "Hex High Entropy String",
         "file": "specs/components/ledger-pipeline/acceptance/AC-LPIPE-001.md",
-        "line": 27
+        "line": 27,
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/fact-ledger/generated-test/test_ac_led_003.py",
-        "line": 59
+        "line": 59,
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/fp-records/generated-test/test_ac_rec_007.py",
-        "line": 54
+        "line": 54,
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 133
+        "line": 133,
+        "rule_id": "Hex High Entropy String"
       }
     ],
     "digests": [
       {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/fp-records/generated-test/test_ac_rec_005.py",
-        "line": 45
+        "line": 45,
+        "rule_id": "Hex High Entropy String"
       }
     ],
     "unused_allowlist_entries": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "assets": [
     {
