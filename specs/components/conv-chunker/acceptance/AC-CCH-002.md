@@ -19,7 +19,7 @@ Then it returns render([A, B], layout=1)[0] as the text, and two chunks:
 When chunk_conversations([A, B], max_chars=20, layout=1) is called
 Then the chunks' (start, end) are (0, 18), (18, 69), (69, 92), (92, 106) and (106, 140)
 
-When chunk_conversations([A, B]) is called
+When chunk_conversations([A, B], layout=1) is called
 Then it returns one chunk covering the whole text
 
 When chunk_conversations([]) is called
