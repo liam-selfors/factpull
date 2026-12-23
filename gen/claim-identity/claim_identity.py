@@ -1,4 +1,4 @@
-"""Claim Identity: durable claim IDs for ledger observations."""
+"""Claim Identity: durable claim IDs for the fact ledger, kept in an append-only registry."""
 
 import hashlib
 import importlib.util
@@ -6,6 +6,7 @@ import json
 import os
 import re
 import sys
+from collections import namedtuple
 from dataclasses import dataclass
 
 FILE = "claims.jsonl"
@@ -13,10 +14,11 @@ STOP = ("the", "a", "an", "of", "and", "to", "for", "with")
 MIN_SCORE = 2
 
 _FIELDS = ("observation_id", "claim_id", "claim_key", "rule", "matched")
-_DEP_SLUG = "fact-ledger"
-_DEP_NAME = "fact_ledger"
-_MOD = [None]
+_STOP = frozenset(STOP)
 _WORD = re.compile(r"[a-z0-9]+")
+_BAD = "not a claim record; restore it from a backup or remove the file to number the claims afresh"
+
+_F = namedtuple("_F", "bucket key name ntok tgt ttok slot value span")
 
 
 class RegistryError(Exception):
@@ -36,307 +38,291 @@ def _g(obj, name):
     return getattr(obj, name, None)
 
 
-def _tool_root():
-    d = os.path.dirname(os.path.abspath(__file__))
-    while os.path.basename(d) != "gen" and os.path.dirname(d) != d:
-        d = os.path.dirname(d)
-    return os.path.dirname(d)
-
-
 def _load(repo_root):
-    base = os.path.join(repo_root, "gen", _DEP_SLUG)
+    base = os.path.join(repo_root, "gen", "fact-ledger")
     if not os.path.isdir(base):
-        base = os.path.join(_tool_root(), "gen", _DEP_SLUG)
-    path = os.path.realpath(os.path.join(base, _DEP_NAME + ".py"))
-    existing = sys.modules.get(_DEP_NAME)
-    existing_file = getattr(existing, "__file__", None)
-    if existing_file and os.path.realpath(existing_file) == path:
-        return existing
-    spec = importlib.util.spec_from_file_location(_DEP_NAME, path)
+        here = os.path.dirname(os.path.abspath(__file__))
+        while os.path.basename(here) != "gen" and os.path.dirname(here) != here:
+            here = os.path.dirname(here)
+        base = os.path.join(os.path.dirname(here), "gen", "fact-ledger")
+    path = os.path.realpath(os.path.join(base, "fact_ledger.py"))
+    mod = sys.modules.get("fact_ledger")
+    if os.path.realpath(getattr(mod, "__file__", None) or "") == path:
+        return mod
+    spec = importlib.util.spec_from_file_location("fact_ledger", path)
     mod = importlib.util.module_from_spec(spec)
-    sys.modules[_DEP_NAME] = mod
+    sys.modules["fact_ledger"] = mod
     spec.loader.exec_module(mod)
     return mod
 
 
-def _norm(text):
-    mod = _MOD[0]
-    if mod is None:
-        mod = _MOD[0] = _load(os.getcwd())
-    return mod.normalize(text)
+def _tokens(normalized):
+    return frozenset(_WORD.findall(normalized)) - _STOP
 
 
-def _tok(normalized):
-    return frozenset(w for w in _WORD.findall(normalized) if w not in STOP)
+def _sim(an, at, bn, bt):
+    return an == bn or (bool(at and bt) and 2 * len(at & bt) >= len(at | bt))
 
 
-def _sim(na, ta, nb, tb):
-    if na == nb:
-        return True
-    if ta and tb:
-        return 2 * len(ta & tb) >= len(ta | tb)
-    return False
+def _is_number(v):
+    return isinstance(v, (int, float))
+
+
+def _feat(obs, sources, norm):
+    fact = _g(obs, "fact")
+    name = norm(_g(fact, "entity_name"))
+    tgt = norm(_g(fact, "target_name"))
+    attribute = _g(fact, "attribute")
+    value = _g(fact, "value")
+    if value is not None:
+        value = ("true" if value else "false") if isinstance(value, bool) else norm(str(value))
+    ev = _g(fact, "evidence")
+    loc = _g(ev, "location")
+    start, end = _g(loc, "start"), _g(loc, "end")
+    span = (_g(ev, "source_id"), start, end) if _is_number(start) and _is_number(end) else None
+    return _F(
+        (_g(fact, "kind"), norm(_g(fact, "entity_type")), sources[_g(obs, "run_id")]),
+        _g(obs, "claim_key"),
+        name,
+        _tokens(name),
+        tgt,
+        _tokens(tgt),
+        norm(attribute if attribute is not None else _g(fact, "relation")),
+        value,
+        span,
+    )
+
+
+def _score_f(fx, fy):
+    if fx.bucket != fy.bucket:
+        return 0
+    if fx.key == fy.key:
+        return 99
+    kind = fx.bucket[0]
+    if not _sim(fx.name, fx.ntok, fy.name, fy.ntok):
+        return 0
+    if kind == "relationship" and not _sim(fx.tgt, fx.ttok, fy.tgt, fy.ttok):
+        return 0
+    slot = fx.slot == fy.slot
+    value = fx.value is not None and fx.value == fy.value
+    if kind == "attribute" and not (slot or value):
+        return 0
+    overlap = (
+        fx.span is not None
+        and fy.span is not None
+        and fx.span[0] == fy.span[0]
+        and fx.span[1] < fy.span[2]
+        and fy.span[1] < fx.span[2]
+    )
+    return 1 + int(overlap) + int(kind == "entity" or slot) + int(value)
 
 
 def tokens(text):
-    return set(_tok(_norm(text)))
+    return set(_tokens(_load(".").normalize(text)))
 
 
 def similar(a, b):
-    na = _norm(a)
-    nb = _norm(b)
-    return _sim(na, _tok(na), nb, _tok(nb))
+    norm = _load(".").normalize
+    an, bn = norm(a), norm(b)
+    return _sim(an, _tokens(an), bn, _tokens(bn))
+
+
+def score(x, y, sources):
+    norm = _load(".").normalize
+    return _score_f(_feat(x, sources, norm), _feat(y, sources, norm))
 
 
 def claim_id(observation_id):
     return hashlib.sha256(("claim|" + observation_id).encode("utf-8")).hexdigest()[:16]
 
 
-def _is_num(v):
-    return isinstance(v, (int, float)) and not isinstance(v, bool)
-
-
-def _value(v):
-    if v is None:
-        return None
-    if isinstance(v, bool):
-        return "true" if v else "false"
-    return _norm(str(v))
-
-
-# feature tuple indices
-_KIND, _ETYPE, _SRC, _CKEY, _NAME, _NTOK, _TGT, _TTOK, _SLOT, _VAL, _SPAN = range(11)
-
-
-def _features(obs, sources):
-    fact = _g(obs, "fact") or {}
-    name = _norm(fact.get("entity_name"))
-    target = _norm(fact.get("target_name"))
-    attribute = fact.get("attribute")
-    slot = _norm(attribute if attribute is not None else fact.get("relation"))
-    evidence = fact.get("evidence") or {}
-    location = evidence.get("location") or {}
-    start = location.get("start")
-    end = location.get("end")
-    span = None
-    if _is_num(start) and _is_num(end):
-        span = (evidence.get("source_id"), start, end)
-    return (
-        fact.get("kind"),
-        _norm(fact.get("entity_type")),
-        sources.get(_g(obs, "run_id")),
-        _g(obs, "claim_key"),
-        name,
-        _tok(name),
-        target,
-        _tok(target),
-        slot,
-        _value(fact.get("value")),
-        span,
-    )
-
-
-def _score_f(a, b):
-    kind = a[_KIND]
-    if kind != b[_KIND] or a[_ETYPE] != b[_ETYPE] or a[_SRC] != b[_SRC]:
-        return 0
-    if a[_CKEY] == b[_CKEY]:
-        return 99
-    if not _sim(a[_NAME], a[_NTOK], b[_NAME], b[_NTOK]):
-        return 0
-    if kind == "relationship" and not _sim(a[_TGT], a[_TTOK], b[_TGT], b[_TTOK]):
-        return 0
-    slot_same = a[_SLOT] == b[_SLOT]
-    val_same = a[_VAL] is not None and a[_VAL] == b[_VAL]
-    if kind == "attribute" and not (slot_same or val_same):
-        return 0
-    result = 1
-    sa = a[_SPAN]
-    sb = b[_SPAN]
-    if sa is not None and sb is not None and sa[0] == sb[0] and sa[1] < sb[2] and sb[1] < sa[2]:
-        result += 1
-    if kind == "entity" or slot_same:
-        result += 1
-    if val_same:
-        result += 1
-    return result
-
-
-def score(x, y, sources):
-    return _score_f(_features(x, sources), _features(y, sources))
-
-
-def _parse(line):
+def _parse(raw):
     try:
-        obj = json.loads(line.decode("utf-8"))
+        obj = json.loads(raw.decode("utf-8"))
     except ValueError:
         return None
-    if isinstance(obj, dict) and all(f in obj for f in _FIELDS):
+    if isinstance(obj, dict) and all(k in obj for k in _FIELDS):
         return obj
     return None
 
 
-def _read_registry(path):
+def _read_registry(path, run_by_oid, run_members):
     if not os.path.exists(path):
         return []
     with open(path, "rb") as f:
         data = f.read()
     lines = []
-    pos = 0
-    while pos < len(data):
-        nl = data.find(b"\n", pos)
-        if nl == -1:
-            lines.append((pos, None))
-            pos = len(data)
-        else:
-            lines.append((pos, _parse(data[pos:nl])))
-            pos = nl + 1
-    truncate_at = None
-    if lines and lines[-1][1] is None:
-        truncate_at = lines[-1][0]
-        lines = lines[:-1]
+    start = 0
+    while start < len(data):
+        end = data.find(b"\n", start) + 1 or len(data)
+        lines.append((start, end))
+        start = end
+    keep = len(data)
+    if lines:
+        s, e = lines[-1]
+        if data[e - 1:e] != b"\n" or _parse(data[s:e]) is None:
+            keep = s
+            lines.pop()
     records = []
     seen = set()
-    for i, (_, rec) in enumerate(lines):
+    for n, (s, e) in enumerate(lines, 1):
+        rec = _parse(data[s:e])
         if rec is None:
-            raise RegistryError(
-                "cannot read %s line %d: not a claim record; restore it from a backup "
-                "or remove the file to number the claims afresh" % (path, i + 1)
-            )
+            raise RegistryError(f"cannot read {path} line {n}: {_BAD}")
         oid = rec["observation_id"]
         if oid in seen:
-            raise RegistryError(
-                "cannot read %s line %d: observation %s is registered twice" % (path, i + 1, oid)
-            )
+            raise RegistryError(f"cannot read {path} line {n}: observation {oid} is registered twice")
         seen.add(oid)
-        records.append(rec)
-    if truncate_at is not None:
+        records.append((rec, e))
+    if records:
+        run = run_by_oid.get(records[-1][0]["observation_id"])
+        if any(o not in seen for o in run_members.get(run, ())):
+            while records and run_by_oid.get(records[-1][0]["observation_id"]) == run:
+                records.pop()
+            keep = records[-1][1] if records else 0
+    if keep < len(data):
         with open(path, "r+b") as f:
-            f.truncate(truncate_at)
-    return records
+            f.truncate(keep)
+    return [rec for rec, _ in records]
 
 
-def assign(ledger, ledger_dir, *, repo_root=os.getcwd()):
-    _MOD[0] = _load(repo_root)
-    sources = {_g(r, "run_id"): _g(r, "source_id") for r in (_g(ledger, "runs") or [])}
-    observations = _g(ledger, "observations") or []
+def _similar_names(fx, post, toks):
+    found = {fx.name}
+    a = len(fx.ntok)
+    order = sorted(fx.ntok, key=lambda t: (sum(len(v) for v in post.get(t, {}).values()), t))
+    for j, t in enumerate(order):
+        for b, group in post.get(t, {}).items():
+            if (a + 1) // 2 <= b <= 2 * a - 3 * j:
+                for n in group:
+                    if 2 * len(fx.ntok & toks[n]) >= len(fx.ntok | toks[n]):
+                        found.add(n)
+    return found
+
+
+def _best(fx, by_slot, by_value):
+    if fx.bucket[0] == "attribute":
+        groups = (by_slot.get(fx.slot, {}), by_value.get(fx.value, {}))
+    else:
+        groups = by_slot.values()
+    return max(((_score_f(fx, fy), -j) for g in groups for fy, j in g.items()), default=(0, 0))
+
+
+def assign(ledger, ledger_dir, *, repo_root="."):
+    norm = _load(repo_root).normalize
+    runs = _g(ledger, "runs")
+    observations = _g(ledger, "observations")
+    sources = {_g(r, "run_id"): _g(r, "source_id") for r in runs}
+    oids = [_g(o, "observation_id") for o in observations]
+    run_of = [_g(o, "run_id") for o in observations]
+    keys_of = [_g(o, "claim_key") for o in observations]
+    pos = {oid: i for i, oid in enumerate(oids)}
+    run_by_oid = dict(zip(oids, run_of))
+    run_members = {}
+    for oid, run in zip(oids, run_of):
+        run_members.setdefault(run, []).append(oid)
+
     path = os.path.join(ledger_dir, FILE)
-    records = _read_registry(path)
-    registered = {r["observation_id"]: r for r in records}
+    assigned = {}
+    joins = []
+    for rec in _read_registry(path, run_by_oid, run_members):
+        if rec["observation_id"] in pos:
+            assigned[rec["observation_id"]] = rec["claim_id"]
+            if rec["rule"] == "match":
+                joins.append(rec)
 
-    entries = []
-    for pos, obs in enumerate(observations):
-        entries.append((pos, _g(obs, "observation_id"), _g(obs, "run_id"),
-                        _g(obs, "claim_key"), _features(obs, sources)))
-    ledger_ids = {e[1] for e in entries}
+    feats = [_feat(o, sources, norm) for o in observations]
+    index = {}
+    cid_runs = {}
+    cid_first = {}
+    key_first = {}
 
-    ids = {}
-    claims = {}
-    idx = {}
+    def add(cid, i):
+        f = feats[i]
+        cid_runs.setdefault(cid, set()).add(run_of[i])
+        cid_first[cid] = min(cid_first.get(cid, i), i)
+        key_first[(cid, f.key)] = min(key_first.get((cid, f.key), i), i)
+        names, post, toks = index.setdefault(f.bucket, ({}, {}, {}))
+        if f.name not in names:
+            names[f.name] = {}
+            toks[f.name] = f.ntok
+            for t in f.ntok:
+                post.setdefault(t, {}).setdefault(len(f.ntok), set()).add(f.name)
+        by_slot, by_value = names[f.name].setdefault(cid, ({}, {}))
+        d = by_slot.setdefault(f.slot, {})
+        d[f] = min(d.get(f, i), i)
+        if f.value is not None:
+            d = by_value.setdefault(f.value, {})
+            d[f] = min(d.get(f, i), i)
 
-    def add(cid, entry):
-        pos, oid, run, _, feat = entry
-        c = claims.get(cid)
-        if c is None:
-            c = claims[cid] = {"runs": set(), "feats": {}, "first": pos}
-        c["runs"].add(run)
-        if pos < c["first"]:
-            c["first"] = pos
-        prev = c["feats"].get(feat)
-        if prev is None or pos < prev[0]:
-            c["feats"][feat] = (pos, oid)
-        bucket = (feat[_KIND], feat[_ETYPE], feat[_SRC])
-        idx.setdefault((bucket, "n", feat[_NAME]), set()).add(cid)
-        idx.setdefault((bucket, "k", feat[_CKEY]), set()).add(cid)
-        for t in feat[_NTOK]:
-            idx.setdefault((bucket, "t", t), set()).add(cid)
+    for oid, cid in assigned.items():
+        add(cid, pos[oid])
 
-    pending_runs = {}
-    for entry in entries:
-        oid = entry[1]
-        if oid in registered:
-            cid = registered[oid]["claim_id"]
-            ids[oid] = cid
-            add(cid, entry)
-        else:
-            pending_runs.setdefault(entry[2], []).append(entry)
+    pending = {}
+    for i, oid in enumerate(oids):
+        if oid not in assigned:
+            pending.setdefault(run_of[i], []).append(i)
 
     new_records = []
-    empty = set()
-    for run, run_entries in pending_runs.items():
+    for run, idxs in pending.items():
         groups = {}
-        for entry in run_entries:
-            groups.setdefault(entry[3], []).append(entry)
-        group_list = list(groups.values())
-        candidates = []
-        for gi, members in enumerate(group_list):
-            gfeats = {m[4] for m in members}
-            cands = set()
-            for f in gfeats:
-                bucket = (f[_KIND], f[_ETYPE], f[_SRC])
-                cands |= idx.get((bucket, "n", f[_NAME]), empty)
-                cands |= idx.get((bucket, "k", f[_CKEY]), empty)
-                for t in f[_NTOK]:
-                    cands |= idx.get((bucket, "t", t), empty)
-            for cid in cands:
-                c = claims[cid]
-                if run in c["runs"]:
-                    continue
-                best = 0
-                bpos = None
-                boid = None
-                for cf, (cpos, coid) in c["feats"].items():
-                    for gf in gfeats:
-                        s = _score_f(gf, cf)
-                        if s > best or (s == best and bpos is not None and cpos < bpos):
-                            best = s
-                            bpos = cpos
-                            boid = coid
-                if best >= MIN_SCORE:
-                    candidates.append((-best, gi, c["first"], cid, best, boid))
-        candidates.sort(key=lambda t: (t[0], t[1], t[2]))
-        kept = {}
-        used = set()
-        for _, gi, _, cid, best, boid in candidates:
-            if gi in kept or cid in used:
-                continue
-            kept[gi] = (cid, best, boid)
-            used.add(cid)
-        decided = {}
-        for gi, members in enumerate(group_list):
-            if gi in kept:
-                cid, best, boid = kept[gi]
-                decided[members[0][3]] = (cid, "key" if best == 99 else "match", boid)
+        for i in idxs:
+            groups.setdefault(keys_of[i], []).append(i)
+        glist = list(groups.values())
+        best = {}
+        for gi, members in enumerate(glist):
+            for i in members:
+                fx = feats[i]
+                names, post, toks = index.get(fx.bucket, ({}, {}, {}))
+                for name in _similar_names(fx, post, toks):
+                    for cid, (by_slot, by_value) in names.get(name, {}).items():
+                        if run in cid_runs[cid]:
+                            continue
+                        kf = key_first.get((cid, fx.key))
+                        cand = (99, -kf) if kf is not None else _best(fx, by_slot, by_value)
+                        if cand[0] >= MIN_SCORE:
+                            best[(gi, cid)] = max(best.get((gi, cid), (0, 0)), cand)
+        order = sorted((-s, gi, cid_first[cid], cid, -nj) for (gi, cid), (s, nj) in best.items())
+        chosen = {}
+        taken = set()
+        for ns, gi, _, cid, j in order:
+            if gi not in chosen and cid not in taken:
+                chosen[gi] = (cid, -ns, j)
+                taken.add(cid)
+        by_index = {}
+        for gi, members in enumerate(glist):
+            if gi in chosen:
+                cid, s, j = chosen[gi]
+                rule = "key" if s == 99 else "match"
+                matched = oids[j]
             else:
-                decided[members[0][3]] = (claim_id(members[0][1]), "new", None)
-        for entry in run_entries:
-            cid, rule, matched = decided[entry[3]]
-            ids[entry[1]] = cid
-            new_records.append({
-                "observation_id": entry[1],
-                "claim_id": cid,
-                "claim_key": entry[3],
-                "rule": rule,
-                "matched": matched,
-            })
-        for entry in run_entries:
-            add(ids[entry[1]], entry)
+                cid, rule, matched = claim_id(oids[members[0]]), "new", None
+            for i in members:
+                by_index[i] = {
+                    "observation_id": oids[i],
+                    "claim_id": cid,
+                    "claim_key": keys_of[i],
+                    "rule": rule,
+                    "matched": matched,
+                }
+        for i in idxs:
+            rec = by_index[i]
+            new_records.append(rec)
+            assigned[oids[i]] = rec["claim_id"]
+            if rec["rule"] == "match":
+                joins.append(rec)
+            add(rec["claim_id"], i)
 
     if new_records:
-        payload = "".join(
+        data = "".join(
             json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n" for r in new_records
         ).encode("utf-8")
         with open(path, "ab") as f:
-            f.write(payload)
+            f.write(data)
             f.flush()
             os.fsync(f.fileno())
 
+    ids = {oid: assigned[oid] for oid in oids}
     keys = {}
-    ordered_ids = {}
-    for entry in entries:
-        cid = ids[entry[1]]
-        ordered_ids[entry[1]] = cid
-        keys.setdefault(cid, entry[3])
-    joins = [r for r in records + new_records
-             if r["rule"] == "match" and r["observation_id"] in ledger_ids]
-    return ClaimIds(ids=ordered_ids, keys=keys, joins=joins)
+    for oid, key in zip(oids, keys_of):
+        keys.setdefault(ids[oid], key)
+    return ClaimIds(ids, keys, joins)
