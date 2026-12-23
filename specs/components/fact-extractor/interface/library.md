@@ -10,6 +10,7 @@ extract(chunks: list[Chunk], *, model: str, call=None, cache_dir: str | None = N
 SYSTEM_PROMPT: str
 SCHEMA: dict
 user_prompt(chunk: Chunk) -> str
+is_cached(chunks: list[Chunk], *, model: str, cache_dir: str, repo_root: str = ".") -> bool
 link_supersedes(facts: list[Fact], *, model: str, call=None, cache_dir: str | None = None,
                 min_confidence: float = 0.5, repo_root: str = ".") -> list[Fact]
 LINK_PROMPT: str
@@ -139,3 +140,12 @@ order returned and without repeats: kind `relationship`, entity type
 target type `decision`, target name the older decision's, and evidence
 the newer decision's evidence with `confidence` the link's. Other links
 are dropped. `LlmError` is not caught.
+
+## `is_cached`
+
+True when, for every chunk whose text is not empty after stripping
+(the chunks `extract` would send), the file
+`<cache_dir>/<k[:2]>/<k>.json` exists, with `k` `llm-client`
+`cache_key(model, SYSTEM_PROMPT, user_prompt(chunk), SCHEMA)`: so
+`extract` with that `cache_dir` would make no call for them. It only
+checks that the files exist; it reads none and calls nothing.

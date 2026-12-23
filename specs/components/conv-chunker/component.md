@@ -12,7 +12,7 @@ sealed: false
 
 ## Purpose
 
-Renders a source's conversations as one text, a line per message naming who spoke and when, and cuts it into chunks at message boundaries, so the model sees whole messages with their speakers and every quoted span maps back to one message.
+Renders a source's conversations as one text, a line per message naming who spoke and when, and cuts it into chunks at message boundaries chosen from the content, so an edit changes only the chunks near it, the model sees whole messages with their speakers and every quoted span maps back to one message.
 
 ## Scope
 
@@ -49,3 +49,4 @@ None.
 ## Change log
 
 - Initial draft.
+- Stable chunks (2026-12-23): layout 2 renders labels without counts and cuts at content-defined segment ends; layout 1 kept for cached workspaces.

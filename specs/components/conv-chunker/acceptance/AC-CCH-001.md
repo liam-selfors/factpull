@@ -11,7 +11,7 @@ Given conversation A (source_id "s", conversation_id "c1", title "Launch", mediu
   and conversation B (source_id "s", conversation_id "c2", title None, medium "chat", participants [],
     messages [m3 (message_id "m3", sender "slack:U1", sent_at None, location "g/d.json message 1", text "ok")]),
   built as types.SimpleNamespace objects with exactly these attributes
-When render([A, B]) is called
+When render([A, B], layout=1) is called
 Then the text is "== Launch (email)\n[message 1] Ada 2025-03-01T09:00:00Z: Ship Friday?\n[message 3] bo@x: Yes.\n\n== c2 (chat)\n[g/d.json message 1] slack:U1: ok\n"
 And the spans are [("m1", 18, 69), ("m2", 69, 92), ("m3", 106, 140)]
 ```

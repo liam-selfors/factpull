@@ -41,8 +41,16 @@ For each conversation source, in `source_id` order (others are ignored):
    (transcripts are cached beside the model replies). When the
    reader raises, the source is added to `skipped` as `[source_id,
    str(error)]` and the next source is handled.
-2. Chunk: `conv-chunker` `chunk_conversations(conversations,
-   max_chars=max_chars)`, and its spans from `render(conversations)`.
+2. Chunk: the *layout* is 1 when `model` and `cache_dir` are not `None`
+   and, for the chunks `K1` of `conv-chunker`
+   `chunk_conversations(conversations, max_chars=max_chars, layout=1)`,
+   `fact-extractor` `is_cached(K1, model=model, cache_dir=<the pass's
+   cache_dir>)` is true for every pass `p` from 1 to `passes` (the pass
+   cache directories of step 4); else it is 2. So a source a workspace
+   read before layout 2 keeps its chunks, and makes no model call,
+   until it is edited. The chunks are `chunk_conversations(conversations,
+   max_chars=max_chars, layout=<the layout>)`, and the spans those of
+   `render(conversations, layout=<the layout>)`.
 3. Extract, only when `model` is not `None`: `fact-extractor`
    `extract(chunks, model=model, cache_dir=cache_dir,
    min_confidence=min_confidence)`, passing `call=call` only when `call`

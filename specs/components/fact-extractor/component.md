@@ -53,3 +53,4 @@ None.
 ## Change log
 
 - Initial draft.
+- `is_cached` (2026-12-23): whether chunks' replies are all cached, for keeping old chunk layouts.
