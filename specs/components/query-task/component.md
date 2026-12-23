@@ -3,7 +3,7 @@ id: comp-query-task
 title: Query Task
 status: draft
 owners: [factpull]
-depends_on: [comp-fp-config]
+depends_on: [comp-fp-config, comp-history-store]
 realizes: [P-BUILD-MODEL]
 sealed: false
 ---
@@ -52,3 +52,4 @@ None.
 ## Change log
 
 - Initial draft.
+- History (2026-12-23, D8): the history file is attached as `history`; `--as-of` queries the tables as they were.
