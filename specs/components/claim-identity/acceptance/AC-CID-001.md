@@ -13,7 +13,8 @@ Then score is 99 for two entity facts of type "decision" named "LCD screen" and 
 And score is 3 for entity "jog-dial for volume" (start 0, end 10, r1) and "jog-dial as volume control" (start 5, end 20, r2)
 And score is 0 for the same pair when the second is in r3 (another source)
 And score is 0 for attributes of decision "LCD screen" with attribute "value", value "very small" and attribute "size",
-  value "basic" (different slot and value), and 2 when the second has attribute "Value" and value "basic, small"
+  value "basic" (different slot and value), and 2 when the second is named "the LCD screen" and has attribute "Value"
+  and value "basic, small" (another key, a similar name and the same slot)
 And score is 0 for relationships "remove LCD display" supersedes "include small LCD screen" and "remove LCD display"
   supersedes "interface type", and 2 when the second's target is "include basic LCD screen"
 And similar("the volume dial", "volume dial") is True, similar("use tmux", "use nohup or tmux") is True,
