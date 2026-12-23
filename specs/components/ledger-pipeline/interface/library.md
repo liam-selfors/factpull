@@ -20,8 +20,8 @@ dict `{"source_id", "pass_no", "prompt_version", "facts"}`, where
 the `fp-records` `to_dict` form and `message_id` a string or `None`.
 `current` maps each source id now in the workspace to its content hash.
 `now` is a UTC time `YYYY-MM-DDTHH:MM:SSZ`. `fact-ledger`,
-`claim-matcher`, `discrepancy-detector`, `ledger-modeler`,
-`party-resolver` and `cross-checker` are reached through
+`claim-identity`, `claim-matcher`, `discrepancy-detector`,
+`ledger-modeler`, `party-resolver` and `cross-checker` are reached through
 dependency loading with `repo_root` (from `<repo_root>/gen/<slug>/` when
 it exists, else from the tool root, the parent of the `gen` directory
 holding `ledger_pipeline.py`).
@@ -49,6 +49,14 @@ ensure_ascii=False)`.
    `claim_key(fact)`, `fact`, `message_id`.
 3. `append(ledger_dir, runs, observations, [])`, then `ledger =
    read(ledger_dir)`.
+3a. Claim IDs: `ids = claim-identity assign(ledger, ledger_dir)`; then
+   `ledger` is replaced by a `fact-ledger` `Ledger` with the same `runs`
+   and `events` and, per observation in order, a new dict holding every
+   key of the observation, with `claim_key` replaced by
+   `ids.keys[ids.ids[<its observation_id>]]` (the key of its ID's first
+   claim) and `claim_id` added as `ids.ids[<its observation_id>]`. So a
+   claim keeps its key, and its discrepancies their ids, when a later
+   pass or run names it differently. `RegistryError` is not caught.
 4. `matched = claim-matcher canonicalize(ledger, current,
    model=match_model, cache_dir=cache_dir)`, passing `call=call` only
    when `call` is not `None`; then `pairs = claim-matcher
@@ -74,7 +82,7 @@ ensure_ascii=False)`.
    from here on is `matched` with `detection.new_events` added to the
    end of its events.
 6. `ledger-modeler model_ledger(that ledger, detection,
-   reserved=reserved)` gives `model` and `batches`; the party model's
+   reserved=reserved, joins=ids.joins)` gives `model` and `batches`; the party model's
    entity types and relationships are appended to that model, and its
    batches to `batches`. `parties` is the number of `party.parties`.
 

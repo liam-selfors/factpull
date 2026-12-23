@@ -40,12 +40,13 @@ Components are a flat namespace; the layers below are for reading only.
 | model | `conv-modeler` | Conversations and their facts into fixed conversation, message, fact, entity and link tables plus one table per entity type, with provenance. | `fp-records`, `record-loader` |
 | model | `conversation-pipeline` | Reads, chunks, extracts (in one or more passes) and models every conversation and document source of a build; hands the passes to the ledger. | `email-reader`, `chat-reader`, `transcript-reader`, `document-reader`, `audio-reader`, `conv-chunker`, `fact-extractor`, `conv-modeler`, `ledger-pipeline` |
 | ledger | `fact-ledger` | Append-only workspace ledger of extraction runs, observations and audit events; claim keys. | — |
+| ledger | `claim-identity` | Durable claim IDs: a later pass or run that names a claim differently keeps its ID, matched by name, slot, value and evidence span without a model; an append-only registry beside the ledger. | `fact-ledger` |
 | ledger | `claim-matcher` | Canonical claim keys: names that share quoted evidence across passes merge; a model call groups attribute claims about the same property of the same thing across sources; another finds claims from different sources that contradict. | `fact-ledger`, `llm-client` |
 | ledger | `discrepancy-detector` | Claims, value history, current values and the four discrepancy kinds; status from audit events. | `fact-ledger` |
-| ledger | `ledger-modeler` | Ledger and detection into run, observation, claim, value, discrepancy, audit and open-discrepancy tables. | `fp-records`, `record-loader` |
+| ledger | `ledger-modeler` | Ledger and detection into run, observation, claim, value, discrepancy, audit, open-discrepancy and claim-join tables. | `fp-records`, `record-loader` |
 | ledger | `party-resolver` | People and companies across participants, fact entities and table rows: by email, by name keys, then a model call; `party` and `party_member` tables. | `fp-records`, `record-loader`, `llm-client` |
 | ledger | `cross-checker` | Pairs conversation claims with table rows about the same thing and has a model judge agreement; findings become `cross_source` discrepancies. | `llm-client` |
-| ledger | `ledger-pipeline` | Records a build's passes, matches claims, resolves parties, checks tables, detects, appends audit events, models the ledger. | `fact-ledger`, `claim-matcher`, `discrepancy-detector`, `ledger-modeler`, `party-resolver`, `cross-checker` |
+| ledger | `ledger-pipeline` | Records a build's passes, gives claims durable IDs, matches claims, resolves parties, checks tables, detects, appends audit events, models the ledger. | `fact-ledger`, `claim-identity`, `claim-matcher`, `discrepancy-detector`, `ledger-modeler`, `party-resolver`, `cross-checker` |
 | model | `table-ingest` | A build's table, tree and log sources read into tables, profiled with unique names and related; the table entities' rows with lazy provenance. | `fp-records`, `tabular-reader`, `tree-reader`, `tree-flattener`, `log-reader`, `table-profiler`, `record-loader` |
 | model | `table-modeler` | Table profiles and inclusions into a LogicalModel, deterministically: one entity type per table, surrogate keys where none is found. | `fp-records`, `table-profiler` |
 | model | `schema-inferer` | Profiles and resolved facts into a LogicalModel; merges entity types across sources; repairs from dmt compile errors. | `fp-records`, `table-profiler`, `llm-client` |
@@ -91,3 +92,4 @@ Components are a flat namespace; the layers below are for reading only.
 - Audio (2026-12-20): `audio-reader` transcribes recordings locally; source kind `audio`.
 - Outputs and review (2026-12-21): `report-task` prints decisions and open action items for a week and lists claims stated with low confidence.
 - Evaluation (2026-12-21): `eval-task` scores Factpull against the answer keys in `examples/` (`examples/eval/cases.json`, `examples/eval/disagreement-key.json`).
+- Durable claim IDs (2026-12-23, D9): `claim-identity`; ledger-pipeline gives each observation its ID before matching; ledger-modeler adds `claim_join` and a value row per wording.
