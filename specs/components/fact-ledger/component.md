@@ -49,3 +49,4 @@ None.
 ## Change log
 
 - Initial draft (disagreement as data, plan doc 2026-12-09).
+- `remove` (2026-12-23, D8): whole records dropped for `factpull erase`.

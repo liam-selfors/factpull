@@ -9,6 +9,7 @@ run_id(source_id: str, content_hash: str, model: str, prompt_version: str, pass_
 observation_id(run_id: str, fact: dict) -> str
 append(ledger_dir: str, runs: list[dict], observations: list[dict], events: list[dict]) -> None
 read(ledger_dir: str) -> Ledger
+remove(ledger_dir: str, observation_ids: set[str], event_ids: set[str]) -> tuple[int, int]
 FILES = ("runs.jsonl", "observations.jsonl", "audit.jsonl")
 class LedgerError(Exception)
 ```
@@ -64,3 +65,19 @@ the observations whose `observation_id` is not yet in
 returns empty lists for missing files, skips blank lines, and raises
 `LedgerError` naming the file and 1-based line for a line that is not a
 JSON object.
+
+## Removing records
+
+`remove` is the one exception to append-only, for `factpull erase`. It
+rewrites `observations.jsonl` without the lines whose record's
+`observation_id` is in `observation_ids`, then `audit.jsonl` without
+those whose `event_id` is in `event_ids`, and returns how many lines it
+removed from each. Every other line is kept byte for byte, in order;
+`runs.jsonl` is not touched. Each file is rewritten by writing the kept
+lines to `<file>.tmp` in the same folder, flushing and `os.fsync`ing
+it, and moving it over the file with `os.replace`; a file with nothing
+to remove, or missing, is not touched, and no `.tmp` file is left
+behind. A line that is not a JSON object raises `LedgerError` as `read`
+does, before any file is changed. So a process killed during `remove`
+leaves each file either as it was or without the removed lines, and
+calling `remove` again finishes the job.

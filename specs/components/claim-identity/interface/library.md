@@ -14,6 +14,7 @@ FILE = "claims.jsonl"
 STOP = ("the", "a", "an", "of", "and", "to", "for", "with")
 MIN_SCORE = 2
 class RegistryError(Exception)
+remove(ledger_dir: str, observation_ids: set[str]) -> int
 ```
 
 `ledger` is a `fact-ledger` `Ledger`; `normalize` is `fact-ledger`'s,
@@ -102,3 +103,16 @@ such a JSON object raises `RegistryError` with the message `cannot read
 the file to number the claims afresh`, `<n>` 1-based, and the file is
 left unchanged. Two records for one observation id also raise
 `RegistryError` (`... line <n>: observation <id> is registered twice`).
+
+## Removing records
+
+`remove`, for `factpull erase`, rewrites the registry without the
+records whose `observation_id` is in `observation_ids` and returns how
+many it removed. Every other line is kept byte for byte, in order, so
+every other observation keeps its `claim_id`, even one that joined a
+removed observation's ID. The file is rewritten through `<file>.tmp`,
+flushed, `os.fsync`ed and moved over it with `os.replace`; with nothing
+to remove, or no file, nothing is touched and no `.tmp` is left behind.
+A line that is not a claim record raises `RegistryError` as `assign`
+would, changing nothing. A cut-off last line is removed as `assign`
+removes it.

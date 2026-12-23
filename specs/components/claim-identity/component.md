@@ -49,3 +49,4 @@ None.
 ## Change log
 
 - Durable claim IDs, D9 (2026-12-23).
+- `remove` (2026-12-23, D8): whole records dropped for `factpull erase`.
