@@ -5,7 +5,7 @@ One module file, `factpull_cli.py`.
 ```
 main(argv: list[str], *, tool_root: str | None = None) -> int
 verbs() -> list[tuple[str, str, str]]
-VERSION = "0.1.0a4"
+version() -> str
 ```
 
 `verbs()` returns `(verb, component slug, description)` tuples in this
@@ -35,9 +35,23 @@ For `argv[0]` a verb above, `main` loads the component's module from
 `-` replaced by `_`, and returns `int(<module>.main(argv, repo_root=<tool_root>) or 0)`,
 passing `argv` unchanged, verb included.
 
+## Version
+
+`version()` returns Factpull's release version (D10), found in this order:
+
+1. When `<root>/pyproject.toml` exists, where `<root>` is the parent of the
+   nearest directory named `gen` above this module's own file, and parsed
+   with `tomllib` its `project.name` is `factpull`: its `project.version`.
+   A file that cannot be read or parsed counts as absent.
+2. Else `importlib.metadata.version("factpull")`.
+3. Else, when that raises `importlib.metadata.PackageNotFoundError`, or no
+   directory named `gen` is above the module: `0+unknown`.
+
+It does not depend on `main`'s `tool_root`.
+
 ## Usage, version and errors
 
-- `--version` or `-V`: print `factpull 0.1.0a4`, return 0.
+- `--version` or `-V`: print `factpull <version()>`, return 0.
 - no arguments, `help`, `--help` or `-h`: print `usage: factpull <verb> [args]`
   then one line per verb, `  <verb padded to 8> <description>`, return 0.
 - any other first argument: print `factpull: unknown verb <x>` and then

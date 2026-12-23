@@ -56,3 +56,4 @@ None.
 - export verb (2026-12-21).
 - Version 0.1.0a3 (2026-12-21).
 - Version 0.1.0a4 (2026-12-22).
+- The version comes from pyproject.toml or the installed distribution (D10, 2026-12-23).
