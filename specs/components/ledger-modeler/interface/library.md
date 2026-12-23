@@ -5,9 +5,9 @@ Implements: `specs/architecture/dependency-loading.md`
 One module file, `ledger_modeler.py`.
 
 ```
-model_ledger(ledger, detection, *, reserved: list[str] = (), repo_root: str = ".") -> tuple[LogicalModel, list[RowBatch]]
+model_ledger(ledger, detection, *, reserved: list[str] = (), joins: list[dict] = (), repo_root: str = ".") -> tuple[LogicalModel, list[RowBatch]]
 FIXED = ("extraction_run", "observation", "claim", "claim_value", "discrepancy",
-         "discrepancy_observation", "audit_event", "open_discrepancy")
+         "discrepancy_observation", "audit_event", "open_discrepancy", "claim_join")
 ```
 
 `ledger` is read through its attributes `runs`, `observations` and
@@ -15,7 +15,8 @@ FIXED = ("extraction_run", "observation", "claim", "claim_value", "discrepancy",
 `run_id`, `kind`, `source_id`, `content_hash`, `model`,
 `prompt_version`, `pass_no`, `output_digest`, `started_at`; an
 observation's `observation_id`, `run_id`, `claim_key`, `fact`,
-`message_id`, where `fact` is an `fp-records` `to_dict` fact dict; an
+`message_id` and, when present, `claim_id`, where `fact` is an
+`fp-records` `to_dict` fact dict; an
 event's `event_id`, `at`, `discrepancy_id`, `action`, `actor`, `note`,
 `value`, `fingerprint`). `detection` is read through its attributes
 `claims`, `values` and `discrepancies`, objects read through their
@@ -25,6 +26,8 @@ attributes as `discrepancy-detector` names them (a claim's `claim_key`,
 `claim_key`, `value`, `observations`, `first_seen`, `last_seen`; a
 discrepancy's `discrepancy_id`, `kind`, `claim_key`, `status`, `values`,
 `observation_ids`, `source_ids`, `suggested_check`, `opened_at`).
+`joins` are `claim-identity` registry records (`observation_id`,
+`claim_id`, `claim_key`, `rule`, `matched`).
 `LogicalModel`, `EntityType`, `Field` and `Relationship` are
 `fp-records`'; `RowBatch` is `record-loader`'s. Both are reached
 through dependency loading with `repo_root` (from
@@ -53,11 +56,12 @@ fields `nullable` false unless marked `null`:
    `kind string`, `entity_type string`, `entity_name string`, `attribute
    string` null, `value string` null, `relation string` null,
    `target_type string` null, `target_name string` null, `quote string`,
-   `location string`, `confidence decimal(4,3)`.
+   `location string`, `confidence decimal(4,3)`, `claim_id string` null.
 3. `claim`: `claim_key string` (key), `kind string`, `entity_type
    string`, `entity_name string`, `subject string` null, `target_name
    string` null, `current_value string` null, `support bigint`, `runs
-   bigint`, `first_seen timestamp_tz`, `last_seen timestamp_tz`.
+   bigint`, `first_seen timestamp_tz`, `last_seen timestamp_tz`,
+   `claim_id string` null.
 4. `claim_value`: `claim_key string`, `value string` (key: both),
    `observations bigint`, `first_seen timestamp_tz`, `last_seen
    timestamp_tz`.
@@ -78,6 +82,9 @@ fields `nullable` false unless marked `null`:
    `observed_values string`, `support bigint`, `runs bigint`,
    `suggested_check string`, `evidence string`, `opened_at timestamp_tz`
    null.
+9. `claim_join`: `observation_id string` (key), `matched_observation_id
+   string`, `claim_id string`, `claim_key string`, `wording string`,
+   `matched_wording string`, `quote string`, `matched_quote string`.
 
 Every field without `accepted_values` has none. Relationships, in this
 order, none nullable, each named `<from table>_<from field>` and
@@ -86,7 +93,9 @@ pointing at the key field of the table named: `observation_run_id`
 `discrepancy_claim_key` (to `claim`),
 `discrepancy_observation_discrepancy_id` (to `discrepancy`),
 `discrepancy_observation_observation_id` (to `observation`) and
-`open_discrepancy_discrepancy_id` (to `discrepancy`). `audit_event` has
+`open_discrepancy_discrepancy_id` (to `discrepancy`),
+`claim_join_observation_id` and `claim_join_matched_observation_id`
+(to `observation`). `audit_event` has
 no relationship: it keeps events of discrepancies that are no longer
 detected.
 
@@ -100,9 +109,27 @@ All cells are text or `None`; numbers are written with `str`.
   `quote` and `confidence` come from the fact's `evidence`; `location`
   is `chars <start>-<end>` from `evidence.location`; `value` is `None`
   when the fact's value is `None`, `true`/`false` for a boolean, else
-  `str(value)`; the other fact fields are copied.
-- `claim`, `claim_value`: one row per detection claim and value, in
-  order.
+  `str(value)`; `claim_id` is the observation's `claim_id` (`None` when
+  it has none); the other fact fields are copied.
+- `claim`: one row per detection claim, in order; `claim_id` is that of
+  the first observation in ledger order with the claim's `claim_key`
+  (`None` when there is none or it has no `claim_id`).
+- `claim_value`: for each detection claim in order, its rows. An
+  `attribute` claim has one row per detection value with its
+  `claim_key`, in order. An `entity` or `relationship` claim has one row
+  per *wording*: the observations with its `claim_key` grouped by
+  `normalize(entity_name)` (`str.casefold`, each run of whitespace made
+  one space, stripped), in order of first observation; `value` is the
+  `entity_name` of the group's first observation, `observations` the
+  group's size, `first_seen`/`last_seen` the earliest and latest
+  `started_at` of its observations' runs. A claim without observations
+  has none. So a claim joined from different wordings keeps each one.
+- `claim_join`: one row per record of `joins` whose `rule` is `match`
+  and whose `observation_id` and `matched` are both ledger
+  observations, in order; `matched_observation_id` is `matched`;
+  `wording` and `quote` are the observation's fact's `entity_name` and
+  evidence `quote`, `matched_wording` and `matched_quote` those of the
+  matched observation.
 - `discrepancy`: one row per detection discrepancy, in order;
   `observed_values` is its `values` joined by ` / `, `source_ids`
   joined by `, `.

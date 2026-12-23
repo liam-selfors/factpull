@@ -27,15 +27,17 @@ And a detection (types.SimpleNamespace) whose claims are
         suggested_check "Confirm.", opened_at None
 When model_ledger(ledger, detection) is called
 Then the observation rows are ["o1", "r1", "a|c", "s", "m1", "attribute", "decision", "Case thickness", "value", "2.5 cm", None, None,
-  None, "2.5 cm", "chars 3-9", "0.9"], then o2's row ending "3 cm", "chars 20-24", "0.8", then ["o3", "r1", "e|y", "s", "m2",
-  "entity", "risk", "Yellow", None, None, None, None, None, "yellow", "chars 30-36", "0.6"]
+  None, "2.5 cm", "chars 3-9", "0.9", None], then o2's row ending "3 cm", "chars 20-24", "0.8", None, then ["o3", "r1", "e|y",
+  "s", "m2", "entity", "risk", "Yellow", None, None, None, None, None, "yellow", "chars 30-36", "0.6", None]
 And the claim rows are ["a|c", "attribute", "decision", "Case thickness", "value", None, "2.5 cm", "2", "2", "2026-12-09T10:00:00Z",
-  "2026-12-09T10:00:01Z"] and ["e|y", "entity", "risk", "Yellow", None, None, "true", "1", "2", "2026-12-09T10:00:00Z",
-  "2026-12-09T10:00:00Z"], and the second claim_value row is ["a|c", "3 cm", "1", "2026-12-09T10:00:01Z", "2026-12-09T10:00:01Z"]
+  "2026-12-09T10:00:01Z", None] and ["e|y", "entity", "risk", "Yellow", None, None, "true", "1", "2", "2026-12-09T10:00:00Z",
+  "2026-12-09T10:00:00Z", None], and the claim_value rows are exactly ["a|c", "2.5 cm", "1", "2026-12-09T10:00:00Z",
+  "2026-12-09T10:00:00Z"], ["a|c", "3 cm", "1", "2026-12-09T10:00:01Z", "2026-12-09T10:00:01Z"] and
+  ["e|y", "Yellow", "1", "2026-12-09T10:00:00Z", "2026-12-09T10:00:00Z"]
 And the discrepancy rows are ["dd1", "value_conflict", "a|c", "open", "2.5 cm / 3 cm", "s", "Resolve.", "2026-12-09T11:00:00Z"]
   and ["dd2", "unstable", "e|y", "accepted", "true", "s", "Confirm.", None]
 And the discrepancy_observation rows are ["dd1", "o1"], ["dd1", "o2"] and ["dd2", "o3"]
 And the audit_event rows are [["e1", "2026-12-09T10:00:02Z", "x9", "closed", "rule:detector", "no longer observed", None, None]]
-And the open_discrepancy rows are exactly [["dd1", "value_conflict", "decision", "Case thickness", "value", None, "2.5 cm",
+And there are no claim_join rows, and the open_discrepancy rows are exactly [["dd1", "value_conflict", "decision", "Case thickness", "value", None, "2.5 cm",
   "2.5 cm / 3 cm", "2", "2", "Resolve.", "s [message m1]: \"2.5 cm\"\ns [chars 20-24]: \"3 cm\"", "2026-12-09T11:00:00Z"]]
 ```
