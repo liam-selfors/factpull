@@ -246,7 +246,10 @@ bad argument: <x>; usage: factpull build [--workspace DIR] [--force]
 `factpull: no table or conversation sources found` to stderr and return
 1. A model call that fails (`llm-client` `LlmError`) prints
 `factpull: model call failed (<category>): <message>` to stderr and
-returns 1.
+returns 1. A ledger that cannot be read (an exception
+whose class, or one of its base classes, is named `LedgerError` or
+`RegistryError`, raised by `conversation-pipeline`) prints `factpull:
+<message>` to stderr and returns 3, before any dmt command.
 
 ## Test fixtures
 

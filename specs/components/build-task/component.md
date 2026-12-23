@@ -65,3 +65,4 @@ None.
 - A DuckDB build stops and lists objects Factpull did not create; `--replace` drops them (D7, 2026-12-22).
 - A workspace of only tables resolves parties without a model call (2026-12-23).
 - Reading, profiling and the table entities' rows and provenance moved to table-ingest, unchanged in behavior (2026-12-23).
+- A ledger or claim registry that cannot be read stops the build with its message (2026-12-23).
