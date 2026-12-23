@@ -1,6 +1,6 @@
 # AC-HIST-008
 
-Covers: R-HIST-005 R-HIST-007
+Covers: R-HIST-007 R-HIST-005
 Kind: generated-test
 
 ```gherkin
