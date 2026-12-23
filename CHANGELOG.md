@@ -20,6 +20,17 @@ the tables it builds.
   quotes of each join, `observation` and `claim` have a `claim_id`
   column, and `factpull report` lists other wordings under a claim.
 
+- Each successful build records what changed in an append-only history
+  beside the database (D8): `factpull.history.duckdb`, or the schema
+  `factpull_history` on PostgreSQL, with when each version was recorded,
+  why, and when a source stated a claim. `factpull query --as-of WHEN`
+  queries the tables as they were, and `factpull query` attaches the
+  history as `history`. A history that cannot be read, or that a newer
+  Factpull wrote, stops the build before anything changes. History keeps
+  deleted data; `history = false` under `[output]` turns it off.
+- A build killed while writing claim IDs now numbers the interrupted
+  run again as a whole, so a claim named twice in one run keeps one ID.
+
 ### Fixed
 - `factpull build` with an unknown argument prints the usage line again
   (`factpull: bad argument: <x>; usage: factpull build [--workspace DIR]

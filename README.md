@@ -26,6 +26,7 @@ pip install --pre factpull  # or: brew install liam-selfors/factpull/factpull
 factpull init               # factpull.toml and a sources folder
 factpull build              # read, extract, model, deploy and load
 factpull query "select * from open_discrepancy"
+factpull query --as-of 2026-12-20 "select * from claim"   # the tables as they were then
 factpull discrepancies      # or --json for agents
 factpull resolve ID --value VALUE --note "why"
 factpull report             # decisions this week and open action items
@@ -49,6 +50,24 @@ CREATE VIEW big_deals AS
 ```
 
 A build that finds objects Factpull didn't create in its own file stops before changing anything and lists them. Move them to your file, or run `factpull build --replace` to drop them. With PostgreSQL, tables you add to the schema are left alone.
+
+### History
+
+Each successful build also records what changed in a history beside the database: `factpull.history.duckdb` next to `factpull.duckdb`, or the schema `factpull_history` on PostgreSQL. Every tracked table has a history table of the same name, one row per version, with `recorded_from` (when Factpull recorded it), `cause` (`initial`, `source`, `model`, `correction`, `config`, `upgrade` or `rebuild`) and, for claims, `valid_from` and `valid_to` (when a source first stated the value, not when it held in the world). `factpull query` attaches the history as `history`:
+
+```sql
+-- every value one claim has had, and why it changed
+SELECT recorded_from, recorded_to, cause, current_value
+FROM history.claim_periods WHERE claim_id = 'ea9b2d8811a1867c' ORDER BY recorded_from;
+-- what had been stated by 15:00 on 18 December, as Factpull knows it now
+SELECT * FROM history.claim_value_periods
+WHERE recorded_to IS NULL AND NOT deleted
+  AND valid_from <= TIMESTAMPTZ '2026-12-18 15:00' AND (valid_to IS NULL OR valid_to > TIMESTAMPTZ '2026-12-18 15:00');
+```
+
+`factpull query --as-of WHEN` runs a query against the tables as they were at that moment (a bare date means the end of that day, local time). Facts, observations and runs have no history of their own: the ledger keeps them.
+
+**History keeps deleted data.** A row removed from your sources stays in the history as an earlier version. Set `history = false` under `[output]` in `factpull.toml` to keep no history; deleting the history file starts a new one at the next build.
 
 Samples with their licenses are in `examples/`. `factpull eval`, run from a
 checkout, builds them several times and scores fact extraction and

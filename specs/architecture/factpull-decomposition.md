@@ -53,9 +53,10 @@ Components are a flat namespace; the layers below are for reading only.
 | model | `dmt-writer` | A LogicalModel into an output project: `models/factpull.yml`, `dmt_project.yml`, `profiles.yml`. | `fp-records` |
 | model | `dmt-runner` | Runs `dmt compile`, `plan`, `apply` and `test` in the output project; parses results (`D1`). | `fp-config` |
 | model | `record-loader` | Inserts entity rows and the provenance table into the target after `dmt apply`. | `fp-records`, `fp-config` |
+| model | `history-store` | Append-only history of the model's tables beside the current database (D8): durable row keys, a version per changed row with when it was recorded, when a source stated it and why; refuses an unreadable or newer history; the tables as of a moment. | — |
 | tasks | `scan-task` | `init` and `scan` verbs. | `fp-config`, `source-discovery` |
-| tasks | `build-task` | `build` verb: the whole pipeline, tables and conversations. | `fp-config`, `source-discovery`, `table-ingest`, `table-modeler`, `dmt-writer`, `dmt-runner`, `record-loader`, `conversation-pipeline`, `party-resolver` |
-| tasks | `query-task` | `query` verb. | `fp-config` |
+| tasks | `build-task` | `build` verb: the whole pipeline, tables and conversations. | `fp-config`, `source-discovery`, `table-ingest`, `table-modeler`, `dmt-writer`, `dmt-runner`, `record-loader`, `conversation-pipeline`, `party-resolver`, `fact-ledger`, `history-store` |
+| tasks | `query-task` | `query` verb, also as of a moment from the history. | `fp-config`, `history-store` |
 | tasks | `export-task` | `export` verb: ERD (Mermaid, DBML, PlantUML, dot, SVG) and dbt YAML from the built dmt project, through dmt's CLI. | `fp-config`, `dmt-runner` |
 | tasks | `discrepancy-task` | `discrepancies` and `resolve` verbs: discrepancies with evidence as text or JSON; decisions as ledger audit events. | `fp-config`, `fact-ledger` |
 | tasks | `report-task` | `report` and `review` verbs: decisions in a window of days and open action items, each with evidence and open discrepancies; claims stated with low confidence; `history`: every value an entity's claims have had, when and where. | `fp-config`, `fact-ledger` |
@@ -68,7 +69,7 @@ Components are a flat namespace; the layers below are for reading only.
   `specs/architecture/dependency-loading.md` states, and names that
   document with `Implements:` on its interface.
 - Only `llm-client` calls a model. Only `dmt-runner` starts `dmt`.
-- Only `database-reader`, `record-loader`, `query-task`,
+- Only `database-reader`, `record-loader`, `history-store`, `query-task`,
   `discrepancy-task`, `report-task` and `eval-task` open database
   connections.
 - Only task components and `factpull-cli` read `sys.argv`, write to
@@ -93,3 +94,4 @@ Components are a flat namespace; the layers below are for reading only.
 - Outputs and review (2026-12-21): `report-task` prints decisions and open action items for a week and lists claims stated with low confidence.
 - Evaluation (2026-12-21): `eval-task` scores Factpull against the answer keys in `examples/` (`examples/eval/cases.json`, `examples/eval/disagreement-key.json`).
 - Durable claim IDs (2026-12-23, D9): `claim-identity`; ledger-pipeline gives each observation its ID before matching; ledger-modeler adds `claim_join` and a value row per wording.
+- History (2026-12-23, D8): `history-store` keeps the model's tables' history beside the database; build records it, query reads it.
