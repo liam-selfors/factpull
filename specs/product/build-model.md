@@ -20,7 +20,7 @@ query and a model they can keep evolving with dmt.
 In scope: inferring the logical model; writing dmt model files,
 `dmt_project.yml` and `profiles.yml`; running `dmt compile`, `plan`,
 `apply` and `test`; loading records and the provenance table into the
-target; answering SQL queries against it; a report of the decisions
+target; answering SQL queries against it, also as it was at an earlier moment, from an append-only history kept beside it; a report of the decisions
 made in a week and the action items still open, with evidence and open
 discrepancies; a review list of low-confidence facts. Out of scope: transformations after load (dbt's job).
 
@@ -155,4 +155,20 @@ When the shape's first sources are built with "factpull build", a table public.m
 Then the first build and the second each exit 0, the second's stdout has a line starting
   "Emptied " and containing " to apply the new model: ", the rewritten table holds one row
   per data line of its rewritten source, with that line's values, and public.mine still holds (7)
+```
+
+### CS-MODEL-007
+Covers: P-BUILD-MODEL
+Kind: generated-test
+
+```gherkin
+Given a workspace with customers.csv (customer_id, city) holding the rows 1,Oslo and 2,Rome, the model provider "none",
+  the target "duckdb", and the real dmt command, found as in CS-MODEL-003, with no fake dmt
+When "factpull build" runs, then customers.csv's first row becomes 1,Bergen and its second row is removed, and
+  "factpull build" runs again
+Then both builds exit 0, and each prints a last line starting "History: "
+  And "factpull query 'select city from customers' --no-header" prints "Bergen"
+  And "factpull query 'select city from customers order by city' --no-header --as-of <a moment between the two
+  builds, as an ISO 8601 date and time with an offset>" prints "Oslo" and "Rome", one per line
+  And "factpull query 'select count(*) from history.customers_periods where deleted' --no-header" prints "1"
 ```

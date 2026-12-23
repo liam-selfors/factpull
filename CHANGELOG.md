@@ -28,8 +28,6 @@ the tables it builds.
   history as `history`. A history that cannot be read, or that a newer
   Factpull wrote, stops the build before anything changes. History keeps
   deleted data; `history = false` under `[output]` turns it off.
-- A build killed while writing claim IDs now numbers the interrupted
-  run again as a whole, so a claim named twice in one run keeps one ID.
 
 ### Fixed
 - `factpull build` with an unknown argument prints the usage line again
