@@ -58,7 +58,8 @@ type, pairing `entity_types[i]` with the `i`-th table; it has the
 entity's field names as `columns`, their types as `types`, and one row
 per table row: the table's cells in column order, preceded by the
 1-based row number as text when the table's profile has no
-`primary_key` (the model gave the entity a surrogate key). For each
+`primary_key` (the model gave the entity a surrogate key). When the profile has a `primary_key`, the batch's `rows` is the table's
+own `rows` list, not a copy, so a large table is held once. For each
 non-`None` cell there is one `ProvenanceRow`, made lazily: the batch's
 `provenance` is a generator that yields them in row order, then column
 order. Each has `entity` the entity name; `entity_key` the row's
