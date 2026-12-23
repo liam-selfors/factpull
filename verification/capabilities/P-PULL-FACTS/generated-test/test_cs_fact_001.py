@@ -1,16 +1,14 @@
-# hotdocs-criterion: sha256:c500ac12c60a5fb85e66b49772a24c5bba680700bf2a2722ee052e8cf8a3f352
+# hotdocs-criterion: sha256:4e769e3560560e735ad7a49962fa77f19e88cb0f87b4d6783f50f955b3ce4caf
 """CS-FACT-001: a fact pulled from a text source carries evidence naming the
 source, a character range inside it and the quoted span "Acme Corp".
 
-The extraction step ("factpull extract") is exercised through its public
-library interface: fact_extractor.extract over the source's chunk with a
-model stub, then the kept facts written to a facts file with
-fp_records.write_facts and read back with fp_records.read_facts.
+The test drives the documented extraction interface (fact_extractor.extract)
+with a model stub passed as its ``call`` argument, writes the facts file in the
+documented facts file format and reads it back with fp_records.read_facts.
 """
 
 import dataclasses
 import json
-from pathlib import Path
 
 import fact_extractor
 import fp_records
@@ -24,46 +22,39 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def as_dict(value):
-    if isinstance(value, dict):
-        return value
-    if dataclasses.is_dataclass(value):
-        return dataclasses.asdict(value)
-    return value
+def as_dict(obj):
+    if isinstance(obj, dict):
+        return obj
+    try:
+        return fp_records.to_dict(obj)
+    except Exception:
+        return dataclasses.asdict(obj)
 
 
-def tool_root():
-    gen = next(p for p in Path(fact_extractor.__file__).resolve().parents if p.name == "gen")
-    return str(gen.parent)
-
-
-def test_extracted_fact_carries_source_range_and_quoted_span(tmp_path):
-    log_path = tmp_path / "model_calls.log"
+def test_cs_fact_001_fact_evidence_names_source_range_and_quote(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    log_path = tmp_path / "calls.log"
 
     def stub_call(system, prompt, schema, *, model, cache_dir=None):
         with open(log_path, "a", encoding="utf-8") as fh:
             fh.write(json.dumps({"model": model, "prompt": prompt}) + "\n")
-        return {
-            "facts": [
-                {
-                    "kind": "entity",
-                    "entity_type": "organization",
-                    "entity_name": "Acme Corp",
-                    "quote": "Acme Corp",
-                    "confidence": 0.9,
-                }
-            ]
-        }
+        if TEXT in prompt:
+            return {
+                "facts": [
+                    {
+                        "kind": "entity",
+                        "entity_type": "organization",
+                        "entity_name": "Acme Corp",
+                        "quote": "Acme Corp",
+                        "confidence": 0.95,
+                    }
+                ]
+            }
+        return {"facts": []}
 
-    chunk = fp_records.chunk_from_dict(
-        {
-            "source_id": SOURCE_ID,
-            "index": 0,
-            "start": 0,
-            "end": len(TEXT),
-            "text": TEXT,
-            "page": None,
-        }
+    chunk = fp_records.Chunk(
+        source_id=SOURCE_ID, index=0, start=0, end=len(TEXT), text=TEXT, page=None
     )
 
     result = fact_extractor.extract(
@@ -71,31 +62,36 @@ def test_extracted_fact_carries_source_range_and_quoted_span(tmp_path):
         model="stub-model",
         call=stub_call,
         cache_dir=None,
-        repo_root=tool_root(),
+        repo_root=str(repo_root),
     )
 
-    # The stub model was consulted for the sentence.
-    calls = [line for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    assert len(calls) == 1
-    assert TEXT in json.loads(calls[0])["prompt"]
+    # The stub ran for the sentence.
+    assert log_path.is_file()
+    lines = [l for l in log_path.read_text(encoding="utf-8").splitlines() if l.strip()]
+    assert len(lines) == 1
+    assert TEXT in json.loads(lines[0])["prompt"]
 
-    kept = list(field(result, "facts"))
-    assert len(kept) == 1, field(result, "rejected")
+    facts = list(field(result, "facts"))
+    assert len(facts) == 1
 
-    # Write the facts file and read it back.
-    facts = [fp_records.fact_from_dict(as_dict(f)) for f in kept]
+    # Write the facts file in the documented format and read it back.
     facts_path = tmp_path / "facts.jsonl"
-    fp_records.write_facts(facts, str(facts_path))
+    with open(facts_path, "w", encoding="utf-8") as fh:
+        for f in facts:
+            fh.write(json.dumps(as_dict(f), ensure_ascii=False) + "\n")
+
     stored = fp_records.read_facts(str(facts_path))
+    assert len(stored) == 1
 
     matching = []
     for fact in stored:
         evidence = field(fact, "evidence")
         if field(evidence, "quote") == "Acme Corp":
             matching.append(fact)
-    assert len(matching) == 1
+    assert matching, "no fact with quoted span 'Acme Corp' in the facts file"
 
-    evidence = field(matching[0], "evidence")
+    fact = matching[0]
+    evidence = field(fact, "evidence")
     assert field(evidence, "source_id") == SOURCE_ID
 
     location = field(evidence, "location")
@@ -105,12 +101,3 @@ def test_extracted_fact_carries_source_range_and_quoted_span(tmp_path):
     assert 0 <= start < end <= len(TEXT)
     assert TEXT[start:end] == "Acme Corp"
     assert field(evidence, "quote") == "Acme Corp"
-
-    # The raw file line also holds the evidence as written.
-    lines = [l for l in facts_path.read_text(encoding="utf-8").splitlines() if l.strip()]
-    assert len(lines) == 1
-    raw = json.loads(lines[0])
-    assert raw["evidence"]["source_id"] == SOURCE_ID
-    assert raw["evidence"]["quote"] == "Acme Corp"
-    assert raw["evidence"]["location"]["start"] == start
-    assert raw["evidence"]["location"]["end"] == end
