@@ -5,10 +5,13 @@ All notable changes to Factpull are listed here. Factpull follows
 alpha (`0.1.0aN`), any release may change commands, `factpull.toml` or
 the tables it builds.
 
-## Unreleased
+## 0.1.0a5 (2026-12-23)
 
 ### Changed
 - Requires biform-dmt 0.1.0a10.
+- `factpull --version` reads the version from a checkout's
+  `pyproject.toml`, else from the installed distribution, instead of a
+  version written into the code (D10), so a release changes no component.
 
 ### Fixed
 - A DuckDB build keeps dmt's apply history (`dmt_audit`) across builds
