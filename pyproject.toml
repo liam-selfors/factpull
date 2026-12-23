@@ -33,14 +33,14 @@ dependencies = [
   "pypdf>=5",
   "python-docx>=1.1",
   "beautifulsoup4>=4.12",
-  "biform-dmt[postgres]==0.1.0a7",
+  "biform-dmt[postgres]==0.1.0a10",
 ]
 
 [project.optional-dependencies]
 postgres = ["psycopg[binary]>=3.2"]
 # faster-whisper 1.2.1 passes av.open(metadata_errors=...), which PyAV 19 removed.
 audio = ["faster-whisper>=1.1", "av<19"]
-dev = ["hotdocs>=0.1.0a4"]
+dev = ["hotdocs>=0.1.0a5"]
 
 [project.urls]
 Homepage = "https://biformlabs.ai/lab/factpull/"
