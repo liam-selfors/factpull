@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:b72f49b02b2c82b269753436d6c8eb37204b90b1b32df13c2bedcd8ba362ae49
+# hotdocs-criterion: sha256:39e675617a2113046da0bdfe8307056e1b5c4b1836a367a3389516512bc9203a
 import types
 
 import ledger_modeler
@@ -9,87 +9,81 @@ def field(value, name):
 
 
 S = "string"
-B = "bigint"
-T = "timestamp_tz"
+TS = "timestamp_tz"
+BI = "bigint"
+
+
+def _f(names, typ, nullable):
+    return [(n, typ, nullable) for n in names]
+
 
 EXPECTED_FIELDS = {
-    "observation": [
-        ("observation_id", S, False),
-        ("run_id", S, False),
-        ("claim_key", S, False),
-        ("source_id", S, False),
-        ("message_id", S, True),
-        ("kind", S, False),
-        ("entity_type", S, False),
-        ("entity_name", S, False),
-        ("attribute", S, True),
-        ("value", S, True),
-        ("relation", S, True),
-        ("target_type", S, True),
-        ("target_name", S, True),
-        ("quote", S, False),
-        ("location", S, False),
-        ("confidence", "decimal(4,3)", False),
-    ],
-    "claim": [
-        ("claim_key", S, False),
-        ("kind", S, False),
-        ("entity_type", S, False),
-        ("entity_name", S, False),
-        ("subject", S, True),
-        ("target_name", S, True),
-        ("current_value", S, True),
-        ("support", B, False),
-        ("runs", B, False),
-        ("first_seen", T, False),
-        ("last_seen", T, False),
-    ],
-    "claim_value": [
-        ("claim_key", S, False),
-        ("value", S, False),
-        ("observations", B, False),
-        ("first_seen", T, False),
-        ("last_seen", T, False),
-    ],
-    "discrepancy": [
-        ("discrepancy_id", S, False),
-        ("kind", S, False),
-        ("claim_key", S, False),
-        ("status", S, False),
-        ("observed_values", S, False),
-        ("source_ids", S, False),
-        ("suggested_check", S, False),
-        ("opened_at", T, True),
-    ],
-    "discrepancy_observation": [
-        ("discrepancy_id", S, False),
-        ("observation_id", S, False),
-    ],
-    "audit_event": [
-        ("event_id", S, False),
-        ("occurred_at", T, False),
-        ("discrepancy_id", S, False),
-        ("action", S, False),
-        ("actor", S, False),
-        ("note", S, True),
-        ("value", S, True),
-        ("fingerprint", S, True),
-    ],
-    "open_discrepancy": [
-        ("discrepancy_id", S, False),
-        ("kind", S, False),
-        ("entity_type", S, False),
-        ("entity_name", S, False),
-        ("subject", S, True),
-        ("target_name", S, True),
-        ("current_value", S, True),
-        ("observed_values", S, False),
-        ("support", B, False),
-        ("runs", B, False),
-        ("suggested_check", S, False),
-        ("evidence", S, False),
-        ("opened_at", T, True),
-    ],
+    "observation": (
+        _f(["observation_id", "run_id", "claim_key", "source_id"], S, False)
+        + _f(["message_id"], S, True)
+        + _f(["kind", "entity_type", "entity_name"], S, False)
+        + _f(["attribute", "value", "relation", "target_type", "target_name"], S, True)
+        + _f(["quote", "location"], S, False)
+        + _f(["confidence"], "decimal(4,3)", False)
+        + _f(["claim_id"], S, True)
+    ),
+    "claim": (
+        _f(["claim_key", "kind", "entity_type", "entity_name"], S, False)
+        + _f(["subject", "target_name", "current_value"], S, True)
+        + _f(["support", "runs"], BI, False)
+        + _f(["first_seen", "last_seen"], TS, False)
+        + _f(["claim_id"], S, True)
+    ),
+    "claim_value": (
+        _f(["claim_key", "value"], S, False)
+        + _f(["observations"], BI, False)
+        + _f(["first_seen", "last_seen"], TS, False)
+    ),
+    "discrepancy": (
+        _f(
+            [
+                "discrepancy_id",
+                "kind",
+                "claim_key",
+                "status",
+                "observed_values",
+                "source_ids",
+                "suggested_check",
+            ],
+            S,
+            False,
+        )
+        + _f(["opened_at"], TS, True)
+    ),
+    "discrepancy_observation": _f(["discrepancy_id", "observation_id"], S, False),
+    "audit_event": (
+        _f(["event_id"], S, False)
+        + _f(["occurred_at"], TS, False)
+        + _f(["discrepancy_id", "action", "actor"], S, False)
+        + _f(["note", "value", "fingerprint"], S, True)
+    ),
+    "open_discrepancy": (
+        _f(["discrepancy_id", "kind", "entity_type", "entity_name"], S, False)
+        + _f(["subject", "target_name", "current_value"], S, True)
+        + _f(["observed_values"], S, False)
+        + _f(["support", "runs"], BI, False)
+        + _f(["suggested_check", "evidence"], S, False)
+        + _f(["opened_at"], TS, True)
+    ),
+    "claim_join": _f(
+        [
+            "observation_id",
+            "matched_observation_id",
+            "claim_id",
+            "claim_key",
+            "wording",
+            "matched_wording",
+            "quote",
+            "matched_quote",
+        ],
+        S,
+        False,
+    ),
 }
 
 EXPECTED_KEYS = {
@@ -98,9 +92,10 @@ EXPECTED_KEYS = {
     "discrepancy": ["discrepancy_id"],
     "audit_event": ["event_id"],
     "open_discrepancy": ["discrepancy_id"],
+    "claim_join": ["observation_id"],
 }
 
-DISCREPANCY_KINDS = [
+EXPECTED_KIND_VALUES = [
     "unstable",
     "value_conflict",
     "superseded",
@@ -115,14 +110,11 @@ def _model(tmp_path):
     ledger = types.SimpleNamespace(runs=[], observations=[], events=[])
     detection = types.SimpleNamespace(claims=[], values=[], discrepancies=[])
     result = ledger_modeler.model_ledger(ledger, detection, repo_root=str(tmp_path))
-    model, _batches = result
-    entities = {}
-    for et in field(model, "entity_types"):
-        entities[field(et, "name")] = et
-    return entities
+    model = result[0]
+    return {field(e, "name"): e for e in field(model, "entity_types")}
 
 
-def test_fields_per_entity_type(tmp_path):
+def test_fields_of_each_entity_type(tmp_path):
     entities = _model(tmp_path)
     for name, expected in EXPECTED_FIELDS.items():
         assert name in entities, name
@@ -135,19 +127,20 @@ def test_fields_per_entity_type(tmp_path):
 
 def test_primary_keys(tmp_path):
     entities = _model(tmp_path)
-    for name, expected in EXPECTED_KEYS.items():
-        assert list(field(entities[name], "primary_key")) == expected, name
+    for name, key in EXPECTED_KEYS.items():
+        assert list(field(entities[name], "primary_key")) == key, name
 
 
-def test_accepted_values(tmp_path):
+def test_only_discrepancy_kind_and_status_have_accepted_values(tmp_path):
     entities = _model(tmp_path)
     with_values = []
-    for name, et in entities.items():
-        for f in field(et, "fields"):
+    for ename, entity in entities.items():
+        for f in field(entity, "fields"):
             av = field(f, "accepted_values")
-            if av is not None:
-                with_values.append((name, field(f, "name")))
+            if av:
+                with_values.append((ename, field(f, "name")))
     assert sorted(with_values) == [("discrepancy", "kind"), ("discrepancy", "status")]
-    disc_fields = {field(f, "name"): f for f in field(entities["discrepancy"], "fields")}
-    assert list(field(disc_fields["kind"], "accepted_values")) == DISCREPANCY_KINDS
-    assert field(disc_fields["status"], "accepted_values")
+    kind = next(
+        f for f in field(entities["discrepancy"], "fields") if field(f, "name") == "kind"
+    )
+    assert list(field(kind, "accepted_values")) == EXPECTED_KIND_VALUES
