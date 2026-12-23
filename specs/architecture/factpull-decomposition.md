@@ -46,13 +46,14 @@ Components are a flat namespace; the layers below are for reading only.
 | ledger | `party-resolver` | People and companies across participants, fact entities and table rows: by email, by name keys, then a model call; `party` and `party_member` tables. | `fp-records`, `record-loader`, `llm-client` |
 | ledger | `cross-checker` | Pairs conversation claims with table rows about the same thing and has a model judge agreement; findings become `cross_source` discrepancies. | `llm-client` |
 | ledger | `ledger-pipeline` | Records a build's passes, matches claims, resolves parties, checks tables, detects, appends audit events, models the ledger. | `fact-ledger`, `claim-matcher`, `discrepancy-detector`, `ledger-modeler`, `party-resolver`, `cross-checker` |
+| model | `table-ingest` | A build's table, tree and log sources read into tables, profiled with unique names and related; the table entities' rows with lazy provenance. | `fp-records`, `tabular-reader`, `tree-reader`, `tree-flattener`, `log-reader`, `table-profiler`, `record-loader` |
 | model | `table-modeler` | Table profiles and inclusions into a LogicalModel, deterministically: one entity type per table, surrogate keys where none is found. | `fp-records`, `table-profiler` |
 | model | `schema-inferer` | Profiles and resolved facts into a LogicalModel; merges entity types across sources; repairs from dmt compile errors. | `fp-records`, `table-profiler`, `llm-client` |
 | model | `dmt-writer` | A LogicalModel into an output project: `models/factpull.yml`, `dmt_project.yml`, `profiles.yml`. | `fp-records` |
 | model | `dmt-runner` | Runs `dmt compile`, `plan`, `apply` and `test` in the output project; parses results (`D1`). | `fp-config` |
 | model | `record-loader` | Inserts entity rows and the provenance table into the target after `dmt apply`. | `fp-records`, `fp-config` |
 | tasks | `scan-task` | `init` and `scan` verbs. | `fp-config`, `source-discovery` |
-| tasks | `build-task` | `build` verb: the whole pipeline, tables and conversations. | `fp-config`, `source-discovery`, `tabular-reader`, `tree-reader`, `tree-flattener`, `log-reader`, `table-profiler`, `table-modeler`, `dmt-writer`, `dmt-runner`, `record-loader`, `conversation-pipeline` |
+| tasks | `build-task` | `build` verb: the whole pipeline, tables and conversations. | `fp-config`, `source-discovery`, `table-ingest`, `table-modeler`, `dmt-writer`, `dmt-runner`, `record-loader`, `conversation-pipeline`, `party-resolver` |
 | tasks | `query-task` | `query` verb. | `fp-config` |
 | tasks | `export-task` | `export` verb: ERD (Mermaid, DBML, PlantUML, dot, SVG) and dbt YAML from the built dmt project, through dmt's CLI. | `fp-config`, `dmt-runner` |
 | tasks | `discrepancy-task` | `discrepancies` and `resolve` verbs: discrepancies with evidence as text or JSON; decisions as ledger audit events. | `fp-config`, `fact-ledger` |

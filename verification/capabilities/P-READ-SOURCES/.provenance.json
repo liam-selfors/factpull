@@ -17,7 +17,7 @@
       ]
     }
   },
-  "content_hash": "sha256:6bc7a9f70f165e1a17477c682ca5a8e319387b93739fc732c5d967ca9def48dd",
+  "content_hash": "sha256:44db6266360799edbe1f75568631cd6faa33f92e4935f1186a011a9d52e272d2",
   "environment": {
     "lockfile_sha256": null,
     "versions": {
@@ -78,6 +78,7 @@
     "comp-log-reader",
     "comp-scan-task",
     "comp-source-discovery",
+    "comp-table-ingest",
     "comp-table-profiler",
     "comp-tabular-reader",
     "comp-transcript-reader",

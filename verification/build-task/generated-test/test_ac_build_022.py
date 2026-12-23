@@ -1,80 +1,72 @@
-# hotdocs-criterion: sha256:31c98f7abac1c67dd2f4c399a9841cafca76ef843ab72bf144d2a66e09719e1e
+# hotdocs-criterion: sha256:14a7978982bc1f67854c3aaa8bc323771c5bcf645da93e2ae826c530f4f60744
 import json
 import os
 import stat
 import sys
+from pathlib import Path
 
 import duckdb
 
 import build_task
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
+def _repo_root():
+    gen = next(p for p in Path(build_task.__file__).resolve().parents if p.name == "gen")
+    return str(gen.parent)
 
 
-def _make_executable(path):
-    os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+def _write_executable(path, text):
+    path.write_text(text, encoding="utf-8")
+    mode = os.stat(str(path)).st_mode
+    os.chmod(str(path), mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
 
-def _write_fake_dmt(tmp_path):
-    log_path = tmp_path / "dmt.log"
-    template = tmp_path / "template.duckdb"
-    script = tmp_path / "fake_dmt.py"
-    src = (
-        "#!" + sys.executable + "\n"
-        "import os\n"
-        "import shutil\n"
-        "import sys\n"
-        "LOG = " + repr(str(log_path)) + "\n"
-        "TEMPLATE = " + repr(str(template)) + "\n"
-        "cmd = sys.argv[1] if len(sys.argv) > 1 else ''\n"
-        "with open(LOG, 'a') as f:\n"
-        "    f.write(cmd + '\\n')\n"
-        "if cmd == 'apply' and os.path.exists(TEMPLATE):\n"
-        "    target = None\n"
-        "    with open('profiles.yml') as f:\n"
-        "        for line in f:\n"
-        "            s = line.strip()\n"
-        "            if s.startswith('path:'):\n"
-        "                v = s[len('path:'):].strip()\n"
-        "                if len(v) >= 2 and v[0] == v[-1] and v[0] in ('\"', \"'\"):\n"
-        "                    v = v[1:-1]\n"
-        "                target = v\n"
-        "                break\n"
-        "    if target:\n"
-        "        shutil.copyfile(TEMPLATE, target)\n"
-        "if cmd == 'plan':\n"
-        "    os.makedirs('target', exist_ok=True)\n"
-        "    with open(os.path.join('target', 'plan.json'), 'w') as f:\n"
-        "        f.write('{\"steps\": []}')\n"
-        "if cmd == 'test':\n"
-        "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
-        "sys.exit(0)\n"
-    )
-    script.write_text(src)
-    _make_executable(script)
-    return script
+def _fake_dmt_source(log_path, template_path):
+    lines = [
+        "#!" + sys.executable,
+        "import os",
+        "import shutil",
+        "import sys",
+        "LOG = " + repr(str(log_path)),
+        "TEMPLATE = " + repr(str(template_path)),
+        "cmd = sys.argv[1] if len(sys.argv) > 1 else ''",
+        "with open(LOG, 'a', encoding='utf-8') as f:",
+        "    f.write(cmd + '\\n')",
+        "if cmd == 'apply' and os.path.exists(TEMPLATE):",
+        "    target = None",
+        "    with open('profiles.yml', encoding='utf-8') as f:",
+        "        for line in f:",
+        "            s = line.strip()",
+        "            if s.startswith('path:'):",
+        "                target = s[len('path:'):].strip()",
+        "                if len(target) >= 2 and target[0] == target[-1] and target[0] in ('\"', \"'\"):",
+        "                    target = target[1:-1]",
+        "                break",
+        "    if target:",
+        "        shutil.copyfile(TEMPLATE, target)",
+        "if cmd == 'test':",
+        "    print('Tests: 1 passed, 0 failed, 0 errored')",
+        "sys.exit(0)",
+        "",
+    ]
+    return "\n".join(lines)
 
 
-def _write_fake_claude(tmp_path):
-    log_path = tmp_path / "claude.log"
-    script = tmp_path / "fake_claude.py"
-    src = (
-        "#!" + sys.executable + "\n"
-        "import sys\n"
-        "LOG = " + repr(str(log_path)) + "\n"
-        "with open(LOG, 'a') as f:\n"
-        "    f.write('called\\n')\n"
-        "sys.exit(1)\n"
-    )
-    script.write_text(src)
-    _make_executable(script)
-    return script, log_path
+def _fake_claude_source(log_path):
+    lines = [
+        "#!" + sys.executable,
+        "import sys",
+        "LOG = " + repr(str(log_path)),
+        "with open(LOG, 'a', encoding='utf-8') as f:",
+        "    f.write('called\\n')",
+        "sys.exit(1)",
+        "",
+    ]
+    return "\n".join(lines)
 
 
-def _make_template(tmp_path):
-    con = duckdb.connect(str(tmp_path / "template.duckdb"))
+def _make_template(path):
+    con = duckdb.connect(str(path))
     try:
         con.execute("CREATE TABLE main.people (id INTEGER, name VARCHAR)")
         con.execute("CREATE TABLE main.firms (firm_id INTEGER, company VARCHAR)")
@@ -86,55 +78,63 @@ def _make_template(tmp_path):
             "CREATE TABLE main.party_member (member_kind VARCHAR, member_ref VARCHAR, "
             "party_id VARCHAR, source_id VARCHAR, name VARCHAR, email VARCHAR)"
         )
+        con.execute("CHECKPOINT")
     finally:
         con.close()
 
 
-def test_ac_build_022_tables_only_build_resolves_parties_without_model(tmp_path, monkeypatch):
-    w = tmp_path / "ws"
-    w.mkdir()
+def test_ac_build_022_tables_only_build_resolves_parties_without_model(tmp_path, monkeypatch, capsys):
+    w = tmp_path / "w"
+    sources = w / "sources"
+    sources.mkdir(parents=True)
     duckdb_path = tmp_path / "out.duckdb"
     (w / "factpull.toml").write_text(
-        "[output]\nduckdb_path = " + json.dumps(str(duckdb_path)) + "\n"
+        "[output]\nduckdb_path = " + json.dumps(str(duckdb_path)) + "\n",
+        encoding="utf-8",
     )
-    sources = w / "sources"
-    sources.mkdir()
-    (sources / "people.csv").write_text("id,name\n1,Ada\n2,Bo\n3,Jon Smith\n4,John Smith\n")
+    (sources / "people.csv").write_text(
+        "id,name\n1,Ada\n2,Bo\n3,Jon Smith\n4,John Smith\n", encoding="utf-8"
+    )
     (sources / "firms.csv").write_text(
-        "firm_id,company\n1,ACME Corporation\n2,Acme Corp\n3,Globex Ltd\n"
+        "firm_id,company\n1,ACME Corporation\n2,Acme Corp\n3,Globex Ltd\n", encoding="utf-8"
     )
 
-    dmt = _write_fake_dmt(tmp_path)
-    claude, claude_log = _write_fake_claude(tmp_path)
-    _make_template(tmp_path)
+    template = tmp_path / "template.duckdb"
+    _make_template(template)
+
+    dmt_log = tmp_path / "dmt.log"
+    dmt = tmp_path / "fake_dmt"
+    _write_executable(dmt, _fake_dmt_source(dmt_log, template))
+
+    claude_log = tmp_path / "claude.log"
+    claude = tmp_path / "fake_claude"
+    _write_executable(claude, _fake_claude_source(claude_log))
 
     monkeypatch.setenv("FACTPULL_DMT", str(dmt))
     monkeypatch.setenv("FACTPULL_CLAUDE", str(claude))
-    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
 
-    rc = build_task.main(["build", "--workspace", str(w)])
+    code = build_task.main(["build", "--workspace", str(w)], repo_root=_repo_root())
+    captured = capsys.readouterr()
 
-    assert rc == 0
+    assert code == 0, captured.out + captured.err
     assert not claude_log.exists()
 
     con = duckdb.connect(str(duckdb_path), read_only=True)
     try:
         org_rows = con.execute(
-            "SELECT members FROM main.party WHERE kind = 'organization' AND members = 2"
+            "SELECT party_id, members FROM main.party WHERE kind = 'organization' AND members = 2"
         ).fetchall()
-        assert len(org_rows) == 1
-        assert int(org_rows[0][0]) == 2
-
-        rows = con.execute(
-            "SELECT name, party_id FROM main.party_member "
-            "WHERE name IN ('Jon Smith', 'John Smith')"
+        smith_parties = con.execute(
+            "SELECT name, party_id FROM main.party_member WHERE name IN ('Jon Smith', 'John Smith')"
         ).fetchall()
     finally:
         con.close()
 
-    by_name = {}
-    for name, party_id in rows:
-        by_name.setdefault(name, set()).add(party_id)
-    assert "Jon Smith" in by_name
-    assert "John Smith" in by_name
-    assert by_name["Jon Smith"].isdisjoint(by_name["John Smith"])
+    assert len(org_rows) == 1
+    names = {row[0] for row in smith_parties}
+    assert names == {"Jon Smith", "John Smith"}
+    jon = {row[1] for row in smith_parties if row[0] == "Jon Smith"}
+    john = {row[1] for row in smith_parties if row[0] == "John Smith"}
+    assert len(jon) == 1 and len(john) == 1
+    assert jon.isdisjoint(john)

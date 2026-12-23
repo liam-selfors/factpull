@@ -5,6 +5,13 @@ All notable changes to Factpull are listed here. Factpull follows
 alpha (`0.1.0aN`), any release may change commands, `factpull.toml` or
 the tables it builds.
 
+## Unreleased
+
+### Fixed
+- `factpull build` with an unknown argument prints the usage line again
+  (`factpull: bad argument: <x>; usage: factpull build [--workspace DIR]
+  [--force] [--replace]`); 0.1.0a5 printed only the first part.
+
 ## 0.1.0a5 (2026-12-23)
 
 ### Changed

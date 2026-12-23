@@ -1,0 +1,82 @@
+# Library
+
+Implements: `specs/architecture/dependency-loading.md`
+
+One module file, `table_ingest.py`.
+
+```
+read_tables(sources: list[Source], *, repo_root: str = ".") -> TableSet
+table_batches(entity_types: list[EntityType], tables: TableSet, *, repo_root: str = ".") -> list[RowBatch]
+READ_ERRORS: tuple[type, ...]
+class TableSet
+```
+
+`Source` and `EntityType` are `fp-records`'; `TableProfile` and
+`Inclusion` are `table-profiler`'s; `RowBatch` and `ProvenanceRow` are
+`record-loader`'s; all reached through dependency loading with
+`repo_root`. `READ_ERRORS` is `(TableReadError, TreeReadError,
+LogReadError)`, the classes of `tabular-reader`, `tree-reader` and
+`log-reader`, which `read_tables` lets propagate unchanged.
+
+`TableSet` is a dataclass with fields `profiles: list[TableProfile]`,
+`inclusions: list[Inclusion]`, `tables: list[dict]` and `where: list`.
+Index `i` of each list is the `i`-th table in *table order*. `tables[i]`
+is `{"source_id", "entity", "columns", "rows"}`: the table's source id,
+its profile's name, and its column names and rows as read. `where[i]` is
+a function `(row index, column index, cell) -> (location, quote)` for
+the table, used by `table_batches`.
+
+## Reading
+
+`read_tables` reads `sources` (each of kind `table`, `tree` or `log`) in
+`source_id` order, a source's tables in the order its reader returns
+them; this is the table order.
+
+- `table`: `tabular-reader` `read_table(path)` for `.csv` and `.tsv`;
+  for `.xlsx` (the file name's last extension, compared
+  case-insensitively), `read_table(path, sheet)` for each name of
+  `list_sheets(path)`.
+- `tree`: `tree-flattener` `flatten(tree-reader read_tree(path), <file
+  name without its last extension>)`; each `FlatTable` is a table with
+  its `name`, `columns` and `rows`.
+- `log`: `tree-flattener` `flatten(log-reader read_log(path).records,
+  <file name without its last extension>)`, the same way.
+
+Then `table-profiler` `profile_table(table.name, source_id,
+table.columns, table.rows)` per table, in table order. When a profile's
+name repeats an earlier one, `_2`, `_3`, … is appended to the profile's
+own name and the result passed through `table-profiler`
+`shorten_name`, until it is unique. `inclusions` is
+`find_relationships(profiles, rows_by_table)` with each table's rows
+under its profile's name. With no source, the result is empty and
+nothing is read or called.
+
+## Rows and provenance
+
+`table_batches(entity_types, tables)` returns one `RowBatch` per entity
+type, pairing `entity_types[i]` with the `i`-th table; it has the
+entity's field names as `columns`, their types as `types`, and one row
+per table row: the table's cells in column order, preceded by the
+1-based row number as text when the table's profile has no
+`primary_key` (the model gave the entity a surrogate key). When the profile has a `primary_key`, the batch's `rows` is the table's
+own `rows` list, not a copy, so a large table is held once. For each
+non-`None` cell there is one `ProvenanceRow`, made lazily: the batch's
+`provenance` is a generator that yields them in row order, then column
+order. Each has `entity` the entity name; `entity_key` the row's
+values of the entity type's `primary_key` fields joined by `|`; `field` the cell's field name (a
+surrogate key comes first, so cell `c` is field `c + 1` then);
+`source_id` the table's; `confidence` `1.0`; and `location` and `quote`
+from `where`:
+
+- delimited text: `line <n>, column <source_name>`; Excel:
+  `row <n>, column <source_name> of sheet <sheet>`; `<n>` the row's entry
+  in the table's `lines` (the file's own line or worksheet row, so skipped
+  blank lines do not shift it); `quote` the cell text.
+- a tree table: `pointer <p>`, `<p>` the cell's pointer in the
+  `FlatTable` (`pointer /data/0/items/1/sku`), or `document root` when
+  that pointer is the empty string; `quote` the cell text.
+- the first table of a log source: `line <n>, field <source_name>`, `<n>`
+  the row's `log_line` cell, and `quote` row `i`'s entry in the
+  `LogRead`'s `written` under the column's name when it has one, else
+  the cell text (`30/Mar/2001:09:19:58 -0600` for a `time` cell
+  `2001-03-30T09:19:58-06:00`); its other tables are tree tables.
