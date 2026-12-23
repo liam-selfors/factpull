@@ -1,10 +1,10 @@
 {
-  "spec_bundle_hash": "sha256:5d0dab8a6bff2257fcfe54fd64916c8b66b6b0c53cccc8075d6aea1e41191547",
+  "spec_bundle_hash": "sha256:0c077ea1cdfb2086229209bfed4dc8f2f22cb5df236e3416d7f24f2a2e79a771",
   "spec_bundle_parts": {
-    "spec": "sha256:ca0f607e49a8a2653f06d5aab80731e31f9a0e2bcea6c3a9ed2d6be4399023fa",
+    "spec": "sha256:d682563862d24208ec9b7e20bbe283720c5e3b462d89dd21f03742ff847f7c84",
     "dependency_code": "sha256:5214cafbcfb46bbeb23ec61d87e2d4d88357165f8d6f24ea35b25f54bf78a2f0"
   },
-  "model_pin": "claude-cli:claude-fable-5-2",
+  "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
   "retry_feedback": null,
   "generation": {
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 3,
+  "attempts": 1,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T03:01:01Z",
-  "verification_run_id": "conv-chunker-attempt-3",
+  "generated_at": "2026-12-23T20:08:12Z",
+  "verification_run_id": "conv-chunker-attempt-1",
   "verification_report": {
     "component_id": "comp-conv-chunker",
     "criteria": [
@@ -58,23 +58,34 @@
         "covers": "R-CCH-003",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-CCH-004",
+        "covers": "R-CCH-004",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-CCH-005",
+        "covers": "R-CCH-004",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
       "R-CCH-001": "pass",
       "R-CCH-002": "pass",
-      "R-CCH-003": "pass"
+      "R-CCH-003": "pass",
+      "R-CCH-004": "pass"
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.95,
+    "mutation_score": 1.0,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 20,
-    "mutation_killed": 19,
-    "mutation_survivors": [
-      "conv_chunker.py:37: existing_file and os.path.realpath(existing_file) == os.path.realpath(path) -> existing_file or os.path.realpath(existing_file) == os.path.realpath(path)"
-    ],
+    "mutation_mutants": 31,
+    "mutation_killed": 31,
+    "mutation_survivors": [],
     "assets": [
       {
         "kind": "python",
@@ -170,7 +181,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 133
+        "line": 132
       }
     ],
     "digests": [
@@ -237,9 +248,11 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/conv-chunker/conv_chunker.py": "sha256:2a0552d1285d8faf0fce56096fb8490f28968fffed06225b8c80132acc8c0056",
-    "verification/conv-chunker/generated-test/test_ac_cch_001.py": "sha256:448f08e9b69fa534b81a0aa6a35db1fbc1b3f5b131867d32bd4419b99cb1d88f",
-    "verification/conv-chunker/generated-test/test_ac_cch_002.py": "sha256:ec654521c720655f5f94732bea7009ab108f2902adb21be688c229b6c81cd624",
-    "verification/conv-chunker/generated-test/test_ac_cch_003.py": "sha256:6efd459b3d43d74fd1dc4755c6fb460b11942101ca0089fa90ca23e887573494"
+    "gen/conv-chunker/conv_chunker.py": "sha256:e5bd512be85f5a40c5893e96ddf132f9b23f2c5cd6c3b4963dd207f0914e8fe1",
+    "verification/conv-chunker/generated-test/test_ac_cch_001.py": "sha256:fa67182d202805e4ede4f65e23406ddc7965e88c28098adf88dfa5de5be3d336",
+    "verification/conv-chunker/generated-test/test_ac_cch_002.py": "sha256:5540f6874232039dd254a3a8de82fc1f7b88a880fc55b175d255204d17f35e63",
+    "verification/conv-chunker/generated-test/test_ac_cch_003.py": "sha256:67362eb5e578caaeac8d2dfb49cfe50551866b41391ecd548e2f0db9ea69d36b",
+    "verification/conv-chunker/generated-test/test_ac_cch_004.py": "sha256:f1a4f766375c9ede7d52ebb4e3471ddf32483d00adfa30eee3bb275b2f22708a",
+    "verification/conv-chunker/generated-test/test_ac_cch_005.py": "sha256:3de1afc776a199ddeab4fef1e3e822d5de4e4bf2e3937b7bd9d42df7003215f2"
   }
 }
