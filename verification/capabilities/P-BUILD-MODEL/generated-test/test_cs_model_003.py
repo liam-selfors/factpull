@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:f92fb075a310368f402cba3179aabd89a010762b978fe70e17e7fa6a8a65bcc7
+# hotdocs-criterion: sha256:78b21950a7ac769d5136469d2d3327710f6da0f6845b6e430c3bc38c9fceb13d
 import json
 import os
 import socket
@@ -7,26 +7,17 @@ import sys
 import urllib.parse
 from pathlib import Path
 
-import pytest
-
 import build_task
 import dmt_writer
 import fp_records
 
 
-PASSWORD = "a'b\"c\\d#e:f{{ x }}g"
+PASSWORD = "p'w\"d\\x#y:z{{ x }}"
 
 
 def _repo_root():
     gen = next(p for p in Path(build_task.__file__).resolve().parents if p.name == "gen")
     return str(gen.parent)
-
-
-def _real_dmt():
-    dmt = os.path.join(os.path.dirname(sys.executable), "dmt")
-    if not (os.path.isfile(dmt) and os.access(dmt, os.X_OK)):
-        pytest.fail("the real dmt command is missing: no executable file " + repr(dmt))
-    return dmt
 
 
 def _closed_port():
@@ -38,93 +29,88 @@ def _closed_port():
 
 
 def _customers_model():
-    customer_id = fp_records.Field(
-        name="customer_id",
-        type="bigint",
-        nullable=False,
-        description='From column "customer_id".',
-        accepted_values=None,
-    )
-    name = fp_records.Field(
-        name="name",
-        type="string",
-        nullable=True,
-        description='From column "name".',
-        accepted_values=None,
-    )
+    fields = [
+        fp_records.Field(
+            name="customer_id",
+            type="bigint",
+            nullable=False,
+            description='From column "customer_id".',
+            accepted_values=None,
+        ),
+        fp_records.Field(
+            name="name",
+            type="string",
+            nullable=False,
+            description='From column "name".',
+            accepted_values=None,
+        ),
+    ]
     entity = fp_records.EntityType(
         name="customers",
         description="Rows of customers.csv.",
         primary_key=["customer_id"],
-        fields=[customer_id, name],
+        fields=fields,
         source_ids=["sources/customers.csv"],
     )
     return fp_records.LogicalModel(entity_types=[entity], relationships=[])
 
 
 def test_cs_model_003_real_dmt_accepts_project_and_stops_at_connection(tmp_path, monkeypatch, capsys):
-    dmt = _real_dmt()
-    repo_root = _repo_root()
-
+    dmt = os.path.join(os.path.dirname(sys.executable), "dmt")
+    assert os.path.isfile(dmt), "the real dmt command is missing at " + dmt
     monkeypatch.setenv("FACTPULL_DMT", dmt)
     monkeypatch.delenv("FACTPULL_PG_PASSWORD", raising=False)
 
     port = _closed_port()
     encoded = urllib.parse.quote(PASSWORD, safe="")
-    postgres_url = "postgresql://factpull:" + encoded + "@127.0.0.1:" + str(port) + "/postgres"
+    url = "postgresql://factpull:" + encoded + "@127.0.0.1:" + str(port) + "/postgres"
 
     ws = tmp_path / "ws"
     (ws / "sources").mkdir(parents=True)
     (ws / "sources" / "customers.csv").write_text(
-        "customer_id,name\n1,Alice\n2,Bob\n", encoding="utf-8"
+        "customer_id,name\n1,Ann\n2,Bob\n", encoding="utf-8"
     )
-    toml_text = (
+    toml = (
         "[model]\n"
-        + 'provider = "none"\n'
-        + "\n"
-        + "[output]\n"
-        + 'target = "postgres"\n'
-        + "postgres_url = " + json.dumps(postgres_url) + "\n"
+        + "provider = \"none\"\n"
+        + "\n[output]\n"
+        + "target = \"postgres\"\n"
+        + "postgres_url = " + json.dumps(url) + "\n"
     )
-    (ws / "factpull.toml").write_text(toml_text, encoding="utf-8")
-
+    (ws / "factpull.toml").write_text(toml, encoding="utf-8")
     monkeypatch.chdir(ws)
-    code = build_task.main(["build", "--workspace", str(ws)], repo_root=repo_root)
-    captured = capsys.readouterr()
 
-    assert code == 1, "stdout:\n" + captured.out + "\nstderr:\n" + captured.err
-    assert "factpull: dmt plan failed" in captured.err, captured.err
-    assert "dmt compile failed" not in captured.err, captured.err
+    repo_root = _repo_root()
+    code = build_task.main(["build", "--workspace", str(ws)], repo_root=repo_root)
+    out, err = capsys.readouterr()
+    assert code == 1, "stdout:\n" + out + "\nstderr:\n" + err
+    assert "factpull: dmt plan failed" in err, err
+    assert "dmt compile failed" not in err, err
 
     project_dir = ws / "model"
-    assert not project_dir.exists(), "a failed first build must leave no model/"
+    assert not project_dir.exists()
 
     dmt_writer.write_project(
         _customers_model(),
         str(project_dir),
         "postgres",
         str(ws / "factpull.duckdb"),
-        postgres_url,
+        url,
         repo_root=repo_root,
     )
-    assert (project_dir / "dmt_project.yml").is_file()
 
     env_with = dict(os.environ)
     env_with["FACTPULL_PG_PASSWORD"] = PASSWORD
-    result = subprocess.run(
+    r1 = subprocess.run(
         [dmt, "compile"], cwd=str(project_dir), env=env_with,
         capture_output=True, text=True, timeout=600,
     )
-    assert result.returncode == 0, (
-        "with password: stdout:\n" + result.stdout + "\nstderr:\n" + result.stderr
-    )
+    assert r1.returncode == 0, "stdout:\n" + r1.stdout + "\nstderr:\n" + r1.stderr
 
     env_without = dict(os.environ)
     env_without.pop("FACTPULL_PG_PASSWORD", None)
-    result = subprocess.run(
+    r2 = subprocess.run(
         [dmt, "compile"], cwd=str(project_dir), env=env_without,
         capture_output=True, text=True, timeout=600,
     )
-    assert result.returncode == 0, (
-        "without password: stdout:\n" + result.stdout + "\nstderr:\n" + result.stderr
-    )
+    assert r2.returncode == 0, "stdout:\n" + r2.stdout + "\nstderr:\n" + r2.stderr

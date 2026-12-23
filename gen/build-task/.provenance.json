@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:f8d5e09f056ca1ac4fa5a3e161a224f8236ccdc4c240b19c52fd08574430c7ab",
+  "spec_bundle_hash": "sha256:944eafeb2d6c6cec95e6dcbfba1feb64a1f4c8f9a420c50667f82099e852c250",
   "spec_bundle_parts": {
-    "spec": "sha256:c7f78515d9a1b751bb701c32a5e44415dad10e2a5b61be7057ea29b6c41119ee",
+    "spec": "sha256:4c63a2aa31b5c6556f84bacec4c6ad550358fc71c76f13cf4be59f072dfd88fb",
     "dependency_code": "sha256:7a4ece0de206aa6a7fff74504c0f6177713552a177b67aa136e1414be068fade"
   },
   "model_pin": "claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T02:59:19Z",
+  "generated_at": "2026-12-23T08:25:09Z",
   "verification_run_id": "build-task-attempt-1",
   "verification_report": {
     "component_id": "comp-build-task",
@@ -166,6 +166,12 @@
         "covers": "R-BUILD-008",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-BUILD-022",
+        "covers": "R-BUILD-005",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -180,27 +186,34 @@
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.8623853211009175,
+    "mutation_score": 0.8450704225352113,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 109,
-    "mutation_killed": 94,
+    "mutation_mutants": 142,
+    "mutation_killed": 120,
     "mutation_survivors": [
-      "build_task.py:179: os.path.exists(state_path) and os.path.exists(build_path) -> os.path.exists(state_path) or os.path.exists(build_path)",
-      "build_task.py:189: False -> True",
-      "build_task.py:376: step.get('kind') == 'drop_table' -> step.get('kind') != 'drop_table'",
-      "build_task.py:653: False -> True",
-      "build_task.py:187: False -> True",
-      "build_task.py:191: target != 'duckdb' -> target == 'duckdb'",
-      "build_task.py:210: True -> False",
-      "build_task.py:278: kind == 'table' -> kind != 'table'",
-      "build_task.py:392: True -> False",
-      "build_task.py:635: True -> False",
-      "build_task.py:657: nxt + '.wal' -> nxt - '.wal'",
-      "build_task.py:657: duckdb_path + '.wal' -> duckdb_path - '.wal'",
-      "build_task.py:464: kind == 'tree' and os.path.splitext(_g(source, 'path'))[1].lower() in _TREE_EXTS -> kind == 'tree' or os.path.splitext(_g(source, 'path'))[1].lower() in _TREE_EXTS",
-      "build_task.py:582: True -> False",
-      "build_task.py:670: True -> False"
+      "build_task.py:241: not isinstance(refusals, list) or not refusals -> not isinstance(refusals, list) and (not refusals)",
+      "build_task.py:153: os.path.isfile(state_path) and os.path.isfile(build_path) -> os.path.isfile(state_path) or os.path.isfile(build_path)",
+      "build_task.py:157: False -> True",
+      "build_task.py:166: False -> True",
+      "build_task.py:167: target != 'duckdb' -> target == 'duckdb'",
+      "build_task.py:276: kind == 'drop_table' and table is not None -> kind == 'drop_table' or table is not None",
+      "build_task.py:295: _get(result, 'stdout') or '' -> _get(result, 'stdout') and ''",
+      "build_task.py:724: False -> True",
+      "build_task.py:189: True -> False",
+      "build_task.py:276: kind == 'drop_table' -> kind != 'drop_table'",
+      "build_task.py:276: table is not None -> table is None",
+      "build_task.py:280: table is not None and table not in changed -> table is not None or table not in changed",
+      "build_task.py:302: c.__name__ == 'LlmError' -> c.__name__ != 'LlmError'",
+      "build_task.py:650: stage[0] in ('write', 'compile', 'plan') -> stage[0] not in ('write', 'compile', 'plan')",
+      "build_task.py:280: table is not None -> table is None",
+      "build_task.py:280: table not in changed -> table in changed",
+      "build_task.py:478: kind == 'tree' and os.path.splitext(_get(s, 'path'))[1].lower() in _TREE_EXTENSIONS -> kind == 'tree' or os.path.splitext(_get(s, 'path'))[1].lower() in _TREE_EXTENSIONS",
+      "build_task.py:614: True -> False",
+      "build_task.py:750: next_path + '.wal' -> next_path - '.wal'",
+      "build_task.py:750: duckdb_path + '.wal' -> duckdb_path - '.wal'",
+      "build_task.py:709: True -> False",
+      "build_task.py:763: True -> False"
     ],
     "assets": [
       {
@@ -275,42 +288,42 @@
     "matches": [],
     "allowed": [
       {
-        "rule_id": "Hex High Entropy String",
         "file": "specs/components/fact-ledger/acceptance/AC-LED-003.md",
-        "line": 14
+        "line": 14,
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "Hex High Entropy String",
         "file": "specs/components/ledger-pipeline/acceptance/AC-LPIPE-001.md",
-        "line": 27
+        "line": 27,
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/fact-ledger/generated-test/test_ac_led_003.py",
-        "line": 59
+        "line": 59,
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/fp-records/generated-test/test_ac_rec_007.py",
-        "line": 54
+        "line": 54,
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 133
+        "line": 133,
+        "rule_id": "Hex High Entropy String"
       }
     ],
     "digests": [
       {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/fp-records/generated-test/test_ac_rec_005.py",
-        "line": 45
+        "line": 45,
+        "rule_id": "Hex High Entropy String"
       }
     ],
     "unused_allowlist_entries": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "assets": [
     {
@@ -364,27 +377,28 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/build-task/build_task.py": "sha256:c1a29881277817a838dacd3a0e0b199043421c084bd2d60427363a3548173677",
-    "verification/build-task/generated-test/test_ac_build_001.py": "sha256:0dd0bddac5967cb09ac07951d5060cf21d7459234fa4727d42dccd415b172c98",
-    "verification/build-task/generated-test/test_ac_build_002.py": "sha256:9e6c4591b5c7d1b3c3e436c4eff77a2e90606b772f810414a512a31c3442ff22",
-    "verification/build-task/generated-test/test_ac_build_003.py": "sha256:c4f290db7ecf792418b2ae832f76a6a2457b82657fdc403fea6bd9a9a93c39d3",
-    "verification/build-task/generated-test/test_ac_build_004.py": "sha256:d03ecc86b7a3530189b3ff793421350cac89d7d4b7a5e3cc718bc1b0e3c67f45",
-    "verification/build-task/generated-test/test_ac_build_005.py": "sha256:5b80760aec95747670f73e5acab1fce136264429d376e9a52e406448d13dfb81",
-    "verification/build-task/generated-test/test_ac_build_006.py": "sha256:1a77ce3b516f421c0c3b0c07319d99fdf2e91ea4d5b25afb5afbdb7816751ccc",
-    "verification/build-task/generated-test/test_ac_build_007.py": "sha256:0f8bb2b168eb4e7cb03eaf97821b73bef822b2d2ae9de2151120ac2bd219fe37",
-    "verification/build-task/generated-test/test_ac_build_008.py": "sha256:79fd637df9f80e118c72bee7a0ad07b2b69faf29084812dbddee08375d358ee6",
-    "verification/build-task/generated-test/test_ac_build_009.py": "sha256:4a741a1bfcd346ebdf8ba928848eca308d05e0550927427c3bca0d349c725dba",
-    "verification/build-task/generated-test/test_ac_build_010.py": "sha256:4263a1cc268b0d9b9b319f3b28a4e490fd48b4dc744b601690865673e03c540c",
-    "verification/build-task/generated-test/test_ac_build_011.py": "sha256:2f7922ebaf08dcd9bb196146a94342228911816a2bdbeac15c36bb7095883161",
-    "verification/build-task/generated-test/test_ac_build_012.py": "sha256:fbb4a9a9ff469360d04131dc9088c364cb2fdc27725d4b84c705cbb14159533d",
-    "verification/build-task/generated-test/test_ac_build_013.py": "sha256:e7f3250817caecb0fbdcdcfa7463aa31d6e8ddc465c63c0aab7a2bf5ed30908f",
-    "verification/build-task/generated-test/test_ac_build_014.py": "sha256:0ce8f1c0948dae9ad6feb6cdbee09fee4ccacb6ef5ba79a9fc123550a8966be5",
-    "verification/build-task/generated-test/test_ac_build_015.py": "sha256:0a10d20e674963e72639038f5771cd2a3b809fa9700d7d6364887e73529c0556",
-    "verification/build-task/generated-test/test_ac_build_016.py": "sha256:22361a65f4a044698e8adb92ea90bfbb88034ce5966e331e721f0088b5c2bc53",
-    "verification/build-task/generated-test/test_ac_build_017.py": "sha256:010fcb4cc20693e72d3c8216da0060923ba019e07d259f0e3251993bda1d3456",
-    "verification/build-task/generated-test/test_ac_build_018.py": "sha256:378afdd64eb5367db846a89ee554d6aadeec9118ccbed22b29bcc23713ad8bf6",
-    "verification/build-task/generated-test/test_ac_build_019.py": "sha256:262f152cce5489394283ae073183472980968b63d6362e1c3db2d42d48014ed8",
-    "verification/build-task/generated-test/test_ac_build_020.py": "sha256:50dde78ef179ec0d9da4b0ad4b31761edb20116658c3d6170a3ca2898d5c3a54",
-    "verification/build-task/generated-test/test_ac_build_021.py": "sha256:56e4f58ad125a200c963a0cbaf0190f7a5cd4fc028ce50c7f76dad05826b48df"
+    "gen/build-task/build_task.py": "sha256:78946fa83d18607a835cd46944eab9bd87002851f633b448b1c029a96cec2e2f",
+    "verification/build-task/generated-test/test_ac_build_001.py": "sha256:cafb38fef913c4a142140d6628f20ef401af065cf5b9324a019eee8f62398924",
+    "verification/build-task/generated-test/test_ac_build_002.py": "sha256:99d6321b6e97c4d79f723d6c88276cf23c52399400a1dad5931d1a22a7dbf669",
+    "verification/build-task/generated-test/test_ac_build_003.py": "sha256:3085a8063f1a01bfe904aaeef938a0192b30cdd2c6451496fdf2d6d32d7f77c3",
+    "verification/build-task/generated-test/test_ac_build_004.py": "sha256:dd24957e5b277ecf9d923a1511764a730480c8d34a4a63a8f2d4c50f8ffcfaa8",
+    "verification/build-task/generated-test/test_ac_build_005.py": "sha256:587621fdcd7d4e25fd89f8e2adb32400c541d3acd80ca2e01b9658cd24ec3e18",
+    "verification/build-task/generated-test/test_ac_build_006.py": "sha256:01f4882cd38466bd7b488cfc5ad70ea0c73f0c48348e54a0fa60e4f40e82af86",
+    "verification/build-task/generated-test/test_ac_build_007.py": "sha256:bb98017ba0b503e70904019b2457187effb64a0628d8c6c156c9b139f825a72d",
+    "verification/build-task/generated-test/test_ac_build_008.py": "sha256:2316a1bb24cb3aef6e8eba5837bf113935a2fd5f570ef1b16032690f4e28dfcf",
+    "verification/build-task/generated-test/test_ac_build_009.py": "sha256:40efc0bec4c9f86d045d9c46c7cf1cf063ec7588ac02881a942ef8cd78ba7aff",
+    "verification/build-task/generated-test/test_ac_build_010.py": "sha256:07d61e15c56c19157784ce91ed7ff10e21992f68f9d7f48d0f1e5d53984dc628",
+    "verification/build-task/generated-test/test_ac_build_011.py": "sha256:28b8d1a7b901e3c5fa8c747c9a05bdca5958ed3b1fc2e261f7a502305d9d9624",
+    "verification/build-task/generated-test/test_ac_build_012.py": "sha256:d31dbaa9a2e07da32ba75ea1f093a9e27a79d228b8fe2439c51699636729713d",
+    "verification/build-task/generated-test/test_ac_build_013.py": "sha256:a6b23330e6a18a057a4da7f82614bb18dde4d9160e9f25283ede1c74a92eb13b",
+    "verification/build-task/generated-test/test_ac_build_014.py": "sha256:96356aa2756f339c5e7348cd5fafa36a8523175822b74d6ff684ea823dd7d1ce",
+    "verification/build-task/generated-test/test_ac_build_015.py": "sha256:b97c9fa67612a44e753b0961e4add3a34d92595a825fb10e0ff7eaef0c86751d",
+    "verification/build-task/generated-test/test_ac_build_016.py": "sha256:3828a61d5e017decc4dd604cbf636e06a98e7aa20d18952a810ebfd500dafb6b",
+    "verification/build-task/generated-test/test_ac_build_017.py": "sha256:74af497020913175a4f867cf092781df24d7c8a89cd804d74b4eb76ebc5b21b6",
+    "verification/build-task/generated-test/test_ac_build_018.py": "sha256:a333f414b7940df84b2e25214a1b8c85d4962807d3c0e6ea6aefa51b197f232c",
+    "verification/build-task/generated-test/test_ac_build_019.py": "sha256:654a372a8c52bb58867f70347738be412083edd600cff70b77ae74c558d4b49a",
+    "verification/build-task/generated-test/test_ac_build_020.py": "sha256:f86b883c2293d7c2e1ebc9eb65683367edbc99975d530555a28d8ee3bd6909e5",
+    "verification/build-task/generated-test/test_ac_build_021.py": "sha256:9ee05d6cd1e554ad0bfef4c3f0c981d0a685dd756f4a79baeeb9ae95995ce9c4",
+    "verification/build-task/generated-test/test_ac_build_022.py": "sha256:dd38b82ab83f6cc24ba4f14305dd5be35db57ad489aa403637c1d4ef8fb4cc0e"
   }
 }

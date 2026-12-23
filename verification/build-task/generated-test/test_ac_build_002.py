@@ -1,5 +1,4 @@
-# hotdocs-criterion: sha256:5bbef6cf4db3d80b79613811962ed44ad46cdf277cfac331a5585297fd6d6e8b
-import json
+# hotdocs-criterion: sha256:8ccca865c3d32879738885c3653e6ae49c817a40ec7ffc9ddba9635da4290d97
 import os
 import stat
 import sys
@@ -9,59 +8,62 @@ import duckdb
 import build_task
 
 
-def make_fake_dmt(tmp_path):
-    log_path = str(tmp_path / "dmt.log")
-    template = str(tmp_path / "template.duckdb")
-    script = tmp_path / "fake_dmt.py"
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def _write_fake_dmt(tmp_path, log_path, template_path):
+    script_path = tmp_path / "fake_dmt.py"
     source = (
         "#!" + sys.executable + "\n"
         "import os\n"
         "import shutil\n"
         "import sys\n"
-        "LOG = " + repr(log_path) + "\n"
-        "TEMPLATE = " + repr(template) + "\n"
-        "arg = sys.argv[1] if len(sys.argv) > 1 else ''\n"
+        "LOG = " + repr(str(log_path)) + "\n"
+        "TEMPLATE = " + repr(str(template_path)) + "\n"
+        "cmd = sys.argv[1] if len(sys.argv) > 1 else ''\n"
         "with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "    f.write(arg + '\\n')\n"
-        "if arg == 'apply' and os.path.exists(TEMPLATE):\n"
-        "    target = None\n"
+        "    f.write(cmd + '\\n')\n"
+        "if cmd == 'apply' and os.path.exists(TEMPLATE):\n"
+        "    path = None\n"
         "    with open('profiles.yml', encoding='utf-8') as f:\n"
         "        for line in f:\n"
         "            s = line.strip()\n"
         "            if s.startswith('path:'):\n"
-        "                target = s[len('path:'):].strip()\n"
-        "                if len(target) >= 2 and target[0] == target[-1] and target[0] in ('\"', \"'\"):\n"
-        "                    target = target[1:-1]\n"
-        "    if target:\n"
-        "        shutil.copyfile(TEMPLATE, target)\n"
-        "if arg == 'test':\n"
+        "                path = s[len('path:'):].strip()\n"
+        "                if len(path) >= 2 and path[0] == path[-1] and path[0] in ('\"', \"'\"):\n"
+        "                    path = path[1:-1]\n"
+        "                break\n"
+        "    if path:\n"
+        "        shutil.copyfile(TEMPLATE, path)\n"
+        "if cmd == 'test':\n"
         "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
         "sys.exit(0)\n"
     )
-    script.write_text(source, encoding="utf-8")
-    script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-    return str(script), log_path
+    script_path.write_text(source, encoding="utf-8")
+    mode = os.stat(script_path).st_mode
+    os.chmod(script_path, mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return script_path
 
 
-def test_ac_build_002(tmp_path, monkeypatch):
-    ws = tmp_path / "ws"
-    (ws / "sources").mkdir(parents=True)
-    (ws / "sources" / "events.csv").write_bytes(b"what,who\nopen,Ada\nclose,\n")
-    duckdb_path = str(tmp_path / "out.duckdb")
+def test_ac_build_002_rows_and_provenance(tmp_path, monkeypatch):
+    workspace = tmp_path / "w"
+    sources = workspace / "sources"
+    sources.mkdir(parents=True)
+    (sources / "events.csv").write_bytes(b"what,who\nopen,Ada\nclose,\n")
+
+    duckdb_path = tmp_path / "factpull.duckdb"
     toml = (
-        "[sources]\n"
-        "paths = [\"sources\"]\n"
-        "\n"
         "[model]\n"
         "provider = \"none\"\n"
         "\n"
         "[output]\n"
-        "duckdb_path = " + json.dumps(duckdb_path) + "\n"
+        "duckdb_path = " + repr(str(duckdb_path)) + "\n"
     )
-    (ws / "factpull.toml").write_text(toml, encoding="utf-8")
+    (workspace / "factpull.toml").write_text(toml, encoding="utf-8")
 
-    template = str(tmp_path / "template.duckdb")
-    con = duckdb.connect(template)
+    template_path = tmp_path / "template.duckdb"
+    con = duckdb.connect(str(template_path))
     try:
         con.execute(
             "CREATE TABLE main.events (events_key BIGINT, what VARCHAR, who VARCHAR)"
@@ -69,29 +71,27 @@ def test_ac_build_002(tmp_path, monkeypatch):
     finally:
         con.close()
 
-    dmt, log_path = make_fake_dmt(tmp_path)
-    monkeypatch.setenv("FACTPULL_DMT", dmt)
+    log_path = tmp_path / "dmt.log"
+    dmt = _write_fake_dmt(tmp_path, log_path, template_path)
+    monkeypatch.setenv("FACTPULL_DMT", str(dmt))
 
-    code = build_task.main(["build", "--workspace", str(ws)])
+    code = build_task.main(["build", "--workspace", str(workspace)])
     assert code == 0
 
-    with open(log_path, encoding="utf-8") as f:
-        assert "apply" in f.read().split()
-
-    assert os.path.exists(duckdb_path)
-    con = duckdb.connect(duckdb_path, read_only=True)
+    assert duckdb_path.exists()
+    con = duckdb.connect(str(duckdb_path), read_only=True)
     try:
         rows = con.execute(
             "SELECT events_key, what, who FROM main.events ORDER BY events_key"
         ).fetchall()
-        assert rows == [(1, "open", "Ada"), (2, "close", None)]
-
         prov = con.execute(
             "SELECT entity, entity_key, field, source_id, location, quote, confidence "
             "FROM main.factpull_provenance"
         ).fetchall()
     finally:
         con.close()
+
+    assert [tuple(r) for r in rows] == [(1, "open", "Ada"), (2, "close", None)]
 
     assert len(prov) == 3
     expected = (
@@ -103,4 +103,5 @@ def test_ac_build_002(tmp_path, monkeypatch):
         "Ada",
         1.0,
     )
-    assert expected in [tuple(r) for r in prov]
+    matches = [tuple(r) for r in prov if tuple(r) == expected]
+    assert len(matches) == 1, prov

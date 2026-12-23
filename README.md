@@ -58,5 +58,6 @@ are in [docs/eval/2026-12-21.md](docs/eval/2026-12-21.md). The keys have not
 been checked by a person yet.
 
 To work on Factpull itself, install a checkout with `pip install -e '.[dev]'`.
-Releases are listed in `CHANGELOG.md`; a version bump merged to main
-publishes it to PyPI (`.github/workflows/release.yml`).
+Releases are listed in `CHANGELOG.md`. The version is written only in
+`pyproject.toml` (D10); a version bump merged to main publishes it to PyPI
+(`.github/workflows/release.yml`).

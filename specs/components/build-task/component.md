@@ -63,3 +63,4 @@ None.
 - Log provenance quotes the text the line wrote, from `LogRead.written` (2026-12-21).
 - A failed build puts the previous project back, so exports describe the database (2026-12-21).
 - A DuckDB build stops and lists objects Factpull did not create; `--replace` drops them (D7, 2026-12-22).
+- A workspace of only tables resolves parties without a model call (2026-12-23).

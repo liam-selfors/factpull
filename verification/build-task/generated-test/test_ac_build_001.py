@@ -1,6 +1,7 @@
-# hotdocs-criterion: sha256:a5956687d333a2721f5b0e84abc11efc4e66122c326dc8c514e35090fe634aea
+# hotdocs-criterion: sha256:7bf75c1b32616548b9598ac4f7256ccdd1f0187764a58feb5ce1afb5c539e6ca
 import json
 import os
+import re
 import stat
 import sys
 
@@ -24,72 +25,76 @@ def _write_fake_dmt(tmp_path, log_path, template_path):
         "TEMPLATE = " + repr(str(template_path)) + "\n"
         "args = sys.argv[1:]\n"
         "cmd = args[0] if args else ''\n"
-        "with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "    f.write(cmd + '\\n')\n"
-        "if cmd == 'apply' and os.path.exists(TEMPLATE):\n"
-        "    path = None\n"
-        "    with open('profiles.yml', encoding='utf-8') as f:\n"
-        "        for line in f:\n"
+        "with open(LOG, 'a', encoding='utf-8') as fh:\n"
+        "    fh.write(cmd + '\\n')\n"
+        "def profile_path():\n"
+        "    with open('profiles.yml', encoding='utf-8') as fh:\n"
+        "        for line in fh:\n"
         "            s = line.strip()\n"
         "            if s.startswith('path:'):\n"
-        "                path = s[len('path:'):].strip()\n"
-        "                if len(path) >= 2 and path[0] == path[-1] and path[0] in ('\\'', '\"'):\n"
-        "                    path = path[1:-1]\n"
-        "    if path:\n"
-        "        shutil.copyfile(TEMPLATE, path)\n"
-        "if cmd == 'plan':\n"
-        "    os.makedirs('target', exist_ok=True)\n"
-        "    with open(os.path.join('target', 'plan.json'), 'w', encoding='utf-8') as f:\n"
-        "        f.write('{\"steps\": []}')\n"
+        "                v = s[len('path:'):].strip()\n"
+        "                if len(v) >= 2 and v[0] == v[-1] and v[0] in (\"'\", '\"'):\n"
+        "                    q = v[0]\n"
+        "                    v = v[1:-1]\n"
+        "                    if q == \"'\":\n"
+        "                        v = v.replace(\"''\", \"'\")\n"
+        "                return v\n"
+        "    return None\n"
+        "if cmd == 'apply' and os.path.exists(TEMPLATE):\n"
+        "    dest = profile_path()\n"
+        "    if dest:\n"
+        "        shutil.copyfile(TEMPLATE, dest)\n"
         "if cmd == 'test':\n"
         "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
         "sys.exit(0)\n"
     )
     script.write_text(src, encoding="utf-8")
-    script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    os.chmod(script, os.stat(script).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     return script
 
 
-def _entity_blocks(text):
-    blocks = {}
-    for chunk in text.split("\n- name: ")[1:]:
-        lines = chunk.split("\n")
-        name = lines[0].strip().strip("'\"")
-        rest = []
-        for line in lines[1:]:
-            if line and not line.startswith(" ") and not line.startswith("-"):
-                break
-            rest.append(line)
-        blocks[name] = "\n".join(rest)
-    return blocks
+def _entity_sections(text):
+    lines = text.splitlines()
+    pattern = re.compile(r"^(\s*)- name: (.*)$")
+    hits = []
+    for i, line in enumerate(lines):
+        m = pattern.match(line)
+        if m:
+            hits.append((i, len(m.group(1)), m.group(2).strip().strip("'\"")))
+    assert hits, "no '- name:' entries in factpull.yml"
+    level = min(h[1] for h in hits)
+    starts = [h for h in hits if h[1] == level]
+    sections = {}
+    for idx, (i, _, name) in enumerate(starts):
+        end = starts[idx + 1][0] if idx + 1 < len(starts) else len(lines)
+        sections[name] = "\n".join(lines[i:end])
+    return sections
 
 
-def test_ac_build_001(tmp_path, monkeypatch):
-    w = tmp_path / "w"
+def test_build_tables_only_workspace(tmp_path, monkeypatch):
+    w = tmp_path / "ws"
     sources = w / "sources"
     sources.mkdir(parents=True)
-    (sources / "customers.csv").write_bytes(b"customer_id,city\n1,Oslo\n2,Rome\n")
-    (sources / "orders.csv").write_bytes(b"order_id,customer_id\n10,1\n11,2\n")
-    (sources / "memo.md").write_bytes(b"# Memo\n\nSome notes.\n")
+    (sources / "customers.csv").write_text("customer_id,city\n1,Oslo\n2,Rome\n", encoding="utf-8")
+    (sources / "orders.csv").write_text("order_id,customer_id\n10,1\n11,2\n", encoding="utf-8")
+    (sources / "memo.md").write_text("# Memo\n\nNotes about customers.\n", encoding="utf-8")
 
-    duckdb_path = tmp_path / "out.duckdb"
-    toml = (
+    duckdb_path = tmp_path / "factpull.duckdb"
+    (w / "factpull.toml").write_text(
         "[model]\n"
         "provider = \"none\"\n"
         "\n"
         "[output]\n"
-        "duckdb_path = '" + str(duckdb_path) + "'\n"
+        "duckdb_path = " + json.dumps(str(duckdb_path)) + "\n",
+        encoding="utf-8",
     )
-    (w / "factpull.toml").write_text(toml, encoding="utf-8")
 
     template = tmp_path / "template.duckdb"
     con = duckdb.connect(str(template))
-    try:
-        con.execute("CREATE TABLE main.customers (customer_id INTEGER, city VARCHAR)")
-        con.execute("CREATE TABLE main.orders (order_id INTEGER, customer_id INTEGER)")
-        con.execute("CHECKPOINT")
-    finally:
-        con.close()
+    con.execute("CREATE TABLE main.customers (customer_id INTEGER, city VARCHAR)")
+    con.execute("CREATE TABLE main.orders (order_id INTEGER, customer_id INTEGER)")
+    con.execute("CHECKPOINT")
+    con.close()
 
     log_path = tmp_path / "dmt.log"
     fake = _write_fake_dmt(tmp_path, log_path, template)
@@ -98,18 +103,18 @@ def test_ac_build_001(tmp_path, monkeypatch):
     rc = build_task.main(["build", "--workspace", str(w)])
     assert rc == 0
 
-    logged = [line for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    logged = [l for l in log_path.read_text(encoding="utf-8").splitlines() if l.strip()]
     assert logged == ["compile", "plan", "apply", "test"]
 
     model_file = w / "model" / "models" / "factpull.yml"
     assert model_file.is_file()
     text = model_file.read_text(encoding="utf-8")
-    blocks = _entity_blocks(text)
-    assert "customers" in blocks
-    assert "orders" in blocks
-    orders_block = blocks["orders"]
-    assert "foreign_keys:" in orders_block
-    assert ("ref('customers')" in orders_block) or ("ref(''customers'')" in orders_block)
+    sections = _entity_sections(text)
+    assert "customers" in sections
+    assert "orders" in sections
+    orders_section = sections["orders"]
+    assert "foreign_keys" in orders_section
+    assert "ref('customers')" in orders_section or "ref(''customers'')" in orders_section
 
     con = duckdb.connect(str(duckdb_path), read_only=True)
     try:
@@ -118,9 +123,9 @@ def test_ac_build_001(tmp_path, monkeypatch):
     finally:
         con.close()
 
-    state_path = w / ".factpull" / "state.json"
-    assert state_path.is_file()
-    state = json.loads(state_path.read_text(encoding="utf-8"))
-    assert "sources/customers.csv" in state
-    assert "sources/memo.md" in state
-    assert "sources/orders.csv" in state
+    state = json.loads((w / ".factpull" / "state.json").read_text(encoding="utf-8"))
+    assert set(state.keys()) == {
+        "sources/customers.csv",
+        "sources/memo.md",
+        "sources/orders.csv",
+    }

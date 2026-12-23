@@ -107,10 +107,9 @@ dependency is reached through dependency loading with `repo_root`. The
    model's; with no table source, only the conversation model's.
 5b. Parties, only when there is no conversation source and step 3 read
    at least one table: `party-resolver` `resolve_parties([], [],
-   <the tables argument step 5a states>, model=None when
-   config.model.provider is "none", else config.model.extract_model,
+   <the tables argument step 5a states>, model=None,
    cache_dir=<workspace>/.factpull/llm, reserved=<the table model's
-   entity names>)`. When it finds at least one party (`parties` not
+   entity names>)`: a tables-only build never calls a model. When it finds at least one party (`parties` not
    empty), its model's entity types and relationships follow the table
    model's, and its batches follow the table batches; with none, nothing
    is added, so a workspace whose tables name no person or organization

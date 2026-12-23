@@ -5,12 +5,25 @@ All notable changes to Factpull are listed here. Factpull follows
 alpha (`0.1.0aN`), any release may change commands, `factpull.toml` or
 the tables it builds.
 
-## Unreleased
+## 0.1.0a5 (2026-12-23)
 
 ### Changed
 - Requires biform-dmt 0.1.0a10.
+- `factpull --version` reads the version from a checkout's
+  `pyproject.toml`, else from the installed distribution, instead of a
+  version written into the code (D10), so a release changes no component.
 
 ### Fixed
+- A workspace of only tables makes no model call again. 0.1.0a4 began
+  joining the people and companies named across tables, and when names
+  were left after the exact matching it sent them, from `name`-like
+  columns (`name`, `company`, `first`/`last`, `email` and similar), to the
+  configured model to group. That build had been entirely local before;
+  without the model command it failed with `model call failed`. Tables
+  are now joined by the exact rules only (equal emails, equal full names,
+  equal company names once suffixes such as Corp and Ltd are dropped), and
+  near matches stay apart. Workspaces with conversations or documents are
+  unchanged.
 - A DuckDB build keeps dmt's apply history (`dmt_audit`) across builds
   again: the rows of the previous database are copied into the new one
   before it is swapped in.
