@@ -1,17 +1,12 @@
-# hotdocs-criterion: sha256:e821dc244a7fab445e1e0c1bc0400220ee6969d44213aebf6dc8f193e1841354
-"""AC-LED-003: append/read round-trip non-ASCII text exactly as the Files section states."""
-
+# hotdocs-criterion: sha256:053a66398684f34e866d6457fae3f15eb89c45ceb1d3a70c4e1dfafac1552563
 import fact_ledger
-
-
-ZOE = "Zo\u00eb"
 
 
 def _fact():
     return {
         "kind": "entity",
         "entity_type": "person",
-        "entity_name": ZOE,
+        "entity_name": "Zo\u00eb",
         "attribute": None,
         "value": None,
         "value_type": None,
@@ -21,7 +16,7 @@ def _fact():
         "evidence": {
             "source_id": "s",
             "location": {"start": 0, "end": 3},
-            "quote": ZOE,
+            "quote": "Zo\u00eb",
             "confidence": 0.9,
         },
     }
@@ -41,7 +36,7 @@ def _run():
     }
 
 
-def test_ac_led_003_non_ascii_round_trip(tmp_path):
+def test_ac_led_003_utf8_round_trip(tmp_path):
     d = tmp_path
     f = _fact()
     r1 = _run()
@@ -56,19 +51,14 @@ def test_ac_led_003_non_ascii_round_trip(tmp_path):
     led = d / "led"
     fact_ledger.append(str(led), [r1], [o1], [])
 
-    # Then observation_id("r1", f) is "d8684ebdfc04ac60"
     assert fact_ledger.observation_id("r1", f) == "d8684ebdfc04ac60"
 
-    # And observations.jsonl, read as UTF-8, contains "Zoë" and no escape for "ë"
     text = (led / "observations.jsonl").read_bytes().decode("utf-8")
-    assert ZOE in text
-    assert "\\u00eb" not in text.lower()
+    assert "Zo\u00eb" in text
+    lowered = text.lower()
+    assert "\\u00eb" not in lowered
+    assert "\\u0308" not in lowered
 
-    # And read(d/"led") == Ledger(runs=[r1], observations=[o1], events=[])
-    got = fact_ledger.read(str(led))
-    expected = fact_ledger.Ledger(runs=[_run()], observations=[o1], events=[])
-    assert (got == expected) is True
-
-    # and read(d/"led") == Ledger(runs=[r1], observations=[], events=[]) is False
-    other = fact_ledger.Ledger(runs=[_run()], observations=[], events=[])
-    assert (fact_ledger.read(str(led)) == other) is False
+    result = fact_ledger.read(str(led))
+    assert (result == fact_ledger.Ledger(runs=[r1], observations=[o1], events=[])) is True
+    assert (result == fact_ledger.Ledger(runs=[r1], observations=[], events=[])) is False

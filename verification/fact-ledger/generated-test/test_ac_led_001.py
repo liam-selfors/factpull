@@ -1,4 +1,5 @@
-# hotdocs-criterion: sha256:ae6873508f51150ceaa7249b913692f078c81d0d5f467db068fe381e36c3d41d
+# hotdocs-criterion: sha256:a26f4aa7f1e9a68b75fb287cfb89879fbd47f51869e0cfa0c2f53cf9839f7e60
+import copy
 import hashlib
 import json
 
@@ -32,7 +33,7 @@ def test_claim_key_attribute():
 
 def test_claim_key_ignores_value():
     f = _fact()
-    g = _fact()
+    g = copy.deepcopy(f)
     g["value"] = "3 cm"
     assert fact_ledger.claim_key(g) == fact_ledger.claim_key(f)
     assert fact_ledger.claim_key(g) == "attribute|decision|case thickness|value"
@@ -65,7 +66,10 @@ def test_normalize():
 
 def test_run_id():
     expected = hashlib.sha256("s|h|m|p|2|d".encode("utf-8")).hexdigest()[:16]
-    assert fact_ledger.run_id("s", "h", "m", "p", 2, "d") == expected
+    result = fact_ledger.run_id("s", "h", "m", "p", 2, "d")
+    assert result == expected
+    assert len(result) == 16
+    assert result == result.lower()
 
 
 def test_observation_id():

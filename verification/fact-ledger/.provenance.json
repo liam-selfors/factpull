@@ -1,10 +1,10 @@
 {
-  "spec_bundle_hash": "sha256:ce0716522533809edda13b68c81dbf6097eadced9dbdef28bc0c4a54dd7d6d64",
+  "spec_bundle_hash": "sha256:2d1d9db142d3c7feb24d989c383d20a86bce21b5893a278680d15a18a9bb4479",
   "spec_bundle_parts": {
-    "spec": "sha256:ce0716522533809edda13b68c81dbf6097eadced9dbdef28bc0c4a54dd7d6d64",
+    "spec": "sha256:2d1d9db142d3c7feb24d989c383d20a86bce21b5893a278680d15a18a9bb4479",
     "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
   },
-  "model_pin": "claude-cli:claude-opus-5-5",
+  "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
   "retry_feedback": null,
   "generation": {
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 4,
+  "attempts": 1,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T03:14:02Z",
-  "verification_run_id": "fact-ledger-attempt-4",
+  "generated_at": "2026-12-23T19:23:29Z",
+  "verification_run_id": "fact-ledger-attempt-1",
   "verification_report": {
     "component_id": "comp-fact-ledger",
     "criteria": [
@@ -58,20 +58,30 @@
         "covers": "R-LED-002",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-LED-004",
+        "covers": "R-LED-003",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
       "R-LED-001": "pass",
-      "R-LED-002": "pass"
+      "R-LED-002": "pass",
+      "R-LED-003": "pass"
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 1.0,
+    "mutation_score": 0.92,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 14,
-    "mutation_killed": 14,
-    "mutation_survivors": [],
+    "mutation_mutants": 25,
+    "mutation_killed": 23,
+    "mutation_survivors": [
+      "fact_ledger.py:81: raw == b'' -> raw != b''",
+      "fact_ledger.py:92: i + 1 -> i - 1"
+    ],
     "assets": [
       {
         "kind": "python",
@@ -157,7 +167,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/fact-ledger/generated-test/test_ac_led_003.py",
-        "line": 59
+        "line": 54
       },
       {
         "rule_id": "Hex High Entropy String",
@@ -167,7 +177,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 133
+        "line": 132
       }
     ],
     "digests": [
@@ -234,9 +244,10 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/fact-ledger/fact_ledger.py": "sha256:3391a2f22bff6cf5d782ff6b009721a64cdec40652f290255fe32798229534d7",
-    "verification/fact-ledger/generated-test/test_ac_led_001.py": "sha256:c2b42c6c7e9e164ea4853a8d5e8f4bc4bc8c5c573242a6b4e1bc5eaa14629856",
-    "verification/fact-ledger/generated-test/test_ac_led_002.py": "sha256:9cceb7e95199f65985c5aeb5afae247e1eaa1dcebd530af80cabdac0c4762520",
-    "verification/fact-ledger/generated-test/test_ac_led_003.py": "sha256:81f2e36268751538eb65624e891f80aa4e19ba6c71d1ec0cee5116bbb81531c8"
+    "gen/fact-ledger/fact_ledger.py": "sha256:904f03ec1ebd8f3184f9cb75cf2d86b4512582f8fe092215f05c7eff05c8e3fa",
+    "verification/fact-ledger/generated-test/test_ac_led_001.py": "sha256:85686b134c35d7043b3fc3997fa2e6200f725d0bcc7777ed8bf9f406738f30fd",
+    "verification/fact-ledger/generated-test/test_ac_led_002.py": "sha256:2e1acd7e8baed94b5a5de2e34e9e046cbc1c5f1e6ad05fea626b314e2fe79cd4",
+    "verification/fact-ledger/generated-test/test_ac_led_003.py": "sha256:207a5441741f5ced55cb8f764147d4a4cff2455422462f763bdf0096b61bcf3b",
+    "verification/fact-ledger/generated-test/test_ac_led_004.py": "sha256:fbfb1144e15f1f818a7ddcd05403ad9b562a18d8d4d82ea91f6cb2c28838068d"
   }
 }

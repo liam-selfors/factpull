@@ -1,6 +1,6 @@
-# hotdocs-criterion: sha256:4ab7fbf09e3faa5b5afba800e8fd387dec16c98a2761a3048f09e2019d82a2e8
+# hotdocs-criterion: sha256:3d05abeb9e641aed8884c5a61334da919b4847884f2e0ff0b6e68ad4301bcab8
 import json
-import os
+from pathlib import Path
 
 import pytest
 
@@ -49,15 +49,15 @@ O2 = {
     "run_id": "r1",
     "claim_key": "entity|company|acme",
     "fact": dict(FACT, entity_name="ACME"),
-    "message_id": None,
+    "message_id": "msg-2",
 }
 
 E1 = {
     "event_id": "e1",
-    "at": "2026-12-09T10:00:01Z",
-    "discrepancy_id": "x1",
+    "at": "2026-12-09T10:05:00Z",
+    "discrepancy_id": "dx1",
     "action": "opened",
-    "actor": "rule:test",
+    "actor": "rule:conflict",
     "note": None,
     "value": None,
     "fingerprint": None,
@@ -65,29 +65,31 @@ E1 = {
 
 
 def test_append_dedupes_runs_and_observations_and_keeps_all_events(tmp_path):
-    led = os.path.join(str(tmp_path), "led")
-    fact_ledger.append(led, [R1], [O1, O2], [E1])
-    fact_ledger.append(led, [R1], [O2], [E1])
+    led = tmp_path / "led"
+    fact_ledger.append(str(led), [R1], [O1, O2], [E1])
+    fact_ledger.append(str(led), [R1], [O2], [E1])
 
-    ledger = fact_ledger.read(led)
-    assert list(field(ledger, "runs")) == [R1]
-    assert list(field(ledger, "observations")) == [O1, O2]
-    assert list(field(ledger, "events")) == [E1, E1]
+    result = fact_ledger.read(str(led))
+    assert field(result, "runs") == [R1]
+    assert field(result, "observations") == [O1, O2]
+    assert field(result, "events") == [E1, E1]
 
     if hasattr(fact_ledger, "Ledger"):
-        expected = fact_ledger.Ledger(runs=[R1], observations=[O1, O2], events=[E1, E1])
-        assert ledger == expected
+        assert result == fact_ledger.Ledger(
+            runs=[R1], observations=[O1, O2], events=[E1, E1]
+        )
 
-    with open(os.path.join(led, "runs.jsonl"), "r", encoding="utf-8", newline="") as fh:
-        content = fh.read()
-    assert content == json.dumps(R1, ensure_ascii=False, sort_keys=True) + "\n"
+    runs_text = (led / "runs.jsonl").read_bytes().decode("utf-8")
+    assert runs_text == json.dumps(R1, ensure_ascii=False, sort_keys=True) + "\n"
 
 
-def test_read_raises_naming_file_and_line_for_non_object_line(tmp_path):
+def test_read_raises_ledger_error_naming_file_and_line(tmp_path):
     led = tmp_path / "led"
     led.mkdir()
     valid = json.dumps(O1, ensure_ascii=False, sort_keys=True)
-    (led / "observations.jsonl").write_text(valid + "\n" + "\n" + "oops" + "\n", encoding="utf-8")
+    (led / "observations.jsonl").write_bytes(
+        (valid + "\n" + "\n" + "oops" + "\n").encode("utf-8")
+    )
 
     with pytest.raises(fact_ledger.LedgerError) as excinfo:
         fact_ledger.read(str(led))
@@ -97,10 +99,13 @@ def test_read_raises_naming_file_and_line_for_non_object_line(tmp_path):
 
 
 def test_read_missing_directory_returns_empty_ledger(tmp_path):
-    missing = os.path.join(str(tmp_path), "does-not-exist")
-    ledger = fact_ledger.read(missing)
-    assert list(field(ledger, "runs")) == []
-    assert list(field(ledger, "observations")) == []
-    assert list(field(ledger, "events")) == []
+    missing = tmp_path / "does-not-exist"
+    assert not missing.exists()
+
+    result = fact_ledger.read(str(missing))
+    assert field(result, "runs") == []
+    assert field(result, "observations") == []
+    assert field(result, "events") == []
+
     if hasattr(fact_ledger, "Ledger"):
-        assert ledger == fact_ledger.Ledger(runs=[], observations=[], events=[])
+        assert result == fact_ledger.Ledger(runs=[], observations=[], events=[])
