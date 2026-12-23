@@ -6,16 +6,43 @@ import os
 import subprocess
 import tempfile
 
+USAGE_FIELDS = ("uncached", "cache_write", "cache_read", "output")
 COMMAND_ENV = "FACTPULL_CLAUDE"
+
+_USAGE_SOURCES = (
+    ("uncached", "input_tokens"),
+    ("cache_write", "cache_creation_input_tokens"),
+    ("cache_read", "cache_read_input_tokens"),
+    ("output", "output_tokens"),
+)
 
 
 class LlmError(Exception):
-    def __init__(self, category: str, message: str):
+    def __init__(self, category, message):
         super().__init__(message)
         self.category = category
 
 
-def cache_key(model: str, system: str, prompt: str, schema: dict) -> str:
+def _zero_totals():
+    totals = {"calls": 0, "cached": 0, "unrecorded": 0}
+    for field in USAGE_FIELDS:
+        totals[field] = 0
+    return totals
+
+
+_totals = _zero_totals()
+
+
+def reset_usage():
+    global _totals
+    _totals = _zero_totals()
+
+
+def usage_totals():
+    return dict(_totals)
+
+
+def cache_key(model, system, prompt, schema):
     text = json.dumps(
         {"model": model, "system": system, "prompt": prompt, "schema": schema},
         sort_keys=True,
@@ -24,10 +51,16 @@ def cache_key(model: str, system: str, prompt: str, schema: dict) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def _get(obj, name):
+    if isinstance(obj, dict):
+        return obj.get(name)
+    return getattr(obj, name, None)
+
+
 def _result_object(stdout):
     try:
         value = json.loads(stdout)
-    except (ValueError, TypeError):
+    except (TypeError, ValueError):
         return None
     if isinstance(value, dict):
         return value
@@ -40,25 +73,51 @@ def _result_object(stdout):
     return None
 
 
-def _contains(texts, words):
-    return any(word in text for text in texts for word in words)
+def _usage_of(obj):
+    raw = obj.get("usage")
+    if not isinstance(raw, dict):
+        return None
+    usage = {}
+    for field, source in _USAGE_SOURCES:
+        value = raw.get(source)
+        usage[field] = value if isinstance(value, int) and not isinstance(value, bool) else 0
+    return usage
 
 
-def call(system: str, prompt: str, schema: dict, *, model: str, cache_dir: str | None = None,
-         timeout: float = 300, runner=subprocess.run, environ: dict | None = None) -> dict:
+def _record(usage):
+    _totals["calls"] += 1
+    if usage is None:
+        _totals["unrecorded"] += 1
+    else:
+        for field in USAGE_FIELDS:
+            _totals[field] += usage[field]
+
+
+def _write_cache(path, text):
+    directory = os.path.dirname(path)
+    os.makedirs(directory, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=directory, suffix=".tmp")
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    os.replace(tmp, path)
+
+
+def call(system, prompt, schema, *, model, cache_dir=None, timeout=300,
+         runner=subprocess.run, environ=None):
+    if environ is None:
+        environ = os.environ
+
     path = None
     if cache_dir is not None:
         key = cache_key(model, system, prompt, schema)
         path = os.path.join(cache_dir, key[:2], key + ".json")
         if os.path.exists(path):
-            with open(path, "r", encoding="utf-8") as fh:
-                return json.load(fh)["response"]
+            with open(path, encoding="utf-8") as handle:
+                cached = json.load(handle)
+            _totals["cached"] += 1
+            return cached["response"]
 
-    if environ is None:
-        environ = os.environ
     command = environ.get(COMMAND_ENV, "claude")
-    env = dict(environ)
-    env.pop("ANTHROPIC_API_KEY", None)
     argv = [
         command, "-p", "--model", model, "--tools", "", "--safe-mode",
         "--settings", '{"verbose":false}',
@@ -66,10 +125,12 @@ def call(system: str, prompt: str, schema: dict, *, model: str, cache_dir: str |
         "--json-schema", json.dumps(schema, sort_keys=True, separators=(",", ":")),
         "--system-prompt", system,
     ]
+    env = dict(environ)
+    env.pop("ANTHROPIC_API_KEY", None)
 
     try:
-        proc = runner(argv, input=prompt, capture_output=True, text=True,
-                      timeout=timeout, env=env)
+        completed = runner(argv, input=prompt, capture_output=True, text=True,
+                           timeout=timeout, env=env)
     except subprocess.TimeoutExpired:
         raise LlmError("timeout", f"{command} timed out after {timeout} seconds")
     except FileNotFoundError:
@@ -78,23 +139,32 @@ def call(system: str, prompt: str, schema: dict, *, model: str, cache_dir: str |
             f"command {command!r} not found; install claude or set {COMMAND_ENV}",
         )
 
-    returncode = proc.returncode
-    stdout = proc.stdout
-    stderr = proc.stderr or ""
+    returncode = _get(completed, "returncode")
+    stdout = _get(completed, "stdout")
+    stderr = _get(completed, "stderr") or ""
+
     obj = _result_object(stdout)
+    usage = None
+    if obj is not None:
+        usage = _usage_of(obj)
+        _record(usage)
 
     if returncode != 0 or (obj is not None and obj.get("is_error") is True):
-        result_text = obj.get("result") if obj is not None else None
-        result_text = str(result_text) if result_text else ""
-        texts = [result_text.lower(), stderr.lower()]
-        if _contains(texts, ("rate limit", "429")):
+        if obj is None:
+            text = stderr
+            haystack = stderr.lower()
+        else:
+            result_text = obj.get("result")
+            result_text = result_text if isinstance(result_text, str) else ""
+            text = result_text or stderr
+            haystack = (result_text + "\n" + stderr).lower()
+        if "rate limit" in haystack or "429" in haystack:
             category = "rate_limit"
-        elif _contains(texts, ("login", "auth", "401", "403")):
+        elif any(word in haystack for word in ("login", "auth", "401", "403")):
             category = "auth"
         else:
             category = "failed"
-        detail = (result_text or stderr)[:500]
-        raise LlmError(category, f"{command} failed: {detail}")
+        raise LlmError(category, f"{command} failed: {text[:500]}")
 
     if obj is None:
         raise LlmError("bad_output", f"{command} printed no result object")
@@ -103,12 +173,9 @@ def call(system: str, prompt: str, schema: dict, *, model: str, cache_dir: str |
         raise LlmError("bad_output", f"{command} result has no structured_output object")
 
     if path is not None:
-        directory = os.path.dirname(path)
-        os.makedirs(directory, exist_ok=True)
-        text = json.dumps({"model": model, "response": result}, sort_keys=True, ensure_ascii=False)
-        fd, tmp = tempfile.mkstemp(dir=directory, suffix=".tmp")
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(text)
-        os.replace(tmp, path)
+        record = {"model": model, "response": result}
+        if usage is not None:
+            record["usage"] = usage
+        _write_cache(path, json.dumps(record, sort_keys=True, ensure_ascii=False))
 
     return result
