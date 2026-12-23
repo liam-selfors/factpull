@@ -1,4 +1,6 @@
-# hotdocs-criterion: sha256:538178d70eb8fd707a25e83ca95f583f7fb46eee622105d7aacb788d7f0db0ec
+# hotdocs-criterion: sha256:fcba7f754802e78d71cf8e6d011f3d44ca145896a7e827e4cecd31156e311927
+"""AC-BUILD-019: postgres replan after E501 refusals (R-BUILD-007)."""
+
 import importlib.util
 import json
 import os
@@ -6,8 +8,6 @@ import socket
 import stat
 import sys
 from pathlib import Path
-
-import pytest
 
 import build_task
 
@@ -20,21 +20,32 @@ def load_module(path, module_name):
     return module
 
 
-def record_loader_module():
-    gen = next(p for p in Path(build_task.__file__).resolve().parents if p.name == "gen")
-    base = gen / "record-loader"
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def _record_loader_module():
+    local = Path(".") / "gen" / "record-loader"
+    if local.is_dir():
+        base = local
+    else:
+        gen = next(p for p in Path(build_task.__file__).resolve().parents if p.name == "gen")
+        base = gen / "record-loader"
     if (base / "record_loader.py").is_file():
         path = base / "record_loader.py"
     else:
         path = base / "record_loader" / "__init__.py"
     existing = sys.modules.get("record_loader")
-    existing_file = getattr(existing, "__file__", None) if existing is not None else None
-    if existing_file and Path(existing_file).resolve() == path.resolve():
-        return existing
+    if existing is not None and getattr(existing, "__file__", None):
+        try:
+            if Path(existing.__file__).resolve() == path.resolve():
+                return existing
+        except OSError:
+            pass
     return load_module(str(path), "record_loader")
 
 
-def free_port():
+def _free_port():
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     s.bind(("127.0.0.1", 0))
     port = s.getsockname()[1]
@@ -42,67 +53,59 @@ def free_port():
     return port
 
 
-def refusal(table, column, code="E501", relation_key=None):
-    return {
-        "code": code,
-        "relation_key": relation_key if relation_key is not None else "public." + table,
-        "column": column,
-        "message": "column " + column + " of " + table + " cannot be changed while the table has rows",
-    }
+def _write_fake_dmt(tmp_path):
+    here = str(tmp_path)
+    src = (
+        "#!" + sys.executable + "\n"
+        "import os, sys, shutil\n"
+        "here = " + repr(here) + "\n"
+        "cmd = sys.argv[1] if len(sys.argv) > 1 else ''\n"
+        "with open(os.path.join(here, 'dmt.log'), 'a') as f:\n"
+        "    f.write(cmd + '\\n')\n"
+        "if cmd == 'apply':\n"
+        "    tpl = os.path.join(here, 'template.duckdb')\n"
+        "    if os.path.exists(tpl) and os.path.exists('profiles.yml'):\n"
+        "        with open('profiles.yml') as pf:\n"
+        "            for line in pf:\n"
+        "                s = line.strip()\n"
+        "                if s.startswith('path:'):\n"
+        "                    p = s[len('path:'):].strip().strip(chr(39)).strip(chr(34))\n"
+        "                    shutil.copyfile(tpl, p)\n"
+        "                    break\n"
+        "    sys.exit(0)\n"
+        "if cmd == 'plan':\n"
+        "    os.makedirs('target', exist_ok=True)\n"
+        "    ref = os.path.join(here, 'refused.json')\n"
+        "    if os.path.exists(ref):\n"
+        "        shutil.copyfile(ref, os.path.join('target', 'plan.json'))\n"
+        "        if not os.path.exists(os.path.join(here, 'keep_refused')):\n"
+        "            os.remove(ref)\n"
+        "        code = 2\n"
+        "        ef = os.path.join(here, 'plan_exit')\n"
+        "        if os.path.exists(ef):\n"
+        "            with open(ef) as e:\n"
+        "                code = int(e.read().strip())\n"
+        "        sys.exit(code)\n"
+        "    with open(os.path.join('target', 'plan.json'), 'w') as f:\n"
+        "        f.write('{\"steps\": []}')\n"
+        "    sys.exit(0)\n"
+        "if cmd == 'test':\n"
+        "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
+        "    sys.exit(0)\n"
+        "sys.exit(0)\n"
+    )
+    path = tmp_path / "fake_dmt.py"
+    path.write_text(src, encoding="utf-8")
+    path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return str(path)
 
 
-FAKE_DMT_BODY = (
-    "import os\n"
-    "import shutil\n"
-    "import sys\n"
-    "cmd = sys.argv[1] if len(sys.argv) > 1 else ''\n"
-    "with open(LOG, 'a', encoding='utf-8') as f:\n"
-    "    f.write(cmd + '\\n')\n"
-    "if cmd == 'plan':\n"
-    "    os.makedirs('target', exist_ok=True)\n"
-    "    if os.path.exists(REFUSED):\n"
-    "        shutil.copyfile(REFUSED, os.path.join('target', 'plan.json'))\n"
-    "        if not os.path.exists(KEEP):\n"
-    "            os.remove(REFUSED)\n"
-    "        code = 2\n"
-    "        if os.path.exists(PLAN_EXIT):\n"
-    "            with open(PLAN_EXIT, encoding='utf-8') as f:\n"
-    "                code = int(f.read().strip())\n"
-    "        sys.stderr.write('plan refused\\n')\n"
-    "        sys.exit(code)\n"
-    "    with open(os.path.join('target', 'plan.json'), 'w', encoding='utf-8') as f:\n"
-    "        f.write('{\"steps\": []}')\n"
-    "    sys.exit(0)\n"
-    "if cmd == 'apply':\n"
-    "    if os.path.exists(TEMPLATE) and os.path.exists('profiles.yml'):\n"
-    "        with open('profiles.yml', encoding='utf-8') as f:\n"
-    "            for line in f:\n"
-    "                s = line.strip()\n"
-    "                if s.startswith('path:'):\n"
-    "                    target_path = s[len('path:'):].strip().strip('\\'').strip('\"')\n"
-    "                    shutil.copyfile(TEMPLATE, target_path)\n"
-    "                    break\n"
-    "    sys.exit(0)\n"
-    "if cmd == 'test':\n"
-    "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
-    "    sys.exit(0)\n"
-    "sys.exit(0)\n"
-)
-
-
-class Env:
-    pass
-
-
-def make_env(tmp_path, monkeypatch, target="postgres"):
-    env = Env()
-    env.tmp = tmp_path
-    env.w = tmp_path / "w"
-    (env.w / "sources").mkdir(parents=True)
-    (env.w / ".factpull").mkdir(parents=True)
-    (env.w / "sources" / "t.csv").write_text("id,name,city\n1,a,Oslo\n", encoding="utf-8")
-    env.url = "postgresql://factpull@127.0.0.1:" + str(free_port()) + "/factpull"
-    duckdb_path = str(tmp_path / "factpull.duckdb")
+def _setup(tmp_path, monkeypatch, target="postgres"):
+    ws = tmp_path / "ws"
+    (ws / "sources").mkdir(parents=True)
+    (ws / ".factpull").mkdir()
+    (ws / "sources" / "t.csv").write_text("id,name,city\n1,a,Oslo\n", encoding="utf-8")
+    url = "postgresql://factpull@127.0.0.1:" + str(_free_port()) + "/factpull"
     toml = (
         "[sources]\n"
         "paths = [\"sources\"]\n"
@@ -112,165 +115,144 @@ def make_env(tmp_path, monkeypatch, target="postgres"):
         "\n"
         "[output]\n"
         "target = " + json.dumps(target) + "\n"
-        "duckdb_path = " + json.dumps(duckdb_path) + "\n"
-        "postgres_url = " + json.dumps(env.url) + "\n"
+        "duckdb_path = " + json.dumps(str(tmp_path / "factpull.duckdb")) + "\n"
+        "postgres_url = " + json.dumps(url) + "\n"
     )
-    (env.w / "factpull.toml").write_text(toml, encoding="utf-8")
+    (ws / "factpull.toml").write_text(toml, encoding="utf-8")
 
-    env.log = tmp_path / "dmt.log"
-    env.refused = tmp_path / "refused.json"
-    env.keep = tmp_path / "keep_refused"
-    env.plan_exit = tmp_path / "plan_exit"
-    env.template = tmp_path / "template.duckdb"
-    env.empty_log = tmp_path / "empty_tables.log"
-    env.load_log = tmp_path / "load.log"
-    env.build_json = env.w / ".factpull" / "build.json"
+    dmt = _write_fake_dmt(tmp_path)
+    monkeypatch.setenv("FACTPULL_DMT", dmt)
 
-    script = (
-        "#!" + sys.executable + "\n"
-        "LOG = " + repr(str(env.log)) + "\n"
-        "REFUSED = " + repr(str(env.refused)) + "\n"
-        "KEEP = " + repr(str(env.keep)) + "\n"
-        "PLAN_EXIT = " + repr(str(env.plan_exit)) + "\n"
-        "TEMPLATE = " + repr(str(env.template)) + "\n"
-        + FAKE_DMT_BODY
-    )
-    dmt = tmp_path / "fake_dmt"
-    dmt.write_text(script, encoding="utf-8")
-    dmt.chmod(dmt.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-    monkeypatch.setenv("FACTPULL_DMT", str(dmt))
-
-    # repo_root defaults to "."; a cwd without gen/ makes dependency loading use the tool root.
-    monkeypatch.chdir(tmp_path)
-
-    rl = record_loader_module()
-    env.rl = rl
-    env.empty_raises = None
-    empty_log = env.empty_log
-    load_log = env.load_log
+    rl = _record_loader_module()
+    calls = tmp_path / "calls.log"
+    calls_path = str(calls)
+    state = {"raise": None}
 
     def empty_tables(postgres_url, schema, changed, tables, *, repo_root="."):
-        with open(empty_log, "a", encoding="utf-8") as f:
-            f.write(json.dumps({"postgres_url": postgres_url, "schema": schema,
-                                "changed": list(changed), "tables": list(tables)}) + "\n")
-        if env.empty_raises is not None:
-            raise env.empty_raises
-        return [c for c in changed][:1] or []
+        with open(calls_path, "a", encoding="utf-8") as f:
+            f.write("empty_tables " + json.dumps([postgres_url, schema, list(changed), list(tables)]) + "\n")
+        if state["raise"] is not None:
+            raise state["raise"]
+        return sorted(set(changed))
 
     def load(target, duckdb_path, postgres_url, schema, batches, *, repo_root="."):
-        with open(load_log, "a", encoding="utf-8") as f:
-            f.write(json.dumps({"target": target, "schema": schema}) + "\n")
-        result = {}
+        with open(calls_path, "a", encoding="utf-8") as f:
+            f.write("load\n")
+        counts = {}
         for b in batches:
-            name = b["entity"] if isinstance(b, dict) else getattr(b, "entity")
-            rows = b["rows"] if isinstance(b, dict) else getattr(b, "rows")
-            result[name] = len(rows)
-        result["factpull_provenance"] = 0
-        return result
+            counts[field(b, "entity")] = len(field(b, "rows"))
+        counts["factpull_provenance"] = 0
+        return counts
 
     monkeypatch.setattr(rl, "empty_tables", empty_tables)
     monkeypatch.setattr(rl, "load", load)
-    return env
+    return ws, rl, state
 
 
-def write_build_json(env):
-    env.build_json.write_text(
-        json.dumps({"config_sha256": "0" * 64, "factpull": "unknown", "ledger_sha256": "0" * 64},
-                   indent=2, sort_keys=True) + "\n",
+def _prepare_run(tmp_path, ws, refused):
+    for name in ("dmt.log", "calls.log"):
+        p = tmp_path / name
+        if p.exists():
+            p.unlink()
+    (tmp_path / "refused.json").write_text(json.dumps(refused), encoding="utf-8")
+    (ws / ".factpull" / "build.json").write_text(
+        json.dumps({"config_sha256": "0" * 64, "factpull": "x", "ledger_sha256": "0" * 64}, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
 
 
-def reset(env):
-    for p in (env.log, env.empty_log, env.load_log, env.refused, env.keep, env.plan_exit):
-        if p.exists():
-            p.unlink()
-
-
-def lines_of(path):
-    if not path.exists():
+def _dmt_log(tmp_path):
+    p = tmp_path / "dmt.log"
+    if not p.exists():
         return []
-    return [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return [l for l in p.read_text(encoding="utf-8").splitlines() if l.strip()]
 
 
-def run_build(env, capsys):
-    capsys.readouterr()
-    code = build_task.main(["build", "--workspace", str(env.w), "--force"])
-    out = capsys.readouterr()
-    return code, out.out, out.err
+def _calls(tmp_path, kind):
+    p = tmp_path / "calls.log"
+    if not p.exists():
+        return []
+    return [l for l in p.read_text(encoding="utf-8").splitlines() if l.split(" ", 1)[0] == kind]
 
 
-OTHER_FAILURES = [
-    {"refusals": [refusal("notes", "x")]},
-    {"refusals": [refusal("t", "city", code="E999")]},
-    {"refusals": [refusal("t", "city", relation_key="other.t")]},
-    {"refusals": []},
-    {"steps": []},
-]
+def _refusal(table, column, code="E501", relation_key=None):
+    return {
+        "code": code,
+        "relation_key": relation_key if relation_key is not None else "public." + table,
+        "column": column,
+        "message": "column " + column + " of " + table + " would change",
+    }
+
+
+def _run(ws):
+    return build_task.main(["build", "--workspace", str(ws), "--force"])
 
 
 def test_other_failed_plans_empty_nothing(tmp_path, monkeypatch, capsys):
-    env = make_env(tmp_path, monkeypatch)
-    for doc in OTHER_FAILURES:
-        reset(env)
-        write_build_json(env)
-        env.refused.write_text(json.dumps(doc), encoding="utf-8")
-        code, out, err = run_build(env, capsys)
-        assert code == 1, (doc, out, err)
-        assert lines_of(env.empty_log) == [], doc
-        assert lines_of(env.load_log) == [], doc
-        assert lines_of(env.log) == ["compile", "plan"], doc
-        assert "Emptied" not in out, doc
-        assert "factpull: dmt plan failed (exit 2)" in err, (doc, err)
-        assert "the tables are empty" not in err, (doc, err)
+    ws, rl, state = _setup(tmp_path, monkeypatch)
+    variants = [
+        {"refusals": [_refusal("notes", "x")]},
+        {"refusals": [_refusal("t", "city", code="E999")]},
+        {"refusals": [_refusal("t", "city", relation_key="other.t")]},
+        {"refusals": []},
+        {"steps": []},
+    ]
+    for refused in variants:
+        _prepare_run(tmp_path, ws, refused)
+        capsys.readouterr()
+        rc = _run(ws)
+        out, err = capsys.readouterr()
+        assert rc == 1, (refused, out, err)
+        assert _calls(tmp_path, "empty_tables") == [], refused
+        assert _calls(tmp_path, "load") == [], refused
+        assert _dmt_log(tmp_path) == ["compile", "plan"], refused
+        assert "Emptied" not in out, refused
+        assert "factpull: dmt plan failed (exit 2)" in err, (refused, err)
+        assert "the tables are empty" not in err, (refused, err)
 
 
 def test_plan_exit_1_empties_nothing(tmp_path, monkeypatch, capsys):
-    env = make_env(tmp_path, monkeypatch)
-    reset(env)
-    write_build_json(env)
-    env.refused.write_text(json.dumps({"refusals": [refusal("t", "city")]}), encoding="utf-8")
-    env.plan_exit.write_text("1", encoding="utf-8")
-    code, out, err = run_build(env, capsys)
-    assert code == 1, (out, err)
-    assert lines_of(env.empty_log) == []
+    ws, rl, state = _setup(tmp_path, monkeypatch)
+    _prepare_run(tmp_path, ws, {"refusals": [_refusal("t", "city")]})
+    (tmp_path / "plan_exit").write_text("1", encoding="utf-8")
+    rc = _run(ws)
+    out, err = capsys.readouterr()
+    assert rc == 1, (out, err)
+    assert _calls(tmp_path, "empty_tables") == []
 
 
-def test_never_plans_a_third_time(tmp_path, monkeypatch, capsys):
-    env = make_env(tmp_path, monkeypatch)
-    reset(env)
-    write_build_json(env)
-    env.refused.write_text(json.dumps({"refusals": [refusal("t", "city")]}), encoding="utf-8")
-    env.keep.write_text("", encoding="utf-8")
-    code, out, err = run_build(env, capsys)
-    assert code == 1, (out, err)
-    assert lines_of(env.log) == ["compile", "plan", "plan"]
-    assert len(lines_of(env.empty_log)) == 1
-    err_lines = [line for line in err.splitlines() if line.strip()]
-    assert err_lines, err
-    assert err_lines[-1] == "factpull: the tables are empty until the next successful build"
-    assert not env.build_json.exists()
+def test_refused_every_plan_never_plans_a_third_time(tmp_path, monkeypatch, capsys):
+    ws, rl, state = _setup(tmp_path, monkeypatch)
+    _prepare_run(tmp_path, ws, {"refusals": [_refusal("t", "city")]})
+    (tmp_path / "keep_refused").write_text("1", encoding="utf-8")
+    rc = _run(ws)
+    out, err = capsys.readouterr()
+    assert rc == 1, (out, err)
+    assert _dmt_log(tmp_path) == ["compile", "plan", "plan"]
+    assert len(_calls(tmp_path, "empty_tables")) == 1
+    lines = [l for l in err.splitlines() if l.strip()]
+    assert lines, err
+    assert lines[-1] == "factpull: the tables are empty until the next successful build"
+    assert not (ws / ".factpull" / "build.json").exists()
 
 
 def test_empty_tables_load_error(tmp_path, monkeypatch, capsys):
-    env = make_env(tmp_path, monkeypatch)
-    reset(env)
-    write_build_json(env)
-    env.refused.write_text(json.dumps({"refusals": [refusal("t", "city")]}), encoding="utf-8")
-    env.empty_raises = env.rl.LoadError("boom")
-    code, out, err = run_build(env, capsys)
-    assert code == 1, (out, err)
-    assert lines_of(env.log) == ["compile", "plan"]
+    ws, rl, state = _setup(tmp_path, monkeypatch)
+    state["raise"] = rl.LoadError("boom")
+    _prepare_run(tmp_path, ws, {"refusals": [_refusal("t", "city")]})
+    rc = _run(ws)
+    out, err = capsys.readouterr()
+    assert rc == 1, (out, err)
+    assert _dmt_log(tmp_path) == ["compile", "plan"]
     assert "factpull: load failed: boom" in err
-    assert not env.build_json.exists()
+    assert not (ws / ".factpull" / "build.json").exists()
 
 
 def test_duckdb_target_does_not_replan(tmp_path, monkeypatch, capsys):
-    env = make_env(tmp_path, monkeypatch, target="duckdb")
-    reset(env)
-    write_build_json(env)
-    env.refused.write_text(json.dumps({"refusals": [refusal("t", "city")]}), encoding="utf-8")
-    code, out, err = run_build(env, capsys)
-    assert code == 1, (out, err)
-    assert lines_of(env.log) == ["compile", "plan"]
-    assert lines_of(env.empty_log) == []
+    ws, rl, state = _setup(tmp_path, monkeypatch, target="duckdb")
+    _prepare_run(tmp_path, ws, {"refusals": [_refusal("t", "city")]})
+    rc = _run(ws)
+    out, err = capsys.readouterr()
+    assert rc == 1, (out, err)
+    assert _dmt_log(tmp_path) == ["compile", "plan"]
+    assert _calls(tmp_path, "empty_tables") == []

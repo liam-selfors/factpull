@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:54513b107bd9773d3791cfd4235632a57e4a54420441153890812b1a1aca42cc
+# hotdocs-criterion: sha256:c101df219b589538cb683a17e7b2a3df13d46757fd62056795f46b4b07035e99
 import json
 import os
 import re
@@ -10,11 +10,9 @@ import duckdb
 import build_task
 
 
-def _write_fake_dmt(tmp_path):
-    log_path = tmp_path / "dmt.log"
-    template_path = tmp_path / "template.duckdb"
-    script_path = tmp_path / "fake_dmt.py"
-    source = (
+def make_fake_dmt(tmp_path, log_path, template_path):
+    script = tmp_path / "fake_dmt.py"
+    src = (
         "#!" + sys.executable + "\n"
         "import os\n"
         "import shutil\n"
@@ -25,48 +23,57 @@ def _write_fake_dmt(tmp_path):
         "first = args[0] if args else ''\n"
         "with open(LOG, 'a', encoding='utf-8') as fh:\n"
         "    fh.write(first + '\\n')\n"
-        "if first == 'apply' and os.path.exists(TEMPLATE):\n"
-        "    target = None\n"
-        "    with open(os.path.join(os.getcwd(), 'profiles.yml'), encoding='utf-8') as fh:\n"
+        "def profile_path():\n"
+        "    with open('profiles.yml', encoding='utf-8') as fh:\n"
         "        for line in fh:\n"
         "            s = line.strip()\n"
         "            if s.startswith('path:'):\n"
         "                v = s[len('path:'):].strip()\n"
-        "                if len(v) >= 2 and v[0] == v[-1] and v[0] in ('\\'', '\"'):\n"
+        "                if len(v) >= 2 and v[0] == v[-1] and v[0] in ('\"', \"'\"):\n"
+        "                    q = v[0]\n"
         "                    v = v[1:-1]\n"
-        "                target = v\n"
-        "                break\n"
-        "    if target:\n"
-        "        shutil.copyfile(TEMPLATE, target)\n"
+        "                    if q == \"'\":\n"
+        "                        v = v.replace(\"''\", \"'\")\n"
+        "                return v\n"
+        "    return None\n"
+        "if first == 'apply' and os.path.exists(TEMPLATE):\n"
+        "    p = profile_path()\n"
+        "    if p:\n"
+        "        shutil.copyfile(TEMPLATE, p)\n"
         "if first == 'test':\n"
         "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
         "sys.exit(0)\n"
     )
-    script_path.write_text(source, encoding="utf-8")
-    mode = os.stat(script_path).st_mode
-    os.chmod(script_path, mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-    return script_path, log_path
+    script.write_text(src, encoding="utf-8")
+    os.chmod(script, os.stat(script).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return script
 
 
-def _entity_blocks(text):
+def unquote(v):
+    v = v.strip()
+    if len(v) >= 2 and v[0] == "'" and v[-1] == "'":
+        return v[1:-1].replace("''", "'")
+    if len(v) >= 2 and v[0] == '"' and v[-1] == '"':
+        return v[1:-1]
+    return v
+
+
+def entity_blocks(text):
     lines = text.splitlines()
-    starts = []
-    for i, line in enumerate(lines):
-        m = re.match(r"^(\s*)- name: (.+)$", line)
-        if not m or i + 1 >= len(lines):
-            continue
-        indent = m.group(1)
-        if lines[i + 1].startswith(indent + "  schema:"):
-            name = m.group(2).strip().strip("'\"")
-            starts.append((i, name))
+    pat = re.compile(r"^(\s*)- name: (.+)$")
+    matches = [(i, len(m.group(1)), unquote(m.group(2))) for i, line in enumerate(lines)
+               for m in [pat.match(line)] if m]
+    assert matches, text
+    top = min(indent for _, indent, _ in matches)
+    tops = [(i, name) for i, indent, name in matches if indent == top]
     blocks = {}
-    for k, (i, name) in enumerate(starts):
-        end = starts[k + 1][0] if k + 1 < len(starts) else len(lines)
-        blocks[name] = "\n".join(lines[i:end])
+    for k, (i, name) in enumerate(tops):
+        end = tops[k + 1][0] if k + 1 < len(tops) else len(lines)
+        blocks[name] = lines[i:end]
     return blocks
 
 
-def test_ac_build_001_build_tables_into_duckdb(tmp_path, monkeypatch):
+def test_build_tables_end_to_end(tmp_path, monkeypatch):
     w = tmp_path / "ws"
     sources = w / "sources"
     sources.mkdir(parents=True)
@@ -75,14 +82,14 @@ def test_ac_build_001_build_tables_into_duckdb(tmp_path, monkeypatch):
     (sources / "memo.md").write_text("# Memo\n\nSome notes.\n", encoding="utf-8")
 
     duckdb_path = tmp_path / "factpull.duckdb"
-    (w / "factpull.toml").write_text(
+    toml = (
         "[model]\n"
         "provider = \"none\"\n"
         "\n"
         "[output]\n"
-        "duckdb_path = " + json.dumps(str(duckdb_path)) + "\n",
-        encoding="utf-8",
+        "duckdb_path = " + json.dumps(str(duckdb_path)) + "\n"
     )
+    (w / "factpull.toml").write_text(toml, encoding="utf-8")
 
     template = tmp_path / "template.duckdb"
     con = duckdb.connect(str(template))
@@ -92,24 +99,30 @@ def test_ac_build_001_build_tables_into_duckdb(tmp_path, monkeypatch):
     finally:
         con.close()
 
-    script, log_path = _write_fake_dmt(tmp_path)
+    log_path = tmp_path / "dmt.log"
+    script = make_fake_dmt(tmp_path, log_path, template)
     monkeypatch.setenv("FACTPULL_DMT", str(script))
 
     rc = build_task.main(["build", "--workspace", str(w)])
     assert rc == 0
 
-    logged = [l for l in log_path.read_text(encoding="utf-8").splitlines() if l.strip()]
-    assert logged == ["compile", "plan", "apply", "test"]
+    log = log_path.read_text(encoding="utf-8").splitlines()
+    assert log == ["compile", "plan", "apply", "test"]
 
     model_file = w / "model" / "models" / "factpull.yml"
     assert model_file.is_file()
     text = model_file.read_text(encoding="utf-8")
-    blocks = _entity_blocks(text)
+    blocks = entity_blocks(text)
     assert "customers" in blocks
     assert "orders" in blocks
-    orders_block = blocks["orders"]
-    assert "foreign_keys:" in orders_block
-    assert ("ref('customers')" in orders_block) or ("ref(''customers'')" in orders_block)
+    refs = []
+    for line in blocks["orders"]:
+        s = line.strip()
+        if s.startswith("- "):
+            s = s[2:].strip()
+        if s.startswith("references:"):
+            refs.append(unquote(s[len("references:"):]))
+    assert "ref('customers')" in refs, text
 
     con = duckdb.connect(str(duckdb_path), read_only=True)
     try:
@@ -118,8 +131,6 @@ def test_ac_build_001_build_tables_into_duckdb(tmp_path, monkeypatch):
     finally:
         con.close()
 
-    state_path = w / ".factpull" / "state.json"
-    assert state_path.is_file()
-    state = json.loads(state_path.read_text(encoding="utf-8"))
-    for key in ("sources/customers.csv", "sources/memo.md", "sources/orders.csv"):
-        assert key in state
+    state = json.loads((w / ".factpull" / "state.json").read_text(encoding="utf-8"))
+    assert isinstance(state, dict)
+    assert {"sources/customers.csv", "sources/memo.md", "sources/orders.csv"} <= set(state.keys())
