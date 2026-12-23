@@ -240,7 +240,9 @@ discovery, table-, tree- or log-reading error (`table-ingest`
 `READ_ERRORS`), `dmt` not found, a bad argument, or
 other objects in the DuckDB file without `--replace` (step 2b, which
 prints its own two lines):
-print `factpull: <message>` to stderr. When no table, tree, log or conversation source exists, print
+print `factpull: <message>` to stderr (for a bad argument `<x>`: `factpull:
+bad argument: <x>; usage: factpull build [--workspace DIR] [--force]
+[--replace]`). When no table, tree, log or conversation source exists, print
 `factpull: no table or conversation sources found` to stderr and return
 1. A model call that fails (`llm-client` `LlmError`) prints
 `factpull: model call failed (<category>): <message>` to stderr and
