@@ -58,7 +58,9 @@ Each successful build also records what changed in a history beside the database
 ```sql
 -- every value one claim has had, and why it changed
 SELECT recorded_from, recorded_to, cause, current_value
-FROM history.claim_periods WHERE claim_id = 'ea9b2d8811a1867c' ORDER BY recorded_from;
+FROM history.claim_periods
+WHERE claim_id = (SELECT claim_id FROM claim WHERE entity_name = 'remote control' LIMIT 1)
+ORDER BY recorded_from;
 -- what had been stated by 15:00 on 18 December, as Factpull knows it now
 SELECT * FROM history.claim_value_periods
 WHERE recorded_to IS NULL AND NOT deleted
