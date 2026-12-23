@@ -1,10 +1,18 @@
-# hotdocs-criterion: sha256:900d49bf8a031258d4a56fb80cda7aec217664e2f473ac0b25e5a5754142513f
+# hotdocs-criterion: sha256:708ede1117c66b0b23815f736664f1cf03cf98b5863b9193f68ad28520d7d6f1
+"""CS-MODEL-003: with the real dmt, a postgres build whose server is unreachable
+fails at `dmt plan`, not at `dmt compile`, and the project dmt-writer writes for
+a password full of quoting and template characters compiles with and without
+FACTPULL_PG_PASSWORD."""
+
 import hashlib
 import os
 import socket
 import subprocess
 import sys
 import urllib.parse
+from pathlib import Path
+
+import pytest
 
 import build_task
 import dmt_writer
@@ -13,97 +21,117 @@ import table_ingest
 import table_modeler
 
 
+PASSWORD = "a'b\"c\\d#e:f{{ x }}g"
+
+
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-PASSWORD = "p'w\"d\\x#y:z{{ x }}end"
+def _tool_root():
+    gen = next(p for p in Path(build_task.__file__).resolve().parents if p.name == "gen")
+    return str(gen.parent)
 
 
-def _free_closed_port():
-    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+def _real_dmt():
+    path = os.path.join(os.path.dirname(sys.executable), "dmt")
+    if not os.path.isfile(path):
+        pytest.fail("the real dmt command is missing: no file " + path)
+    return path
+
+
+def _closed_port():
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
-        s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
     finally:
-        s.close()
+        sock.close()
     return port
 
 
-def test_cs_model_003_real_dmt_accepts_postgres_project_and_fails_only_at_connection(
-    tmp_path, monkeypatch, capsys
-):
-    # The real dmt, beside the running interpreter, links not resolved.
-    dmt = os.path.join(os.path.dirname(sys.executable), "dmt")
-    assert os.path.isfile(dmt), "the real dmt command is missing: " + dmt
-    assert os.access(dmt, os.X_OK), "the real dmt command is not executable: " + dmt
+def test_cs_model_003_plan_fails_at_connection_and_project_compiles(tmp_path, monkeypatch, capsys):
+    dmt = _real_dmt()
     monkeypatch.setenv("FACTPULL_DMT", dmt)
     monkeypatch.delenv("FACTPULL_PG_PASSWORD", raising=False)
 
-    port = _free_closed_port()
+    repo_root = _tool_root()
+
+    port = _closed_port()
     encoded = urllib.parse.quote(PASSWORD, safe="")
-    url = "postgresql://factpull:" + encoded + "@127.0.0.1:" + str(port) + "/factpull"
-    assert "'" not in url and '"' not in url and "\\" not in url
+    # The password is percent-encoded, so the URL holds none of its raw characters.
+    for ch in ("'", '"', "\\", "#", "{", "}", " "):
+        assert ch not in encoded
+    postgres_url = "postgresql://factpull:" + encoded + "@127.0.0.1:" + str(port) + "/postgres"
 
     ws = tmp_path / "ws"
-    (ws / "sources").mkdir(parents=True)
-    csv_path = ws / "sources" / "customers.csv"
-    csv_path.write_text("customer_id,name\n1,Ann\n2,Bob\n3,Cy\n", encoding="utf-8")
+    sources = ws / "sources"
+    sources.mkdir(parents=True)
+    csv_path = sources / "customers.csv"
+    csv_bytes = b"customer_id,name\n1,Alice\n2,Bob\n3,Carol\n"
+    csv_path.write_bytes(csv_bytes)
+
+    duckdb_path = str(tmp_path / "factpull.duckdb")
     toml = (
         "[model]\n"
         + "provider = " + repr("none") + "\n"
-        + "\n[output]\n"
+        + "\n"
+        + "[output]\n"
         + "target = " + repr("postgres") + "\n"
-        + "postgres_url = " + repr(url) + "\n"
+        + "duckdb_path = " + repr(duckdb_path) + "\n"
+        + "postgres_url = " + repr(postgres_url) + "\n"
     )
     (ws / "factpull.toml").write_text(toml, encoding="utf-8")
+
     monkeypatch.chdir(ws)
 
-    repo_root = str(tmp_path)
     rc = build_task.main(["build", "--workspace", str(ws)], repo_root=repo_root)
     captured = capsys.readouterr()
-    assert rc == 1, "stdout:\n" + captured.out + "\nstderr:\n" + captured.err
-    assert "factpull: dmt plan failed" in captured.err, captured.err
-    assert "dmt compile failed" not in captured.err, captured.err
+    err = captured.err
+
+    assert rc == 1, "exit " + repr(rc) + "\nstdout:\n" + captured.out + "\nstderr:\n" + err
+    assert "factpull: dmt plan failed" in err, err
+    assert "dmt compile failed" not in err, err
 
     project_dir = ws / "model"
-    assert not os.path.exists(project_dir), "a failed first build must leave no model/"
+    assert not project_dir.exists(), "a failed first build left " + str(project_dir)
 
-    # Write the same project again with dmt-writer's write_project.
-    content = csv_path.read_bytes()
-    source = fp_records.source_from_dict(
-        {
-            "source_id": "sources/customers.csv",
-            "kind": "table",
-            "path": str(csv_path),
-            "content_hash": hashlib.sha256(content).hexdigest(),
-            "media_type": "text/csv",
-            "meta": {},
-        }
+    # Write the same project again with dmt-writer, for the model of customers.csv.
+    source = fp_records.Source(
+        source_id="sources/customers.csv",
+        kind="table",
+        path=str(csv_path),
+        content_hash=hashlib.sha256(csv_bytes).hexdigest(),
+        media_type="text/csv",
+        meta={},
     )
     table_set = table_ingest.read_tables([source], repo_root=repo_root)
     model = table_modeler.build_model(
         field(table_set, "profiles"), field(table_set, "inclusions"), repo_root=repo_root
     )
-    paths = dmt_writer.write_project(
-        model, str(project_dir), "postgres", str(ws / "factpull.duckdb"), url, repo_root=repo_root
+    dmt_writer.write_project(
+        model, str(project_dir), "postgres", duckdb_path, postgres_url, repo_root=repo_root
     )
-    assert len(paths) == 3
-    assert os.path.isfile(project_dir / "profiles.yml")
+    assert (project_dir / "profiles.yml").is_file()
 
-    base_env = dict(os.environ)
-    base_env.pop("FACTPULL_PG_PASSWORD", None)
-
-    with_pw = dict(base_env)
-    with_pw["FACTPULL_PG_PASSWORD"] = PASSWORD
-    r1 = subprocess.run(
-        [dmt, "compile"], cwd=str(project_dir), env=with_pw,
-        capture_output=True, text=True, timeout=600,
+    with_env = dict(os.environ)
+    with_env["FACTPULL_PG_PASSWORD"] = PASSWORD
+    result = subprocess.run(
+        [dmt, "compile"], cwd=str(project_dir), env=with_env,
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600,
     )
-    assert r1.returncode == 0, "stdout:\n" + r1.stdout + "\nstderr:\n" + r1.stderr
-
-    r2 = subprocess.run(
-        [dmt, "compile"], cwd=str(project_dir), env=base_env,
-        capture_output=True, text=True, timeout=600,
+    assert result.returncode == 0, (
+        "dmt compile with FACTPULL_PG_PASSWORD exited " + repr(result.returncode)
+        + "\nstdout:\n" + result.stdout + "\nstderr:\n" + result.stderr
     )
-    assert r2.returncode == 0, "stdout:\n" + r2.stdout + "\nstderr:\n" + r2.stderr
+
+    without_env = dict(os.environ)
+    without_env.pop("FACTPULL_PG_PASSWORD", None)
+    result = subprocess.run(
+        [dmt, "compile"], cwd=str(project_dir), env=without_env,
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600,
+    )
+    assert result.returncode == 0, (
+        "dmt compile without FACTPULL_PG_PASSWORD exited " + repr(result.returncode)
+        + "\nstdout:\n" + result.stdout + "\nstderr:\n" + result.stderr
+    )

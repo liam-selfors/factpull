@@ -22,7 +22,7 @@
       ]
     }
   },
-  "content_hash": "sha256:f59f5d299aa05457b4ec05a0b7615a8135257f791cdac499d8a3d11aa646bdda",
+  "content_hash": "sha256:d22bf9f15b90a913267f378b882cf373c9b58fbc957e3e9ca47fe149ecaf88a3",
   "environment": {
     "lockfile_sha256": null,
     "versions": {
@@ -72,6 +72,7 @@
   "gate_version": "capability_scenario_verifier@5.0.0",
   "model": "claude-opus-5-5",
   "realizing_components": [
+    "comp-claim-identity",
     "comp-claim-matcher",
     "comp-conv-chunker",
     "comp-conv-modeler",
