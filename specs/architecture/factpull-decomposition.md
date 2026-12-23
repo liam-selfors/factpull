@@ -54,12 +54,14 @@ Components are a flat namespace; the layers below are for reading only.
 | model | `dmt-runner` | Runs `dmt compile`, `plan`, `apply` and `test` in the output project; parses results (`D1`). | `fp-config` |
 | model | `record-loader` | Inserts entity rows and the provenance table into the target after `dmt apply`. | `fp-records`, `fp-config` |
 | model | `history-store` | Append-only history of the model's tables beside the current database (D8): durable row keys, a version per changed row with when it was recorded, when a source stated it and why; refuses an unreadable or newer history; the tables as of a moment. | — |
+| model | `history-eraser` | Erases chosen keys, or every key whose history mentions a name, from the history for good: a preview, a history written afresh, counts-only log. | `history-store` |
 | tasks | `scan-task` | `init` and `scan` verbs. | `fp-config`, `source-discovery` |
 | tasks | `build-task` | `build` verb: the whole pipeline, tables and conversations. | `fp-config`, `source-discovery`, `table-ingest`, `table-modeler`, `dmt-writer`, `dmt-runner`, `record-loader`, `conversation-pipeline`, `party-resolver`, `history-store` |
 | tasks | `query-task` | `query` verb, also as of a moment from the history. | `fp-config`, `history-store` |
 | tasks | `export-task` | `export` verb: ERD (Mermaid, DBML, PlantUML, dot, SVG) and dbt YAML from the built dmt project, through dmt's CLI. | `fp-config`, `dmt-runner` |
 | tasks | `discrepancy-task` | `discrepancies` and `resolve` verbs: discrepancies with evidence as text or JSON; decisions as ledger audit events. | `fp-config`, `fact-ledger` |
 | tasks | `report-task` | `report` and `review` verbs: decisions in a window of days and open action items, each with evidence and open discrepancies; claims stated with low confidence; `history`: every value an entity's claims have had, when and where. | `fp-config`, `fact-ledger` |
+| tasks | `erase-task` | `erase` verb: a key or a name out of the history, the ledger, the claim registry and the caches, with a preview, and a list of other copies left. | `fp-config`, `fact-ledger`, `claim-identity`, `history-store`, `history-eraser` |
 | tasks | `eval-task` | `eval` verb: builds each case of sample sources several times in fresh workspaces and scores fact extraction and disagreement flags against answer keys; writes `results.json` and `results.md`. | `fp-config`, `build-task` |
 | entry | `factpull-cli` | The `factpull` command: routes verbs to task `main`s by path. | — |
 
@@ -69,7 +71,7 @@ Components are a flat namespace; the layers below are for reading only.
   `specs/architecture/dependency-loading.md` states, and names that
   document with `Implements:` on its interface.
 - Only `llm-client` calls a model. Only `dmt-runner` starts `dmt`.
-- Only `database-reader`, `record-loader`, `history-store`, `query-task`,
+- Only `database-reader`, `record-loader`, `history-store`, `history-eraser`, `erase-task`, `query-task`,
   `discrepancy-task`, `report-task` and `eval-task` open database
   connections.
 - Only task components and `factpull-cli` read `sys.argv`, write to
@@ -95,3 +97,4 @@ Components are a flat namespace; the layers below are for reading only.
 - Evaluation (2026-12-21): `eval-task` scores Factpull against the answer keys in `examples/` (`examples/eval/cases.json`, `examples/eval/disagreement-key.json`).
 - Durable claim IDs (2026-12-23, D9): `claim-identity`; ledger-pipeline gives each observation its ID before matching; ledger-modeler adds `claim_join` and a value row per wording.
 - History (2026-12-23, D8): `history-store` keeps the model's tables' history beside the database; build records it, query reads it.
+- Erasing (2026-12-23, D8): `history-eraser` and `erase-task`; a workspace lock keeps builds and erases apart.

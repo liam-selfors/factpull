@@ -71,6 +71,8 @@ WHERE recorded_to IS NULL AND NOT deleted
 
 **History keeps deleted data.** A row removed from your sources stays in the history as an earlier version. Set `history = false` under `[output]` in `factpull.toml` to keep no history; deleting the history file starts a new one at the next build.
 
+To remove something for good, run `factpull erase --name "Jane Doe"` (or `--key TABLE KEY` for one row) to see what would be erased, then again with `--yes`. It erases from the history, the ledger and Factpull's caches, and lists other files that still hold it, including your sources: remove it there too, or the next build reads it again. Then run `factpull build`.
+
 Samples with their licenses are in `examples/`. `factpull eval`, run from a
 checkout, builds them several times and scores fact extraction and
 disagreement flags against the answer keys there (`examples/eval/`), writing

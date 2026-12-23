@@ -82,6 +82,10 @@ Bookkeeping tables (types in DuckDB; in PostgreSQL `VARCHAR` is `text`,
   `added` (`old_value` null, `new_value` the type), `widened` (old and
   new type), `key_changed` (`column_name` null, the old and new key
   columns as JSON arrays) or `table_removed` (`column_name`, values null).
+- `erase_log(erased_at TIMESTAMPTZ, factpull VARCHAR, tables BIGINT,
+  keys BIGINT, versions BIGINT)`: one row per erase, counts only: never
+  a key, a name or a value, written by `history-eraser`. `record`
+  creates it when missing.
 - `gap_log(after_build_id BIGINT, before_build_id BIGINT, reason
   VARCHAR)`: builds made between two recorded builds that recorded
   nothing.
@@ -297,3 +301,4 @@ a new in-memory DuckDB connection with the history attached read-only as
 whose `after_build_id`'s `recorded_at` is `<= at` and whose
 `before_build_id`'s is `> at`, `history was off between <after ISO> and
 <before ISO>; changes made then were recorded at <before ISO>`.
+

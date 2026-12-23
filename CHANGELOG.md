@@ -20,6 +20,9 @@ the tables it builds.
   quotes of each join, `observation` and `claim` have a `claim_id`
   column, and `factpull report` lists other wordings under a claim.
 
+- `factpull erase` removes a key, or everything that mentions a name, from the
+  history, the ledger and the caches, after a preview, and lists other copies
+  (D8). A build and an erase never run at the same time in one workspace.
 - Each successful build records what changed in an append-only history
   beside the database (D8): `factpull.history.duckdb`, or the schema
   `factpull_history` on PostgreSQL, with when each version was recorded,
