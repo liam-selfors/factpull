@@ -8,10 +8,12 @@ Given a temporary workspace with the mbox file examples/conversations/enron-braz
   (found in the nearest directory above the test file that holds it), a source for it (source_id "sources/e.mbox",
   media_type "application/mbox"), a cache directory d, and a stub call that records each prompt and returns
   {"facts": []}
-And the chunks K1 of conv-chunker's chunk_conversations(<email-reader's read_email of it>, layout=1), with a reply file
-  written for each in d and in d/pass-2 exactly as llm-client's call writes one (response {"facts": []}); with no
+And the chunks K1 of conv-chunker's chunk_conversations(email-reader's read_email(<the copy>, "sources/e.mbox"),
+  layout=1), and for each chunk with non-blank text and each of d and d/pass-2, a file <dir>/<k[:2]>/<k>.json holding
+  json.dumps({"model": "m", "response": {"facts": []}}), where k is llm-client's cache_key("m", fact-extractor's
+  SYSTEM_PROMPT, fact-extractor's user_prompt(chunk), fact-extractor's SCHEMA), written directly by the test; with no
   decisions, the supersede step makes no call
-When build_conversations([source], model="m", cache_dir=d, passes=2, call=<llm-client's call whose runner raises>) is
+When build_conversations([source], model="m", cache_dir=d, passes=2, call=<llm-client's call with a runner that raises AssertionError>) is
   called
 Then it returns without error, so no model call was made
 
