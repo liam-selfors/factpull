@@ -19,7 +19,7 @@ Then it returns 0, stdout's first line is
 
 Given a workspace whose only source is three.json ("{\"title\": \"x\", \"tags\": [\"a\", \"b\"]}"),
   a fake dmt, and a DuckDB file in which the test has created main.three (three_id INTEGER, title VARCHAR)
-  and main.three_tags (three_id INTEGER, value VARCHAR)
+  and main.three_tags (three_tags_id INTEGER, three_id INTEGER, value VARCHAR)
 When main(["build", "--workspace", w]) is called
 Then it returns 0, and main.factpull_provenance has a row with entity "three", entity_key "1", field
   "three_id" and location "document root", a row with entity "three", field "title" and location
