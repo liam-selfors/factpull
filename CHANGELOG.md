@@ -12,9 +12,15 @@ the tables it builds.
   date of the message that stated it, instead of the one most passes agreed
   on (D15). Before, adding an older email saying a project cost 1000 after
   a newer one saying 2000 made 1000 current and opened a conflict. Now
-  2000 stays current, and the change from 1000 to 2000 is accepted as a
-  change. A mailbox whose messages aren't in date order is read by date
-  too.
+  2000 stays current, and when the same person sent both, the change from
+  1000 to 2000 is accepted as a change. When different people give
+  different values, the newest is shown but the conflict stays open: a
+  later statement by someone else doesn't mean the first was wrong. A
+  person writing from two addresses that Factpull joins counts as one. A
+  mailbox whose messages aren't in date order is read by date too.
+  Known limit: Factpull doesn't yet record what a figure covers, so two
+  people's "revenue" for a company and for one product can be one fact.
+  It shows as an open conflict, not a change.
 - A value with no date, a date that can't be right (in the future, or
   before 1990), or wording such as "used to be 1000" or "instead of 1000"
   no longer replaces a dated value. It is flagged for review instead.

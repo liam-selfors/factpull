@@ -9,8 +9,8 @@ Given a Ledger (fact-ledger) with pass-1 runs, model "m", prompt_version "p":
   and observations (claim_key from fact-ledger claim_key, evidence quote "q", confidence 0.9):
     o1 (r1, message_id "a1"): attribute project "Alpha" attribute "cost" value "1000";
     o2 (r2, message_id "b1"): attribute project "Alpha" attribute "cost" value "2000"
-  and current {"a": "ha", "b": "hb"}, and said S1 = {"a": {"a1": ["2024-03-04T10:00:00Z", "time"]},
-    "b": {"b1": ["2024-03-04T10:00:00Z", "time"]}}
+  and current {"a": "ha", "b": "hb"}, and said S1 = {"a": {"a1": ["2024-03-04T10:00:00Z", "time", "pA"]},
+    "b": {"b1": ["2024-03-04T10:00:00Z", "time", "pA"]}}
 When detect(ledger, current, now="2026-12-20T11:00:00Z", said=S1) is called
 Then the claim gives a ("value_conflict", "open") discrepancy with fingerprint "1000|2000"
 
@@ -21,7 +21,7 @@ Then the value_conflict has status "resolved", the claim's current_value is "100
 
 Given also a run r3 for "c" (hash "hc", pass 1, started_at "2026-12-21T09:00:00Z") with
     o3 (r3, message_id "c1"): attribute project "Alpha" attribute "cost" value "2500",
-  current also mapping "c" to "hc", and said S2 = S1 plus {"c": {"c1": ["2024-05-01T10:00:00Z", "time"]}}
+  current also mapping "c" to "hc", and said S2 = S1 plus {"c": {"c1": ["2024-05-01T10:00:00Z", "time", "pA"]}}
 When detect is called with now "2026-12-21T10:00:00Z" and said S2
 Then the value_conflict has status "open" and new_events holds exactly one "reopened" event for it, with fingerprint
   "1000|2000|2500|after " + o3's observation_id

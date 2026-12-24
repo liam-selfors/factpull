@@ -112,9 +112,11 @@ Otherwise `ledger` is `None`.
 
 `<said>` has, for each conversation of every source read, in order,
 `said[<its source_id>][<message_id>] = [<the message's sent_at, else
-the conversation's started_at>, "time"]` for each of its messages for
-which one of those is not `None`; a source with no such message has no
-entry.
+the conversation's started_at>, "time", <the message's sender>]` for
+each of its messages for which one of those is not `None`; a source
+with no such message has no entry. `ledger-pipeline` turns each sender
+into its party, so a later value is a change only when the same person
+gave the earlier one.
 
 `prompt_version(repo_root)` is the first 12 lowercase hex characters of
 the SHA-256 of `fact-extractor`'s `SYSTEM_PROMPT + "\n" + LINK_PROMPT +

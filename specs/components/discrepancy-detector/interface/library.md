@@ -55,10 +55,15 @@ are the active runs of the source(s) of its active observations.
 ## Said times
 
 `said` (`None` counts as `{}`) maps a source id to a dict from message
-id to `[time, precision]`: `time` a UTC time `YYYY-MM-DDTHH:MM:SSZ` and
-`precision` one of `time`, `day`, `month`, `year`. An observation's
-said time is `said[<its source id>][<its message_id>]` when both keys
-are present, else it has none (it is *undated*). A said time is
+id to `[time, precision]` or `[time, precision, speaker]`: `time` a UTC
+time `YYYY-MM-DDTHH:MM:SSZ`, `precision` one of `time`, `day`, `month`,
+`year`, and `speaker` a string naming who made the statement, or
+`None`. An observation's said time is `said[<its source id>][<its
+message_id>]` when both keys are present, else it has none (it is
+*undated*). Its *speaker* is that entry's third element when it has
+one that is a non-empty string, else it has none. Speakers are
+compared as strings; a caller that knows two names are one person
+passes one string for both. A said time is
 *impossible* when its time is later than `now` plus one day, or earlier
 than `1990-01-01T00:00:00Z`; an impossible said time counts as none,
 and the observation is also *impossibly dated*.
@@ -213,6 +218,14 @@ In claim order, each claim that is not dropped gives, in this order:
   - it has dated source values and an undated source value (from an
     undated, impossibly dated or marked-past observation's source) that
     differs from the newest value;
+  - it has dated source values, and a *rival statement*: an active
+    observation that is dated, not marked past, and whose subject
+    entity claim key is not retired, whose value differs from the
+    newest value, and that has no speaker or a speaker that is not the
+    speaker of any dated active observation with the newest value. A
+    later statement shows a change only when the same speaker made the
+    earlier one; otherwise either may be wrong, or they may be about
+    different things;
   - it has no dated source values and at least two distinct source
     values;
   - it is reopened by a newer statement (see "Status and audit
@@ -220,8 +233,9 @@ In claim order, each claim that is not dropped gives, in this order:
 - `superseded` when it is a relationship claim with subject
   `supersedes`, or an attribute claim that is not a `value_conflict`
   and has at least two distinct values among its active observations
-  (the value changed later in a source or from one source's time to a
-  later one's, or belonged to a replaced decision).
+  (the value changed later in a source, or was changed by the same
+  speaker from one time to a later one, or belonged to a replaced
+  decision).
 - `low_support` when it does not meet the unstable condition, has exactly one active
   observation, and that observation's confidence is below `0.7`.
 
@@ -280,7 +294,17 @@ first active observation's quote and `<s>` its source id:
   by ` (<source> has an impossible date <time>)` with the earliest such
   observation's `time`, and else, for each other source of an undated
   source value that differs from the newest value, by ` (<source> has
-  no date)`. When the claim is reopened by a newer statement it is
+  no date)`. When the claim has a rival statement and is not reopened
+  by a newer statement, it is instead
+  `Different speakers give different values: <entries>. Showing the
+  newest. It may have changed, one may be wrong, or they may be about
+  different things.`, where `<entries>` lists each distinct value of
+  the claim's dated, not marked past active observations whose subject
+  entity claim key is not retired, as `<value> (<source>, <date>)` with
+  the source and said time's date of its observation said last (ties:
+  the smallest source id), from the latest to the earliest (ties: the
+  smallest value first), joined by ` and `. When the claim is reopened
+  by a newer statement it is
   instead `You resolved this to <resolved value> on <date of the
   resolved event's at>. A newer statement on <its said time's date>
   says <its value>.`, with the latest such statement (ties: the one
