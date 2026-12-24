@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:06327db1c94924762591d23562a6ab127d7b0acbdb10f3487fb89e79869792b5",
+  "spec_bundle_hash": "sha256:5b385cd02f0de2c3d6ef997152e9b56f229e9b327ee1dcfd9d7853f3003c250b",
   "spec_bundle_parts": {
-    "spec": "sha256:8a8f7c1d7f1f05e4b341881dcf33a7f2f880f956df1e563f4cb1f0df661b18a6",
-    "dependency_code": "sha256:eec772d4d5b4d97fbbb8e3ba1c7879ebb87ba22f3e6590c34e9b9ee0ba70d4b7"
+    "spec": "sha256:577c8aed4bdc83456efc16f4ead3a3a3c4545bc2b0f6cbb99e4ea5884142faf4",
+    "dependency_code": "sha256:1dfd1ccd4255a006c259a0815e35c160ccc7f1a4a96de63d50614c9f6851c54f"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-24T03:41:12Z",
+  "generated_at": "2026-12-24T04:59:00Z",
   "verification_run_id": "party-resolver-attempt-7",
   "verification_report": {
     "component_id": "comp-party-resolver",
