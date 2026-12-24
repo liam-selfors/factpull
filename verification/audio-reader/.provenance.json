@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:6a09e074cfd870a5865fe31809cac4b47ec299ef2d2529b0eb21583737706d2c",
+  "spec_bundle_hash": "sha256:5b4ca322e3acf95a2d8e85326155ed48891b2b545457f6c882b65d0df928f3bc",
   "spec_bundle_parts": {
-    "spec": "sha256:c397eb92ca18574a46d58c32fd1d4c2d3e7183e327cc494e2df202bef46ec689",
-    "dependency_code": "sha256:c103846e4a2d5ef330fc699ac4646417daded24b656521e99f2fb1e5ea3ff16c"
+    "spec": "sha256:64874cb8c4770f0daf4cbd37678cf1ad1780e8978858663a9074d0d53f964238",
+    "dependency_code": "sha256:50f984bca8d88982b18a65a711257edf7d7569481a43055af7bbaf6997f42ea8"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-24T03:22:22Z",
+  "generated_at": "2026-12-24T04:56:13Z",
   "verification_run_id": "audio-reader-attempt-1",
   "verification_report": {
     "component_id": "comp-audio-reader",
