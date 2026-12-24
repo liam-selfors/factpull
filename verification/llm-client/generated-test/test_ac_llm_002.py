@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:ab36625c081b905768fe73011df9206504f650c2c7c42ef4f80322ed698c1b4f
+# hotdocs-criterion: sha256:b2992909dfa43785907047c8dd430130a4d3e572cb779997c90b31c0296828e2
 import subprocess
 
 import pytest
@@ -6,17 +6,15 @@ import pytest
 import llm_client
 
 
-SCHEMA = {"type": "object", "properties": {"x": {"type": "string"}}}
+SCHEMA = {"type": "object", "properties": {"answer": {"type": "string"}}}
 
 
-def _result(returncode, stdout, stderr=""):
-    return subprocess.CompletedProcess(
-        args=["claude"], returncode=returncode, stdout=stdout, stderr=stderr
-    )
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def _raise_timeout(argv, **kwargs):
-    raise subprocess.TimeoutExpired(cmd=argv, timeout=kwargs.get("timeout", 300))
+    raise subprocess.TimeoutExpired(argv, kwargs.get("timeout", 300))
 
 
 def _raise_not_found(argv, **kwargs):
@@ -25,7 +23,7 @@ def _raise_not_found(argv, **kwargs):
 
 def _returning(returncode, stdout, stderr=""):
     def runner(argv, **kwargs):
-        return _result(returncode, stdout, stderr)
+        return subprocess.CompletedProcess(argv, returncode, stdout=stdout, stderr=stderr)
 
     return runner
 
@@ -50,7 +48,7 @@ CASES = [
 
 
 @pytest.mark.parametrize(
-    "category,runner,message_part",
+    "expected_category,runner,message_part",
     CASES,
     ids=[
         "timeout",
@@ -59,11 +57,12 @@ CASES = [
         "auth",
         "failed",
         "bad_output_not_json",
-        "bad_output_no_structured",
+        "bad_output_no_structured_output",
     ],
 )
-def test_call_raises_llm_error_with_category(category, runner, message_part):
+def test_call_failure_categories(expected_category, runner, message_part):
     environ = {"FACTPULL_CLAUDE": "claude-stub-command", "PATH": "/usr/bin"}
+    llm_client.reset_usage()
     with pytest.raises(llm_client.LlmError) as excinfo:
         llm_client.call(
             "system text",
@@ -76,6 +75,7 @@ def test_call_raises_llm_error_with_category(category, runner, message_part):
             environ=environ,
         )
     err = excinfo.value
-    assert err.category == category
+    assert isinstance(err, llm_client.LlmError)
+    assert field(err, "category") == expected_category
     if message_part is not None:
         assert message_part in str(err)

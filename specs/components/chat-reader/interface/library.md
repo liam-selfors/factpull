@@ -28,10 +28,11 @@ root, raises `ChatReadError` with the message `<path>: not a Slack export`.
 `profile.display_name`, `real_name`, `name` and the id, `email`
 `profile.email` or `None`, and `handle` `name` or `None`.
 
-Every JSON file in the zip is decoded as UTF-8 with
-`errors="surrogateescape"`, so a byte that is not UTF-8 becomes a lone
-surrogate (`\xff` becomes `\udcff`), which `conversation-pipeline`
-replaces (D13), and then parsed with Python's `json`.
+The text of every JSON file in the zip is `text-decoder` `decode(<its
+bytes>, path, <its name in the zip>)` (D13), reached through dependency
+loading with `repo_root`: UTF-8, UTF-16 or cp1252, with any byte-order
+mark dropped and every byte it cannot read a lone surrogate, which
+`conversation-pipeline` replaces. It is parsed with Python's `json`.
 
 `channels.json` is a list of channels with `id` and `name`. Channels are
 read in that order; within a channel, its day files in file name order.

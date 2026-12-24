@@ -3,7 +3,7 @@ id: comp-transcript-reader
 title: Transcript Reader
 status: draft
 owners: [factpull]
-depends_on: [comp-conv-records]
+depends_on: [comp-conv-records, comp-text-decoder]
 realizes: [P-READ-SOURCES]
 sealed: false
 ---

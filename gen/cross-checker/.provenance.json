@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:7dce237a4708ec3a8adceff3d3965e45fbcc23d65cd56cec6b1c93c943159740",
+  "spec_bundle_hash": "sha256:d3cf20e78d703b3e78f3f024d2841bb6bab8b4abfe727792511f841fd8d872e1",
   "spec_bundle_parts": {
-    "spec": "sha256:42105969eff8618dd223acb74c601d99c6ce31c93fb106f77564ea105332a4ca",
-    "dependency_code": "sha256:3948a6f6726c233ed8c616b59d680a3a4bcfb08dd462df0f4c16f9ebcc93511c"
+    "spec": "sha256:245cbbc0ddbf139d06d28cd653b7324ab89cbaf416b2b973be1b92a30a2638e8",
+    "dependency_code": "sha256:be5254e09feac49f975f2348db0abfbb84c1873c0408adb81a79df599969cc4f"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T03:04:06Z",
+  "generated_at": "2026-12-24T05:00:52Z",
   "verification_run_id": "cross-checker-attempt-4",
   "verification_report": {
     "component_id": "comp-cross-checker",
@@ -178,7 +178,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 133
+        "line": 132
       }
     ],
     "digests": [

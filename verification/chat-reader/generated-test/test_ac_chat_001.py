@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:00f2d4d94fa1d6ee2024eecaeb720bc94b78c38bdf5ca723eb15ef4b3bc5c3eb
+# hotdocs-criterion: sha256:e7703c17de00f5ccfc081e3198daa524bd79b2e921b6013a286083132e49779f
 import json
 import zipfile
 
@@ -37,18 +37,13 @@ def build_export(path):
         },
     ]
     day1 = [
-        {"type": "message", "user": "U1", "text": "Ship Friday? <@U2>",
-         "ts": "1740823200.000100"},
-        {"type": "message", "subtype": "channel_join", "user": "U2",
-         "text": "joined", "ts": "1740823100.000000"},
-        {"type": "message", "user": "U2", "text": "Yes &amp; done",
-         "ts": "1740823500.000200", "thread_ts": "1740823200.000100"},
+        {"type": "message", "user": "U1", "text": "Ship Friday? <@U2>", "ts": "1740823200.000100"},
+        {"type": "message", "subtype": "channel_join", "user": "U2", "text": "joined", "ts": "1740823100.000000"},
+        {"type": "message", "user": "U2", "text": "Yes &amp; done", "ts": "1740823500.000200", "thread_ts": "1740823200.000100"},
     ]
     day2 = [
-        {"type": "message", "user": "U9", "text": "late reply",
-         "ts": "1740900000.000000", "thread_ts": "1740823200.000100"},
-        {"type": "message", "bot_id": "B1",
-         "text": "<https://x.io|build> passed", "ts": "1740899000.000000"},
+        {"type": "message", "user": "U9", "text": "late reply", "ts": "1740900000.000000", "thread_ts": "1740823200.000100"},
+        {"type": "message", "bot_id": "B1", "text": "<https://x.io|build> passed", "ts": "1740899000.000000"},
     ]
     with zipfile.ZipFile(path, "w") as zf:
         zf.writestr("channels.json", json.dumps(channels))
@@ -57,15 +52,13 @@ def build_export(path):
         zf.writestr("launch/2025-03-02.json", json.dumps(day2))
 
 
-def test_reads_participants_and_skips_join(tmp_path):
-    zpath = tmp_path / "ws.zip"
-    build_export(zpath)
+def test_reads_users_channels_and_day_files(tmp_path):
+    path = tmp_path / "ws.zip"
+    build_export(str(path))
 
-    conversations = chat_reader.read_slack_export(
-        str(zpath), "sources/ws.zip", repo_root=str(tmp_path)
-    )
+    conversations = chat_reader.read_slack_export(str(path), "sources/ws.zip")
+
     assert len(conversations) >= 1
-
     first = conversations[0]
     participants = [participant_tuple(p) for p in field(first, "participants")]
     assert participants == [
@@ -79,17 +72,20 @@ def test_reads_participants_and_skips_join(tmp_path):
             assert field(message, "text") != "joined"
 
 
-def test_rejects_non_exports(tmp_path):
-    readme_zip = tmp_path / "readme_only.zip"
-    with zipfile.ZipFile(readme_zip, "w") as zf:
-        zf.writestr("readme.txt", "just a readme\n")
+def test_zip_without_channels_json_is_rejected(tmp_path):
+    path = tmp_path / "other.zip"
+    with zipfile.ZipFile(str(path), "w") as zf:
+        zf.writestr("readme.txt", "hello")
 
-    not_zip = tmp_path / "notes.zip"
-    not_zip.write_text("these are plain notes, not a zip\n", encoding="utf-8")
+    with pytest.raises(chat_reader.ChatReadError) as excinfo:
+        chat_reader.read_slack_export(str(path), "sources/other.zip")
+    assert "Slack export" in str(excinfo.value)
 
-    for p in (readme_zip, not_zip):
-        with pytest.raises(chat_reader.ChatReadError) as excinfo:
-            chat_reader.read_slack_export(
-                str(p), "sources/" + p.name, repo_root=str(tmp_path)
-            )
-        assert "Slack export" in str(excinfo.value)
+
+def test_non_zip_file_is_rejected(tmp_path):
+    path = tmp_path / "notes.zip"
+    path.write_bytes(b"these are just notes, not a zip archive\n")
+
+    with pytest.raises(chat_reader.ChatReadError) as excinfo:
+        chat_reader.read_slack_export(str(path), "sources/notes.zip")
+    assert "Slack export" in str(excinfo.value)

@@ -1,16 +1,18 @@
-"""Tabular Reader: reads CSV, TSV and Excel files into tables of text cells."""
+"""Tabular reader: CSV, TSV and Excel files as tables of text cells."""
 
 import csv
 import datetime
+import importlib.util
 import io
 import os
+import re
+import sys
 from dataclasses import dataclass, field
-
-import openpyxl
+from pathlib import Path
 
 
 class TableReadError(Exception):
-    """Raised when a tabular file cannot be read."""
+    pass
 
 
 @dataclass(eq=True)
@@ -21,97 +23,106 @@ class Table:
     lines: list = field(default_factory=list, compare=False)
 
 
-_CSV_CANDIDATES = (",", ";", "\t", "|")
+# ---------------------------------------------------------------- loading
+
+def _tool_root():
+    here = Path(os.path.abspath(__file__)).parent
+    for d in [here, *here.parents]:
+        if d.name == "gen":
+            return d.parent
+    return here
 
 
-def _decode(data):
-    try:
-        return data.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        return data.decode("cp1252")
+def _load_dependency(slug, repo_root):
+    modname = slug.replace("-", "_")
+    directory = Path(repo_root) / "gen" / slug
+    if not directory.is_dir():
+        directory = _tool_root() / "gen" / slug
+    file_path = os.path.realpath(str(directory / (modname + ".py")))
+    existing = sys.modules.get(modname)
+    existing_file = getattr(existing, "__file__", None) if existing is not None else None
+    if existing_file is not None and os.path.realpath(existing_file) == file_path:
+        return existing
+    spec = importlib.util.spec_from_file_location(modname, file_path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[modname] = module
+    spec.loader.exec_module(module)
+    return module
 
 
-def _pick_delimiter(text):
-    first_line = text.splitlines()[0] if text else ""
-    counts = {d: 0 for d in _CSV_CANDIDATES}
-    in_quotes = False
-    for ch in first_line:
-        if ch == '"':
-            in_quotes = not in_quotes
-        elif not in_quotes and ch in counts:
-            counts[ch] += 1
-    best = ","
-    best_count = 0
-    for d in _CSV_CANDIDATES:
-        if counts[d] > best_count:
-            best = d
-            best_count = counts[d]
-    return best
+# ---------------------------------------------------------------- shaping
 
-
-def _clean(cell):
-    if cell is None:
+def _clean(value):
+    if value is None:
         return None
-    text = cell.strip()
+    text = value.strip()
     return text if text else None
 
 
-def _build_table(name, raw_rows, path):
-    """raw_rows: list of (line_number, cleaned cells) with blank rows already skipped."""
-    if not raw_rows:
-        raise TableReadError(f"{path}: empty table, no header row")
-    header_cells = raw_rows[0][1]
-    data = raw_rows[1:]
-
-    width = len(header_cells)
-    for _, cells in data:
-        if len(cells) > width:
-            width = len(cells)
-
+def _build(name, rows, lines):
+    if not rows:
+        raise TableReadError(f"{name}: empty file, no header row")
+    header = rows[0]
+    data = rows[1:]
+    data_lines = lines[1:]
+    width = max(len(r) for r in rows)
     columns = []
-    seen = {}
-    for i, cell in enumerate(header_cells):
+    counts = {}
+    for i in range(width):
+        cell = header[i] if i < len(header) else None
         base = cell if cell is not None else f"column_{i + 1}"
-        if base in seen:
-            seen[base] += 1
-            columns.append(f"{base}_{seen[base]}")
-        else:
-            seen[base] = 1
-            columns.append(base)
-    for i in range(len(header_cells), width):
-        columns.append(f"column_{i + 1}")
+        n = counts.get(base, 0) + 1
+        counts[base] = n
+        columns.append(base if n == 1 else f"{base}_{n}")
+    padded = [r + [None] * (width - len(r)) for r in data]
+    return Table(name=name, columns=columns, rows=padded, lines=data_lines)
 
+
+# ---------------------------------------------------------------- delimited
+
+_CANDIDATES = (",", ";", "\t", "|")
+
+
+def _detect_delimiter(text):
+    first = re.split(r"\r\n|\r|\n", text, maxsplit=1)[0]
+    counts = {c: 0 for c in _CANDIDATES}
+    quoted = False
+    for ch in first:
+        if ch == '"':
+            quoted = not quoted
+        elif not quoted and ch in counts:
+            counts[ch] += 1
+    best = ","
+    best_count = 0
+    for c in _CANDIDATES:
+        if counts[c] > best_count:
+            best = c
+            best_count = counts[c]
+    return best
+
+
+def _read_delimited(path, ext, repo_root):
+    decoder = _load_dependency("text-decoder", repo_root)
+    text = decoder.read_text(path)
+    delimiter = "\t" if ext == ".tsv" else _detect_delimiter(text)
+    csv.field_size_limit(2**31 - 1)
     rows = []
     lines = []
-    for line, cells in data:
-        if len(cells) < width:
-            cells = cells + [None] * (width - len(cells))
-        rows.append(cells)
-        lines.append(line)
-    return Table(name=name, columns=columns, rows=rows, lines=lines)
-
-
-def _read_delimited(path, ext):
-    with open(path, "rb") as fh:
-        text = _decode(fh.read())
-    delimiter = "\t" if ext == ".tsv" else _pick_delimiter(text)
-    csv.field_size_limit(2**31 - 1)
-    raw_rows = []
     try:
         reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)
-        previous = 0
-        for row in reader:
-            start = previous + 1
-            previous = reader.line_num
-            cells = [_clean(c) for c in row]
-            if all(c is None for c in cells):
-                continue
-            raw_rows.append((start, cells))
-    except csv.Error as exc:
-        raise TableReadError(f"{path}: {exc}") from exc
-    name = os.path.splitext(os.path.basename(path))[0]
-    return _build_table(name, raw_rows, path)
+        start = reader.line_num + 1
+        for raw in reader:
+            cells = [_clean(c) for c in raw]
+            if any(c is not None for c in cells):
+                rows.append(cells)
+                lines.append(start)
+            start = reader.line_num + 1
+    except csv.Error as e:
+        raise TableReadError(f"{path}: {e}") from None
+    return _build(Path(path).stem, rows, lines)
 
+
+# ---------------------------------------------------------------- excel
 
 def _render(value):
     if value is None:
@@ -134,36 +145,43 @@ def _render(value):
 
 
 def _read_excel(path, sheet):
-    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    import openpyxl
+
+    wb = openpyxl.load_workbook(path, read_only=True)
     try:
         names = wb.sheetnames
-        sheet_name = names[0] if sheet is None else sheet
-        if sheet_name not in names:
-            raise TableReadError(f"{path}: no worksheet named {sheet_name}")
-        ws = wb[sheet_name]
-        raw_rows = []
-        for number, row in enumerate(ws.iter_rows(values_only=True), start=1):
-            cells = [_clean(_render(v)) for v in row]
-            if all(c is None for c in cells):
-                continue
-            raw_rows.append((number, cells))
+        if sheet is None:
+            sheet = names[0]
+        if sheet not in names:
+            raise TableReadError(f"{path}: no worksheet named {sheet}")
+        ws = wb[sheet]
+        rows = []
+        lines = []
+        for number, raw in enumerate(ws.iter_rows(values_only=True), start=1):
+            cells = [_clean(_render(v)) for v in raw]
+            if any(c is not None for c in cells):
+                rows.append(cells)
+                lines.append(number)
     finally:
         wb.close()
-    stem = os.path.splitext(os.path.basename(path))[0]
-    return _build_table(f"{stem}.{sheet_name}", raw_rows, path)
+    return _build(f"{Path(path).stem}.{sheet}", rows, lines)
 
 
-def read_table(path, sheet=None):
-    ext = os.path.splitext(str(path))[1].lower()
+# ---------------------------------------------------------------- API
+
+def read_table(path, sheet=None, *, repo_root="."):
+    ext = Path(path).suffix.lower()
     if ext in (".csv", ".tsv"):
-        return _read_delimited(str(path), ext)
+        return _read_delimited(path, ext, repo_root)
     if ext == ".xlsx":
-        return _read_excel(str(path), sheet)
-    raise TableReadError(f"{path}: unsupported file extension {ext!r}")
+        return _read_excel(path, sheet)
+    raise TableReadError(f"{path}: unsupported extension {ext!r}")
 
 
 def list_sheets(path):
-    wb = openpyxl.load_workbook(str(path), read_only=True)
+    import openpyxl
+
+    wb = openpyxl.load_workbook(path, read_only=True)
     try:
         return list(wb.sheetnames)
     finally:

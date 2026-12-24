@@ -1,10 +1,14 @@
-# hotdocs-criterion: sha256:cdbe60375a135a5521e1f1b14e7092cf6ba84a96e321094ed8cff16405b2bc2f
+# hotdocs-criterion: sha256:7eb3bcbe1ac170323d864e6d529415623e23f0f519a1f0d4c8e0cf746e401950
 import os
 import sys
-
-import duckdb
+from pathlib import Path
 
 import build_task
+
+
+def _repo_root():
+    gen = next(p for p in Path(build_task.__file__).resolve().parents if p.name == "gen")
+    return str(gen.parent)
 
 
 def _write_fake_dmt(tmp_path, log_path, template_path):
@@ -17,16 +21,19 @@ def _write_fake_dmt(tmp_path, log_path, template_path):
         "LOG = " + repr(str(log_path)) + "\n"
         "TEMPLATE = " + repr(str(template_path)) + "\n"
         "arg = sys.argv[1] if len(sys.argv) > 1 else ''\n"
-        "with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "    f.write(arg + '\\n')\n"
+        "with open(LOG, 'a', encoding='utf-8') as fh:\n"
+        "    fh.write(arg + '\\n')\n"
         "if arg == 'apply' and os.path.exists(TEMPLATE):\n"
         "    target = None\n"
-        "    if os.path.exists('profiles.yml'):\n"
-        "        with open('profiles.yml', encoding='utf-8') as f:\n"
-        "            for line in f:\n"
-        "                s = line.strip()\n"
-        "                if s.startswith('path:'):\n"
-        "                    target = s[len('path:'):].strip().strip(\"'\").strip('\"')\n"
+        "    with open('profiles.yml', encoding='utf-8') as fh:\n"
+        "        for line in fh:\n"
+        "            s = line.strip()\n"
+        "            if s.startswith('path:'):\n"
+        "                v = s[len('path:'):].strip()\n"
+        "                if len(v) >= 2 and v[0] == v[-1] and v[0] in ('\"', \"'\"):\n"
+        "                    v = v[1:-1]\n"
+        "                target = v\n"
+        "                break\n"
         "    if target:\n"
         "        shutil.copyfile(TEMPLATE, target)\n"
         "if arg == 'test':\n"
@@ -41,66 +48,56 @@ def _write_fake_dmt(tmp_path, log_path, template_path):
 def _compile_count(log_path):
     if not log_path.exists():
         return 0
-    lines = log_path.read_text(encoding="utf-8").splitlines()
-    return sum(1 for line in lines if line.strip() == "compile")
+    return [line.strip() for line in log_path.read_text(encoding="utf-8").splitlines()].count("compile")
 
 
-def test_ac_build_025_each_deleted_artifact_forces_full_build(tmp_path, monkeypatch, capsys):
+def test_ac_build_025(tmp_path, monkeypatch, capsys):
+    import duckdb
+
+    repo_root = _repo_root()
+
     w = tmp_path / "w"
     (w / "sources").mkdir(parents=True)
     (w / "sources" / "t.csv").write_text("id\n1\n", encoding="utf-8")
-    duckdb_path = tmp_path / "out.duckdb"
+    db_path = w / "factpull.duckdb"
     toml = (
         "[sources]\n"
-        "paths = [" + repr("sources") + "]\n"
+        "paths = [\"sources\"]\n"
         "\n"
         "[model]\n"
-        "provider = " + repr("none") + "\n"
+        "provider = \"none\"\n"
         "\n"
         "[output]\n"
-        "target = " + repr("duckdb") + "\n"
-        "duckdb_path = " + repr(str(duckdb_path)) + "\n"
+        "target = \"duckdb\"\n"
+        "duckdb_path = " + repr(str(db_path)).replace("'", "\"") + "\n"
     )
     (w / "factpull.toml").write_text(toml, encoding="utf-8")
 
     template = tmp_path / "template.duckdb"
     con = duckdb.connect(str(template))
-    try:
-        con.execute("CREATE TABLE main.t (id INTEGER)")
-    finally:
-        con.close()
+    con.execute("CREATE TABLE main.t (id INTEGER)")
+    con.close()
 
     log_path = tmp_path / "dmt.log"
     script = _write_fake_dmt(tmp_path, log_path, template)
     monkeypatch.setenv("FACTPULL_DMT", str(script))
 
-    repo_root = str(tmp_path)
-    argv = ["build", "--workspace", str(w)]
+    rc = build_task.main(["build", "--workspace", str(w)], repo_root=repo_root)
+    capsys.readouterr()
+    assert rc == 0
+    assert db_path.exists()
 
-    rc = build_task.main(list(argv), repo_root=repo_root)
-    first = capsys.readouterr()
-    assert rc == 0, first.out + first.err
-    count = _compile_count(log_path)
-    assert count == 1
-
-    def delete_state():
-        os.remove(str(w / ".factpull" / "state.json"))
-
-    def delete_build_json():
-        os.remove(str(w / ".factpull" / "build.json"))
-
-    def delete_database():
-        os.remove(str(duckdb_path))
-        wal = str(duckdb_path) + ".wal"
-        if os.path.exists(wal):
-            os.remove(wal)
-
-    for delete in (delete_state, delete_build_json, delete_database):
-        delete()
-        rc = build_task.main(list(argv), repo_root=repo_root)
-        captured = capsys.readouterr()
-        assert rc == 0, captured.out + captured.err
-        assert "Nothing changed since the last build" not in captured.out
-        new_count = _compile_count(log_path)
-        assert new_count == count + 1, (delete.__name__, new_count, count)
-        count = new_count
+    targets = [
+        w / ".factpull" / "state.json",
+        w / ".factpull" / "build.json",
+        db_path,
+    ]
+    for target in targets:
+        assert target.exists(), str(target)
+        before = _compile_count(log_path)
+        os.remove(str(target))
+        rc = build_task.main(["build", "--workspace", str(w)], repo_root=repo_root)
+        out = capsys.readouterr().out
+        assert rc == 0, str(target)
+        assert "Nothing changed since the last build" not in out, str(target)
+        assert _compile_count(log_path) == before + 1, str(target)

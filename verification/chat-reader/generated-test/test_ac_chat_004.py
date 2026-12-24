@@ -1,9 +1,7 @@
-# hotdocs-criterion: sha256:a839d4b8b3493b5915a23196b91f7a0443b7c09bc3f4a6627cb06c5e20a9228d
-"""AC-CHAT-004: conv-records is loaded from the tool root when <repo_root>/gen is absent."""
-
+# hotdocs-criterion: sha256:fae241fe1d4d9a2a7b33be79547bd44c56262535680c3ce4fe9d5e0dd43ed8f7
 import json
-import os
 import zipfile
+from pathlib import Path
 
 import chat_reader
 
@@ -12,41 +10,48 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _write_export(zip_path):
-    channels = [{"id": "C1", "name": "g"}]
-    day = [{"type": "message", "user": "U1", "text": "hello", "ts": "1735689600.0"}]
-    with zipfile.ZipFile(zip_path, "w") as zf:
-        zf.writestr("channels.json", json.dumps(channels))
-        zf.writestr("g/2025-01-01.json", json.dumps(day))
+def _make_zip(path):
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("channels.json", json.dumps([{"id": "C1", "name": "g"}]))
+        zf.writestr(
+            "g/2025-01-01.json",
+            json.dumps(
+                [
+                    {
+                        "type": "message",
+                        "user": "U1",
+                        "text": "hello",
+                        "ts": "1735689600.0",
+                    }
+                ]
+            ),
+        )
 
 
-def test_ac_chat_004_conv_records_loaded_from_tool_root(tmp_path, monkeypatch):
-    r = tmp_path / "repo"
+def test_ac_chat_004_conv_records_loaded_from_tool_root(tmp_path):
+    r = tmp_path / "r"
     r.mkdir()
     assert not (r / "gen").exists()
-    assert os.listdir(str(r)) == []
+    assert list(r.iterdir()) == []
 
-    zip_dir = tmp_path / "input"
-    zip_dir.mkdir()
-    zip_path = zip_dir / "w.zip"
-    _write_export(str(zip_path))
+    zdir = tmp_path / "zips"
+    zdir.mkdir()
+    zpath = zdir / "w.zip"
+    _make_zip(zpath)
 
-    # Make sure the working directory offers no gen directory either.
-    monkeypatch.chdir(str(r))
+    result = chat_reader.read_slack_export(str(zpath), "sources/w.zip", repo_root=str(r))
 
-    result = chat_reader.read_slack_export(str(zip_path), "sources/w.zip", repo_root=str(r))
+    assert isinstance(result, list)
+    assert len(result) == 1
+    conv = result[0]
 
-    conversations = list(result)
-    assert len(conversations) == 1
-    conv = conversations[0]
-
-    messages = list(field(conv, "messages"))
+    messages = field(conv, "messages")
     assert len(messages) == 1
     msg = messages[0]
     assert field(msg, "text") == "hello"
     assert field(msg, "sender") == "slack:U1"
 
-    participants = list(field(conv, "participants"))
+    participants = field(conv, "participants")
     assert len(participants) == 1
     p = participants[0]
     assert field(p, "participant_id") == "slack:U1"
@@ -54,14 +59,13 @@ def test_ac_chat_004_conv_records_loaded_from_tool_root(tmp_path, monkeypatch):
     assert field(p, "email") is None
     assert field(p, "handle") is None
 
-    # The records are conv-records' dataclasses, not plain dicts, showing the
-    # dependency was actually loaded (from the tool root, since r has no gen).
+    # The conversation is a real conv-records record (not a dict), loaded
+    # from the tool root, since r has no gen directory.
     assert not isinstance(conv, dict)
-    assert not isinstance(msg, dict)
     assert not isinstance(p, dict)
-    assert hasattr(type(conv), "__dataclass_fields__")
-    assert hasattr(type(msg), "__dataclass_fields__")
-    assert hasattr(type(p), "__dataclass_fields__")
+    assert type(p).__name__ == "Participant"
+    assert type(conv).__name__ == "Conversation"
+    assert type(msg).__name__ == "Message"
 
-    # The test did not create anything under r.
+    # r is left without a gen directory.
     assert not (r / "gen").exists()

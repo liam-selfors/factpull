@@ -1,10 +1,12 @@
 # Library
 
+Implements: `specs/architecture/dependency-loading.md`
+
 One module file, `tabular_reader.py`.
 
 ```
 class Table
-read_table(path: str, sheet: str | None = None) -> Table
+read_table(path: str, sheet: str | None = None, *, repo_root: str = ".") -> Table
 list_sheets(path: str) -> list[str]
 class TableReadError(Exception)
 ```
@@ -26,8 +28,10 @@ raises `TableReadError` whose message contains `unsupported`.
 
 ## Delimited text
 
-- Bytes are decoded as UTF-8 (a leading byte-order mark is dropped); if
-  that fails, as `cp1252`.
+- The text is `text-decoder` `read_text(path)` (D13), reached through
+  dependency loading with `repo_root`: UTF-8, UTF-16 or cp1252, with any
+  byte-order mark dropped and every byte it cannot read a lone
+  surrogate, which `table-ingest` replaces.
 - The delimiter is `\t` for `.tsv`. For `.csv` it is whichever of `,`,
   `;`, `\t`, `|` occurs most often in the first line, outside double
   quotes, with ties broken in that order; `,` when none occurs.

@@ -1,9 +1,11 @@
 # Library
 
+Implements: `specs/architecture/dependency-loading.md`
+
 One module file, `tree_reader.py`.
 
 ```
-read_tree(path: str) -> object
+read_tree(path: str, *, repo_root: str = ".") -> object
 class TreeReadError(Exception)
 ```
 
@@ -16,9 +18,10 @@ XML. Any other extension raises `TreeReadError` whose message contains
 
 ## JSON and JSON Lines
 
-- Bytes are decoded as UTF-8 with `errors="surrogateescape"`, so a byte
-  that is not UTF-8 becomes a lone surrogate (`\xff` becomes `\udcff`),
-  which `table-ingest` replaces (D13); a leading byte-order mark is dropped.
+- The text is `text-decoder` `read_text(path)` (D13), reached through
+  dependency loading with `repo_root`: UTF-8, UTF-16 or cp1252, with any
+  byte-order mark dropped and every byte it cannot read a lone surrogate,
+  which `table-ingest` replaces.
 - Values are parsed with Python's `json` module, with `parse_int`,
   `parse_float` and `parse_constant` each returning the literal text as a
   `str`, so `1.10` stays `"1.10"`, `7` becomes `"7"` and `NaN` becomes

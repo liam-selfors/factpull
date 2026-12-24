@@ -1,10 +1,12 @@
 # Library
 
+Implements: `specs/architecture/dependency-loading.md`
+
 One module file, `log_reader.py`.
 
 ```
 class LogRead
-read_log(path: str) -> LogRead
+read_log(path: str, *, repo_root: str = ".") -> LogRead
 class LogReadError(Exception)
 ```
 
@@ -15,10 +17,10 @@ when the file cannot be opened.
 
 ## Lines
 
-Bytes are decoded as UTF-8 with `errors="surrogateescape"`, so a byte
-that is not UTF-8 becomes a lone surrogate (`\xff` becomes `\udcff`),
-which `table-ingest` replaces (D13); a
-leading byte-order mark is dropped. Lines are split on `\n`, and a
+The text is `text-decoder` `read_text(path)` (D13), reached through
+dependency loading with `repo_root`: UTF-8, UTF-16 or cp1252, with any
+byte-order mark dropped and every byte it cannot read a lone surrogate,
+which `table-ingest` replaces. Lines are split on `\n`, and a
 trailing `\r` is removed from each. Line numbers are 1-based over all
 lines, blank or not. A line is *blank* when it is empty after stripping
 whitespace; blank lines are ignored everywhere.
@@ -56,10 +58,11 @@ A time that does not have that shape, or is not a valid date-time (a
 valid calendar date, hour 00–23, minute and second 00–59, offset hour
 00–23 and minute 00–59), stays as written in `time` too.
 
-`written` has one `dict` per record, at the same index: for each field
-whose value in the record is not the text the line wrote, the field name
-and that text (`{"time": "10/Oct/2000:13:55:36 -0700"}`); `{}` when every
-value is as written. It is not part of the record, so it is never loaded
+`written` has one `dict` per record, at the same index: when this
+section rewrote the record's `time`, `{"time": <the text the line
+wrote>}` (`{"time": "10/Oct/2000:13:55:36 -0700"}`); else `{}`. Only the
+time is listed: a `-` read as `None` and a quoted value read without its
+quotes are not. It is not part of the record, so it is never loaded
 as a column; it lets provenance quote the line.
 
 `syslog` times stay as written. They have no year and no zone, and a

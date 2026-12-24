@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:b207bffae58b9d1f5b518657c84546e0790c2684f4e9047d4f6bc7c9c2f99f52
+# hotdocs-criterion: sha256:15176439fd0bdc3b28638787f8477b4c77bba2e8afe6fe28821ac0b78d4e958e
 import log_reader
 
 
@@ -9,17 +9,19 @@ def field(value, name):
 def _read(tmp_path, name, text):
     path = tmp_path / name
     path.write_bytes(text.encode("utf-8"))
-    return log_reader.read_log(str(path))
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir(exist_ok=True)
+    return log_reader.read_log(str(path), repo_root=str(repo_root))
 
 
-def _times_and_written(result):
+def _pairs(result):
     records = field(result, "records")
     written = field(result, "written")
     assert len(records) == len(written)
-    return [(field(r, "time"), dict(w)) for r, w in zip(records, written)]
+    return [(field(r, "time"), w) for r, w in zip(records, written)]
 
 
-def test_ac_log_005_leveled_times(tmp_path):
+def test_leveled_times_rewritten_and_invalid_left_as_written(tmp_path):
     text = (
         "2001-03-30 09:14:02,5+0530 INFO one\n"
         "2001-03-30T09:14:03-0800 INFO two\n"
@@ -27,23 +29,23 @@ def test_ac_log_005_leveled_times(tmp_path):
     )
     result = _read(tmp_path, "zones.log", text)
     assert field(result, "format") == "leveled"
-    assert _times_and_written(result) == [
+    assert _pairs(result) == [
         ("2001-03-30 09:14:02.5+05:30", {"time": "2001-03-30 09:14:02,5+0530"}),
         ("2001-03-30T09:14:03-08:00", {"time": "2001-03-30T09:14:03-0800"}),
         ("2001-02-30 09:14:04,000", {}),
     ]
 
 
-def test_ac_log_005_access_times(tmp_path):
+def test_access_times_rewritten_and_invalid_left_as_written(tmp_path):
     text = (
-        "10.0.0.1 - - [31/Dec/1999:23:59:59 +0000] \"GET / HTTP/1.1\" 200 5\n"
-        "10.0.0.1 - - [31/Feb/2000:10:00:00 +0000] \"GET / HTTP/1.1\" 200 5\n"
-        "10.0.0.1 - - [10/oct/2000:10:00:00 +0000] \"GET / HTTP/1.1\" 200 5\n"
-        "10.0.0.1 - - [10/Oct/2000:10:00:00 +2400] \"GET / HTTP/1.1\" 200 5\n"
+        '10.0.0.1 - - [31/Dec/1999:23:59:59 +0000] "GET / HTTP/1.1" 200 5\n'
+        '10.0.0.1 - - [31/Feb/2000:10:00:00 +0000] "GET / HTTP/1.1" 200 5\n'
+        '10.0.0.1 - - [10/oct/2000:10:00:00 +0000] "GET / HTTP/1.1" 200 5\n'
+        '10.0.0.1 - - [10/Oct/2000:10:00:00 +2400] "GET / HTTP/1.1" 200 5\n'
     )
     result = _read(tmp_path, "web.log", text)
     assert field(result, "format") == "access"
-    assert _times_and_written(result) == [
+    assert _pairs(result) == [
         ("1999-12-31T23:59:59+00:00", {"time": "31/Dec/1999:23:59:59 +0000"}),
         ("31/Feb/2000:10:00:00 +0000", {}),
         ("10/oct/2000:10:00:00 +0000", {}),
@@ -51,9 +53,9 @@ def test_ac_log_005_access_times(tmp_path):
     ]
 
 
-def test_ac_log_005_syslog_time_as_written(tmp_path):
+def test_syslog_time_left_as_written(tmp_path):
     result = _read(tmp_path, "sys.log", "Mar 30 09:14:02 desk1 cron: done\n")
     records = field(result, "records")
     assert len(records) == 1
     assert field(records[0], "time") == "Mar 30 09:14:02"
-    assert [dict(w) for w in field(result, "written")] == [{}]
+    assert field(result, "written") == [{}]

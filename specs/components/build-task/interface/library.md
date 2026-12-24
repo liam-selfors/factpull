@@ -75,13 +75,13 @@ dependency is reached through dependency loading with `repo_root`. The
    did not create: <objects>` to stdout and go on; the swap in step 9a
    replaces the file, so they are gone after it, and a build that fails
    before step 9 leaves them as they were. PostgreSQL is not checked (D4).
-3. Tables: `table-ingest` `read_tables(<the table, tree and log
+3. Tables: `text-decoder` `reset_reads()`, then `table-ingest` `read_tables(<the table, tree and log
    sources>)`, the build's *table set*; its tables, in its order, are
    the tables of the build.
 4. Profiles: the table set's `profiles` and `inclusions` (step 3).
 5. Model: `table-modeler` `build_model(profiles, inclusions)`.
 5a. Conversations, only when there is a conversation source:
-   `conversation-pipeline` `build_conversations(conversation sources,
+   `llm-client` `reset_usage()`, then `conversation-pipeline` `build_conversations(conversation sources,
    model=None when config.model.provider is "none", else
    config.model.extract_model, cache_dir=<workspace>/.factpull/llm,
    max_chars=config.extract.chunk_chars,
@@ -214,16 +214,29 @@ stdout, one line each, in this order:
   only when step 7a emptied tables, with the names it returned
 - `Loaded <n> rows into <entity>` per entity, in model order
 - dmt's test output, as dmt printed it
+- `Model usage: <calls> call(s), <cached> from the cache; input <uncached> uncached, <cache_write> cache write, <cache_read> cache read; output <output>`,
+  from `llm-client` `usage_totals()` (each number as a plain integer),
+  only when step 5a ran and `calls + cached` is not 0. When `cached` is
+  not 0 it is followed by ` (partial: <cached> repl(ies) came from the cache, and what they cost when first made is not counted)`,
+  and when `unrecorded` is not 0 by ` (partial: <unrecorded> call(s) reported no usage)`,
+  in that order
 - `Build complete` when the dmt test result is `ok`, else `Build finished with failing tests`.
 
 Each line is printed as soon as the step it reports is done (the
 `Read` lines after step 5a, before step 6; `Model:` after step 6;
+`Model usage:` just before the last line, or, when a step after 5a
+fails, on stdout just before the build returns;
 each `Emptied` line after its step (7r or 7a); each
 `Loaded` line after step 8), so the lines of completed steps are on
 stdout when a later step fails. For each source the pipeline skipped,
 `factpull: skipped <source_id>: <message>` goes to stderr after the
 `Read` lines, and the build goes on.
-After those, for each `[source_id, n, location]` in `table-ingest`'s
+After those, for each `[path, member, encoding]` in `text-decoder`'s
+`reads()` (D13), `factpull: read <source_id> as <encoding>`, or
+`factpull: read <member> in <source_id> as <encoding>` when `member` is
+not `None`, goes to stderr, `<source_id>` being that of the source whose
+`path` is `path` (or `path` itself when none is). Then, for each
+`[source_id, n, location]` in `table-ingest`'s
 `TableSet.replaced` and then in the pipeline's `ConvBuild.replaced`
 (D13), `factpull: replaced <n> character(s) that are not valid text in
 <source_id>, first at <location>` goes to stderr (without `, first at

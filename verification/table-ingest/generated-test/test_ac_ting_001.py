@@ -1,7 +1,7 @@
-# hotdocs-criterion: sha256:2a9adcaad89e157a47a5e0d7643a29219a2c51c9eff736ff64e0fe332e3f2ab8
+# hotdocs-criterion: sha256:1197b5454ba7a24ecfd5acb8a893ddde2e79649581aa880b3752d0ef01f80235
+import dataclasses
 import hashlib
 import importlib.util
-import os
 import sys
 from pathlib import Path
 
@@ -22,89 +22,143 @@ def load_module(path, module_name):
     return module
 
 
-def _gen_dir():
-    return next(
-        p for p in Path(table_ingest.__file__).resolve().parents if p.name == "gen"
-    )
+def _find_gen():
+    candidates = []
+    try:
+        candidates.extend(Path(table_ingest.__file__).resolve().parents)
+    except Exception:
+        pass
+    try:
+        candidates.extend([Path.cwd().resolve()] + list(Path.cwd().resolve().parents))
+    except Exception:
+        pass
+    for p in candidates:
+        if p.name == "gen" and p.is_dir():
+            return p
+    for p in candidates:
+        g = p / "gen"
+        if (g / "fp-records").is_dir():
+            return g
+    return None
 
 
-def load_dependency(slug):
+def _dep_path(gen, slug):
+    base = gen / slug
     module_name = slug.replace("-", "_")
-    base = _gen_dir() / slug
-    path = base / (module_name + ".py")
-    if not path.is_file():
-        path = base / module_name / "__init__.py"
-    existing = sys.modules.get(module_name)
-    if existing is not None:
-        existing_file = getattr(existing, "__file__", None)
-        if existing_file and os.path.realpath(existing_file) == os.path.realpath(str(path)):
-            return existing
-    return load_module(str(path), module_name)
+    flat = base / (module_name + ".py")
+    if flat.is_file():
+        return flat, module_name
+    pkg = base / module_name / "__init__.py"
+    if pkg.is_file():
+        return pkg, module_name
+    return None, module_name
 
 
-def make_source(tmp_path, rel, kind, content, media_type):
-    fp_records = load_dependency("fp-records")
-    file_path = tmp_path / rel
-    file_path.parent.mkdir(parents=True, exist_ok=True)
-    file_path.write_bytes(content.encode("utf-8"))
-    digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
-    return fp_records.source_from_dict(
-        {
-            "source_id": rel,
-            "kind": kind,
-            "path": str(file_path),
-            "content_hash": digest,
-            "media_type": media_type,
-            "meta": {},
-        }
+@dataclasses.dataclass
+class _FallbackSource:
+    source_id: str
+    kind: str
+    path: str = None
+    content_hash: str = None
+    media_type: str = None
+    meta: dict = dataclasses.field(default_factory=dict)
+
+
+def _source_class():
+    gen = _find_gen()
+    if gen is not None:
+        path, module_name = _dep_path(gen, "fp-records")
+        if path is not None:
+            existing = sys.modules.get(module_name)
+            if existing is not None and getattr(existing, "__file__", None):
+                try:
+                    if Path(existing.__file__).resolve() == path.resolve():
+                        return existing.Source
+                except OSError:
+                    pass
+            return load_module(str(path), module_name).Source
+    return _FallbackSource
+
+
+def _write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(text.encode("utf-8"))
+    return path
+
+
+def _source(cls, source_id, kind, path, media_type):
+    data = Path(path).read_bytes()
+    return cls(
+        source_id=source_id,
+        kind=kind,
+        path=str(path),
+        content_hash=hashlib.sha256(data).hexdigest(),
+        media_type=media_type,
+        meta={},
     )
 
 
-def test_tables_read_in_source_id_order_and_profiled(tmp_path):
-    src_b = make_source(tmp_path, "sources/b.csv", "table", "id,name\n1,Ann\n", "text/csv")
-    src_a = make_source(tmp_path, "sources/a.csv", "table", "id,name\n1,Bob\n", "text/csv")
+def test_read_tables_order_and_names(tmp_path):
+    Source = _source_class()
+    root = str(tmp_path / "repo")
+    Path(root).mkdir()
 
-    result = table_ingest.read_tables([src_b, src_a], repo_root=str(tmp_path))
+    b = _write(tmp_path / "sources" / "b.csv", "id,name\n1,Ann\n")
+    a = _write(tmp_path / "sources" / "a.csv", "id,name\n1,Bob\n")
+    src_b = _source(Source, "sources/b.csv", "table", b, "text/csv")
+    src_a = _source(Source, "sources/a.csv", "table", a, "text/csv")
 
-    tables = field(result, "tables")
-    profiles = field(result, "profiles")
-    where = field(result, "where")
+    ts = table_ingest.read_tables([src_b, src_a], repo_root=root)
+    tables = field(ts, "tables")
+    profiles = field(ts, "profiles")
+    where = field(ts, "where")
 
-    assert field(tables[0], "source_id") == "sources/a.csv"
-    assert field(tables[1], "source_id") == "sources/b.csv"
+    assert tables[0]["source_id"] == "sources/a.csv"
+    assert tables[1]["source_id"] == "sources/b.csv"
     assert field(profiles[0], "name") == "a"
-    assert field(tables[0], "entity") == "a"
+    assert tables[0]["entity"] == "a"
     assert field(profiles[1], "name") == "b"
-    assert field(tables[1], "entity") == "b"
-    assert list(field(tables[0], "columns")) == ["id", "name"]
-    assert [list(r) for r in field(tables[0], "rows")] == [["1", "Bob"]]
+    assert tables[1]["entity"] == "b"
+    assert list(tables[0]["columns"]) == ["id", "name"]
+    assert [list(r) for r in tables[0]["rows"]] == [["1", "Bob"]]
     assert len(where) == 2
 
 
-def test_repeated_profile_names_get_suffix(tmp_path):
-    src_y = make_source(tmp_path, "sources/y/t.csv", "table", "id\n1\n", "text/csv")
-    src_x = make_source(tmp_path, "sources/x/t.csv", "table", "id\n1\n", "text/csv")
+def test_read_tables_unique_names(tmp_path):
+    Source = _source_class()
+    root = str(tmp_path / "repo")
+    Path(root).mkdir()
 
-    result = table_ingest.read_tables([src_y, src_x], repo_root=str(tmp_path))
-
-    names = [field(p, "name") for p in field(result, "profiles")]
+    x = _write(tmp_path / "sources" / "x" / "t.csv", "id\n1\n")
+    y = _write(tmp_path / "sources" / "y" / "t.csv", "id\n1\n")
+    src_x = _source(Source, "sources/x/t.csv", "table", x, "text/csv")
+    src_y = _source(Source, "sources/y/t.csv", "table", y, "text/csv")
+    ts = table_ingest.read_tables([src_x, src_y], repo_root=root)
+    names = [field(p, "name") for p in field(ts, "profiles")]
     assert names == ["t", "t_2"]
 
 
-def test_no_sources_gives_empty_result(tmp_path):
-    result = table_ingest.read_tables([], repo_root=str(tmp_path))
+def test_read_tables_empty(tmp_path):
+    root = str(tmp_path / "repo")
+    Path(root).mkdir()
+    ts = table_ingest.read_tables([], repo_root=root)
+    assert list(field(ts, "profiles")) == []
+    assert list(field(ts, "inclusions")) == []
+    assert list(field(ts, "tables")) == []
+    assert list(field(ts, "where")) == []
 
-    assert list(field(result, "profiles")) == []
-    assert list(field(result, "inclusions")) == []
-    assert list(field(result, "tables")) == []
-    assert list(field(result, "where")) == []
 
+def test_read_tables_reader_error_propagates(tmp_path):
+    Source = _source_class()
+    root = str(tmp_path / "repo")
+    Path(root).mkdir()
 
-def test_reader_error_propagates(tmp_path):
-    tree_reader = load_dependency("tree-reader")
-    src = make_source(tmp_path, "sources/bad.json", "tree", '{"a": }', "application/json")
-
-    with pytest.raises(table_ingest.READ_ERRORS):
-        table_ingest.read_tables([src], repo_root=str(tmp_path))
-
-    assert tree_reader.TreeReadError in table_ingest.READ_ERRORS
+    bad = _write(tmp_path / "sources" / "bad.json", "{\"a\": }")
+    src_bad = _source(Source, "sources/bad.json", "tree", bad, "application/json")
+    read_errors = table_ingest.READ_ERRORS
+    assert isinstance(read_errors, tuple)
+    assert any(cls.__name__ == "TreeReadError" for cls in read_errors)
+    with pytest.raises(read_errors) as info:
+        table_ingest.read_tables([src_bad], repo_root=root)
+    assert isinstance(info.value, read_errors)
+    assert type(info.value).__name__ == "TreeReadError"

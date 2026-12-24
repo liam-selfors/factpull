@@ -1,10 +1,10 @@
 {
-  "spec_bundle_hash": "sha256:51d33c3d5263e792a1225442975bec47cb9a0766055816275007558531f1abe7",
+  "spec_bundle_hash": "sha256:5a350e59dc5c577694b517f6928bbccbcaf06217cea761279f1f121e2ec62132",
   "spec_bundle_parts": {
-    "spec": "sha256:51d33c3d5263e792a1225442975bec47cb9a0766055816275007558531f1abe7",
-    "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
+    "spec": "sha256:892f8c634f463afeb71db87bebedaa3accd417f4dfff918a7cb8368cab560937",
+    "dependency_code": "sha256:724137db4a052dc26b7694e3c9e8603c5c61fed0de1fd385b5ab73d3c9c565f4"
   },
-  "model_pin": "claude-cli:claude-opus-5-5",
+  "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
   "retry_feedback": null,
   "generation": {
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 4,
+  "attempts": 1,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T03:27:17Z",
-  "verification_run_id": "tabular-reader-attempt-4",
+  "generated_at": "2026-12-24T04:09:19Z",
+  "verification_run_id": "tabular-reader-attempt-1",
   "verification_report": {
     "component_id": "comp-tabular-reader",
     "criteria": [
@@ -88,6 +88,12 @@
         "covers": "R-TAB-006",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-TAB-009",
+        "covers": "R-TAB-001",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -100,16 +106,18 @@
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.875,
+    "mutation_score": 0.8571428571428571,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 32,
-    "mutation_killed": 28,
+    "mutation_mutants": 42,
+    "mutation_killed": 36,
     "mutation_survivors": [
-      "tabular_reader.py:98: 2 ** 31 - 1 -> 2 ** 31 + 1",
-      "tabular_reader.py:137: True -> False",
-      "tabular_reader.py:137: True -> False",
-      "tabular_reader.py:166: True -> False"
+      "tabular_reader.py:43: existing is not None -> existing is None",
+      "tabular_reader.py:44: os.path.realpath(existing_file) == file_path -> os.path.realpath(existing_file) != file_path",
+      "tabular_reader.py:108: 2 ** 31 - 1 -> 2 ** 31 + 1",
+      "tabular_reader.py:113: reader.line_num + 1 -> reader.line_num - 1",
+      "tabular_reader.py:150: True -> False",
+      "tabular_reader.py:184: True -> False"
     ],
     "assets": [
       {
@@ -206,7 +214,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 133
+        "line": 132
       }
     ],
     "digests": [
@@ -273,14 +281,15 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/tabular-reader/tabular_reader.py": "sha256:1fb17d0d13717f15d5b6558717d57f0139ad37e8fa9229babc87d826274f4227",
-    "verification/tabular-reader/generated-test/test_ac_tab_001.py": "sha256:1218a783c1180a9a5ed12f2208d78e69b10e6f1029aefc03e4db852fb9add1d0",
-    "verification/tabular-reader/generated-test/test_ac_tab_002.py": "sha256:ea86f442f273ea0ce2aa6d873aa04e0f79bd6d3ef75235496ab8520df9ad3051",
-    "verification/tabular-reader/generated-test/test_ac_tab_003.py": "sha256:7271c6a0f8bce16ee94556d1720918f4775de26910b04616a664a831d7e79c5c",
-    "verification/tabular-reader/generated-test/test_ac_tab_004.py": "sha256:38b8064771396855f898a4a00d99b6f7a78d2876c4e317df3f93443f800df5c2",
-    "verification/tabular-reader/generated-test/test_ac_tab_005.py": "sha256:f3d7e15bec76d3b3382177f3d3e38ee6e51f8d152ad9e7d7f2430bec09aee326",
-    "verification/tabular-reader/generated-test/test_ac_tab_006.py": "sha256:d7b266c19cad3c9cbfef38ea7a6f9386ecd2f32137658312f7af591b7deda277",
-    "verification/tabular-reader/generated-test/test_ac_tab_007.py": "sha256:19514c9a9a60558ca1f62396c73aa7a1571ec2bb5c315305dd929fe137d1e10f",
-    "verification/tabular-reader/generated-test/test_ac_tab_008.py": "sha256:f03ab23d2814b303d6f70c81cb41e892274710cd857cda8f6b3dd1dfc82423bf"
+    "gen/tabular-reader/tabular_reader.py": "sha256:2d667b4906b3318151f00064410616e948ed275cb67b91e99acde07c96675450",
+    "verification/tabular-reader/generated-test/test_ac_tab_001.py": "sha256:4f12d9912e1ee18fbff28b61c50c9c178afc3e13831aa4d445f11bdeafe94346",
+    "verification/tabular-reader/generated-test/test_ac_tab_002.py": "sha256:b843736911c785504060195e3a075e0a0c2e1d17275a4139861b3858a17f3db7",
+    "verification/tabular-reader/generated-test/test_ac_tab_003.py": "sha256:a88bd16efe7a73328329035940ff16b334f3aa4bd72a7af09a5a8f185aea41da",
+    "verification/tabular-reader/generated-test/test_ac_tab_004.py": "sha256:bb419d312f055ce7c471ba27717691f6a5b92968ae99da49e6e7787d2cabed75",
+    "verification/tabular-reader/generated-test/test_ac_tab_005.py": "sha256:94baeab986ed03997db264cf1860cb7c9d38724de428503aa1efe0c2dfe6b857",
+    "verification/tabular-reader/generated-test/test_ac_tab_006.py": "sha256:9228e25115338cda1b2d7d8b381f7997120fc0aba6acf1a7d5b8d9f84cd080f2",
+    "verification/tabular-reader/generated-test/test_ac_tab_007.py": "sha256:4e042c40ed50389cb9401eefac53061f90e42110a59e9298cae0c2263d66ef0a",
+    "verification/tabular-reader/generated-test/test_ac_tab_008.py": "sha256:ee3d8241fe68473614a37f772dce1af54d8879ff6aca51a22b018ee04711b396",
+    "verification/tabular-reader/generated-test/test_ac_tab_009.py": "sha256:6ee1cc3c2540894006b5f86e4531676002c2b95b81f6ae99856274ff3ce3960a"
   }
 }

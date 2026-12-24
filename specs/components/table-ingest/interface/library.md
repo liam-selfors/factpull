@@ -33,14 +33,14 @@ the table, used by `table_batches`.
 `source_id` order, a source's tables in the order its reader returns
 them; this is the table order.
 
-- `table`: `tabular-reader` `read_table(path)` for `.csv` and `.tsv`;
+- `table`: `tabular-reader` `read_table(path, repo_root=repo_root)` for `.csv` and `.tsv`;
   for `.xlsx` (the file name's last extension, compared
-  case-insensitively), `read_table(path, sheet)` for each name of
+  case-insensitively), `read_table(path, sheet, repo_root=repo_root)` for each name of
   `list_sheets(path)`.
-- `tree`: `tree-flattener` `flatten(tree-reader read_tree(path), <file
+- `tree`: `tree-flattener` `flatten(tree-reader read_tree(path, repo_root=repo_root), <file
   name without its last extension>)`; each `FlatTable` is a table with
   its `name`, `columns` and `rows`.
-- `log`: `tree-flattener` `flatten(log-reader read_log(path).records,
+- `log`: `tree-flattener` `flatten(log-reader read_log(path, repo_root=repo_root).records,
   <file name without its last extension>)`, the same way.
 
 Each table a reader gives is cleaned (D13) before it is profiled: every

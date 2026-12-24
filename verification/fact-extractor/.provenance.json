@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:4cab1d5d32ad81d74861115d260261478c1055231ec4452a64f6dc32eeaa53f0",
+  "spec_bundle_hash": "sha256:fa8935e98188429c5c4f786f921593af052e1bcf90503cef7d50cf7133f01f3c",
   "spec_bundle_parts": {
-    "spec": "sha256:5d0dff81861caab5900b353d0242f2891ea4272fa6d0c923acf675aaa4d08329",
-    "dependency_code": "sha256:bfb01d523371ab33996ea221499573e35ca7c4e0117b0efc8ede398fb095751d"
+    "spec": "sha256:373bc6e9ca5036bd57993cc721243ef2e1f1d918a96b125be684180dec57a9d1",
+    "dependency_code": "sha256:3f362581159b9873785843dfaa1fbc0611684946ea436775b1493c4a737d523c"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T20:44:57Z",
+  "generated_at": "2026-12-24T04:57:51Z",
   "verification_run_id": "fact-extractor-attempt-1",
   "verification_report": {
     "component_id": "comp-fact-extractor",

@@ -1,4 +1,6 @@
-# hotdocs-criterion: sha256:497ccd10f261556e62cfbcb819a4b2ab9fd4e51f2812afc9bb0ad01d53c1550d
+# hotdocs-criterion: sha256:9564d9fc9457fd7d4a2528f88d4329cc2a6e84774fc847c928f17414ad322bb3
+"""AC-TAB-002 (covers R-TAB-001): delimited text decoding, delimiter and header."""
+
 import tabular_reader
 
 
@@ -6,28 +8,29 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def test_cp1252_fallback_decodes_non_utf8_bytes(tmp_path):
+def _read(path, tmp_path):
+    # A fresh repo_root without a gen/ directory makes the component fall
+    # back to the tool's own copy of text-decoder.
+    root = tmp_path / "repo"
+    root.mkdir(exist_ok=True)
+    return tabular_reader.read_table(str(path), repo_root=str(root))
+
+
+def test_cp1252_csv_decodes_cells(tmp_path):
     path = tmp_path / "prices.csv"
-    data = "item,price\nCaf\xe9,3\n".encode("cp1252")
-    # Precondition: the bytes are not valid UTF-8.
-    try:
-        data.decode("utf-8")
-    except UnicodeDecodeError:
-        pass
-    else:
-        raise AssertionError("fixture bytes unexpectedly valid UTF-8")
-    path.write_bytes(data)
+    path.write_bytes(b"item,price\nCaf\xe9,3\n")
 
-    table = tabular_reader.read_table(str(path))
+    table = _read(path, tmp_path)
 
-    assert field(table, "rows") == [["Café", "3"]]
+    assert field(table, "rows") == [["Caf\u00e9", "3"]]
+    assert field(table, "columns") == ["item", "price"]
 
 
 def test_tsv_uses_tab_delimiter(tmp_path):
     path = tmp_path / "t.tsv"
-    path.write_bytes("a\tb\n1\t2\n".encode("utf-8"))
+    path.write_bytes(b"a\tb\n1\t2\n")
 
-    table = tabular_reader.read_table(str(path))
+    table = _read(path, tmp_path)
 
     assert field(table, "columns") == ["a", "b"]
     assert field(table, "rows") == [["1", "2"]]
@@ -35,9 +38,9 @@ def test_tsv_uses_tab_delimiter(tmp_path):
 
 def test_single_column_csv(tmp_path):
     path = tmp_path / "one.csv"
-    path.write_bytes("only\nx\n".encode("utf-8"))
+    path.write_bytes(b"only\nx\n")
 
-    table = tabular_reader.read_table(str(path))
+    table = _read(path, tmp_path)
 
     assert field(table, "columns") == ["only"]
     assert field(table, "rows") == [["x"]]

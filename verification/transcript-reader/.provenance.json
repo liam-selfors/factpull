@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:ba00769876db4f9fe7c2fdf5bc7458dfe8ae8e2112c1ac4b1736513eff542ee2",
+  "spec_bundle_hash": "sha256:14a3d962771355d385d6574db75f171f0f51a9966191bc55451ae33aa11c53dd",
   "spec_bundle_parts": {
-    "spec": "sha256:b1e67aa016459e5585255bb7ce7f0b24a66e0526cee6cdb59c53593a7443d84a",
-    "dependency_code": "sha256:2120dc1180c04da75ef51c71089af4fe16af9a24b35c75733c56ee14c637db18"
+    "spec": "sha256:648a88cb77b8bf905d49a1e4fa9261aeda2545153dd5964d96f5d5b82714382c",
+    "dependency_code": "sha256:9001b7e561b13b30192585f01d3cf635e4685dd0762e325d2b6716dcf4de21b8"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T22:55:36Z",
+  "generated_at": "2026-12-24T04:13:00Z",
   "verification_run_id": "transcript-reader-attempt-1",
   "verification_report": {
     "component_id": "comp-transcript-reader",
@@ -80,14 +80,13 @@
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.9375,
+    "mutation_score": 0.9629629629629629,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 32,
-    "mutation_killed": 30,
+    "mutation_mutants": 27,
+    "mutation_killed": 26,
     "mutation_survivors": [
-      "transcript_reader.py:43: existing is not None -> existing is None",
-      "transcript_reader.py:44: os.path.realpath(existing_file) == real -> os.path.realpath(existing_file) != real"
+      "transcript_reader.py:32: os.path.realpath(existing_file) == file -> os.path.realpath(existing_file) != file"
     ],
     "assets": [
       {
@@ -251,11 +250,11 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/transcript-reader/transcript_reader.py": "sha256:bf61338de88fbce103bce6b475a5609c84e0d77237fadeca05ff505135a5fe1b",
-    "verification/transcript-reader/generated-test/test_ac_trans_001.py": "sha256:252677b3a5ed4d8d0b9fd004928c016e1d72e4830ac66da49d0b4a0487fdcfa0",
-    "verification/transcript-reader/generated-test/test_ac_trans_002.py": "sha256:26112c6f872d0879c9d4bbd793242735cf7c91d8b47ccb94d80327097326fa3c",
-    "verification/transcript-reader/generated-test/test_ac_trans_003.py": "sha256:a66e8eee12cb73341ae06538ebd479b09d27ac7043b54a3f7d97643aa8b40c01",
-    "verification/transcript-reader/generated-test/test_ac_trans_004.py": "sha256:75f5e402162c4b80abb45594e4961784faea933a1be882437e1ac8da771edbe1",
-    "verification/transcript-reader/generated-test/test_ac_trans_005.py": "sha256:963eec06d47b381f2f0ab7901e28d11d803b36c5f796b7b00a5ea13bfda73d8c"
+    "gen/transcript-reader/transcript_reader.py": "sha256:98934f0b2984659b34de1efb6c09221edff9bc9e8d3770654ba4168ae3a7e763",
+    "verification/transcript-reader/generated-test/test_ac_trans_001.py": "sha256:1c17a13da7e1845b2c8b74853459a924ab23d3a2490a97d03d45f91a24145bfe",
+    "verification/transcript-reader/generated-test/test_ac_trans_002.py": "sha256:96e1e497e84444d46d584a29f059f535ab2613d3927ca10ff987ce06b345a9e1",
+    "verification/transcript-reader/generated-test/test_ac_trans_003.py": "sha256:220e39af35aed2afe6107dab68c9ae21f7831ad1b7a3fc0186cda228acb76c33",
+    "verification/transcript-reader/generated-test/test_ac_trans_004.py": "sha256:5107a90789461312553948e07129da0a42a24367855f18d3077576d49f082701",
+    "verification/transcript-reader/generated-test/test_ac_trans_005.py": "sha256:b92c6a06a19966a67fc2923d5865b36f4efc42baaef28e6a730700cb769a1490"
   }
 }
