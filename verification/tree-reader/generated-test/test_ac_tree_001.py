@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:669bd02e3d027b69835d569653cb155422b7796377bb4cc01b7e5d3db985b8e9
+# hotdocs-criterion: sha256:dcee3fe779bf14297966c8e06002223e0e1b72bdd554f38e22d4c6ddcf5bf964
 import tree_reader
 
 
@@ -13,11 +13,11 @@ def test_json_with_bom_returns_literal_number_text(tmp_path):
         {"id": "7", "total": "1.10", "paid": True, "note": None, "tags": ["a", "2"]}
     ]
     record = result[0]
-    assert record["id"] == "7" and isinstance(record["id"], str)
-    assert record["total"] == "1.10" and isinstance(record["total"], str)
+    assert type(record["id"]) is str
+    assert type(record["total"]) is str
     assert record["paid"] is True
     assert record["note"] is None
-    assert record["tags"][1] == "2" and isinstance(record["tags"][1], str)
+    assert type(record["tags"][1]) is str
 
 
 def test_ndjson_uppercase_extension_skips_blank_lines_and_keeps_constants(tmp_path):
@@ -28,5 +28,5 @@ def test_ndjson_uppercase_extension_skips_blank_lines_and_keeps_constants(tmp_pa
 
     assert result == [{"a": "1"}, {"a": "NaN"}]
     assert isinstance(result, list)
-    assert isinstance(result[0]["a"], str)
-    assert isinstance(result[1]["a"], str)
+    assert type(result[0]["a"]) is str
+    assert type(result[1]["a"]) is str

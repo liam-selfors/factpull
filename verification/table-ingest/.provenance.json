@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:c699b714bcd692f5d2942f26ad705186c68247939627962351dd8705969191be",
+  "spec_bundle_hash": "sha256:077926af0e6acbb39f21cf04f1f279411611d58e0e27706b547ea0d6c93cadc0",
   "spec_bundle_parts": {
-    "spec": "sha256:f1baf8785fa1b1a21ae7b1e4b710884fbbd8d0010fbdb1a0781e8b69388909f4",
-    "dependency_code": "sha256:f5a83cddeb05c4eab9a4d8fffd07fe50a46cbd3681b25db9d5fbb8c1b34b50b8"
+    "spec": "sha256:8289d34056b9d083307007269e4cb6ee96b2f755b74e5ed47d43989e6b50d80e",
+    "dependency_code": "sha256:20438a163b076577c322898502c530c29a3962e27cf8f1e58333ab0d0600c43b"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T05:11:49Z",
+  "generated_at": "2026-12-23T23:09:32Z",
   "verification_run_id": "table-ingest-attempt-1",
   "verification_report": {
     "component_id": "comp-table-ingest",
@@ -45,62 +45,45 @@
         "id": "AC-TING-001",
         "covers": "R-TING-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-TING-002",
         "covers": "R-TING-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-TING-003",
         "covers": "R-TING-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-TING-004",
         "covers": "R-TING-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
+      },
+      {
+        "id": "AC-TING-005",
+        "covers": "R-TING-003",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
       "R-TING-001": "pass",
-      "R-TING-002": "pass"
+      "R-TING-002": "pass",
+      "R-TING-003": "pass"
     },
     "interface_drift": false,
     "interface_drift_findings": [],
     "mutation_score": 1.0,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 21,
-    "mutation_killed": 21,
+    "mutation_mutants": 22,
+    "mutation_killed": 22,
     "mutation_survivors": [],
     "assets": [
       {
@@ -197,7 +180,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 133
+        "line": 132
       }
     ],
     "digests": [
@@ -264,10 +247,11 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/table-ingest/table_ingest.py": "sha256:60509f19d3a4d359842c5c457105c482a50c727b2efb8db6c02726a26f990d35",
-    "verification/table-ingest/generated-test/test_ac_ting_001.py": "sha256:36b97e68df5054df11ab3548246c6890f2d751a00e690777d8ef42b3343bef25",
-    "verification/table-ingest/generated-test/test_ac_ting_002.py": "sha256:f4a28e423d7680ae2c72cd3c72c5fd688d6f4334bd844a8547aefa4303eb0e27",
-    "verification/table-ingest/generated-test/test_ac_ting_003.py": "sha256:8314072b178408a83ecb4033487569d2da98eb2edf16b8211d32f1e42434de93",
-    "verification/table-ingest/generated-test/test_ac_ting_004.py": "sha256:8defc922711e48f3bb1bb0b91520dc2d8284a23be10a4b96a85e120e33de0657"
+    "gen/table-ingest/table_ingest.py": "sha256:dc6a11a10f90c03f5a32d431cb58fd4f6603a3c02816fedfcd81a48935a83db3",
+    "verification/table-ingest/generated-test/test_ac_ting_001.py": "sha256:54fea0907f0ce7f815be597ab5030117c3fb1c8c0b7d1f2cad345368de509a9f",
+    "verification/table-ingest/generated-test/test_ac_ting_002.py": "sha256:e540b649f7d14a1d54b0179aa07dd47362d18f97bba7047098f4fb18ec2db989",
+    "verification/table-ingest/generated-test/test_ac_ting_003.py": "sha256:404fcda32f586af99f28f8bf21138c63d83bb4c998828e5a57a6aa152c97d8a5",
+    "verification/table-ingest/generated-test/test_ac_ting_004.py": "sha256:b71a896492d59142ab17a0a3100c71617ff8e9ef5830c899d45765992cb74093",
+    "verification/table-ingest/generated-test/test_ac_ting_005.py": "sha256:62a22c7a52517897e840abe98d970b3e39912cbe1b63541ee9fe811afdb97f76"
   }
 }

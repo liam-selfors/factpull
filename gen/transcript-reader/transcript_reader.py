@@ -8,42 +8,40 @@ import sys
 _DEP_SLUG = "conv-records"
 _DEP_MODULE = "conv_records"
 
-_SKIP_PREFIXES = ("NOTE", "STYLE", "REGION")
-
 _TS_DOT = re.compile(r"(?:([0-9]{2,}):)?([0-9]{2}):([0-9]{2})\.([0-9]{3})")
 _TS_COMMA = re.compile(r"([0-9]{2,}):([0-9]{2}):([0-9]{2}),([0-9]{3})")
-_VOICE = re.compile(r"<v(?:\.[^\s>]+)?\s+([^>]*)>")
-_COLON = re.compile(r"([^:<>]{1,40}):\s+(.+)")
-_DIGITS = re.compile(r"[0-9]+")
+_VOICE = re.compile(r"<v(?:\.[^\s>]*)?\s+([^>]*)>")
+_COLON_SPEAKER = re.compile(r"^([^:<>]{1,40}):\s+(.+)$", re.DOTALL)
 _TAG = re.compile(r"<[^>]*>")
-_SPACE = re.compile(r"\s+")
+_SPACES = re.compile(r"\s+")
 
 
 class TranscriptReadError(Exception):
-    """Raised when a transcript cannot be read."""
+    pass
 
 
-def _find_tool_root():
-    current = os.path.dirname(os.path.abspath(__file__))
+def _tool_root():
+    here = os.path.dirname(os.path.abspath(__file__))
     while True:
-        if os.path.basename(current) == "gen":
-            return os.path.dirname(current)
-        parent = os.path.dirname(current)
-        if parent == current:
+        if os.path.basename(here) == "gen":
+            return os.path.dirname(here)
+        parent = os.path.dirname(here)
+        if parent == here:
             return None
-        current = parent
+        here = parent
 
 
 def _load_conv_records(repo_root):
     dep_dir = os.path.join(repo_root, "gen", _DEP_SLUG)
     if not os.path.isdir(dep_dir):
-        tool_root = _find_tool_root()
-        if tool_root is not None:
-            dep_dir = os.path.join(tool_root, "gen", _DEP_SLUG)
-    dep_file = os.path.realpath(os.path.join(dep_dir, _DEP_MODULE + ".py"))
+        root = _tool_root()
+        if root is not None:
+            dep_dir = os.path.join(root, "gen", _DEP_SLUG)
+    dep_file = os.path.join(dep_dir, _DEP_MODULE + ".py")
+    real = os.path.realpath(dep_file)
     existing = sys.modules.get(_DEP_MODULE)
-    existing_file = getattr(existing, "__file__", None)
-    if existing_file and os.path.realpath(existing_file) == dep_file:
+    existing_file = getattr(existing, "__file__", None) if existing is not None else None
+    if existing_file and os.path.realpath(existing_file) == real:
         return existing
     spec = importlib.util.spec_from_file_location(_DEP_MODULE, dep_file)
     module = importlib.util.module_from_spec(spec)
@@ -52,21 +50,23 @@ def _load_conv_records(repo_root):
     return module
 
 
-def parse_timestamp(text: str) -> float:
+def parse_timestamp(text):
     m = _TS_DOT.fullmatch(text)
-    if m is None:
+    if m:
+        hours = int(m.group(1)) if m.group(1) is not None else 0
+    else:
         m = _TS_COMMA.fullmatch(text)
-    if m is None:
-        raise TranscriptReadError(f"invalid timestamp: {text!r}")
-    hours = int(m.group(1)) if m.group(1) is not None else 0
-    return hours * 3600 + int(m.group(2)) * 60 + int(m.group(3)) + int(m.group(4)) / 1000.0
+        if not m:
+            raise TranscriptReadError(f"invalid timestamp: {text!r}")
+        hours = int(m.group(1))
+    return hours * 3600 + int(m.group(2)) * 60 + int(m.group(3)) + int(m.group(4)) / 1000
 
 
-def format_offset(seconds: float) -> str:
-    total_ms = round(seconds * 1000)
-    hours, rem = divmod(total_ms, 3600000)
-    minutes, rem = divmod(rem, 60000)
-    secs, ms = divmod(rem, 1000)
+def format_offset(seconds):
+    total_ms = int(round(seconds * 1000))
+    hours, rest = divmod(total_ms, 3600000)
+    minutes, rest = divmod(rest, 60000)
+    secs, ms = divmod(rest, 1000)
     return f"{hours:02d}:{minutes:02d}:{secs:02d}.{ms:03d}"
 
 
@@ -85,34 +85,49 @@ def _split_blocks(text):
     return blocks
 
 
-def _clean(text):
+def _speaker_and_text(cue_text):
+    speaker = None
+    text = cue_text
+    m = _VOICE.match(cue_text)
+    if m:
+        speaker = m.group(1).strip()
+    else:
+        m = _COLON_SPEAKER.match(cue_text)
+        if m and not m.group(1).isdigit():
+            speaker = m.group(1).strip()
+            text = m.group(2)
     text = _TAG.sub("", text)
     text = (
         text.replace("&lt;", "<")
         .replace("&gt;", ">")
-        .replace("&nbsp;", " ")
+        .replace("&nbsp;", "\u00a0")
         .replace("&amp;", "&")
     )
-    return _SPACE.sub(" ", text).strip()
+    text = _SPACES.sub(" ", text).strip()
+    return speaker, text
 
 
-def _speaker_and_text(text):
-    m = _VOICE.match(text)
-    if m is not None:
-        return m.group(1).strip(), text
-    m = _COLON.fullmatch(text)
-    if m is not None and _DIGITS.fullmatch(m.group(1)) is None:
-        return m.group(1).strip(), m.group(2)
-    return None, text
+def read_transcript(path, source_id, *, repo_root="."):
+    cr = _load_conv_records(repo_root)
+    ext = os.path.splitext(path)[1].lower()
+    if ext not in (".vtt", ".srt"):
+        raise TranscriptReadError(f"unsupported transcript extension: {path}")
+    with open(path, encoding="utf-8", errors="surrogateescape", newline="") as f:
+        content = f.read()
+    if content.startswith("\ufeff"):
+        content = content[1:]
+    content = content.replace("\r\n", "\n").replace("\r", "\n")
+    if ext == ".vtt" and not content.split("\n", 1)[0].startswith("WEBVTT"):
+        raise TranscriptReadError(f"missing WEBVTT header: {path}")
 
-
-def _parse_cues(text, is_vtt):
-    cues = []
-    blocks = _split_blocks(text)
-    if is_vtt:
+    blocks = _split_blocks(content)
+    if ext == ".vtt":
         blocks = blocks[1:]
+
+    cue_count = 0
+    cues = []
     for block in blocks:
-        if block[0].startswith(_SKIP_PREFIXES):
+        if block[0].startswith(("NOTE", "STYLE", "REGION")):
             continue
         timing_index = None
         for i, line in enumerate(block):
@@ -122,53 +137,32 @@ def _parse_cues(text, is_vtt):
         if timing_index is None:
             continue
         before, after = block[timing_index].split("-->", 1)
-        start = parse_timestamp(before.strip().split(" ")[0])
-        end = parse_timestamp(after.strip().split(" ")[0])
-        raw = " ".join(block[timing_index + 1:])
-        speaker, body = _speaker_and_text(raw)
-        body = _clean(body)
-        if not body:
+        start = parse_timestamp(before.strip().split(" ", 1)[0])
+        end = parse_timestamp(after.strip().split(" ", 1)[0])
+        cue_count += 1
+        speaker, text = _speaker_and_text(" ".join(block[timing_index + 1:]))
+        if text == "":
             continue
-        cues.append((speaker, body, start, end))
-    return cues
+        cues.append((speaker, text, start, end))
 
-
-def read_transcript(path: str, source_id: str, *, repo_root: str = ".") -> "Conversation":
-    ext = os.path.splitext(path)[1].lower()
-    if ext not in (".vtt", ".srt"):
-        raise TranscriptReadError(f"unsupported transcript extension: {path}")
-    with open(path, "rb") as f:
-        text = f.read().decode("utf-8")
-    if text.startswith("\ufeff"):
-        text = text[1:]
-    text = text.replace("\r\n", "\n").replace("\r", "\n")
-    is_vtt = ext == ".vtt"
-    if is_vtt and not text.split("\n", 1)[0].startswith("WEBVTT"):
-        raise TranscriptReadError(f"missing WEBVTT header: {path}")
-    cues = _parse_cues(text, is_vtt)
-    if not cues:
+    if cue_count == 0:
         raise TranscriptReadError(f"no cues in transcript: {path}")
 
     groups = []
-    for speaker, body, start, end in cues:
+    for speaker, text, start, end in cues:
         if groups and groups[-1][0] == speaker:
-            groups[-1][1].append(body)
+            groups[-1][1].append(text)
             groups[-1][3] = end
         else:
-            groups.append([speaker, [body], start, end])
-
-    cr = _load_conv_records(repo_root)
-    Conversation = getattr(cr, "Conversation")
-    Message = getattr(cr, "Message")
-    Participant = getattr(cr, "Participant")
+            groups.append([speaker, [text], start, end])
 
     messages = []
     participants = []
     seen = set()
-    for n, (speaker, texts, start, end) in enumerate(groups, start=1):
+    for n, (speaker, texts, start, end) in enumerate(groups, 1):
         sender = f"speaker:{speaker}" if speaker is not None else "speaker:unknown"
         messages.append(
-            Message(
+            cr.Message(
                 message_id=f"{source_id}#{n}",
                 conversation_id=source_id,
                 sender=sender,
@@ -183,7 +177,7 @@ def read_transcript(path: str, source_id: str, *, repo_root: str = ".") -> "Conv
         if sender not in seen:
             seen.add(sender)
             participants.append(
-                Participant(
+                cr.Participant(
                     participant_id=sender,
                     display_name=speaker if speaker is not None else "Unknown speaker",
                     email=None,
@@ -191,7 +185,7 @@ def read_transcript(path: str, source_id: str, *, repo_root: str = ".") -> "Conv
                 )
             )
 
-    return Conversation(
+    return cr.Conversation(
         conversation_id=source_id,
         source_id=source_id,
         medium="meeting",

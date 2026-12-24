@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:83e5f19214cd29f244e8b0491b660353646aa6557f36651d9f3159d9768e1e2d",
+  "spec_bundle_hash": "sha256:4a1d036a686c268d3c98fa6f0a6e32f1a40ed3edc219f33194b408544e022413",
   "spec_bundle_parts": {
-    "spec": "sha256:83e5f19214cd29f244e8b0491b660353646aa6557f36651d9f3159d9768e1e2d",
+    "spec": "sha256:4a1d036a686c268d3c98fa6f0a6e32f1a40ed3edc219f33194b408544e022413",
     "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
   },
   "model_pin": "claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T03:17:28Z",
+  "generated_at": "2026-12-23T23:00:18Z",
   "verification_run_id": "log-reader-attempt-1",
   "verification_report": {
     "component_id": "comp-log-reader",
@@ -80,13 +80,13 @@
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.9736842105263158,
+    "mutation_score": 0.975609756097561,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 38,
-    "mutation_killed": 37,
+    "mutation_mutants": 41,
+    "mutation_killed": 40,
     "mutation_survivors": [
-      "log_reader.py:176: number == 1 -> number != 1"
+      "log_reader.py:195: number == 1 -> number != 1"
     ],
     "assets": [
       {
@@ -152,7 +152,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -183,7 +183,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 133
+        "line": 132
       }
     ],
     "digests": [
@@ -250,11 +250,11 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/log-reader/log_reader.py": "sha256:a0195f48c519b178843ef7ab1508c2b547808025f63a8044b320d2aa70e7e42c",
-    "verification/log-reader/generated-test/test_ac_log_001.py": "sha256:2eda3cc3105a2058da5003cf5f49c04b5bd4ad5c73b821b3907e68b02f4e35d8",
-    "verification/log-reader/generated-test/test_ac_log_002.py": "sha256:a40d80fc3b2fd6c949f1a7e2720c1818ffbd379bb22e67e987094ee7b900e058",
-    "verification/log-reader/generated-test/test_ac_log_003.py": "sha256:d745ded3e88feecc46bf51318a6bd0279cf9a627cbb6e113d36d9df8f5a8fbb9",
-    "verification/log-reader/generated-test/test_ac_log_004.py": "sha256:973a201e5565d6aac6190516000b18842226bc98bbcffbfab80bf9c76619bb1a",
-    "verification/log-reader/generated-test/test_ac_log_005.py": "sha256:3fc0c10b2c7119def3f64e626e959af44641e8a1a6ce2c17c60b3a9bbc31e399"
+    "gen/log-reader/log_reader.py": "sha256:07f1c5bb2153adf6f31a7a803ea1ef3c29e3a3b7bd11691314d5534d4fd1e92d",
+    "verification/log-reader/generated-test/test_ac_log_001.py": "sha256:dd9d5465ec35c5f4b109e21850e5372e3e0f3721fcc2fd8de99fee7662f077ca",
+    "verification/log-reader/generated-test/test_ac_log_002.py": "sha256:8b8bd72d41c00cfca3ecd2f2911d6b910ad6e6b5431ce8e36f93ae15efcff525",
+    "verification/log-reader/generated-test/test_ac_log_003.py": "sha256:5230c01380dff8a8e8535c7d56e6b2fe0300b4e45b87f556dd3bffc2c0912b5c",
+    "verification/log-reader/generated-test/test_ac_log_004.py": "sha256:39f5a1f6f64731c741c0c26e6676e53c894b56e465b47bd8c6327f5462c6009e",
+    "verification/log-reader/generated-test/test_ac_log_005.py": "sha256:1324c0b4bb1db63a3befc71b8125f24de8163b007ae14336186cbf388216af33"
   }
 }

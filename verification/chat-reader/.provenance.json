@@ -1,10 +1,10 @@
 {
-  "spec_bundle_hash": "sha256:c3109b151cede4480bb9c31db9e8cf0202b19dcf20e1f2eae966de80add96051",
+  "spec_bundle_hash": "sha256:53f6181ad091940c07e507584f3139a5c5f7e54184bb5030ce1f943c45803347",
   "spec_bundle_parts": {
-    "spec": "sha256:56f7dc5a6e82cc56c862191afa2cb22eb13ecf0649d6976967df3083d410cd9e",
+    "spec": "sha256:c7fe40d60cb02648efd00b10c494d94527e2ddb8ee7bd9a56362aa60273c83f0",
     "dependency_code": "sha256:2120dc1180c04da75ef51c71089af4fe16af9a24b35c75733c56ee14c637db18"
   },
-  "model_pin": "claude-cli:claude-opus-5-5",
+  "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
   "retry_feedback": null,
   "generation": {
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 4,
+  "attempts": 1,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T02:59:45Z",
-  "verification_run_id": "chat-reader-attempt-4",
+  "generated_at": "2026-12-23T23:03:52Z",
+  "verification_run_id": "chat-reader-attempt-1",
   "verification_report": {
     "component_id": "comp-chat-reader",
     "criteria": [
@@ -64,6 +64,12 @@
         "covers": "R-CHAT-004",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-CHAT-005",
+        "covers": "R-CHAT-001",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -74,14 +80,14 @@
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.9428571428571428,
+    "mutation_score": 0.9393939393939394,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 35,
-    "mutation_killed": 33,
+    "mutation_mutants": 33,
+    "mutation_killed": 31,
     "mutation_survivors": [
-      "chat_reader.py:49: existing is not None -> existing is None",
-      "chat_reader.py:50: os.path.realpath(existing_file) == file_path -> os.path.realpath(existing_file) != file_path"
+      "chat_reader.py:47: existing is not None -> existing is None",
+      "chat_reader.py:48: Path(existing_file).resolve() == file -> Path(existing_file).resolve() != file"
     ],
     "assets": [
       {
@@ -178,7 +184,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 133
+        "line": 132
       }
     ],
     "digests": [
@@ -245,10 +251,11 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/chat-reader/chat_reader.py": "sha256:9fa153129ab338e5488b0a9c17827a63498673aa5580f6ed325bd32e481b7323",
-    "verification/chat-reader/generated-test/test_ac_chat_001.py": "sha256:f0f72716c00ba0939fa4c2714478bdfdbdcd35017fd9537483eb0d9a490e47f4",
-    "verification/chat-reader/generated-test/test_ac_chat_002.py": "sha256:3b10d7978ac8a766e23de38b2c3fd2cbb511c953c405d21e405ab7919c287507",
-    "verification/chat-reader/generated-test/test_ac_chat_003.py": "sha256:937ba63a7797094975defe66038984aa8598d4d0c9b28a05835974c1d99f1829",
-    "verification/chat-reader/generated-test/test_ac_chat_004.py": "sha256:4572e4dae6f35dc3c4ec15b3a50cec95cf654dd7cd4eff7e5b0683aae759f3a8"
+    "gen/chat-reader/chat_reader.py": "sha256:333485e3caf6b4102cd952e00127e6f8696595fb8984fec5d25c6264588f6a1e",
+    "verification/chat-reader/generated-test/test_ac_chat_001.py": "sha256:54608f7c8aab75ce7a7645cbc43bbcc689d8c0f8ad71036d0e094c2b452820d1",
+    "verification/chat-reader/generated-test/test_ac_chat_002.py": "sha256:5048dfc8bebb9a004bcf9a784c625f412c023fa11d37f4b707c614cd5e6c3753",
+    "verification/chat-reader/generated-test/test_ac_chat_003.py": "sha256:4199e4e493c8a9b8a4860b5cdd3ec9ac6cac12dcc49af2f0f31787eca678419c",
+    "verification/chat-reader/generated-test/test_ac_chat_004.py": "sha256:91c50d03da2eb37a98cc879550a986c845ab0ad1dbf394ac0fd77f771912a17a",
+    "verification/chat-reader/generated-test/test_ac_chat_005.py": "sha256:f6817bee275aaef890a4f7305826cd778a5df266602f34625f26163cd458d7bb"
   }
 }

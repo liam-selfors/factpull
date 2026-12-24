@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:7e52b5bbc2248e1ec95c154d7aeb1dadc8f9ea20af3367c7ce5d94b41e8f8bb4
+# hotdocs-criterion: sha256:fd6f89205ed2e3fefcc1a346c1ef785332502fe87f68f9efba13fdf7dd2acd34
 import types
 
 import conversation_pipeline
@@ -8,12 +8,24 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
+VTT_TEXT = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Ada>Fred owns the plan.\n"
+
 REPLY = {
     "facts": [
-        {"kind": "entity", "entity_type": "action_item", "entity_name": "Prepare plan",
-         "quote": "Fred owns the plan", "confidence": 0.9},
-        {"kind": "entity", "entity_type": "risk", "entity_name": "x",
-         "quote": "not there", "confidence": 0.9},
+        {
+            "kind": "entity",
+            "entity_type": "action_item",
+            "entity_name": "Prepare plan",
+            "quote": "Fred owns the plan",
+            "confidence": 0.9,
+        },
+        {
+            "kind": "entity",
+            "entity_type": "risk",
+            "entity_name": "x",
+            "quote": "not there",
+            "confidence": 0.9,
+        },
     ]
 }
 
@@ -22,40 +34,38 @@ def make_sources(tmp_path):
     src_dir = tmp_path / "sources"
     src_dir.mkdir()
     vtt = src_dir / "b.vtt"
-    vtt.write_text(
-        "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Ada>Fred owns the plan.\n",
-        encoding="utf-8",
-    )
+    vtt.write_bytes(VTT_TEXT.encode("utf-8"))
     csv = src_dir / "a.csv"
-    csv.write_text("a,b\n1,2\n", encoding="utf-8")
-    zp = src_dir / "c.zip"
-    zp.write_bytes(b"this is not a zip file\n")
+    csv.write_bytes(b"id,name\n1,Ada\n")
+    zipf = src_dir / "c.zip"
+    zipf.write_bytes(b"this is not a zip file\n")
     return [
         types.SimpleNamespace(source_id="sources/b.vtt", path=str(vtt), media_type="text/vtt"),
         types.SimpleNamespace(source_id="sources/a.csv", path=str(csv), media_type="text/csv"),
-        types.SimpleNamespace(source_id="sources/c.zip", path=str(zp), media_type="application/zip"),
+        types.SimpleNamespace(source_id="sources/c.zip", path=str(zipf), media_type="application/zip"),
     ]
 
 
 def make_stub():
     calls = []
 
-    def stub(*args, **kwargs):
-        calls.append((args, kwargs))
+    def stub(system, user, schema, *, model=None, cache_dir=None, **kwargs):
+        calls.append((system, user, schema, model, cache_dir))
         return {"facts": [dict(item) for item in REPLY["facts"]]}
 
     return stub, calls
 
 
-def test_ac_cpipe_002_counts_without_and_with_model(tmp_path):
+def test_ac_cpipe_002_no_model_no_call(tmp_path):
+    sources = make_sources(tmp_path)
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    sources = make_sources(tmp_path)
-
     stub, calls = make_stub()
+
     result = conversation_pipeline.build_conversations(
         sources, model=None, call=stub, repo_root=str(repo_root)
     )
+
     assert calls == []
     assert field(result, "sources") == 1
     assert field(result, "conversations") == 1
@@ -64,14 +74,23 @@ def test_ac_cpipe_002_counts_without_and_with_model(tmp_path):
     assert field(result, "rejected") == 0
     assert dict(field(result, "rejected_by_reason")) == {}
 
-    stub2, calls2 = make_stub()
-    result2 = conversation_pipeline.build_conversations(
-        sources, model="m", call=stub2, repo_root=str(repo_root)
+
+def test_ac_cpipe_002_with_model_counts(tmp_path):
+    sources = make_sources(tmp_path)
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    stub, calls = make_stub()
+
+    result = conversation_pipeline.build_conversations(
+        sources, model="m", call=stub, repo_root=str(repo_root)
     )
-    assert len(calls2) >= 1
-    assert field(result2, "sources") == 1
-    assert field(result2, "conversations") == 1
-    assert field(result2, "messages") == 1
-    assert field(result2, "facts") == 1
-    assert field(result2, "rejected") == 1
-    assert dict(field(result2, "rejected_by_reason")) == {"span_not_found": 1}
+
+    assert len(calls) >= 1
+    assert field(result, "sources") == 1
+    assert field(result, "conversations") == 1
+    assert field(result, "messages") == 1
+    assert field(result, "facts") == 1
+    assert field(result, "rejected") == 1
+    by_reason = field(result, "rejected_by_reason")
+    assert dict(by_reason) == {"span_not_found": 1}
+    assert list(by_reason.keys()) == ["span_not_found"]

@@ -1,6 +1,6 @@
-# hotdocs-criterion: sha256:5f596a73fc9402294398f76b221d928895b7773ef5c07a535db3ad6ac92c1a51
-import hashlib
+# hotdocs-criterion: sha256:fed57fcaf539fb9f281a1343ad136f0d857e853406968049a0e1588a9a99f66e
 import importlib.util
+import os
 import sys
 import types
 from pathlib import Path
@@ -20,62 +20,59 @@ def load_module(path, module_name):
     return module
 
 
-def _dep_path(slug):
-    module_name = slug.replace("-", "_")
-    gen = next(p for p in Path(table_ingest.__file__).resolve().parents if p.name == "gen")
-    base = gen / slug
-    flat = base / (module_name + ".py")
-    if flat.is_file():
-        return flat, module_name
-    return base / module_name / "__init__.py", module_name
+def _repo_root_and_fp_records():
+    cwd = Path(os.getcwd())
+    if (cwd / "gen" / "fp-records").is_dir():
+        root = cwd
+    else:
+        gen = next(p for p in Path(table_ingest.__file__).resolve().parents if p.name == "gen")
+        root = gen.parent
+    base = root / "gen" / "fp-records"
+    path = base / "fp_records.py"
+    if not path.is_file():
+        path = base / "fp_records" / "__init__.py"
+    path = path.resolve()
+    existing = sys.modules.get("fp_records")
+    if existing is not None and getattr(existing, "__file__", None) and Path(existing.__file__).resolve() == path:
+        module = existing
+    else:
+        module = load_module(str(path), "fp_records")
+    return str(root), module
 
 
-def _fp_records():
-    path, module_name = _dep_path("fp-records")
-    existing = sys.modules.get(module_name)
-    if existing is not None and getattr(existing, "__file__", None):
-        try:
-            if Path(existing.__file__).resolve() == path.resolve():
-                return existing
-        except OSError:
-            pass
-    return load_module(str(path), module_name)
+def test_ac_ting_002_table_batches_surrogate_key_rows_and_provenance(tmp_path):
+    repo_root, fp_records = _repo_root_and_fp_records()
 
+    src_dir = tmp_path / "sources"
+    src_dir.mkdir()
+    csv_path = src_dir / "events.csv"
+    csv_path.write_bytes(b"what,who\n\nopen,Ada\nclose,\n")
 
-def _entity_types_for(tables, fp):
-    result = []
+    source = fp_records.source_from_dict({
+        "source_id": "sources/events.csv",
+        "kind": "table",
+        "path": str(csv_path),
+        "content_hash": "0" * 64,
+        "media_type": "text/csv",
+        "meta": {},
+    })
+
+    tables = table_ingest.read_tables([source], repo_root=repo_root)
+
+    entity_types = []
     for profile in field(tables, "profiles"):
         name = field(profile, "name")
         pk = list(field(profile, "primary_key"))
         fields = []
         if not pk:
-            fields.append(fp.Field(name=name + "_key", type="bigint"))
+            fields.append(fp_records.Field(name=name + "_key", type="bigint"))
         for col in field(profile, "columns"):
-            fields.append(fp.Field(name=field(col, "name"), type="string"))
-        primary_key = pk if pk else [name + "_key"]
-        result.append(fp.EntityType(name=name, fields=fields, primary_key=primary_key))
-    return result
-
-
-def test_ac_ting_002_surrogate_key_rows_and_lazy_provenance(tmp_path):
-    repo_root = str(tmp_path)
-    sources_dir = tmp_path / "sources"
-    sources_dir.mkdir()
-    csv_path = sources_dir / "events.csv"
-    data = b"what,who\n\nopen,Ada\nclose,\n"
-    csv_path.write_bytes(data)
-
-    fp = _fp_records()
-    source = fp.Source(
-        source_id="sources/events.csv",
-        kind="table",
-        path=str(csv_path.resolve()),
-        content_hash=hashlib.sha256(data).hexdigest(),
-        media_type="text/csv",
-    )
-
-    tables = table_ingest.read_tables([source], repo_root=repo_root)
-    entity_types = _entity_types_for(tables, fp)
+            fields.append(fp_records.Field(name=field(col, "name"), type="string"))
+        entity_types.append(fp_records.EntityType(
+            name=name,
+            fields=fields,
+            primary_key=pk if pk else [name + "_key"],
+        ))
 
     batches = table_ingest.table_batches(entity_types, tables, repo_root=repo_root)
 
@@ -95,15 +92,15 @@ def test_ac_ting_002_surrogate_key_rows_and_lazy_provenance(tmp_path):
     rows = list(provenance)
     got = [
         (
-            field(r, "entity"),
-            field(r, "entity_key"),
-            field(r, "field"),
-            field(r, "source_id"),
-            field(r, "location"),
-            field(r, "quote"),
-            field(r, "confidence"),
+            field(p, "entity"),
+            field(p, "entity_key"),
+            field(p, "field"),
+            field(p, "source_id"),
+            field(p, "location"),
+            field(p, "quote"),
+            field(p, "confidence"),
         )
-        for r in rows
+        for p in rows
     ]
     assert got == [
         ("events", "1", "what", "sources/events.csv", "line 3, column what", "open", 1.0),

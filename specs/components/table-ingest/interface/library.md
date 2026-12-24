@@ -19,7 +19,8 @@ LogReadError)`, the classes of `tabular-reader`, `tree-reader` and
 `log-reader`, which `read_tables` lets propagate unchanged.
 
 `TableSet` is a dataclass with fields `profiles: list[TableProfile]`,
-`inclusions: list[Inclusion]`, `tables: list[dict]` and `where: list`.
+`inclusions: list[Inclusion]`, `tables: list[dict]`, `where: list` and
+`replaced: list` (default an empty list).
 Index `i` of each list is the `i`-th table in *table order*. `tables[i]`
 is `{"source_id", "entity", "columns", "rows"}`: the table's source id,
 its profile's name, and its column names and rows as read. `where[i]` is
@@ -41,6 +42,18 @@ them; this is the table order.
   its `name`, `columns` and `rows`.
 - `log`: `tree-flattener` `flatten(log-reader read_log(path).records,
   <file name without its last extension>)`, the same way.
+
+Each table a reader gives is cleaned (D13) before it is profiled: every
+code point from `"\ud800"` to `"\udfff"` (a lone surrogate, which a JSON
+`\ud83d` escape or a reader's `surrogateescape` decoding leaves, and
+which UTF-8 cannot encode) in its name, its column names, its cells, a
+tree table's `pointers` and a log's `written` values is replaced by
+U+FFFD. A `str` without one is unchanged. For each source with any
+replaced, `[source_id, <n>, <location>]` is appended to `replaced`, in
+table order: `<n>` the number replaced over all its tables, and
+`<location>` the location `where` gives (below) for the first cell, in
+table, row then column order, that held one, or `column names` when
+only names or pointers did.
 
 Then `table-profiler` `profile_table(table.name, source_id,
 table.columns, table.rows)` per table, in table order. When a profile's

@@ -223,6 +223,11 @@ each `Emptied` line after its step (7r or 7a); each
 stdout when a later step fails. For each source the pipeline skipped,
 `factpull: skipped <source_id>: <message>` goes to stderr after the
 `Read` lines, and the build goes on.
+After those, for each `[source_id, n, location]` in `table-ingest`'s
+`TableSet.replaced` and then in the pipeline's `ConvBuild.replaced`
+(D13), `factpull: replaced <n> character(s) that are not valid text in
+<source_id>, first at <location>` goes to stderr (without `, first at
+<location>` when the location is `None`), and the build goes on.
 
 ## Exit codes and errors
 
@@ -257,7 +262,8 @@ A test that creates the conversation tables itself maps logical types to
 DuckDB types as `string` → `VARCHAR`, `bigint` → `BIGINT`,
 `decimal(p,s)` → `DECIMAL(p,s)`, `timestamp_tz` → `TIMESTAMPTZ`.
 
-Tests make a workspace with a `factpull.toml` whose `[output]` sets
+Tests make a workspace with a `factpull.toml` whose `[sources]` sets
+`paths = ["sources"]` (a list) and whose `[output]` sets
 `duckdb_path` inside `tmp_path`, and a fake `dmt`: an executable script in
 `tmp_path`, named by `FACTPULL_DMT`, that appends its first argument to a
 log file and exits 0, printing `Tests: 1 passed, 0 failed, 0 errored` for

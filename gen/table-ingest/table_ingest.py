@@ -1,45 +1,14 @@
 """Table ingest: read table, tree and log sources into profiled tables and
-turn them, with the model's entity types, into row batches with lazy
-provenance."""
+turn them into row batches with lazily made provenance."""
 
 import importlib.util
 import os
+import re
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from pathlib import Path
 
-
-# ---------------------------------------------------------------------------
-# Dependency loading
-# ---------------------------------------------------------------------------
-
-def _tool_root():
-    here = os.path.dirname(os.path.abspath(__file__))
-    while True:
-        if os.path.basename(here) == "gen":
-            return os.path.dirname(here)
-        parent = os.path.dirname(here)
-        if parent == here:
-            return None
-        here = parent
-
-
-def _load(slug, repo_root):
-    name = slug.replace("-", "_")
-    directory = os.path.join(repo_root, "gen", slug)
-    if not os.path.isdir(directory):
-        root = _tool_root()
-        if root is not None:
-            directory = os.path.join(root, "gen", slug)
-    path = os.path.join(directory, name + ".py")
-    existing = sys.modules.get(name)
-    existing_file = getattr(existing, "__file__", None) if existing is not None else None
-    if existing_file and os.path.realpath(existing_file) == os.path.realpath(path):
-        return existing
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+_SURROGATE = re.compile(r"[\ud800-\udfff]")
 
 
 def _get(obj, key):
@@ -55,20 +24,43 @@ def _set(obj, key, value):
         setattr(obj, key, value)
 
 
-def __getattr__(attr):
-    if attr == "READ_ERRORS":
-        repo_root = os.getcwd()
-        return (
-            _get(_load("tabular-reader", repo_root), "TableReadError"),
-            _get(_load("tree-reader", repo_root), "TreeReadError"),
-            _get(_load("log-reader", repo_root), "LogReadError"),
-        )
-    raise AttributeError(f"module {__name__!r} has no attribute {attr!r}")
+def _tool_root():
+    for d in Path(__file__).resolve().parents:
+        if d.name == "gen":
+            return str(d.parent)
+    return None
 
 
-# ---------------------------------------------------------------------------
-# TableSet
-# ---------------------------------------------------------------------------
+def _load(slug, repo_root):
+    mod_name = slug.replace("-", "_")
+    directory = os.path.join(repo_root, "gen", slug)
+    if not os.path.isdir(directory):
+        directory = os.path.join(_tool_root(), "gen", slug)
+    path = os.path.realpath(os.path.join(directory, mod_name + ".py"))
+    existing = sys.modules.get(mod_name)
+    existing_file = getattr(existing, "__file__", None)
+    if existing_file and os.path.realpath(existing_file) == path:
+        return existing
+    spec = importlib.util.spec_from_file_location(mod_name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[mod_name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _read_errors(repo_root):
+    return (
+        _load("tabular-reader", repo_root).TableReadError,
+        _load("tree-reader", repo_root).TreeReadError,
+        _load("log-reader", repo_root).LogReadError,
+    )
+
+
+def __getattr__(name):
+    if name == "READ_ERRORS":
+        return _read_errors(".")
+    raise AttributeError(name)
+
 
 @dataclass
 class TableSet:
@@ -76,19 +68,47 @@ class TableSet:
     inclusions: list
     tables: list
     where: list
+    replaced: list = field(default_factory=list)
 
 
-# ---------------------------------------------------------------------------
-# Locations
-# ---------------------------------------------------------------------------
+def _clean(value):
+    if isinstance(value, str):
+        return _SURROGATE.subn("\ufffd", value)
+    return value, 0
 
-def _delimited_where(columns, lines):
+
+def _clean_table(name, columns, rows, pointers):
+    name, n = _clean(name)
+    cleaned_columns = []
+    for col in columns:
+        v, k = _clean(col)
+        n += k
+        cleaned_columns.append(v)
+    first = None
+    for r, row in enumerate(rows):
+        for c, cell in enumerate(row):
+            v, k = _clean(cell)
+            if k:
+                n += k
+                row[c] = v
+                if first is None:
+                    first = (r, c)
+    for prow in pointers:
+        for c, p in enumerate(prow):
+            v, k = _clean(p)
+            if k:
+                n += k
+                prow[c] = v
+    return name, cleaned_columns, n, first
+
+
+def _text_where(lines, columns):
     def where(r, c, cell):
         return f"line {lines[r]}, column {columns[c]}", cell
     return where
 
 
-def _excel_where(columns, lines, sheet):
+def _excel_where(lines, columns, sheet):
     def where(r, c, cell):
         return f"row {lines[r]}, column {columns[c]} of sheet {sheet}", cell
     return where
@@ -97,121 +117,146 @@ def _excel_where(columns, lines, sheet):
 def _tree_where(pointers):
     def where(r, c, cell):
         p = pointers[r][c]
-        if p == "":
-            return "document root", cell
-        return f"pointer {p}", cell
+        return ("document root" if p == "" else f"pointer {p}"), cell
     return where
 
 
-def _log_where(columns, rows, written):
+def _log_where(rows, columns, written):
     line_index = columns.index("log_line")
 
     def where(r, c, cell):
-        name = columns[c]
-        w = written[r]
-        quote = w[name] if name in w else cell
-        return f"line {rows[r][line_index]}, field {name}", quote
+        col = columns[c]
+        entry = written[r]
+        quote = entry[col] if col in entry else cell
+        return f"line {rows[r][line_index]}, field {col}", quote
     return where
 
-
-# ---------------------------------------------------------------------------
-# Reading
-# ---------------------------------------------------------------------------
 
 def _stem(path):
     return os.path.splitext(os.path.basename(path))[0]
 
 
+def _read_table_source(path, repo_root):
+    reader = _load("tabular-reader", repo_root)
+    out = []
+    if os.path.splitext(path)[1].lower() == ".xlsx":
+        for sheet in reader.list_sheets(path):
+            t = reader.read_table(path, sheet)
+            name, cols, n, first = _clean_table(
+                _get(t, "name"), _get(t, "columns"), _get(t, "rows"), [])
+            rows = _get(t, "rows")
+            out.append((name, cols, rows,
+                        _excel_where(_get(t, "lines"), cols, sheet), n, first))
+    else:
+        t = reader.read_table(path)
+        name, cols, n, first = _clean_table(
+            _get(t, "name"), _get(t, "columns"), _get(t, "rows"), [])
+        rows = _get(t, "rows")
+        out.append((name, cols, rows,
+                    _text_where(_get(t, "lines"), cols), n, first))
+    return out, 0
+
+
+def _flat_entries(flat, first_where=None):
+    out = []
+    for j, ft in enumerate(flat):
+        rows = _get(ft, "rows")
+        pointers = _get(ft, "pointers")
+        name, cols, n, first = _clean_table(
+            _get(ft, "name"), _get(ft, "columns"), rows, pointers)
+        if j == 0 and first_where is not None:
+            where = first_where(rows, cols)
+        else:
+            where = _tree_where(pointers)
+        out.append((name, cols, rows, where, n, first))
+    return out
+
+
+def _read_tree_source(path, repo_root):
+    tree = _load("tree-reader", repo_root).read_tree(path)
+    flat = _load("tree-flattener", repo_root).flatten(tree, _stem(path))
+    return _flat_entries(flat), 0
+
+
+def _read_log_source(path, repo_root):
+    log = _load("log-reader", repo_root).read_log(path)
+    written = _get(log, "written")
+    n = 0
+    for entry in written:
+        for key, value in entry.items():
+            v, k = _clean(value)
+            if k:
+                n += k
+                entry[key] = v
+    flat = _load("tree-flattener", repo_root).flatten(
+        _get(log, "records"), _stem(path))
+    entries = _flat_entries(
+        flat, lambda rows, cols: _log_where(rows, cols, written))
+    return entries, n
+
+
+_READERS = {
+    "table": _read_table_source,
+    "tree": _read_tree_source,
+    "log": _read_log_source,
+}
+
+
 def read_tables(sources, *, repo_root="."):
+    result = TableSet(profiles=[], inclusions=[], tables=[], where=[], replaced=[])
     if not sources:
-        return TableSet(profiles=[], inclusions=[], tables=[], where=[])
-
-    tabular = _load("tabular-reader", repo_root)
-    tree_reader = _load("tree-reader", repo_root)
-    log_reader = _load("log-reader", repo_root)
-    flattener = _load("tree-flattener", repo_root)
-    profiler = _load("table-profiler", repo_root)
-
+        return result
     read = []  # (source_id, name, columns, rows, where)
     for source in sorted(sources, key=lambda s: _get(s, "source_id")):
         source_id = _get(source, "source_id")
-        kind = _get(source, "kind")
-        path = _get(source, "path")
-        if kind == "table":
-            if os.path.splitext(path)[1].lower() == ".xlsx":
-                for sheet in _get(tabular, "list_sheets")(path):
-                    t = _get(tabular, "read_table")(path, sheet)
-                    columns = _get(t, "columns")
-                    read.append((source_id, _get(t, "name"), columns, _get(t, "rows"),
-                                 _excel_where(columns, _get(t, "lines"), sheet)))
-            else:
-                t = _get(tabular, "read_table")(path)
-                columns = _get(t, "columns")
-                read.append((source_id, _get(t, "name"), columns, _get(t, "rows"),
-                             _delimited_where(columns, _get(t, "lines"))))
-        elif kind == "tree":
-            tree = _get(tree_reader, "read_tree")(path)
-            for ft in _get(flattener, "flatten")(tree, _stem(path)):
-                read.append((source_id, _get(ft, "name"), _get(ft, "columns"),
-                             _get(ft, "rows"), _tree_where(_get(ft, "pointers"))))
-        else:
-            log = _get(log_reader, "read_log")(path)
-            flat = _get(flattener, "flatten")(_get(log, "records"), _stem(path))
-            for k, ft in enumerate(flat):
-                columns = _get(ft, "columns")
-                rows = _get(ft, "rows")
-                if k == 0:
-                    where = _log_where(columns, rows, _get(log, "written"))
-                else:
-                    where = _tree_where(_get(ft, "pointers"))
-                read.append((source_id, _get(ft, "name"), columns, rows, where))
+        entries, n = _READERS[_get(source, "kind")](_get(source, "path"), repo_root)
+        location = None
+        for name, cols, rows, where, k, first in entries:
+            n += k
+            if location is None and first is not None:
+                r, c = first
+                location = where(r, c, rows[r][c])[0]
+            read.append((source_id, name, cols, rows, where))
+        if n:
+            result.replaced.append(
+                [source_id, n, location if location is not None else "column names"])
 
-    profile_table = _get(profiler, "profile_table")
-    shorten_name = _get(profiler, "shorten_name")
-    profiles = []
-    tables = []
-    wheres = []
-    used = set()
+    profiler = _load("table-profiler", repo_root)
+    seen = set()
     rows_by_table = {}
-    for source_id, name, columns, rows, where in read:
-        profile = profile_table(name, source_id, columns, rows)
-        pname = _get(profile, "name")
-        if pname in used:
-            n = 2
-            candidate = shorten_name(f"{pname}_{n}")
-            while candidate in used:
-                n += 1
-                candidate = shorten_name(f"{pname}_{n}")
-            pname = candidate
-            _set(profile, "name", pname)
-        used.add(pname)
-        profiles.append(profile)
-        tables.append({"source_id": source_id, "entity": pname,
-                       "columns": columns, "rows": rows})
-        wheres.append(where)
-        rows_by_table[pname] = rows
-
-    inclusions = _get(profiler, "find_relationships")(profiles, rows_by_table)
-    return TableSet(profiles=profiles, inclusions=inclusions, tables=tables, where=wheres)
+    for source_id, name, cols, rows, where in read:
+        profile = profiler.profile_table(name, source_id, cols, rows)
+        own = _get(profile, "name")
+        unique = own
+        k = 2
+        while unique in seen:
+            unique = profiler.shorten_name(f"{own}_{k}")
+            k += 1
+        if unique != own:
+            _set(profile, "name", unique)
+        seen.add(unique)
+        rows_by_table[unique] = rows
+        result.profiles.append(profile)
+        result.tables.append(
+            {"source_id": source_id, "entity": unique, "columns": cols, "rows": rows})
+        result.where.append(where)
+    result.inclusions = profiler.find_relationships(result.profiles, rows_by_table)
+    return result
 
 
-# ---------------------------------------------------------------------------
-# Rows and provenance
-# ---------------------------------------------------------------------------
-
-def _provenance(provenance_row, entity, key_indexes, columns, offset,
-                table_rows, batch_rows, source_id, where):
+def _provenance(provenance_cls, entity, source_id, field_names, offset,
+                key_indices, table_rows, batch_rows, where):
     for r, row in enumerate(table_rows):
-        out = batch_rows[r]
-        key = "|".join(out[k] for k in key_indexes)
+        batch_row = batch_rows[r]
+        key = "|".join(batch_row[i] for i in key_indices)
         for c, cell in enumerate(row):
             if cell is None:
                 continue
             location, quote = where(r, c, cell)
-            yield provenance_row(
+            yield provenance_cls(
                 entity=entity,
                 entity_key=key,
-                field=columns[c + offset],
+                field=field_names[c + offset],
                 source_id=source_id,
                 location=location,
                 quote=quote,
@@ -221,28 +266,31 @@ def _provenance(provenance_row, entity, key_indexes, columns, offset,
 
 def table_batches(entity_types, tables, *, repo_root="."):
     loader = _load("record-loader", repo_root)
-    row_batch = _get(loader, "RowBatch")
-    provenance_row = _get(loader, "ProvenanceRow")
-
     batches = []
     for i, entity_type in enumerate(entity_types):
-        table = _get(tables, "tables")[i]
-        profile = _get(tables, "profiles")[i]
-        where = _get(tables, "where")[i]
-        entity = _get(entity_type, "name")
+        table = tables.tables[i]
+        profile = tables.profiles[i]
+        where = tables.where[i]
         fields = _get(entity_type, "fields")
         columns = [_get(f, "name") for f in fields]
         types = [_get(f, "type") for f in fields]
+        entity = _get(entity_type, "name")
         table_rows = table["rows"]
         if _get(profile, "primary_key"):
-            offset = 0
             rows = table_rows
+            offset = 0
         else:
+            rows = [[str(r + 1)] + row for r, row in enumerate(table_rows)]
             offset = 1
-            rows = [[str(r + 1)] + list(row) for r, row in enumerate(table_rows)]
-        key_indexes = [columns.index(k) for k in _get(entity_type, "primary_key")]
-        provenance = _provenance(provenance_row, entity, key_indexes, columns, offset,
-                                 table_rows, rows, table["source_id"], where)
-        batches.append(row_batch(entity=entity, columns=columns, types=types,
-                                 rows=rows, provenance=provenance))
+        key_indices = [columns.index(k) for k in _get(entity_type, "primary_key")]
+        provenance = _provenance(
+            loader.ProvenanceRow, entity, table["source_id"], columns, offset,
+            key_indices, table_rows, rows, where)
+        batches.append(loader.RowBatch(
+            entity=entity,
+            columns=columns,
+            types=types,
+            rows=rows,
+            provenance=provenance,
+        ))
     return batches
