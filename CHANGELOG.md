@@ -5,6 +5,28 @@ All notable changes to Factpull are listed here. Factpull follows
 alpha (`0.1.0aN`), any release may change commands, `factpull.toml` or
 the tables it builds.
 
+## Unreleased
+
+### Fixed
+- The current value of a fact is now the one stated most recently, by the
+  date of the message that stated it, instead of the one most passes agreed
+  on (D15). Before, adding an older email saying a project cost 1000 after
+  a newer one saying 2000 made 1000 current and opened a conflict. Now
+  2000 stays current, and the change from 1000 to 2000 is accepted as a
+  change. A mailbox whose messages aren't in date order is read by date
+  too.
+- A value with no date, a date that can't be right (in the future, or
+  before 1990), or wording such as "used to be 1000" or "instead of 1000"
+  no longer replaces a dated value. It is flagged for review instead.
+- When you have resolved a conflict, a newer statement with a different
+  value reopens it and says so ("You resolved this to 1000 on ... A newer
+  statement on ... says 2500"). Your value stays current until you decide
+  again.
+- `factpull history`, and the decisions and action items in `factpull
+  report`, now include things the model described only by their details
+  (a project's cost, say) without naming them on their own. When nothing
+  matches, `history` lists the closest names.
+
 ## 0.1.0a7 (2026-12-24)
 
 ### Added
