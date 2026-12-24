@@ -31,7 +31,8 @@ And no superseded discrepancy is made for the claim
 
 Given instead o3 with value "1000" (it agrees with the resolution)
 When detect is called with now "2026-12-21T10:00:00Z" and said S2
-Then the value_conflict has status "resolved" and the claim's current_value is "1000"
+Then no discrepancy is an open value_conflict for the claim, new_events holds no "reopened" event, and the claim's
+  current_value is "1000"
 
 Given instead o3 with message_id "c1" and said S1 (so o3 is undated)
 When detect is called with now "2026-12-21T10:00:00Z"

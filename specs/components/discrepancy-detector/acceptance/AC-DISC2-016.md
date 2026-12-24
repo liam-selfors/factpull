@@ -28,7 +28,7 @@ Then the claim's current_value is as listed:
   | "It used to be 1k."                       | 1000     | 1000          | the value is not found in the quote       |
   | "We used to say it is 1000."              | 1000     | 1000          | "is" stands between                       |
 
-Given the first ledger again
+Given the first ledger again, but with o2's quote "The budget is 1,000." (so o2 is not marked past)
 When detect is called with said {"a": {"a1": ["2024-03-04T10:00:00Z", "time"]}, "b": {"b1": ["2099-01-01T00:00:00Z", "time"]}}
 Then the claim's current_value is "2000"
 And the claim gives a ("value_conflict", "open") discrepancy with suggested_check ending
