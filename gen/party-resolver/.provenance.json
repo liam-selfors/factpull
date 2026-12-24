@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:38f66750abb5f8f7ab9d8b06b545b068459243caeb3905579cf7c88eab42f315",
+  "spec_bundle_hash": "sha256:06327db1c94924762591d23562a6ab127d7b0acbdb10f3487fb89e79869792b5",
   "spec_bundle_parts": {
-    "spec": "sha256:07ef0af4eba866c1c08d615d95c78f9ad3bcb5d9b28db03dff445dee3fe12af4",
-    "dependency_code": "sha256:f6e76f0bffcf4dd84b625e10f43eb3667bc5e01778f1832c920bf1915b4d7b64"
+    "spec": "sha256:8a8f7c1d7f1f05e4b341881dcf33a7f2f880f956df1e563f4cb1f0df661b18a6",
+    "dependency_code": "sha256:eec772d4d5b4d97fbbb8e3ba1c7879ebb87ba22f3e6590c34e9b9ee0ba70d4b7"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T03:18:40Z",
+  "generated_at": "2026-12-24T03:41:12Z",
   "verification_run_id": "party-resolver-attempt-7",
   "verification_report": {
     "component_id": "comp-party-resolver",
@@ -176,7 +176,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -207,7 +207,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 133
+        "line": 132
       }
     ],
     "digests": [
