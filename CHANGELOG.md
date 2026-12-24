@@ -7,6 +7,13 @@ the tables it builds.
 
 ## Unreleased
 
+### Added
+- A build that reads conversations ends with the model usage of its calls:
+  uncached input, cache writes, cache reads and output tokens. Each reply's
+  usage is now kept beside it in the cache, and the line says plainly when
+  replies came from the cache and so aren't counted. Cache keys are
+  unchanged, and older cache entries work as before.
+
 ### Fixed
 - A character that isn't valid text, such as half an emoji in a truncated
   Slack export or a byte that isn't UTF-8, no longer stops the build or
@@ -15,15 +22,6 @@ the tables it builds.
   one was. Text without one, and its cached model replies, are unchanged.
 
 ## 0.1.0a6 (2026-12-23)
-
-### Added
-- A build that reads conversations ends with the model usage of its calls:
-  uncached input, cache writes, cache reads and output tokens. Each reply's
-  usage is now kept beside it in the cache, and the line says plainly when
-  replies came from the cache and so aren't counted. Cache keys are
-  unchanged, and older cache entries work as before.
-
-## Unreleased
 
 ### Added
 - Editing a source now re-reads only the part around the edit (D12). Chunks
