@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:f89c7c9c3668bfb46be17b42cd7d4c791df61b4a463bc9aac51663ca3efc46bc
+# hotdocs-criterion: sha256:a223dc797ff065673f4235388be79bfaac66c24c60e891819a722a2f647b1510
 import hashlib
 import json
 
@@ -9,15 +9,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _sha16(text):
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
-
-
-def _dumps(obj):
-    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-
-
-def _fact(name, start, end):
+def make_fact(name, start, end):
     return {
         "kind": "entity",
         "entity_type": "decision",
@@ -37,70 +29,75 @@ def _fact(name, start, end):
     }
 
 
-def _batch(build, entity):
-    found = [b for b in field(build, "batches") if field(b, "entity") == entity]
+def batch_for(batches, entity):
+    found = [b for b in batches if field(b, "entity") == entity]
     assert len(found) == 1, entity
     return found[0]
 
 
-def _rows_as_dicts(batch):
+def column_values(batch, column):
     columns = list(field(batch, "columns"))
-    return [dict(zip(columns, row)) for row in field(batch, "rows")]
+    i = columns.index(column)
+    return [row[i] for row in field(batch, "rows")]
 
 
-def test_ac_lpipe_007_two_wordings_of_one_claim_are_matched_and_stable(tmp_path):
+def read_jsonl(path):
+    out = []
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            if line.strip():
+                out.append(json.loads(line))
+    return out
+
+
+def test_ac_lpipe_007_two_passes_name_one_claim(tmp_path):
     d = tmp_path
-    fa = _fact("jog-dial for volume", 0, 30)
-    fb = _fact("jog-dial as volume control", 10, 40)
+    led = d / "led"
+    fa = make_fact("jog-dial for volume", 0, 30)
+    fb = make_fact("jog-dial as volume control", 10, 40)
     x1 = {"source_id": "s", "pass_no": 1, "prompt_version": "p", "facts": [[fa, None]]}
     x2 = {"source_id": "s", "pass_no": 2, "prompt_version": "p", "facts": [[fb, None]]}
-    led = d / "led"
 
     build = ledger_pipeline.record_and_detect(
-        [x1, x2], {"s": "h"}, ledger_dir=str(led), model_name="m",
-        now="2026-12-09T11:00:00Z", repo_root=str(d),
+        [x1, x2], {"s": "h"}, ledger_dir=str(led), model_name="m", now="2026-12-09T11:00:00Z"
     )
 
     assert field(build, "open") == 0
-    assert field(build, "open_by_kind") == {}
+    assert dict(field(build, "open_by_kind")) == {}
 
-    # Expected first observation id and its claim id, computed from the spec.
-    digest1 = _sha16(_dumps([[fa, None]]))
-    run1 = _sha16("|".join(["s", "h", "m", "p", "1", digest1]))
-    obs_a = _sha16(run1 + "|" + _dumps(fa))
-    expected_claim_id = _sha16("claim|" + obs_a)
+    observations = read_jsonl(led / "observations.jsonl")
+    assert len(observations) >= 1
+    first_oid = observations[0]["observation_id"]
+    expected_claim_id = hashlib.sha256(("claim|" + first_oid).encode("utf-8")).hexdigest()[:16]
 
     claims_path = led / "claims.jsonl"
-    raw = claims_path.read_bytes()
-    lines = [ln for ln in raw.decode("utf-8").split("\n") if ln.strip()]
-    assert len(lines) == 2
-    records = [json.loads(ln) for ln in lines]
-    assert records[0]["observation_id"] == obs_a
+    records = read_jsonl(claims_path)
+    assert len(records) == 2
     assert records[1]["rule"] == "match"
     assert records[0]["claim_id"] == expected_claim_id
     assert records[1]["claim_id"] == expected_claim_id
 
-    claim_rows = _rows_as_dicts(_batch(build, "claim"))
+    batches = list(field(build, "batches"))
+    claim_batch = batch_for(batches, "claim")
+    claim_rows = list(field(claim_batch, "rows"))
     assert len(claim_rows) == 1
-    assert claim_rows[0]["claim_key"] == "entity|decision|jog-dial for volume"
-    assert claim_rows[0]["claim_id"] == expected_claim_id
+    assert column_values(claim_batch, "claim_key") == ["entity|decision|jog-dial for volume"]
+    assert column_values(claim_batch, "claim_id") == [expected_claim_id]
 
-    value_rows = _rows_as_dicts(_batch(build, "claim_value"))
-    assert [r["value"] for r in value_rows] == ["jog-dial for volume", "jog-dial as volume control"]
+    value_batch = batch_for(batches, "claim_value")
+    assert column_values(value_batch, "value") == ["jog-dial for volume", "jog-dial as volume control"]
 
-    join_rows = _rows_as_dicts(_batch(build, "claim_join"))
-    assert len(join_rows) == 1
-    assert join_rows[0]["wording"] == "jog-dial as volume control"
+    join_batch = batch_for(batches, "claim_join")
+    assert len(list(field(join_batch, "rows"))) == 1
+    assert column_values(join_batch, "wording") == ["jog-dial as volume control"]
 
-    first_claim_row = list(field(_batch(build, "claim"), "rows")[0])
+    claims_bytes = claims_path.read_bytes()
+    first_claim_rows = [list(r) for r in claim_rows]
 
     build2 = ledger_pipeline.record_and_detect(
-        [x1, x2], {"s": "h"}, ledger_dir=str(led), model_name="m",
-        now="2026-12-09T12:00:00Z", repo_root=str(d),
+        [x1, x2], {"s": "h"}, ledger_dir=str(led), model_name="m", now="2026-12-09T12:00:00Z"
     )
 
-    assert claims_path.read_bytes() == raw
-    claim_batch2 = _batch(build2, "claim")
-    rows2 = field(claim_batch2, "rows")
-    assert len(rows2) == 1
-    assert list(rows2[0]) == first_claim_row
+    assert claims_path.read_bytes() == claims_bytes
+    claim_batch2 = batch_for(list(field(build2, "batches")), "claim")
+    assert [list(r) for r in field(claim_batch2, "rows")] == first_claim_rows
