@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:0ae4ce744a7390de5b64127331eff65aec7a26e6a7143621210b65e3fb86d61b
+# hotdocs-criterion: sha256:b5a3d9f39ff2e53967a985742f9ff384f6b484c5478aeebaf2bba7691f265bb2
 import hashlib
 import json
 from pathlib import Path
@@ -6,67 +6,55 @@ from pathlib import Path
 import scan_task
 
 
-def tool_root():
+def _tool_root():
     gen = next(p for p in Path(scan_task.__file__).resolve().parents if p.name == "gen")
     return str(gen.parent)
 
 
-def make_workspace(tmp_path):
+def _make_built_workspace(tmp_path):
     ws = tmp_path / "ws"
     ws.mkdir()
-    (ws / "factpull.toml").write_text('[sources]\npaths = ["sources"]\n', encoding="utf-8")
+    (ws / "factpull.toml").write_text("", encoding="utf-8")
     src = ws / "sources"
     src.mkdir()
     files = {
-        "customers.csv": "customer_id,name\n1,Ada\n2,Bob\n",
-        "orders.json": '[{"order_id": 1, "customer_id": 1}]\n',
-        "app.log": "2001-03-30 09:14:02,120 INFO deal D-101 approved\n",
-        "memo.md": "# Memo\n\nAcme Corp hired Jane Doe as CFO.\n",
+        "customers.csv": b"customer_id,name\n1,Ada\n2,Bob\n",
+        "orders.json": b'[{"order_id": 1, "customer_id": 1}]\n',
+        "app.log": b"2001-03-30 09:14:02,120 INFO deal D-101 approved\n",
+        "memo.md": b"# Memo\n\nAcme Corp hired Jane Doe as CFO.\n",
     }
-    for name, text in files.items():
-        (src / name).write_text(text, encoding="utf-8")
-    return ws, sorted("sources/" + name for name in files)
-
-
-def write_built_state(ws, source_ids):
-    # The state a build leaves: source id -> content hash (SHA-256 of bytes),
-    # in the documented state file format.
     state = {}
-    for sid in source_ids:
-        data = (ws / sid).read_bytes()
-        state[sid] = hashlib.sha256(data).hexdigest()
-    state_path = ws / ".factpull" / "state.json"
-    state_path.parent.mkdir(parents=True, exist_ok=True)
-    state_path.write_bytes(
-        (json.dumps(state, indent=2, sort_keys=True) + "\n").encode("utf-8")
-    )
+    for name, data in files.items():
+        (src / name).write_bytes(data)
+        state["sources/" + name] = hashlib.sha256(data).hexdigest()
+    # The state a completed build leaves behind, in the documented format.
+    run_dir = ws / ".factpull"
+    run_dir.mkdir()
+    text = json.dumps(state, indent=2, sort_keys=True) + "\n"
+    (run_dir / "state.json").write_bytes(text.encode("utf-8"))
+    return ws, sorted(state)
 
 
-def test_scan_after_build_reports_every_source_unchanged(tmp_path, monkeypatch, capsys):
-    ws, source_ids = make_workspace(tmp_path)
-    write_built_state(ws, source_ids)
-    monkeypatch.chdir(ws)
+def test_cs_read_002_rescan_reports_every_source_unchanged(tmp_path, capsys):
+    ws, ids = _make_built_workspace(tmp_path)
 
-    rc = scan_task.main(["scan", "--workspace", str(ws)], repo_root=tool_root())
+    rc = scan_task.main(["scan", "--workspace", str(ws)], repo_root=_tool_root())
     out = capsys.readouterr().out
 
-    assert rc == 0, out
+    assert rc == 0
     lines = [line for line in out.splitlines() if line.strip()]
-    assert lines, out
-
-    summary = lines[-1]
     source_lines = lines[:-1]
+    summary = lines[-1]
 
-    assert not any(line.startswith("removed ") for line in source_lines), out
-    assert len(source_lines) == len(source_ids), out
-
+    assert len(source_lines) == len(ids), out
     seen = []
     for line in source_lines:
         parts = line.split(" ", 2)
         assert len(parts) == 3, line
-        status, kind, sid = parts
+        status, _kind, source_id = parts
         assert status == "unchanged", line
-        seen.append(sid)
-    assert seen == source_ids, out
+        seen.append(source_id)
+    assert seen == ids
 
-    assert summary == "0 new, 0 changed, " + str(len(source_ids)) + " unchanged, 0 removed", out
+    assert not any(line.startswith("removed ") for line in lines)
+    assert summary == "0 new, 0 changed, " + str(len(ids)) + " unchanged, 0 removed"
