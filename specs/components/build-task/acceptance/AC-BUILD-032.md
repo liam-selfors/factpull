@@ -12,7 +12,7 @@ Given a workspace whose [model] provider is "anthropic", whose only source is st
   and exits 0, and a fake dmt whose "test" prints "Tests: 1 passed, 0 failed, 0 errored"
   and whose DuckDB file already has every table the conversation model names, created by the test from the model that
   conversation-pipeline build_conversations returns for standup.vtt with model "m", passes 2,
-  ledger_dir a fresh temporary directory and a call returning {"facts": [], "groups": [], "links": []}, using DuckDB types
+  ledger_dir a fresh temporary directory, now "2026-01-01T00:00:00Z" and a call returning {"facts": [], "groups": [], "links": []}, using DuckDB types
   VARCHAR for string, BIGINT for bigint, DECIMAL(p,s) for decimal(p,s) and TIMESTAMPTZ for timestamp_tz
 When main(["build", "--workspace", w]) is called
 Then it returns 0, and, with n the number of lines in calls.log (at least 1), the stdout line just before
