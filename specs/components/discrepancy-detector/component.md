@@ -57,3 +57,4 @@ None.
 - An entity claim's cross_source is skipped when its attribute claim covers the same row (2026-12-13).
 - Values compare by canonical spelling (dates, number and unit); each run's standing value is its last, and a replaced decision's values and contradictions no longer count; a value that changed becomes an accepted superseded discrepancy (2026-12-20).
 - Value judgments from `claim-matcher` stop value conflicts between values that mean the same or are not comparable (2026-12-20).
+- Statements placed by their said times: the newest wins across sources, by time before position within one, undated, impossibly dated and marked-past statements never replace a dated value, and a resolution is reopened by a newer statement (D15, 2026-12-24).

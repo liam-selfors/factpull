@@ -93,11 +93,17 @@ model_name=model, now=now, reserved=<reserved followed by the
 conversation model's entity type names>, match_model=model,
 cache_dir=cache_dir, participants=<one dict per row of the
 conversation model's "participant" batch, keyed by its columns>,
-entities=<likewise for its "entity" batch>, tables=tables)` follows, passing `call=call` only when `call` is
+entities=<likewise for its "entity" batch>, tables=tables, said=<said>)` follows, passing `call=call` only when `call` is
 not `None`; `ledger` is its
 `LedgerBuild`, its model's entity types and relationships are appended
 to the conversation model's, and its batches to the conversation
 batches. Otherwise `ledger` is `None`.
+
+`<said>` has, for each conversation of every source read, in order,
+`said[<its source_id>][<message_id>] = [<the message's sent_at, else
+the conversation's started_at>, "time"]` for each of its messages for
+which one of those is not `None`; a source with no such message has no
+entry.
 
 `prompt_version(repo_root)` is the first 12 lowercase hex characters of
 the SHA-256 of `fact-extractor`'s `SYSTEM_PROMPT + "\n" + LINK_PROMPT +

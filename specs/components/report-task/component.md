@@ -51,3 +51,4 @@ None.
 - Initial draft (2026-12-21).
 - `history` verb: values over time per claim (2026-12-21).
 - Lists a claim's other wordings under it, D9 (2026-12-23).
+- Report and history include entities that only have attribute or relationship claims; history names the closest names when none matches, D15 (2026-12-24).

@@ -8,7 +8,7 @@ One module file, `ledger_pipeline.py`.
 record_and_detect(extractions: list[dict], current: dict[str, str], *, ledger_dir: str, model_name: str | None,
                   now: str, reserved: list[str] = (), match_model: str | None = None, call=None,
                   cache_dir: str | None = None, participants: list[dict] = (), entities: list[dict] = (),
-                  tables: list[dict] = (), repo_root: str = ".") -> LedgerBuild
+                  tables: list[dict] = (), said: dict | None = None, repo_root: str = ".") -> LedgerBuild
 output_digest(facts: list) -> str
 LEDGER_TABLES: tuple[str, ...]
 ```
@@ -29,6 +29,8 @@ holding `ledger_pipeline.py`).
 `LEDGER_TABLES` is `ledger-modeler`'s `FIXED` followed by
 `party-resolver`'s `FIXED`, written out as a literal tuple equal to
 them, so callers can keep their own table names clear of the ledger's.
+`said` maps source ids to message ids to `[time, precision]`, as
+`discrepancy-detector` states, and is passed to it unchanged.
 `participants`, `entities` and `tables` are passed to `party-resolver`
 and `cross-checker` in the forms they state.
 
@@ -65,7 +67,7 @@ ensure_ascii=False)`.
    judge_values(matched, current, model=match_model,
    cache_dir=cache_dir)` (again passing `call` only when given); then
    `detection = discrepancy-detector detect(matched, current, now=now,
-   contradictions=pairs, judgments=judgments)`. The ledger files keep the
+   contradictions=pairs, judgments=judgments, said=said)`. The ledger files keep the
    observations as recorded; matching is redone on every build.
 4a. `party = party-resolver resolve_parties(participants, entities,
    tables, model=match_model, cache_dir=cache_dir,
@@ -77,7 +79,8 @@ ensure_ascii=False)`.
    such observation in ledger order>)` (both passing
    `call` only when given). When `findings` is not empty, `detection`
    is replaced by `detect(matched, current, now=now,
-   contradictions=pairs, cross_source=findings, judgments=judgments)`.
+   contradictions=pairs, cross_source=findings, judgments=judgments,
+   said=said)`.
 5. `append(ledger_dir, [], [], detection.new_events)`; the ledger used
    from here on is `matched` with `detection.new_events` added to the
    end of its events.

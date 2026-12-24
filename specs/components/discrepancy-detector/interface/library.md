@@ -6,7 +6,7 @@ One module file, `discrepancy_detector.py`.
 
 ```
 detect(ledger, current: dict[str, str], *, now: str, contradictions: list = (), cross_source: list = (),
-       judgments: dict | None = None, repo_root: str = ".") -> Detection
+       judgments: dict | None = None, said: dict | None = None, repo_root: str = ".") -> Detection
 discrepancy_id(kind: str, claim_key: str) -> str
 canonical(text: str) -> str
 MONTHS: dict[str, int]
@@ -52,6 +52,42 @@ fact for its `target_type` and `target_name`. A claim's subject and
 target entities are those of its first active observation. A claim's group runs
 are the active runs of the source(s) of its active observations.
 
+## Said times
+
+`said` (`None` counts as `{}`) maps a source id to a dict from message
+id to `[time, precision]`: `time` a UTC time `YYYY-MM-DDTHH:MM:SSZ` and
+`precision` one of `time`, `day`, `month`, `year`. An observation's
+said time is `said[<its source id>][<its message_id>]` when both keys
+are present, else it has none (it is *undated*). A said time is
+*impossible* when its time is later than `now` plus one day, or earlier
+than `1990-01-01T00:00:00Z`; an impossible said time counts as none,
+and the observation is also *impossibly dated*.
+
+Two said times are *the same time* when they are equal at the coarser
+of their two precisions: for `time`, the same `YYYY-MM-DDTHH:MM`; for
+`day`, the same `YYYY-MM-DD`; for `month`, the same `YYYY-MM`; for
+`year`, the same `YYYY`. One said time is *later* than another when it
+is not the same time and its `time` is greater (the strings compare in
+time order). A said time's *date* is its `time`'s first 10 characters
+for `time` and `day`, its first 7 for `month` and its first 4 for
+`year`.
+
+An observation of an attribute is *marked past* when, in its evidence
+quote, one of the phrases `used to`, `previously`, `originally`,
+`formerly`, `no longer`, `instead of` is followed, after at most three
+other words, by an occurrence of its value, and none of those words
+contains a digit or is `now`, `to` or `is`. Words are runs of
+characters other than whitespace, with leading and trailing characters
+that are neither letters nor digits removed (so `1,000,` is the word
+`1,000`), compared casefolded. A phrase matches consecutive words. An
+occurrence of the value is a run of consecutive words whose
+concatenation, with `,` removed, equals the value casefolded with
+spaces and `,` removed (so `1,000` matches `1000`, and `10 cm` the
+words `10` `cm`). When the value has no occurrence after such a
+phrase, the observation is not marked past (so `1k` never matches
+`1000`). A marked-past
+observation counts as undated.
+
 ## Claims and values
 
 One `Claim` per `claim_key` of an active observation, in order of first
@@ -66,14 +102,20 @@ per (claim, value) over all observations of the claimed keys, active or
 not, in order of first observation, counting observations, with
 `first_seen`/`last_seen` the earliest and latest `started_at` of those
 observations' runs. The
-`current_value` is the `value` of the latest `resolved` event for the
-`value_conflict` of that claim when that discrepancy's status (see
-"Status and audit events") is `resolved`; otherwise, including after it
-is reopened, and when `judgments` holds the claim key with verdict
-`same` and a `value` that is not `None`, `canonical(normalize(value))`;
-otherwise, the standing value (below) given by most active runs, ties
-going to the smallest value (Python string order), so the choice does
-not depend on the order observations were recorded in.
+`current_value` is, in order:
+
+1. the `value` of the latest `resolved` event for the `value_conflict`
+   of that claim when that discrepancy's status (see "Status and audit
+   events") is `resolved`, or when it is `open` after a reopening by a
+   newer statement (see "Status and audit events");
+2. otherwise, including after another reopening, when `judgments` holds
+   the claim key with verdict `same` and a `value` that is not `None`,
+   `canonical(normalize(value))`;
+3. otherwise the claim's *newest value* (below) when it has one;
+4. otherwise the source value (below) given by most of the claim's
+   group runs, ties going to the smallest value (Python string order),
+   so the choice does not depend on the order observations were
+   recorded in.
 
 ## Retired entities and standing values
 
@@ -83,12 +125,26 @@ of an active observation of a relationship claim whose subject is
 
 A claim's standing values: each active run with an active observation
 of the claim whose subject entity claim key is not retired gives one,
-the value of that run's such observation with the largest evidence
-`start`, ties going to the one later in the ledger. When no run gives
+the value of that run's such observation said last. When no run gives
 one (every observation's subject is retired), each active run with an
-active observation of the claim gives the value of its observation
-with the largest `start` instead. So within one source the last thing
-said counts, and what a replaced decision said does not.
+active observation of the claim gives the value of its observation said
+last instead. *Said last* is the observation with the latest said time
+(dated observations after undated ones); among those at the same time,
+or all undated, the one with the largest evidence `start`; ties going
+to the one later in the ledger. So within one source the last thing
+said counts, by its time before its place in the text (a mailbox is
+not always in date order), and what a replaced decision said does not.
+
+A claim's *source values*: for each source of its group runs, the
+standing value given by most of that source's active runs that give
+one (ties: the smallest); the source value's *time* is the latest said
+time among the active observations of that source with that value,
+or none when all of them are undated. The *dated* source values are
+those with a time. The claim's *newest value*, when it has dated
+source values, is the value of the latest of them; when several dated
+source values at the same time as the latest give different values,
+it is the one given by most runs among those, ties going to the
+smallest.
 
 ## Canonical values
 
@@ -142,15 +198,27 @@ In claim order, each claim that is not dropped gives, in this order:
   relationship claim whose subject entity, or (for a relationship) whose
   target entity, has an entity claim that meets the unstable condition:
   such a claim only echoes its entity's instability.
-- `value_conflict` when it is an attribute claim with at least two
-  distinct standing values, unless `judgments` (a `claim-matcher`
+- `value_conflict` when it is an attribute claim and any of these
+  holds, unless `judgments` (a `claim-matcher`
   `judge_values` result; `None` counts as `{}`) holds its claim key with
   verdict `same` or `different`: the values say the same thing in other
-  words, or are not values of one property, so they do not conflict.
+  words, or are not values of one property, so they do not conflict:
+  - one source's active runs give at least two distinct standing
+    values;
+  - it has dated source values, and two of them at the same time as
+    the newest value's differ;
+  - it has dated source values and an undated source value (from an
+    undated, impossibly dated or marked-past observation's source) that
+    differs from the newest value;
+  - it has no dated source values and at least two distinct source
+    values;
+  - it is reopened by a newer statement (see "Status and audit
+    events").
 - `superseded` when it is a relationship claim with subject
-  `supersedes`, or an attribute claim with at least two distinct values
-  among its active observations but one standing value (the value
-  changed later in a source, or belonged to a replaced decision).
+  `supersedes`, or an attribute claim that is not a `value_conflict`
+  and has at least two distinct values among its active observations
+  (the value changed later in a source or from one source's time to a
+  later one's, or belonged to a replaced decision).
 - `low_support` when it does not meet the unstable condition, has exactly one active
   observation, and that observation's confidence is below `0.7`.
 
@@ -199,13 +267,28 @@ the sorted distinct sources of those observations and the finding's
 the SHA-256 of `kind + "|" + claim_key`. `values` are the distinct
 active values, sorted; `observation_ids` the active observations' ids in
 ledger order; `source_ids` their sorted distinct source ids. The
-fingerprint is `"|".join(values)`. `suggested_check`, with `<q>` the
+fingerprint is `"|".join(values)`, except for a value_conflict reopened by a newer statement (see "Status and audit events"). `suggested_check`, with `<q>` the
 first active observation's quote and `<s>` its source id:
 
 - `unstable`: `Seen in <support> of <runs> passes. Re-read "<q>" in <s> and confirm or reject: <entity_type> "<entity_name>".`
-- `value_conflict`: `Values differ: <values joined by " / ">. Check the quoted evidence and resolve to one value.`
+- `value_conflict`: `Values differ: <values joined by " / ">. Check the quoted evidence and resolve to one value.`,
+  followed, for each undated source value's source in sorted order
+  whose observations with that value include an impossibly dated one,
+  by ` (<source> has an impossible date <time>)` with the earliest such
+  observation's `time`, and else, for each other source of an undated
+  source value that differs from the newest value, by ` (<source> has
+  no date)`. When the claim is reopened by a newer statement it is
+  instead `You resolved this to <resolved value> on <date of the
+  resolved event's at>. A newer statement on <its said time's date>
+  says <its value>.`, with the latest such statement (ties: the one
+  later in the ledger).
 - `superseded`: for a relationship, `"<entity_name>" replaces "<target_name>". Confirm the earlier decision no longer holds.`;
-  for an attribute, `<subject> changed to <standing value>; earlier <the other values joined by " / ">. Confirm the earlier value no longer holds.`
+  for an attribute, `<subject> changed to <current_value>; earlier <the other values joined by " / ">. Confirm the earlier value no longer holds.`;
+  when the claim has at least two dated source values that differ, it
+  is instead `<subject> changed to <current_value> on <date>; earlier <value> on <date>, ...`, listing
+  the other dated source values from the latest to the earliest (ties:
+  smallest value first), each with its time's date, joined by `, `,
+  then `. Confirm the earlier value no longer holds.`
 - `low_support`: `One weak sighting (confidence <c>). Confirm "<q>" in <s>.`, with `<c>` the observation's confidence written with `str` (`0.6`).
 - `dropped`: `Seen in every pass of the previous version of <s> but in none of the current one. Check whether "<q>" was removed or missed.`
 - `contradiction`: `These claims disagree: <first's label> / <second's label>. Check which one holds now.`
@@ -223,6 +306,19 @@ detected discrepancy:
   is not `null` and differs from the current one: a new `reopened`
   event; status `open`. Otherwise the status is that action.
 - otherwise: status `open`, no new event.
+
+A resolved `value_conflict` is *reopened by a newer statement* when
+the claim has an active observation whose run's `started_at` is later
+than the `at` of the latest `resolved` event, whose said time is later
+than the said time of every dated observation of the claim whose
+run's `started_at` is not later than that `at` (any said time counts
+when none of them is dated; an undated observation never reopens), and
+whose value differs from that event's `value`. It is then detected,
+with the fingerprint `"|".join(values) + "|after " + <that
+observation's observation_id>` (the latest such observation, ties: the
+one later in the ledger), so it differs from the resolved one and gets
+a `reopened` event as above; while its status is `open` the claim's
+`current_value` stays the resolved value.
 
 `opened_at` is the `at` of its latest `opened` or `reopened` event (a
 new one included). A discrepancy id whose last event is `opened` or
