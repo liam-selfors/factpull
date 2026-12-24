@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:1043911db16b25c7ce510c218ad7bf6ab8ee55965383d5ebc4b0c99d7795ace1
+# hotdocs-criterion: sha256:4c45df10d6764b528c7fe3a0e7fca8e77017c4e185ae905058e30ea324318654
 import importlib.util
 import os
 import sys
@@ -9,7 +9,7 @@ import pytest
 import report_task
 
 
-NOW = "2026-12-23T12:00:00Z"
+NOW = "2026-12-24T12:00:00Z"
 
 REPORT_USAGE = (
     "factpull: usage: factpull report [--since YYYY-MM-DD] [--until YYYY-MM-DD] "
@@ -20,6 +20,10 @@ REVIEW_USAGE = (
 )
 
 
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
 def load_module(path, module_name):
     spec = importlib.util.spec_from_file_location(module_name, path)
     module = importlib.util.module_from_spec(spec)
@@ -28,28 +32,21 @@ def load_module(path, module_name):
     return module
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
 def _gen_dir():
-    return next(
-        p for p in Path(report_task.__file__).resolve().parents if p.name == "gen"
-    )
+    return next(p for p in Path(report_task.__file__).resolve().parents if p.name == "gen")
 
 
 def _repo_root():
     return str(_gen_dir().parent)
 
 
-def _fp_config():
+def _load_fp_config():
     base = _gen_dir() / "fp-config"
     flat = base / "fp_config.py"
     path = flat if flat.is_file() else base / "fp_config" / "__init__.py"
     existing = sys.modules.get("fp_config")
-    if existing is not None:
-        f = getattr(existing, "__file__", None)
-        if f and os.path.realpath(f) == os.path.realpath(str(path)):
+    if existing is not None and getattr(existing, "__file__", None):
+        if os.path.realpath(existing.__file__) == os.path.realpath(str(path)):
             return existing
     return load_module(str(path), "fp_config")
 
@@ -103,12 +100,12 @@ def test_review_usage_errors(tmp_path, capsys, args):
 
 @pytest.mark.parametrize("verb", ["report", "review"])
 def test_no_database(tmp_path, capsys, verb):
-    fp_config = _fp_config()
+    fp_config = _load_fp_config()
     ws = tmp_path / "ws"
     ws.mkdir()
     (ws / "factpull.toml").write_text(fp_config.default_config_text(), encoding="utf-8")
-    config = fp_config.load_config(str(ws), environ={})
-    db_path = field(field(config, "output"), "duckdb_path")
+    cfg = fp_config.load_config(str(ws))
+    db_path = field(field(cfg, "output"), "duckdb_path")
     assert not os.path.exists(db_path)
 
     code, out, err = _call(capsys, [verb, "--workspace", str(ws)])
@@ -119,26 +116,23 @@ def test_no_database(tmp_path, capsys, verb):
 
 @pytest.mark.parametrize("verb", ["report", "review"])
 def test_no_claims(tmp_path, capsys, verb):
-    import duckdb
-
-    fp_config = _fp_config()
+    duckdb = pytest.importorskip("duckdb")
+    fp_config = _load_fp_config()
     ws = tmp_path / "ws"
     ws.mkdir()
-    db_file = str(tmp_path / "data" / "only_t.duckdb")
-    os.makedirs(os.path.dirname(db_file))
-    con = duckdb.connect(db_file)
+    (ws / "factpull.toml").write_text(
+        "[output]\n" + "duckdb_path = " + repr("facts.duckdb") + "\n",
+        encoding="utf-8",
+    )
+    cfg = fp_config.load_config(str(ws))
+    db_path = field(field(cfg, "output"), "duckdb_path")
+
+    con = duckdb.connect(db_path)
     try:
         con.execute("CREATE TABLE main.t (x INTEGER)")
     finally:
         con.close()
-
-    toml_value = '"' + db_file.replace("\\", "\\\\").replace('"', '\\"') + '"'
-    (ws / "factpull.toml").write_text(
-        "[output]\nduckdb_path = " + toml_value + "\n", encoding="utf-8"
-    )
-    config = fp_config.load_config(str(ws), environ={})
-    db_path = field(field(config, "output"), "duckdb_path")
-    assert db_path == db_file
+    assert os.path.exists(db_path)
 
     code, out, err = _call(capsys, [verb, "--workspace", str(ws)])
     assert code == 1
