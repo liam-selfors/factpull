@@ -1,13 +1,17 @@
-# hotdocs-criterion: sha256:57e77b9ea8c4301e32fa859f5ce6f82b23ca70beaf92d9b5207b202667a6de45
+# hotdocs-criterion: sha256:9159ccbeaf2e3fc83786ec6d2a5e8bf0f891e5120d48fd5e6e6f323fbbf87b26
 import hashlib
 import json
-import os
+from pathlib import Path
 
 import ledger_pipeline
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def _discrepancy_id(kind, claim_key):
+    return hashlib.sha256((kind + "|" + claim_key).encode("utf-8")).hexdigest()[:16]
 
 
 def _evidence():
@@ -31,11 +35,12 @@ def _fact(**kw):
     return base
 
 
-def _discrepancy_id(kind, claim_key):
-    return hashlib.sha256((kind + "|" + claim_key).encode("utf-8")).hexdigest()[:16]
-
-
 def test_ac_lpipe_002_counts_with_resolved_conflict(tmp_path):
+    repo_root = tmp_path / "root"
+    repo_root.mkdir()
+    d = tmp_path / "ledger"
+    d.mkdir()
+
     sup = _fact(kind="relationship", entity_type="decision", entity_name="Remove LCD",
                 relation="supersedes", target_type="decision", target_name="Basic LCD")
     t2 = _fact(kind="attribute", entity_type="decision", entity_name="Case",
@@ -46,24 +51,20 @@ def test_ac_lpipe_002_counts_with_resolved_conflict(tmp_path):
     x1 = {"source_id": "s", "pass_no": 1, "prompt_version": "p", "facts": [[sup, None], [t2, None]]}
     x2 = {"source_id": "s", "pass_no": 2, "prompt_version": "p", "facts": [[sup, None], [t3, None]]}
 
-    claim_key = "attribute|decision|case|thickness"
-    d = tmp_path / "ledger"
-    d.mkdir()
-    e0 = {
+    key = "attribute|decision|case|thickness"
+    event = {
         "event_id": "e0",
         "at": "2026-12-09T10:00:00Z",
-        "discrepancy_id": _discrepancy_id("value_conflict", claim_key),
+        "discrepancy_id": _discrepancy_id("value_conflict", key),
         "action": "resolved",
         "actor": "person:reviewer",
         "note": "checked",
         "value": "3 cm",
         "fingerprint": "2 cm|3 cm",
     }
-    with open(d / "audit.jsonl", "w", encoding="utf-8") as fh:
-        fh.write(json.dumps(e0, ensure_ascii=False, sort_keys=True) + "\n")
-
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
+    (d / "audit.jsonl").write_text(
+        json.dumps(event, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8"
+    )
 
     build = ledger_pipeline.record_and_detect(
         [x1, x2], {"s": "h"}, ledger_dir=str(d), model_name="m",
@@ -81,14 +82,13 @@ def test_ac_lpipe_002_counts_with_resolved_conflict(tmp_path):
     assert len(claim_batches) == 1
     batch = claim_batches[0]
     columns = list(field(batch, "columns"))
-    key_i = columns.index("claim_key")
-    val_i = columns.index("current_value")
-    rows = [r for r in field(batch, "rows") if r[key_i] == claim_key]
+    ki = columns.index("claim_key")
+    vi = columns.index("current_value")
+    rows = [r for r in field(batch, "rows") if r[ki] == key]
     assert len(rows) == 1
-    assert rows[0][val_i] == "3 cm"
+    assert rows[0][vi] == "3 cm"
 
-    with open(os.path.join(str(d), "audit.jsonl"), encoding="utf-8") as fh:
-        events = [json.loads(line) for line in fh if line.strip()]
-    assert len(events) == 2
-    assert events[0]["event_id"] == "e0"
-    assert events[1]["action"] == "accepted"
+    lines = [ln for ln in (d / "audit.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert len(lines) == 2
+    assert json.loads(lines[0])["event_id"] == "e0"
+    assert json.loads(lines[1])["action"] == "accepted"

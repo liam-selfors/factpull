@@ -1,4 +1,8 @@
-# hotdocs-criterion: sha256:c71a87df876127a41e69edca0f223f0e3611e7088c5554b1e161c3a7ffa882ab
+# hotdocs-criterion: sha256:cf2fa7805e7bf9592045fbfd9ef0ab788e13cc51f1736f4795525d70c10fca50
+"""AC-LPIPE-004: record_and_detect passes match_model/call/cache_dir through to
+claim matching, so two differently named attribute claims become one claim
+with a value conflict; without a match model they stay apart."""
+
 import json
 from pathlib import Path
 
@@ -38,32 +42,67 @@ def make_extractions():
     ]
 
 
-def test_ac_lpipe_004(tmp_path):
-    d = tmp_path / "d"
-    d.mkdir()
-    calls = []
-
-    def stub(prompt, lines, schema, model=None, cache_dir=None, **kwargs):
-        calls.append({"prompt": prompt, "lines": lines, "schema": schema,
-                      "model": model, "cache_dir": cache_dir})
+def make_stub(calls):
+    def stub(*args, **kwargs):
+        prompt = args[0] if len(args) > 0 else kwargs.get("prompt")
+        lines = args[1] if len(args) > 1 else kwargs.get("lines")
+        schema = args[2] if len(args) > 2 else kwargs.get("schema")
+        model = kwargs["model"] if "model" in kwargs else (args[3] if len(args) > 3 else None)
+        cache_dir = kwargs["cache_dir"] if "cache_dir" in kwargs else (args[4] if len(args) > 4 else None)
+        calls.append({
+            "prompt": prompt,
+            "lines": lines,
+            "schema": schema,
+            "model": model,
+            "cache_dir": cache_dir,
+        })
         return {"groups": [{"members": [1, 2], "confidence": 0.9}]}
 
-    led = d / "led"
-    llm = d / "llm"
-    result = ledger_pipeline.record_and_detect(
-        make_extractions(), {"a": "ha", "b": "hb"},
-        ledger_dir=str(led), model_name="m", now="2026-12-10T10:00:00Z",
-        match_model="m", call=stub, cache_dir=str(llm),
+    return stub
+
+
+def read_jsonl(path):
+    out = []
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            if line.strip():
+                out.append(json.loads(line))
+    return out
+
+
+def is_align_schema(schema):
+    return (
+        isinstance(schema, dict)
+        and isinstance(schema.get("properties"), dict)
+        and "groups" in schema["properties"]
     )
 
-    # The stub was called (once for the alignment), with model "m" and cache_dir d/"llm".
-    assert calls, "stub was never called"
-    align_calls = [c for c in calls
-                   if isinstance(c["schema"], dict) and c["schema"].get("required") == ["groups"]]
-    assert len(align_calls) == 1
+
+def test_ac_lpipe_004_match_model_and_call_reach_claim_matching(tmp_path):
+    d = tmp_path / "work"
+    d.mkdir()
+    calls = []
+    stub = make_stub(calls)
+
+    result = ledger_pipeline.record_and_detect(
+        make_extractions(),
+        {"a": "ha", "b": "hb"},
+        ledger_dir=str(d / "led"),
+        model_name="m",
+        now="2026-12-10T10:00:00Z",
+        match_model="m",
+        call=stub,
+        cache_dir=str(d / "llm"),
+    )
+
+    # The stub was used, always with model "m" and cache_dir d/"llm";
+    # the claim-alignment call was made exactly once.
+    assert len(calls) >= 1
     for c in calls:
         assert c["model"] == "m"
-        assert str(c["cache_dir"]) == str(llm)
+        assert str(c["cache_dir"]) == str(d / "llm")
+    align_calls = [c for c in calls if is_align_schema(c["schema"])]
+    assert len(align_calls) == 1
 
     assert field(result, "open") == 1
     assert dict(field(result, "open_by_kind")) == {"value_conflict": 1}
@@ -73,24 +112,28 @@ def test_ac_lpipe_004(tmp_path):
     assert len(disc) == 1
     batch = disc[0]
     columns = list(field(batch, "columns"))
-    rows = [list(r) for r in field(batch, "rows")]
+    rows = list(field(batch, "rows"))
     assert len(rows) == 1
     row = rows[0]
     assert row[columns.index("claim_key")] == "attribute|risk|cmp deal misallocated|amount"
     assert row[columns.index("observed_values")] == "$4 mm / $5 mm"
 
-    obs_lines = [ln for ln in (led / "observations.jsonl").read_text(encoding="utf-8").splitlines()
-                 if ln.strip()]
-    assert len(obs_lines) >= 2
-    second = json.loads(obs_lines[1])
-    assert second["claim_key"] == "attribute|decision|original value|value"
+    observations = read_jsonl(d / "led" / "observations.jsonl")
+    assert len(observations) >= 2
+    assert observations[1]["claim_key"] == "attribute|decision|original value|value"
 
-    # Same call without match_model and call, in a fresh directory.
-    d2 = tmp_path / "d2"
-    d2.mkdir()
-    result2 = ledger_pipeline.record_and_detect(
-        make_extractions(), {"a": "ha", "b": "hb"},
-        ledger_dir=str(d2 / "led"), model_name="m", now="2026-12-10T10:00:00Z",
-        cache_dir=str(d2 / "llm"),
+
+def test_ac_lpipe_004_without_match_model_no_conflict(tmp_path):
+    d = tmp_path / "fresh"
+    d.mkdir()
+
+    result = ledger_pipeline.record_and_detect(
+        make_extractions(),
+        {"a": "ha", "b": "hb"},
+        ledger_dir=str(d / "led"),
+        model_name="m",
+        now="2026-12-10T10:00:00Z",
+        cache_dir=str(d / "llm"),
     )
-    assert field(result2, "open") == 0
+
+    assert field(result, "open") == 0
