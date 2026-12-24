@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:152a10a4f91934e9a5722d4b444df2050d1b985d35cbbf7739ef11087a3cc07d
+# hotdocs-criterion: sha256:45eedbabe9af1dc7e66f6434bb58015f3a7e6cf1981e7d9adac2645797cfcc6a
 import pytest
 
 import tabular_reader
@@ -10,7 +10,7 @@ def field(value, name):
 
 def test_unsupported_extension_raises(tmp_path):
     path = tmp_path / "notes.json"
-    path.write_text("{}", encoding="utf-8")
+    path.write_bytes(b"{}")
     with pytest.raises(tabular_reader.TableReadError) as excinfo:
         tabular_reader.read_table(str(path))
     assert "unsupported" in str(excinfo.value)
@@ -27,8 +27,9 @@ def test_blank_csv_raises_empty(tmp_path):
 def test_header_only_csv_returns_table_with_no_rows(tmp_path):
     path = tmp_path / "head.csv"
     path.write_bytes(b"a,b\n")
-    table = tabular_reader.read_table(str(path))
-    assert field(table, "name") == "head"
-    assert field(table, "columns") == ["a", "b"]
-    assert field(table, "rows") == []
-    assert table == tabular_reader.Table(name="head", columns=["a", "b"], rows=[])
+    result = tabular_reader.read_table(str(path))
+    assert field(result, "name") == "head"
+    assert field(result, "columns") == ["a", "b"]
+    assert field(result, "rows") == []
+    expected = tabular_reader.Table(name="head", columns=["a", "b"], rows=[])
+    assert result == expected

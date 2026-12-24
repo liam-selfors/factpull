@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:524581ffc35ca37819cd7016ca4e9fe8fd9a675546c1648d9c851ca0f9da3208
+# hotdocs-criterion: sha256:b0ec262226c254143f1f15b55c5f03f4d189cb6d4cffb4adf6adcdf44360209d
 from datetime import date, datetime
 
 import openpyxl
@@ -10,8 +10,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _make_book(tmp_path):
-    path = tmp_path / "book.xlsx"
+def _make_workbook(path):
     wb = openpyxl.Workbook()
     wb.remove(wb.active)
     wb.create_sheet("Summary")
@@ -21,29 +20,34 @@ def _make_book(tmp_path):
     orders.append([1, datetime(2025, 3, 1, 0, 0), 12.5, True, date(2025, 3, 2)])
     orders.append([2.0, datetime(2025, 3, 1, 9, 30, 0), 7, False, None])
     wb.save(str(path))
-    return path
 
 
-def test_ac_tab_003_read_orders_sheet_and_list_sheets(tmp_path):
-    path = _make_book(tmp_path)
+def test_ac_tab_003_reads_named_excel_sheet(tmp_path):
+    path = tmp_path / "book.xlsx"
+    _make_workbook(path)
 
     table = tabular_reader.read_table(str(path), sheet="Orders")
 
-    expected_columns = ["id", "when", "total", "paid", "day"]
-    expected_rows = [
+    assert field(table, "name") == "book.Orders"
+    assert field(table, "columns") == ["id", "when", "total", "paid", "day"]
+    assert field(table, "rows") == [
         ["1", "2025-03-01", "12.5", "true", "2025-03-02"],
         ["2", "2025-03-01T09:30:00", "7", "false", None],
     ]
 
-    assert field(table, "name") == "book.Orders"
-    assert list(field(table, "columns")) == expected_columns
-    assert [list(r) for r in field(table, "rows")] == expected_rows
-
     expected = tabular_reader.Table(
         name="book.Orders",
-        columns=expected_columns,
-        rows=expected_rows,
+        columns=["id", "when", "total", "paid", "day"],
+        rows=[
+            ["1", "2025-03-01", "12.5", "true", "2025-03-02"],
+            ["2", "2025-03-01T09:30:00", "7", "false", None],
+        ],
     )
     assert table == expected
+
+
+def test_ac_tab_003_list_sheets_in_workbook_order(tmp_path):
+    path = tmp_path / "book.xlsx"
+    _make_workbook(path)
 
     assert tabular_reader.list_sheets(str(path)) == ["Summary", "Orders"]
