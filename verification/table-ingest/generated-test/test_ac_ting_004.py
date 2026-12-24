@@ -1,5 +1,4 @@
-# hotdocs-criterion: sha256:8ddc4636ee9dd8ba566dbaf88ae137c8aba452a9745a1c8991174565021b1015
-import hashlib
+# hotdocs-criterion: sha256:f1bcda99fc4eb1d4844d5eb421904de7fe969567733dbac8d4d933cfce1f916f
 import importlib.util
 import os
 import sys
@@ -20,25 +19,20 @@ def load_module(path, module_name):
     return module
 
 
-def _dependency_path(slug, module_name):
+def _dep_path(slug):
     gen = next(p for p in Path(table_ingest.__file__).resolve().parents if p.name == "gen")
+    module_name = slug.replace("-", "_")
     base = gen / slug
     flat = base / (module_name + ".py")
-    if flat.is_file():
-        return flat
-    return base / module_name / "__init__.py"
+    return (flat if flat.is_file() else base / module_name / "__init__.py"), module_name
 
 
-def _load_dependency(slug):
-    module_name = slug.replace("-", "_")
-    path = _dependency_path(slug, module_name).resolve()
+def _get_dep(slug):
+    path, module_name = _dep_path(slug)
     existing = sys.modules.get(module_name)
     if existing is not None and getattr(existing, "__file__", None):
-        try:
-            if Path(existing.__file__).resolve() == path:
-                return existing
-        except OSError:
-            pass
+        if os.path.realpath(existing.__file__) == os.path.realpath(str(path)):
+            return existing
     return load_module(str(path), module_name)
 
 
@@ -46,69 +40,69 @@ def _entity_types(fp_records, tables):
     result = []
     for profile in field(tables, "profiles"):
         name = field(profile, "name")
-        primary_key = list(field(profile, "primary_key"))
+        pk = list(field(profile, "primary_key"))
         fields = []
-        if not primary_key:
+        if not pk:
             fields.append(fp_records.Field(name=name + "_key", type="bigint"))
-        for column in field(profile, "columns"):
-            fields.append(fp_records.Field(name=field(column, "name"), type="string"))
+        for col in field(profile, "columns"):
+            fields.append(fp_records.Field(name=field(col, "name"), type="string"))
         result.append(
             fp_records.EntityType(
                 name=name,
-                primary_key=primary_key if primary_key else [name + "_key"],
                 fields=fields,
+                primary_key=pk if pk else [name + "_key"],
             )
         )
     return result
 
 
 def test_ac_ting_004_log_table_batches_locations_and_written_quotes(tmp_path):
-    fp_records = _load_dependency("fp-records")
-
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
     sources_dir = tmp_path / "sources"
     sources_dir.mkdir()
     log_path = sources_dir / "desk.log"
-    content = (
-        "2001-03-30 09:14:02,250 INFO deal D-101 approved\n"
-        "2001-03-30 09:14:03 ERROR pricing failed\n"
-        "  at quote()\n"
+    log_path.write_bytes(
+        (
+            "2001-03-30 09:14:02,250 INFO deal D-101 approved\n"
+            "2001-03-30 09:14:03 ERROR pricing failed\n"
+            "  at quote()\n"
+        ).encode("utf-8")
     )
-    data = content.encode("utf-8")
-    log_path.write_bytes(data)
 
+    fp_records = _get_dep("fp-records")
     source = fp_records.Source(
         source_id="sources/desk.log",
         kind="log",
-        path=str(log_path.resolve()),
-        content_hash=hashlib.sha256(data).hexdigest(),
+        path=str(log_path),
+        content_hash="0" * 64,
     )
 
-    repo_root = str(tmp_path)
-    tables = table_ingest.read_tables([source], repo_root=repo_root)
+    tables = table_ingest.read_tables([source], repo_root=str(repo_root))
     entity_types = _entity_types(fp_records, tables)
 
-    batches = table_ingest.table_batches(entity_types, tables, repo_root=repo_root)
+    batches = table_ingest.table_batches(entity_types, tables, repo_root=str(repo_root))
 
     desk = [b for b in batches if field(b, "entity") == "desk"]
     assert len(desk) == 1
     batch = desk[0]
     assert len(list(field(batch, "rows"))) == 2
 
-    provenance = list(field(batch, "provenance"))
+    prov = list(field(batch, "provenance"))
 
-    def matches(row, entity_key, field_name, location, quote):
+    def matches(p, key, fld, loc, quote):
         return (
-            field(row, "entity_key") == entity_key
-            and field(row, "field") == field_name
-            and field(row, "location") == location
-            and field(row, "quote") == quote
+            field(p, "entity_key") == key
+            and field(p, "field") == fld
+            and field(p, "location") == loc
+            and field(p, "quote") == quote
         )
 
     assert any(
-        matches(r, "2", "message", "line 2, field message", "pricing failed\n  at quote()")
-        for r in provenance
-    ), provenance
+        matches(p, "2", "message", "line 2, field message", "pricing failed\n  at quote()")
+        for p in prov
+    ), [(field(p, "entity_key"), field(p, "field"), field(p, "location"), field(p, "quote")) for p in prov]
     assert any(
-        matches(r, "1", "time", "line 1, field time", "2001-03-30 09:14:02,250")
-        for r in provenance
-    ), provenance
+        matches(p, "1", "time", "line 1, field time", "2001-03-30 09:14:02,250")
+        for p in prov
+    ), [(field(p, "entity_key"), field(p, "field"), field(p, "location"), field(p, "quote")) for p in prov]

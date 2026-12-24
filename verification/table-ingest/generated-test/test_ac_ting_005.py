@@ -1,5 +1,4 @@
-# hotdocs-criterion: sha256:3259232d144f91a73b7b648a018d35bb28b873ccdd282d85882f98d963a022cb
-import dataclasses
+# hotdocs-criterion: sha256:41df0b4ad41ab4a9e60401efec37daaa5e85cb3bd5e2272af3c141353beef7e2
 import hashlib
 import importlib.util
 import sys
@@ -20,118 +19,77 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _gen_dirs():
-    found = []
-    try:
-        here = Path(table_ingest.__file__).resolve()
-        for p in here.parents:
-            if p.name == "gen":
-                found.append(p)
-                break
-    except Exception:
-        pass
-    found.append(Path.cwd() / "gen")
-    return found
-
-
-def _fp_records_path():
-    for gen in _gen_dirs():
-        base = gen / "fp-records"
-        flat = base / "fp_records.py"
-        if flat.is_file():
-            return flat.resolve()
-        pkg = base / "fp_records" / "__init__.py"
-        if pkg.is_file():
-            return pkg.resolve()
-    return None
-
-
-@dataclasses.dataclass
-class _FallbackSource:
-    source_id: str
-    kind: str
-    content_hash: str
-    path: object = None
-    media_type: object = None
-    meta: dict = dataclasses.field(default_factory=dict)
-
-
-def _source_class():
-    path = _fp_records_path()
-    if path is None:
-        return _FallbackSource
+def _fp_records():
+    gen = next(p for p in Path(table_ingest.__file__).resolve().parents if p.name == "gen")
+    base = gen / "fp-records"
+    path = base / "fp_records.py" if (base / "fp_records.py").is_file() else base / "fp_records" / "__init__.py"
     existing = sys.modules.get("fp_records")
     if existing is not None and getattr(existing, "__file__", None):
-        if Path(existing.__file__).resolve() == path:
-            return existing.Source
-    return load_module(str(path), "fp_records").Source
+        if Path(existing.__file__).resolve() == path.resolve():
+            return existing
+    return load_module(str(path), "fp_records")
 
 
-def _make_source(root, rel, data, kind, media_type):
-    path = Path(root) / rel
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(data)
-    Source = _source_class()
-    return Source(
+def _make_source(tmp_path, rel, data, kind):
+    target = tmp_path / rel
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(data)
+    fp_records = _fp_records()
+    return fp_records.Source(
         source_id=rel,
         kind=kind,
-        path=str(path.resolve()),
+        path=str(target.resolve()),
         content_hash=hashlib.sha256(data).hexdigest(),
-        media_type=media_type,
-        meta={},
     )
 
 
-def _norm_replaced(replaced):
-    return [list(entry) for entry in replaced]
+def _replaced_as_lists(result):
+    return [list(entry) for entry in field(result, "replaced")]
 
 
-def test_tree_lone_surrogate_from_json_escape_replaced(tmp_path):
-    data = b'[{"id": 1, "name": "Zo\\ud83d"}, {"id": 2, "name": "Bo"}]'
+def test_tree_lone_surrogate_from_json_escape_is_replaced(tmp_path):
+    text = '[{"id": 1, "name": "Zo' + "\\" + 'ud83d"}, {"id": 2, "name": "Bo"}]'
+    data = text.encode("ascii")
+    # the escape is the six characters backslash, u, d, 8, 3, d
     assert b"\\ud83d" in data
-    src = _make_source(tmp_path, "sources/people.json", data, "tree", "application/json")
+    source = _make_source(tmp_path, "sources/people.json", data, "tree")
 
-    result = table_ingest.read_tables([src], repo_root=str(tmp_path))
+    result = table_ingest.read_tables([source], repo_root=str(tmp_path))
 
     tables = field(result, "tables")
     assert len(tables) == 1
     table = tables[0]
     columns = list(field(table, "columns"))
     rows = field(table, "rows")
-    i_id = columns.index("id")
-    i_name = columns.index("name")
-    projected = [[row[i_id], row[i_name]] for row in rows]
-    assert projected == [["1", "Zo\ufffd"], ["2", "Bo"]]
+    id_index = columns.index("id")
+    name_index = columns.index("name")
+    picked = [[row[id_index], row[name_index]] for row in rows]
+    assert picked == [["1", "Zo\ufffd"], ["2", "Bo"]]
 
-    assert _norm_replaced(field(result, "replaced")) == [
-        ["sources/people.json", 1, "pointer /0/name"]
-    ]
+    assert _replaced_as_lists(result) == [["sources/people.json", 1, "pointer /0/name"]]
 
 
-def test_log_undecodable_byte_replaced(tmp_path):
-    data = b"2001-03-30 09:14:02 INFO deal \xff approved\n"
-    src = _make_source(tmp_path, "sources/notes.log", data, "log", "text/plain")
+def test_log_undecodable_byte_is_replaced(tmp_path):
+    data = b"2001-03-30 09:14:02 INFO caf\xc3\xa9 deal \xff approved\n"
+    source = _make_source(tmp_path, "sources/notes.log", data, "log")
 
-    result = table_ingest.read_tables([src], repo_root=str(tmp_path))
+    result = table_ingest.read_tables([source], repo_root=str(tmp_path))
 
     tables = field(result, "tables")
     assert len(tables) >= 1
-    first = tables[0]
-    columns = list(field(first, "columns"))
-    rows = field(first, "rows")
-    assert len(rows) >= 1
-    i_msg = columns.index("message")
-    assert rows[0][i_msg] == "deal \ufffd approved"
+    table = tables[0]
+    columns = list(field(table, "columns"))
+    rows = field(table, "rows")
+    message_index = columns.index("message")
+    assert rows[0][message_index] == "caf\u00e9 deal \ufffd approved"
 
-    assert _norm_replaced(field(result, "replaced")) == [
-        ["sources/notes.log", 1, "line 1, field message"]
-    ]
+    assert _replaced_as_lists(result) == [["sources/notes.log", 1, "line 1, field message"]]
 
 
-def test_clean_table_has_empty_replaced(tmp_path):
+def test_table_without_surrogate_has_empty_replaced(tmp_path):
     data = "id,name\n1,Zo\n".encode("utf-8")
-    src = _make_source(tmp_path, "sources/desk.csv", data, "table", "text/csv")
+    source = _make_source(tmp_path, "sources/desk.csv", data, "table")
 
-    result = table_ingest.read_tables([src], repo_root=str(tmp_path))
+    result = table_ingest.read_tables([source], repo_root=str(tmp_path))
 
-    assert _norm_replaced(field(result, "replaced")) == []
+    assert _replaced_as_lists(result) == []

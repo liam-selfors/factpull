@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:077926af0e6acbb39f21cf04f1f279411611d58e0e27706b547ea0d6c93cadc0",
+  "spec_bundle_hash": "sha256:4484db3b1e9994298ebe341a10a0fc1d9487ac714a0873abd7507aa708fe0e6f",
   "spec_bundle_parts": {
-    "spec": "sha256:8289d34056b9d083307007269e4cb6ee96b2f755b74e5ed47d43989e6b50d80e",
-    "dependency_code": "sha256:20438a163b076577c322898502c530c29a3962e27cf8f1e58333ab0d0600c43b"
+    "spec": "sha256:e38239de45dca5341b9799819d045c1288446ed218f8bcce336031832e5a64be",
+    "dependency_code": "sha256:f9f3d6095146a0c8a5edbe57ad17692a9c8e64cbe633ad221516d1c887db5c73"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T23:09:32Z",
+  "generated_at": "2026-12-24T04:20:47Z",
   "verification_run_id": "table-ingest-attempt-1",
   "verification_report": {
     "component_id": "comp-table-ingest",
@@ -45,31 +45,61 @@
         "id": "AC-TING-001",
         "covers": "R-TING-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-TING-002",
         "covers": "R-TING-002",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-TING-003",
         "covers": "R-TING-002",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-TING-004",
         "covers": "R-TING-002",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-TING-005",
         "covers": "R-TING-003",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       }
     ],
     "requirement_results": {
@@ -248,10 +278,10 @@
   "drivers": [],
   "code_files": {
     "gen/table-ingest/table_ingest.py": "sha256:dc6a11a10f90c03f5a32d431cb58fd4f6603a3c02816fedfcd81a48935a83db3",
-    "verification/table-ingest/generated-test/test_ac_ting_001.py": "sha256:54fea0907f0ce7f815be597ab5030117c3fb1c8c0b7d1f2cad345368de509a9f",
-    "verification/table-ingest/generated-test/test_ac_ting_002.py": "sha256:e540b649f7d14a1d54b0179aa07dd47362d18f97bba7047098f4fb18ec2db989",
-    "verification/table-ingest/generated-test/test_ac_ting_003.py": "sha256:404fcda32f586af99f28f8bf21138c63d83bb4c998828e5a57a6aa152c97d8a5",
-    "verification/table-ingest/generated-test/test_ac_ting_004.py": "sha256:b71a896492d59142ab17a0a3100c71617ff8e9ef5830c899d45765992cb74093",
-    "verification/table-ingest/generated-test/test_ac_ting_005.py": "sha256:62a22c7a52517897e840abe98d970b3e39912cbe1b63541ee9fe811afdb97f76"
+    "verification/table-ingest/generated-test/test_ac_ting_001.py": "sha256:bf0bf73c045a8fe9f991cf620bf7ae0fc7724db4dbb09df1b4a9104cbef26f83",
+    "verification/table-ingest/generated-test/test_ac_ting_002.py": "sha256:482852a5e45c48bc7d032ab200c5d00fbdf94b2f9ded05adb987e850d01eaefc",
+    "verification/table-ingest/generated-test/test_ac_ting_003.py": "sha256:8a176573d7c00abf84775ea552290c433c32d43253423a27fc23b6b6649e8ff1",
+    "verification/table-ingest/generated-test/test_ac_ting_004.py": "sha256:83db70ca063a55205f407576b4d67105b97c5df7f24a0637c4f0402d20955807",
+    "verification/table-ingest/generated-test/test_ac_ting_005.py": "sha256:b2ef623ad170d07190c127cfaa306275c55e8d0473821fc22348749eb67d70c6"
   }
 }
