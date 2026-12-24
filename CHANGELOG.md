@@ -5,7 +5,7 @@ All notable changes to Factpull are listed here. Factpull follows
 alpha (`0.1.0aN`), any release may change commands, `factpull.toml` or
 the tables it builds.
 
-## 0.1.0a6 (2026-12-23)
+## Unreleased
 
 ### Fixed
 - A character that isn't valid text, such as half an emoji in a truncated
@@ -14,7 +14,7 @@ the tables it builds.
   the build says how many were replaced in which source and where the first
   one was. Text without one, and its cached model replies, are unchanged.
 
-## Unreleased
+## 0.1.0a6 (2026-12-23)
 
 ### Added
 - Editing a source now re-reads only the part around the edit (D12). Chunks
