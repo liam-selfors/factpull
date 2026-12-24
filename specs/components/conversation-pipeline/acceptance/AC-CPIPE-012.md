@@ -14,5 +14,5 @@ Given a source (types.SimpleNamespace) "sources/box.mbox" (application/mbox, con
 When build_conversations([source], model="m", call=stub, passes=1, ledger_dir=str(d/"led"), now="2026-12-20T11:00:00Z") is called
 Then the result ledger's "claim" batch row for "attribute|project|project alpha|cost" has current_value "2000"
 And its ledger has open 0, and its "discrepancy" batch has one row, of kind "superseded", whose suggested_check is
-  "cost changed to 2000 on 2024-03-04; earlier 1000 on 2024-01-15. Confirm the earlier value no longer holds."
+  "cost changed to 2000; earlier 1000. Confirm the earlier value no longer holds." (one source, so no dates in it)
 ```

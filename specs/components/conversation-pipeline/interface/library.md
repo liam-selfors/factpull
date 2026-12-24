@@ -23,6 +23,9 @@ prompt_version(repo_root: str = ".") -> str
 `interface/data/ConvBuild.md`, in that order. A source is read through
 its attributes `source_id`, `path` and `media_type`, and, when
 `ledger_dir` is given, `content_hash`.
+`now` is a UTC time `YYYY-MM-DDTHH:MM:SSZ`; when it is `None`, the
+current UTC time, read once from the clock and written that way, is
+used wherever `now` is passed on.
 `is_conversation_source` is true when its `media_type` is a key of
 `MEDIA_TYPES`. Every dependency is reached through dependency loading
 with `repo_root` (from `<repo_root>/gen/<slug>/` when it exists, else
