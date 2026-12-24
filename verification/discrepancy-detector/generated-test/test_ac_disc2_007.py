@@ -1,7 +1,8 @@
-# hotdocs-criterion: sha256:f1d6b75ec2605147aad55e34301e8e949477a9f9220966e560a13c8195cc96b2
-import hashlib
-import json
-from dataclasses import dataclass, field as dc_field
+# hotdocs-criterion: sha256:65e8ddc2049bc013ec761fa8f4f3869677c20fb37a7febc144dc05b6fcf892c3
+import dataclasses
+import importlib.util
+import sys
+from pathlib import Path
 
 import discrepancy_detector
 
@@ -10,48 +11,56 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-@dataclass(eq=True)
-class Ledger:
-    runs: list = dc_field(default_factory=list)
-    observations: list = dc_field(default_factory=list)
-    events: list = dc_field(default_factory=list)
+def load_module(path, module_name):
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
-CASE_KEY = "attribute|decision|case|material"
+def _gen_dir():
+    try:
+        here = Path(discrepancy_detector.__file__).resolve()
+    except Exception:
+        return None
+    for p in here.parents:
+        if p.name == "gen":
+            return p
+    return None
 
 
-def _h16(text):
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+@dataclasses.dataclass(eq=True)
+class _LocalLedger:
+    runs: list
+    observations: list
+    events: list
 
 
-def _norm(text):
-    if text is None:
-        return ""
-    return " ".join(str(text).casefold().split())
-
-
-def _claim_key(fact):
-    kind = fact["kind"]
-    if kind == "entity":
-        return "|".join(["entity", fact["entity_type"], _norm(fact["entity_name"])])
-    if kind == "attribute":
-        return "|".join(["attribute", fact["entity_type"], _norm(fact["entity_name"]), _norm(fact["attribute"])])
-    return "|".join([
-        "relationship", fact["entity_type"], _norm(fact["entity_name"]), _norm(fact["relation"]),
-        fact["target_type"], _norm(fact["target_name"]),
-    ])
-
-
-def _run_id(source_id, content_hash, model, prompt_version, pass_no, output_digest):
-    return _h16("|".join([source_id, content_hash, model, prompt_version, str(pass_no), output_digest]))
-
-
-def _observation_id(run_id, fact):
-    return _h16(run_id + "|" + json.dumps(fact, sort_keys=True, separators=(",", ":"), ensure_ascii=False))
-
-
-def _discrepancy_id(kind, claim_key):
-    return _h16(kind + "|" + claim_key)
+def _ledger_class():
+    gen = _gen_dir()
+    if gen is None:
+        return _LocalLedger
+    base = gen / "fact-ledger"
+    flat = base / "fact_ledger.py"
+    pkg = base / "fact_ledger" / "__init__.py"
+    path = flat if flat.is_file() else (pkg if pkg.is_file() else None)
+    if path is None:
+        return _LocalLedger
+    existing = sys.modules.get("fact_ledger")
+    module = None
+    if existing is not None and getattr(existing, "__file__", None):
+        try:
+            if Path(existing.__file__).resolve() == path.resolve():
+                module = existing
+        except Exception:
+            module = None
+    if module is None:
+        try:
+            module = load_module(str(path), "fact_ledger")
+        except Exception:
+            return _LocalLedger
+    return getattr(module, "Ledger", _LocalLedger)
 
 
 def _evidence():
@@ -60,137 +69,138 @@ def _evidence():
 
 def _entity(entity_type, name):
     return {
-        "kind": "entity", "entity_type": entity_type, "entity_name": name, "attribute": None,
-        "value": None, "value_type": None, "target_type": None, "target_name": None,
-        "relation": None, "evidence": _evidence(),
+        "kind": "entity", "entity_type": entity_type, "entity_name": name,
+        "attribute": None, "value": None, "value_type": None,
+        "target_type": None, "target_name": None, "relation": None,
+        "evidence": _evidence(),
     }
 
 
 def _attribute(entity_type, name, attribute, value):
     return {
-        "kind": "attribute", "entity_type": entity_type, "entity_name": name, "attribute": attribute,
-        "value": value, "value_type": "string", "target_type": None, "target_name": None,
-        "relation": None, "evidence": _evidence(),
+        "kind": "attribute", "entity_type": entity_type, "entity_name": name,
+        "attribute": attribute, "value": value, "value_type": "string",
+        "target_type": None, "target_name": None, "relation": None,
+        "evidence": _evidence(),
     }
 
 
 def _relationship(entity_type, name, relation, target_type, target_name):
     return {
-        "kind": "relationship", "entity_type": entity_type, "entity_name": name, "attribute": None,
-        "value": None, "value_type": None, "target_type": target_type, "target_name": target_name,
-        "relation": relation, "evidence": _evidence(),
+        "kind": "relationship", "entity_type": entity_type, "entity_name": name,
+        "attribute": None, "value": None, "value_type": None,
+        "target_type": target_type, "target_name": target_name, "relation": relation,
+        "evidence": _evidence(),
     }
 
 
-def _build(with_reopened):
-    r1_id = _run_id("s", "h", "m", "p", 1, "d1")
-    r2_id = _run_id("s", "h", "m", "p", 2, "d2")
+K_DELAY = "entity|risk|delay"
+K_COST = "attribute|risk|delay|cost"
+K_OWNED = "relationship|action_item|plan|owned_by|person|ada"
+K_RAISED = "relationship|action_item|plan|raised_by|person|bo"
+K_BO = "entity|person|bo"
+K_CY = "entity|person|cy"
+K_CYRUS = "entity|person|cyrus"
+K_INFORMS = "relationship|action_item|plan|informs|person|cyrus"
+K_CASE = "attribute|decision|case|material"
+
+
+def _obs(obs_id, run_id, claim_key, fact, extra=None):
+    if extra:
+        fact = dict(fact)
+        fact.update(extra)
+    o = {"observation_id": obs_id, "run_id": run_id, "claim_key": claim_key,
+         "fact": fact, "message_id": None}
+    if extra:
+        o.update(extra)
+    return o
+
+
+def _build_ledger(with_reopened):
     runs = [
-        {"run_id": r1_id, "kind": "extract", "source_id": "s", "content_hash": "h", "model": "m",
-         "prompt_version": "p", "pass_no": 1, "output_digest": "d1", "started_at": "2026-12-09T10:00:00Z"},
-        {"run_id": r2_id, "kind": "extract", "source_id": "s", "content_hash": "h", "model": "m",
-         "prompt_version": "p", "pass_no": 2, "output_digest": "d2", "started_at": "2026-12-09T10:00:01Z"},
+        {"run_id": "r1", "kind": "extract", "source_id": "s", "content_hash": "h",
+         "model": "m", "prompt_version": "p", "pass_no": 1, "output_digest": "d1",
+         "started_at": "2026-12-09T10:00:00Z"},
+        {"run_id": "r2", "kind": "extract", "source_id": "s", "content_hash": "h",
+         "model": "m", "prompt_version": "p", "pass_no": 2, "output_digest": "d2",
+         "started_at": "2026-12-09T10:00:01Z"},
     ]
-
-    a7_fact = _entity("person", "Cy")
-    a7_fact["entity_key"] = "entity|person|cyrus"
-    a10_fact = _relationship("action_item", "Plan", "informs", "person", "Cyrus")
-    a10_fact["target_key"] = "entity|person|cy"
-
-    specs = [
-        ("a1", r1_id, _entity("risk", "Delay"), {}),
-        ("a2", r1_id, _attribute("risk", "Delay", "cost", "5k"), {}),
-        ("a3", r1_id, _relationship("action_item", "Plan", "owned_by", "person", "Ada"), {}),
-        ("a4", r2_id, _relationship("action_item", "Plan", "owned_by", "person", "Ada"), {}),
-        ("a5", r1_id, _relationship("action_item", "Plan", "raised_by", "person", "Bo"), {}),
-        ("a6", r1_id, _entity("person", "Bo"), {}),
-        ("a7", r1_id, a7_fact, {"entity_key": "entity|person|cyrus"}),
-        ("a8", r1_id, _entity("person", "Cyrus"), {}),
-        ("a9", r2_id, _entity("person", "Cyrus"), {}),
-        ("a10", r1_id, a10_fact, {"target_key": "entity|person|cy"}),
-        ("b1", r1_id, _attribute("decision", "Case", "material", "plastic"), {}),
-        ("b2", r2_id, _attribute("decision", "Case", "material", "rubber"), {}),
+    observations = [
+        _obs("a1", "r1", K_DELAY, _entity("risk", "Delay")),
+        _obs("a2", "r1", K_COST, _attribute("risk", "Delay", "cost", "5k")),
+        _obs("a3", "r1", K_OWNED, _relationship("action_item", "Plan", "owned_by", "person", "Ada")),
+        _obs("a4", "r2", K_OWNED, _relationship("action_item", "Plan", "owned_by", "person", "Ada")),
+        _obs("a5", "r1", K_RAISED, _relationship("action_item", "Plan", "raised_by", "person", "Bo")),
+        _obs("a6", "r1", K_BO, _entity("person", "Bo")),
+        _obs("a7", "r1", K_CY, _entity("person", "Cy"), {"entity_key": "entity|person|cyrus"}),
+        _obs("a8", "r1", K_CYRUS, _entity("person", "Cyrus")),
+        _obs("a9", "r2", K_CYRUS, _entity("person", "Cyrus")),
+        _obs("a10", "r1", K_INFORMS,
+             _relationship("action_item", "Plan", "informs", "person", "Cyrus"),
+             {"target_key": "entity|person|cy"}),
+        _obs("b1", "r1", K_CASE, _attribute("decision", "Case", "material", "plastic")),
+        _obs("b2", "r2", K_CASE, _attribute("decision", "Case", "material", "rubber")),
     ]
-    observations = []
-    keys = {}
-    for name, rid, fact, extra in specs:
-        obs = {
-            "observation_id": _observation_id(rid, fact),
-            "run_id": rid,
-            "claim_key": _claim_key(fact),
-            "fact": fact,
-            "message_id": None,
-        }
-        obs.update(extra)
-        observations.append(obs)
-        keys[name] = obs["claim_key"]
-
-    did = _discrepancy_id("value_conflict", CASE_KEY)
+    vc_id = discrepancy_detector.discrepancy_id("value_conflict", K_CASE)
     events = [
-        {"event_id": "ev-open", "at": "2026-12-09T09:00:00Z", "discrepancy_id": did, "action": "opened",
-         "actor": "rule:detector", "note": None, "value": None, "fingerprint": "plastic|rubber"},
-        {"event_id": "ev-resolve", "at": "2026-12-09T09:30:00Z", "discrepancy_id": did, "action": "resolved",
-         "actor": "person:reviewer", "note": None, "value": "rubber", "fingerprint": "plastic|rubber"},
+        {"event_id": "e1", "at": "2026-12-09T09:00:00Z", "discrepancy_id": vc_id,
+         "action": "opened", "actor": "rule:detector", "note": None, "value": None,
+         "fingerprint": "plastic|rubber"},
+        {"event_id": "e2", "at": "2026-12-09T09:30:00Z", "discrepancy_id": vc_id,
+         "action": "resolved", "actor": "person:reviewer", "note": None, "value": "rubber",
+         "fingerprint": "plastic|rubber"},
     ]
     if with_reopened:
         events.append(
-            {"event_id": "ev-reopen", "at": "2026-12-09T09:45:00Z", "discrepancy_id": did, "action": "reopened",
-             "actor": "rule:detector", "note": None, "value": None, "fingerprint": "metal|plastic"}
-        )
-    return Ledger(runs=runs, observations=observations, events=events), keys, did
+            {"event_id": "e3", "at": "2026-12-09T09:45:00Z", "discrepancy_id": vc_id,
+             "action": "reopened", "actor": "rule:detector", "note": None, "value": None,
+             "fingerprint": "metal|plastic"})
+    Ledger = _ledger_class()
+    return Ledger(runs=runs, observations=observations, events=events)
 
 
-def _detect(ledger, repo_root):
-    return discrepancy_detector.detect(
-        ledger, {"s": "h"}, now="2026-12-09T11:00:00Z", repo_root=str(repo_root)
-    )
+def _detect(ledger):
+    gen = _gen_dir()
+    if gen is not None:
+        return discrepancy_detector.detect(
+            ledger, {"s": "h"}, now="2026-12-09T11:00:00Z", repo_root=str(gen.parent))
+    return discrepancy_detector.detect(ledger, {"s": "h"}, now="2026-12-09T11:00:00Z")
 
 
-def _case_claim(detection):
-    claims = [c for c in field(detection, "claims") if field(c, "claim_key") == CASE_KEY]
-    assert len(claims) == 1
-    return claims[0]
-
-
-def _case_conflict(detection):
-    found = [
-        d for d in field(detection, "discrepancies")
-        if field(d, "kind") == "value_conflict" and field(d, "claim_key") == CASE_KEY
-    ]
-    assert len(found) == 1
+def _claim(detection, key):
+    found = [c for c in field(detection, "claims") if field(c, "claim_key") == key]
+    assert len(found) == 1, (key, found)
     return found[0]
 
 
-def test_ac_disc2_007_unstable_echoes_and_reopened_resolution(tmp_path):
-    ledger, keys, did = _build(with_reopened=True)
-    assert keys["b1"] == CASE_KEY
-    assert keys["a7"] == "entity|person|cy"
-    assert discrepancy_detector.discrepancy_id("value_conflict", CASE_KEY) == did
-    detection = _detect(ledger, tmp_path)
-
-    unstable = [d for d in field(detection, "discrepancies") if field(d, "kind") == "unstable"]
-    assert [field(d, "claim_key") for d in unstable] == [
-        "entity|risk|delay",
-        "entity|person|bo",
-        "entity|person|cy",
-    ]
-    unstable_keys = {field(d, "claim_key") for d in unstable}
-    assert keys["a2"] not in unstable_keys
-    assert keys["a5"] not in unstable_keys
-    assert keys["a10"] not in unstable_keys
-
-    assert field(_case_claim(detection), "current_value") == "plastic"
-    conflict = _case_conflict(detection)
-    assert field(conflict, "discrepancy_id") == did
-    assert field(conflict, "status") == "open"
-    assert [e for e in field(detection, "new_events") if field(e, "discrepancy_id") == did] == []
+def _discs(detection, kind, key=None):
+    return [d for d in field(detection, "discrepancies")
+            if field(d, "kind") == kind and (key is None or field(d, "claim_key") == key)]
 
 
-def test_ac_disc2_007_without_reopened_event_stays_resolved(tmp_path):
-    ledger, keys, did = _build(with_reopened=False)
-    detection = _detect(ledger, tmp_path)
+def test_ac_disc2_007_unstable_echoes_and_reopened_resolution():
+    detection = _detect(_build_ledger(with_reopened=True))
 
-    conflict = _case_conflict(detection)
-    assert field(conflict, "discrepancy_id") == did
-    assert field(conflict, "status") == "resolved"
-    assert field(_case_claim(detection), "current_value") == "rubber"
+    unstable = [field(d, "claim_key") for d in _discs(detection, "unstable")]
+    assert unstable == [K_DELAY, K_BO, K_CY]
+    assert K_COST not in unstable
+    assert K_RAISED not in unstable
+    assert K_INFORMS not in unstable
+
+    assert field(_claim(detection, K_CASE), "current_value") == "plastic"
+    vcs = _discs(detection, "value_conflict", K_CASE)
+    assert len(vcs) == 1
+    assert field(vcs[0], "status") == "open"
+    vc_id = discrepancy_detector.discrepancy_id("value_conflict", K_CASE)
+    assert field(vcs[0], "discrepancy_id") == vc_id
+    assert [e for e in field(detection, "new_events")
+            if field(e, "discrepancy_id") == vc_id] == []
+
+
+def test_ac_disc2_007_without_reopened_resolution_stands():
+    detection = _detect(_build_ledger(with_reopened=False))
+
+    vcs = _discs(detection, "value_conflict", K_CASE)
+    assert len(vcs) == 1
+    assert field(vcs[0], "status") == "resolved"
+    assert field(_claim(detection, K_CASE), "current_value") == "rubber"

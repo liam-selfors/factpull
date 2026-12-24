@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:5be97bb2fafffdc12777ecf4dc76ba7f198ab678fd4c0dadbdf978cc9945662b
+# hotdocs-criterion: sha256:0ad2d3dd38d4571be248f5f174ace2621398734ba11a318139783dfefed6cf85
 import pytest
 
 import discrepancy_detector
@@ -41,11 +41,11 @@ CASES = [
 
 
 @pytest.mark.parametrize("text,expected", CASES)
-def test_canonical_case(text, expected):
+def test_canonical_each(text, expected):
     assert discrepancy_detector.canonical(text) == expected
 
 
-def test_canonical_all_in_order():
+def test_canonical_in_order():
     results = [discrepancy_detector.canonical(text) for text, _ in CASES]
     assert results == [expected for _, expected in CASES]
 

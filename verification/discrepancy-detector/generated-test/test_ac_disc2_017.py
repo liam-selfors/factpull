@@ -1,9 +1,8 @@
-# hotdocs-criterion: sha256:1ed8555e3850bde89eb2dfd8c797950917821fdd55cf333f3583375f12cebd91
+# hotdocs-criterion: sha256:ea5f35a0bf5ae312dfdf95f12418209a6d63b8cd59b9d1090a52ee61d956892e
 import dataclasses
 import hashlib
 import importlib.util
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -22,14 +21,38 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _find_gen():
-    try:
-        for p in Path(discrepancy_detector.__file__).resolve().parents:
-            if p.name == "gen":
-                return p
-    except Exception:
-        pass
-    return None
+EVENT_FIELDS = ("event_id", "at", "discrepancy_id", "action", "actor", "note", "value", "fingerprint")
+
+
+# --- local implementations of fact-ledger's documented key functions ---
+
+def _normalize(text):
+    if text is None:
+        return ""
+    return " ".join(str(text).casefold().split())
+
+
+def _claim_key(fact):
+    kind = fact["kind"]
+    if kind == "entity":
+        parts = ["entity", fact["entity_type"], _normalize(fact["entity_name"])]
+    elif kind == "attribute":
+        parts = ["attribute", fact["entity_type"], _normalize(fact["entity_name"]),
+                 _normalize(fact["attribute"])]
+    else:
+        parts = ["relationship", fact["entity_type"], _normalize(fact["entity_name"]),
+                 _normalize(fact["relation"]), fact["target_type"], _normalize(fact["target_name"])]
+    return "|".join(parts)
+
+
+def _run_id(source_id, content_hash, model, prompt_version, pass_no, output_digest):
+    text = "|".join([source_id, content_hash, model, prompt_version, str(pass_no), output_digest])
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def _observation_id(run_id, fact):
+    text = run_id + "|" + json.dumps(fact, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
 @dataclasses.dataclass(eq=True)
@@ -39,81 +62,58 @@ class _LocalLedger:
     events: list
 
 
-_LEDGER_CLS = []
-
-
-def _ledger_cls():
-    if _LEDGER_CLS:
-        return _LEDGER_CLS[0]
-    cls = None
-    candidates = []
-    for root in (Path(os.getcwd()), _find_gen().parent if _find_gen() is not None else None):
-        if root is None:
-            continue
-        base = root / "gen" / "fact-ledger"
-        candidates.append(base / "fact_ledger.py")
-        candidates.append(base / "fact_ledger" / "__init__.py")
-    for path in candidates:
-        try:
+def _find_fact_ledger():
+    try:
+        here = Path(discrepancy_detector.__file__).resolve()
+    except Exception:
+        return None
+    for p in here.parents:
+        if p.name == "gen":
+            base = p / "fact-ledger"
+            path = base / "fact_ledger.py"
             if not path.is_file():
-                continue
+                path = base / "fact_ledger" / "__init__.py"
+            if not path.is_file():
+                return None
             existing = sys.modules.get("fact_ledger")
-            if existing is not None and getattr(existing, "__file__", None) and \
-                    os.path.realpath(existing.__file__) == os.path.realpath(str(path)):
-                mod = existing
-            else:
-                mod = load_module(str(path), "fact_ledger")
-            cls = getattr(mod, "Ledger", None)
-            if cls is not None:
-                break
-        except Exception:
-            cls = None
-    if cls is None:
-        cls = _LocalLedger
-    _LEDGER_CLS.append(cls)
-    return cls
+            if existing is not None and getattr(existing, "__file__", None):
+                try:
+                    if Path(existing.__file__).resolve() == path.resolve():
+                        return existing
+                except OSError:
+                    pass
+            try:
+                return load_module(str(path), "fact_ledger")
+            except Exception:
+                return None
+    return None
 
 
-def _h16(text):
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+class Ctx:
+    def __init__(self, repo_root):
+        self.repo_root = repo_root
+        fl = _find_fact_ledger()
+        self.ledger_cls = getattr(fl, "Ledger", None) if fl is not None else None
+        if self.ledger_cls is None:
+            self.ledger_cls = _LocalLedger
+
+    def ledger(self, runs, observations, events):
+        return self.ledger_cls(runs=list(runs), observations=list(observations), events=list(events))
+
+    def detect(self, led, current, now, said):
+        return discrepancy_detector.detect(led, current, now=now, said=said, repo_root=self.repo_root)
 
 
-def normalize(text):
-    if text is None:
-        return ""
-    return " ".join(str(text).casefold().split())
-
-
-def claim_key(fact):
-    return "|".join([
-        "attribute",
-        fact["entity_type"],
-        normalize(fact["entity_name"]),
-        normalize(fact["attribute"]),
-    ])
-
-
-def run_id(source_id, content_hash, model, prompt_version, pass_no, output_digest):
-    return _h16("|".join([source_id, content_hash, model, prompt_version, str(pass_no), output_digest]))
-
-
-def observation_id(rid, fact):
-    return _h16(rid + "|" + json.dumps(fact, sort_keys=True, separators=(",", ":"), ensure_ascii=False))
-
-
-MODEL = "m"
-PROMPT = "p"
-
-
-def make_run(source_id, content_hash, started_at, digest):
-    rid = run_id(source_id, content_hash, MODEL, PROMPT, 1, digest)
+def make_run(source_id, content_hash, started_at):
+    digest = "digest-" + source_id
+    rid = _run_id(source_id, content_hash, "m", "p", 1, digest)
     return {
         "run_id": rid,
         "kind": "extract",
         "source_id": source_id,
         "content_hash": content_hash,
-        "model": MODEL,
-        "prompt_version": PROMPT,
+        "model": "m",
+        "prompt_version": "p",
         "pass_no": 1,
         "output_digest": digest,
         "started_at": started_at,
@@ -131,202 +131,150 @@ def make_fact(source_id, value):
         "target_type": None,
         "target_name": None,
         "relation": None,
-        "evidence": {
-            "source_id": source_id,
-            "location": None,
-            "quote": "q",
-            "confidence": 0.9,
-        },
+        "evidence": {"source_id": source_id, "location": None, "quote": "q", "confidence": 0.9},
     }
 
 
 def make_obs(run, message_id, value):
     fact = make_fact(run["source_id"], value)
     return {
-        "observation_id": observation_id(run["run_id"], fact),
+        "observation_id": _observation_id(run["run_id"], fact),
         "run_id": run["run_id"],
-        "claim_key": claim_key(fact),
+        "claim_key": _claim_key(fact),
         "fact": fact,
         "message_id": message_id,
     }
 
 
-EVENT_KEYS = ("event_id", "at", "discrepancy_id", "action", "actor", "note", "value", "fingerprint")
+def event_dict(ev):
+    return {name: field(ev, name) for name in EVENT_FIELDS}
 
 
-def to_event_dict(ev):
-    return {k: field(ev, k) for k in EVENT_KEYS}
+def test_ac_disc2_017(tmp_path):
+    ctx = Ctx(str(tmp_path))
 
+    r1 = make_run("a", "ha", "2026-12-20T10:00:00Z")
+    r2 = make_run("b", "hb", "2026-12-20T10:00:00Z")
+    r3 = make_run("c", "hc", "2026-12-21T09:00:00Z")
+    o1 = make_obs(r1, "a1", "1000")
+    o2 = make_obs(r2, "b1", "2000")
+    ck = o1["claim_key"]
+    vc_id = discrepancy_detector.discrepancy_id("value_conflict", ck)
 
-def make_ledger(runs, observations, events):
-    cls = _ledger_cls()
-    return cls(runs=list(runs), observations=list(observations), events=list(events))
-
-
-R1 = make_run("a", "ha", "2026-12-20T10:00:00Z", "da")
-R2 = make_run("b", "hb", "2026-12-20T10:00:00Z", "db")
-R3 = make_run("c", "hc", "2026-12-21T09:00:00Z", "dc")
-O1 = make_obs(R1, "a1", "1000")
-O2 = make_obs(R2, "b1", "2000")
-CLAIM = O1["claim_key"]
-
-CURRENT1 = {"a": "ha", "b": "hb"}
-CURRENT2 = {"a": "ha", "b": "hb", "c": "hc"}
-S1 = {
-    "a": {"a1": ["2024-03-04T10:00:00Z", "time"]},
-    "b": {"b1": ["2024-03-04T10:00:00Z", "time"]},
-}
-S2 = {
-    "a": {"a1": ["2024-03-04T10:00:00Z", "time"]},
-    "b": {"b1": ["2024-03-04T10:00:00Z", "time"]},
-    "c": {"c1": ["2024-05-01T10:00:00Z", "time"]},
-}
-
-
-def vc_id():
-    return discrepancy_detector.discrepancy_id("value_conflict", CLAIM)
-
-
-def detect(ledger, current, now, said):
-    gen = _find_gen()
-    if gen is not None:
-        return discrepancy_detector.detect(ledger, current, now=now, said=said, repo_root=str(gen.parent))
-    return discrepancy_detector.detect(ledger, current, now=now, said=said)
-
-
-def claim_of(det):
-    found = [c for c in field(det, "claims") if field(c, "claim_key") == CLAIM]
-    assert len(found) == 1, found
-    return found[0]
-
-
-def discs_of(det, kind):
-    return [
-        d for d in field(det, "discrepancies")
-        if field(d, "claim_key") == CLAIM and field(d, "kind") == kind
-    ]
-
-
-def events_for(det, action):
-    vid = vc_id()
-    return [
-        e for e in field(det, "new_events")
-        if field(e, "discrepancy_id") == vid and field(e, "action") == action
-    ]
-
-
-def resolved_ledger_events():
-    det = detect(make_ledger([R1, R2], [O1, O2], []), CURRENT1, "2026-12-20T11:00:00Z", S1)
-    opened = events_for(det, "opened")
-    assert len(opened) == 1
-    resolved = {
-        "event_id": "resolved-event-1",
-        "at": "2026-12-20T12:00:00Z",
-        "discrepancy_id": vc_id(),
-        "action": "resolved",
-        "actor": "person:reviewer",
-        "note": None,
-        "value": "1000",
-        "fingerprint": "1000|2000",
+    s1 = {
+        "a": {"a1": ["2024-03-04T10:00:00Z", "time"]},
+        "b": {"b1": ["2024-03-04T10:00:00Z", "time"]},
     }
-    return [to_event_dict(opened[0]), resolved]
+    s2 = {
+        "a": {"a1": ["2024-03-04T10:00:00Z", "time"]},
+        "b": {"b1": ["2024-03-04T10:00:00Z", "time"]},
+        "c": {"c1": ["2024-05-01T10:00:00Z", "time"]},
+    }
+    cur2 = {"a": "ha", "b": "hb"}
+    cur3 = {"a": "ha", "b": "hb", "c": "hc"}
 
+    def claim_of(det):
+        claims = [c for c in field(det, "claims") if field(c, "claim_key") == ck]
+        assert len(claims) == 1
+        return claims[0]
 
-def test_step1_value_conflict_opened():
-    det = detect(make_ledger([R1, R2], [O1, O2], []), CURRENT1, "2026-12-20T11:00:00Z", S1)
+    def discs_of(det, kind=None):
+        return [
+            d for d in field(det, "discrepancies")
+            if field(d, "claim_key") == ck and (kind is None or field(d, "kind") == kind)
+        ]
+
+    def events_for(det, did, action=None):
+        return [
+            e for e in field(det, "new_events")
+            if field(e, "discrepancy_id") == did and (action is None or field(e, "action") == action)
+        ]
+
+    def resolved_event(value, fingerprint, at, eid):
+        return {
+            "event_id": eid,
+            "at": at,
+            "discrepancy_id": vc_id,
+            "action": "resolved",
+            "actor": "person:reviewer",
+            "note": None,
+            "value": value,
+            "fingerprint": fingerprint,
+        }
+
+    # Step 1: open conflict.
+    det = ctx.detect(ctx.ledger([r1, r2], [o1, o2], []), cur2, "2026-12-20T11:00:00Z", s1)
     vcs = discs_of(det, "value_conflict")
     assert len(vcs) == 1
-    vc = vcs[0]
-    assert field(vc, "discrepancy_id") == vc_id()
-    assert field(vc, "status") == "open"
-    opened = events_for(det, "opened")
+    assert field(vcs[0], "status") == "open"
+    assert field(vcs[0], "discrepancy_id") == vc_id
+    assert list(field(vcs[0], "values")) == ["1000", "2000"]
+    opened = events_for(det, vc_id, "opened")
     assert len(opened) == 1
     assert field(opened[0], "fingerprint") == "1000|2000"
+    events = [
+        event_dict(opened[0]),
+        resolved_event("1000", "1000|2000", "2026-12-20T12:00:00Z", "res0000000000001"),
+    ]
 
-
-def test_step2_resolved():
-    events = resolved_ledger_events()
-    det = detect(make_ledger([R1, R2], [O1, O2], events), CURRENT1, "2026-12-20T13:00:00Z", S1)
+    # Step 2: resolved stands.
+    det = ctx.detect(ctx.ledger([r1, r2], [o1, o2], events), cur2, "2026-12-20T13:00:00Z", s1)
     vcs = discs_of(det, "value_conflict")
     assert len(vcs) == 1
     assert field(vcs[0], "status") == "resolved"
     assert field(claim_of(det), "current_value") == "1000"
     assert list(field(det, "new_events")) == []
 
-
-def _reopen_by_newer_statement():
-    events = resolved_ledger_events()
-    o3 = make_obs(R3, "c1", "2500")
-    det = detect(
-        make_ledger([R1, R2, R3], [O1, O2, o3], events), CURRENT2, "2026-12-21T10:00:00Z", S2
-    )
-    return events, o3, det
-
-
-def test_step3_reopened_by_newer_statement():
-    _, o3, det = _reopen_by_newer_statement()
+    # Step 3: newer statement reopens.
+    o3 = make_obs(r3, "c1", "2500")
+    led3 = ctx.ledger([r1, r2, r3], [o1, o2, o3], events)
+    det = ctx.detect(led3, cur3, "2026-12-21T10:00:00Z", s2)
     vcs = discs_of(det, "value_conflict")
     assert len(vcs) == 1
     vc = vcs[0]
     assert field(vc, "status") == "open"
-    reopened = events_for(det, "reopened")
+    reopened = events_for(det, vc_id, "reopened")
     assert len(reopened) == 1
-    assert field(reopened[0], "fingerprint") == "1000|2000|2500|after " + o3["observation_id"]
+    assert len(events_for(det, vc_id)) == 1
+    fp = "1000|2000|2500|after " + o3["observation_id"]
+    assert field(reopened[0], "fingerprint") == fp
     assert field(claim_of(det), "current_value") == "1000"
     assert field(vc, "suggested_check") == (
         "You resolved this to 1000 on 2026-12-20. A newer statement on 2024-05-01 says 2500."
     )
     assert discs_of(det, "superseded") == []
+    reopened_ev = event_dict(reopened[0])
 
-
-def test_step4_agreeing_newer_statement():
-    events = resolved_ledger_events()
-    o3 = make_obs(R3, "c1", "1000")
-    det = detect(
-        make_ledger([R1, R2, R3], [O1, O2, o3], events), CURRENT2, "2026-12-21T10:00:00Z", S2
-    )
-    open_vcs = [d for d in discs_of(det, "value_conflict") if field(d, "status") == "open"]
-    assert open_vcs == []
-    assert events_for(det, "reopened") == []
+    # Step 4: o3 agrees with resolution.
+    o3_same = make_obs(r3, "c1", "1000")
+    det = ctx.detect(ctx.ledger([r1, r2, r3], [o1, o2, o3_same], events), cur3, "2026-12-21T10:00:00Z", s2)
+    assert [d for d in discs_of(det, "value_conflict") if field(d, "status") == "open"] == []
+    assert [e for e in field(det, "new_events") if field(e, "action") == "reopened"] == []
     assert field(claim_of(det), "current_value") == "1000"
 
-
-def test_step5_undated_newer_run_reopens_by_values_only():
-    events = resolved_ledger_events()
-    o3 = make_obs(R3, "c1", "2500")
-    det = detect(
-        make_ledger([R1, R2, R3], [O1, O2, o3], events), CURRENT2, "2026-12-21T10:00:00Z", S1
-    )
-    reopened = events_for(det, "reopened")
-    assert len(reopened) == 1
-    assert field(reopened[0], "fingerprint") == "1000|2000|2500"
-    assert field(claim_of(det), "current_value") == "1000"
+    # Step 5: o3 undated.
+    det = ctx.detect(led3, cur3, "2026-12-21T10:00:00Z", s1)
     vcs = discs_of(det, "value_conflict")
     assert len(vcs) == 1
+    reopened_u = events_for(det, vc_id, "reopened")
+    assert len(reopened_u) == 1
+    assert field(reopened_u[0], "fingerprint") == "1000|2000|2500"
+    assert field(claim_of(det), "current_value") == "1000"
     check = field(vcs[0], "suggested_check")
     assert check.startswith("Values differ: 1000 / 2000 / 2500.")
     assert check.endswith("(c has no date)")
 
-
-def test_step6_second_resolution_to_newest_value():
-    events, o3, det = _reopen_by_newer_statement()
-    reopened = events_for(det, "reopened")
-    assert len(reopened) == 1
-    resolved2 = {
-        "event_id": "resolved-event-2",
-        "at": "2026-12-21T12:00:00Z",
-        "discrepancy_id": vc_id(),
-        "action": "resolved",
-        "actor": "person:reviewer",
-        "note": None,
-        "value": "2500",
-        "fingerprint": "1000|2000|2500|after " + o3["observation_id"],
-    }
-    events2 = list(events) + [to_event_dict(reopened[0]), resolved2]
-    det2 = detect(
-        make_ledger([R1, R2, R3], [O1, O2, o3], events2), CURRENT2, "2026-12-21T13:00:00Z", S2
-    )
-    assert discs_of(det2, "value_conflict") == []
-    assert events_for(det2, "opened") == []
-    assert events_for(det2, "reopened") == []
-    assert field(claim_of(det2), "current_value") == "2500"
+    # Step 6: second resolution to the newest value.
+    events6 = events + [
+        reopened_ev,
+        resolved_event("2500", fp, "2026-12-21T12:00:00Z", "res0000000000002"),
+    ]
+    det = ctx.detect(ctx.ledger([r1, r2, r3], [o1, o2, o3], events6), cur3, "2026-12-21T13:00:00Z", s2)
+    assert discs_of(det, "value_conflict") == []
+    claim_ids = {discrepancy_detector.discrepancy_id(k, ck) for k in discrepancy_detector.KINDS}
+    bad = [
+        e for e in field(det, "new_events")
+        if field(e, "discrepancy_id") in claim_ids and field(e, "action") in ("opened", "reopened")
+    ]
+    assert bad == []
+    assert field(claim_of(det), "current_value") == "2500"

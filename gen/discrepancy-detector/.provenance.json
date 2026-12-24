@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:a0dfbdf38116c5187d2daa4d1c3bb6fd91d657f1c90c42105c4398c7dc44a961",
+  "spec_bundle_hash": "sha256:5876642bba9b40234b9046922fdcf5695306826ae991f1f54d949677bd5e587a",
   "spec_bundle_parts": {
-    "spec": "sha256:948d9dbff9e9a2a2d346fba6c08bfa59f75ef51daf60bedaed1d715b9dc375c2",
+    "spec": "sha256:1bd06007c03582871699de206db7b3d35cc488209694abe2ad29174c2368c2a7",
     "dependency_code": "sha256:29323c4380b018c7a4dc7f8831f71a332be69c15dc9d690738e43cf2bf90c965"
   },
   "model_pin": "claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-24T08:18:46Z",
+  "generated_at": "2026-12-24T10:36:00Z",
   "verification_run_id": "discrepancy-detector-attempt-1",
   "verification_report": {
     "component_id": "comp-discrepancy-detector",
@@ -142,6 +142,12 @@
         "covers": "R-DISC2-006",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-DISC2-018",
+        "covers": "R-DISC2-006",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -154,35 +160,27 @@
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.902127659574468,
+    "mutation_score": 0.9420849420849421,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 235,
-    "mutation_killed": 212,
+    "mutation_mutants": 259,
+    "mutation_killed": 244,
     "mutation_survivors": [
-      "discrepancy_detector.py:106: mod is not None and os.path.realpath(getattr(mod, '__file__', None) or '') == path -> mod is not None or os.path.realpath(getattr(mod, '__file__', None) or '') == path",
-      "discrepancy_detector.py:161: not _same(a, b) and a[0] > b[0] -> not _same(a, b) or a[0] > b[0]",
-      "discrepancy_detector.py:198: False -> True",
-      "discrepancy_detector.py:54: True -> False",
-      "discrepancy_detector.py:63: True -> False",
-      "discrepancy_detector.py:106: mod is not None -> mod is None",
-      "discrepancy_detector.py:106: os.path.realpath(getattr(mod, '__file__', None) or '') == path -> os.path.realpath(getattr(mod, '__file__', None) or '') != path",
-      "discrepancy_detector.py:171: a.said is not None -> a.said is None",
-      "discrepancy_detector.py:179: i < j -> i >= j",
-      "discrepancy_detector.py:309: _g(ev, 'location') or {} -> _g(ev, 'location') and {}",
-      "discrepancy_detector.py:576: (data[a].kind == 'attribute') + (data[b].kind == 'attribute') -> (data[a].kind == 'attribute') - (data[b].kind == 'attribute')",
-      "discrepancy_detector.py:340: x.kind == 'relationship' and normalize(_g(x.fact, 'relation')) == 'supersedes' -> x.kind == 'relationship' or normalize(_g(x.fact, 'relation')) == 'supersedes'",
-      "discrepancy_detector.py:425: verdict == 'same' and _g(j, 'value') is not None -> verdict == 'same' or _g(j, 'value') is not None",
-      "discrepancy_detector.py:545: d.dropped and d.kind == 'entity' -> d.dropped or d.kind == 'entity'",
-      "discrepancy_detector.py:576: data[b].kind == 'attribute' -> data[b].kind != 'attribute'",
-      "discrepancy_detector.py:106: getattr(mod, '__file__', None) or '' -> getattr(mod, '__file__', None) and ''",
-      "discrepancy_detector.py:549: d.target in dropped_entities -> d.target not in dropped_entities",
-      "discrepancy_detector.py:398: x.said is not None -> x.said is None",
-      "discrepancy_detector.py:387: x.source == s and x.value == v -> x.source == s or x.value == v",
-      "discrepancy_detector.py:532: True -> False",
-      "discrepancy_detector.py:387: x.source == s -> x.source != s",
-      "discrepancy_detector.py:387: x.value == v -> x.value != v",
-      "discrepancy_detector.py:449: x.run_id == rid -> x.run_id != rid"
+      "discrepancy_detector.py:185: not _same(a, b) and a[0] > b[0] -> not _same(a, b) or a[0] > b[0]",
+      "discrepancy_detector.py:25: True -> False",
+      "discrepancy_detector.py:48: True -> False",
+      "discrepancy_detector.py:57: True -> False",
+      "discrepancy_detector.py:91: mod is not None -> mod is None",
+      "discrepancy_detector.py:91: os.path.realpath(mod.__file__) == path -> os.path.realpath(mod.__file__) != path",
+      "discrepancy_detector.py:195: c.when is not None -> c.when is None",
+      "discrepancy_detector.py:207: i < j -> i >= j",
+      "discrepancy_detector.py:337: x.kind == 'relationship' and _subject(act_by[x.ck][0].fact) == 'supersedes' -> x.kind == 'relationship' or _subject(act_by[x.ck][0].fact) == 'supersedes'",
+      "discrepancy_detector.py:407: tie_votes.get(s.value, 0) + s.votes -> tie_votes.get(s.value, 0) - s.votes",
+      "discrepancy_detector.py:581: tgt_of[ck] in dropped_entities -> tgt_of[ck] not in dropped_entities",
+      "discrepancy_detector.py:474: x.run_id == rid -> x.run_id != rid",
+      "discrepancy_detector.py:415: x.when is not None -> x.when is None",
+      "discrepancy_detector.py:443: votes.get(s.value, 0) + s.votes -> votes.get(s.value, 0) - s.votes",
+      "discrepancy_detector.py:565: True -> False"
     ],
     "assets": [
       {
@@ -279,7 +277,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 132
+        "line": 130
       }
     ],
     "digests": [
@@ -346,23 +344,24 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/discrepancy-detector/discrepancy_detector.py": "sha256:c912eed0fc14c1c23186efcd2c4ffde7d00fad3086208adff7ca011cfe6e8105",
-    "verification/discrepancy-detector/generated-test/test_ac_disc2_001.py": "sha256:45bff3a1326d20d1c71700222ae41fadaa6fa1b22078a8ffd696e011d3059f50",
-    "verification/discrepancy-detector/generated-test/test_ac_disc2_002.py": "sha256:1a1d622a9af904015573ca226b2e0d27a3d2e021153e66e93f3dde6a25132571",
-    "verification/discrepancy-detector/generated-test/test_ac_disc2_003.py": "sha256:3226da57613f22116c228b4c9dec127ef5b22e6eb7c98673691dd66cdffe4f75",
-    "verification/discrepancy-detector/generated-test/test_ac_disc2_004.py": "sha256:dd0bcdf78ebcc4b62f7e24c84bc44d0784735111968e9454596286971399157e",
-    "verification/discrepancy-detector/generated-test/test_ac_disc2_005.py": "sha256:fbcd146574c4110c86ef827cb164fc1eba6743635bb33ab28521daf55089559e",
-    "verification/discrepancy-detector/generated-test/test_ac_disc2_006.py": "sha256:b5ea238df9eb160d7db2e0c7b3a2250149e250ae784feac9fb966aaa1c120e38",
-    "verification/discrepancy-detector/generated-test/test_ac_disc2_007.py": "sha256:530fdfc5fec8831b343ad70f30b2ddf11964e3f07395ca81478783dc2fd0e73b",
-    "verification/discrepancy-detector/generated-test/test_ac_disc2_008.py": "sha256:2f792e6baebe245c448ee968d78448c739515f8c43df08f9b68a1062d1f9c5a5",
-    "verification/discrepancy-detector/generated-test/test_ac_disc2_009.py": "sha256:7e88fcba4bbfe2521e33de41d9213c9094059b60f4336529657ad427be2a30e7",
-    "verification/discrepancy-detector/generated-test/test_ac_disc2_010.py": "sha256:00f1034f11c81658f097921b202c39083f67ebf74d35a09cf4c9ee375f214eeb",
-    "verification/discrepancy-detector/generated-test/test_ac_disc2_011.py": "sha256:b35051b3f872f1aa3620e2805c3f672acec10594ecb00a95e7aeb4d2de72a7ea",
-    "verification/discrepancy-detector/generated-test/test_ac_disc2_012.py": "sha256:b08392947cfc917989393222bd794b9cee078f04657653fb5678ce257e39c0f4",
-    "verification/discrepancy-detector/generated-test/test_ac_disc2_013.py": "sha256:8a19f8b33da26a0a070598285739e3870062059ec15eda2e59a9cfb1ff784ad6",
-    "verification/discrepancy-detector/generated-test/test_ac_disc2_014.py": "sha256:b480ce8d946d7142868e00834ce4d1c7c6e252428ecd022b9441db3fc33f5896",
-    "verification/discrepancy-detector/generated-test/test_ac_disc2_015.py": "sha256:1ac0c6d3c74269468adbc2ceca05ec6d5eb8bfd589265e7f57ae0abac1259b18",
-    "verification/discrepancy-detector/generated-test/test_ac_disc2_016.py": "sha256:0c6b5716eb0e8969a9c712ca6a15b28d21c41dcf665bd3873e3bb07c3ddd2454",
-    "verification/discrepancy-detector/generated-test/test_ac_disc2_017.py": "sha256:9536fa7056933c6c944956b9d4fc406bf92f25fc48a7b4bc374c451bd98153ce"
+    "gen/discrepancy-detector/discrepancy_detector.py": "sha256:ac8e1931341da10c096137da37733850ac2f7e69312f3e1630e7c4fb99327d47",
+    "verification/discrepancy-detector/generated-test/test_ac_disc2_001.py": "sha256:7165e4b948976fbb4ba765341f856bb5eb1fac828d3f64ad3c4943d224cd1c79",
+    "verification/discrepancy-detector/generated-test/test_ac_disc2_002.py": "sha256:7a186cfaf953d8e9feb7a05c79a903684d4f8f386c650f78ca0d42abb6e10a5e",
+    "verification/discrepancy-detector/generated-test/test_ac_disc2_003.py": "sha256:c24cf3a84598b751b0a288665814a43e815285c66c6387c38d594b0729276afc",
+    "verification/discrepancy-detector/generated-test/test_ac_disc2_004.py": "sha256:052a1a4519f5c5044a0c80482d68c62cbfa788a762f98b76c9be7bc1aefa9d75",
+    "verification/discrepancy-detector/generated-test/test_ac_disc2_005.py": "sha256:a8818e12e2de2ea3d5a42034ec806b34ef15f347a09527accd13109870e9b971",
+    "verification/discrepancy-detector/generated-test/test_ac_disc2_006.py": "sha256:2f1d1d5d7395e5ceb25a97a87272cabfec30759f49612b2dfc0f4da5cdc84770",
+    "verification/discrepancy-detector/generated-test/test_ac_disc2_007.py": "sha256:d9308d01e8a7fe492784e975f8df364525cb288c4331980871ef622e396ccb6f",
+    "verification/discrepancy-detector/generated-test/test_ac_disc2_008.py": "sha256:a9789105c3a5a442be02f5fea3c4a223e01a7cdd983a335db5ade973a51e89ba",
+    "verification/discrepancy-detector/generated-test/test_ac_disc2_009.py": "sha256:df261da75e16302346e5fd7b93f3906ef4a08053247dae6632175644bdc2f979",
+    "verification/discrepancy-detector/generated-test/test_ac_disc2_010.py": "sha256:42d02fbad688f172627ceb828b7631354665f7c8d4c7d7602557a43961d9c2b7",
+    "verification/discrepancy-detector/generated-test/test_ac_disc2_011.py": "sha256:f030ed77516c7c85a185d2185f5b7ffa02325b889be4b1b175d3014b66741015",
+    "verification/discrepancy-detector/generated-test/test_ac_disc2_012.py": "sha256:cb0c339764bdf6f682a448ea37c8f28ac725e769afcf375d3e56d4aa1fbe8a9d",
+    "verification/discrepancy-detector/generated-test/test_ac_disc2_013.py": "sha256:acdaf4d2bd859d1eddda0d65a3083bc649f9b51c9fba3883bdf987473e898ec5",
+    "verification/discrepancy-detector/generated-test/test_ac_disc2_014.py": "sha256:16765553fb30cd79766229627b7811fcbe6f37b9d8c061fa0f2f7d0297b81593",
+    "verification/discrepancy-detector/generated-test/test_ac_disc2_015.py": "sha256:58ed29e2546362b7f5c6638163a64bd800f27f0a83d3a7640fdb340ff5a0354e",
+    "verification/discrepancy-detector/generated-test/test_ac_disc2_016.py": "sha256:636b705f3b52ef2e17ef273cac80bb3dc38b15559414d9d921d67e24c7cb6567",
+    "verification/discrepancy-detector/generated-test/test_ac_disc2_017.py": "sha256:1169dd997e76074781d714b71728690e2a8ade75c2bb8d796fc5c50a3ae10721",
+    "verification/discrepancy-detector/generated-test/test_ac_disc2_018.py": "sha256:b55a49615ed09fd86c21e428cdb6817add87ce6e402137bf8fefecc756f83bee"
   }
 }

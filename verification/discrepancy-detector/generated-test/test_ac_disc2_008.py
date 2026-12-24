@@ -1,6 +1,5 @@
-# hotdocs-criterion: sha256:3108192d9233d072b96fd0da6821d194376e598c9881dbb8560bdea6e50eb610
+# hotdocs-criterion: sha256:8e2b7e59201e664d169512ee0a67176669fd9daae500634d8ccdc5b31863c5c8
 import importlib.util
-import os
 import sys
 from pathlib import Path
 
@@ -24,16 +23,17 @@ def _tool_root():
     return gen.parent
 
 
-def _fact_ledger():
-    base = _tool_root() / "gen" / "fact-ledger"
+def _load_fact_ledger():
+    root = _tool_root()
+    base = root / "gen" / "fact-ledger"
     flat = base / "fact_ledger.py"
     path = flat if flat.is_file() else base / "fact_ledger" / "__init__.py"
     existing = sys.modules.get("fact_ledger")
     if existing is not None and getattr(existing, "__file__", None):
         try:
-            if os.path.realpath(existing.__file__) == os.path.realpath(str(path)):
+            if Path(existing.__file__).resolve() == path.resolve():
                 return existing
-        except Exception:
+        except OSError:
             pass
     return load_module(str(path), "fact_ledger")
 
@@ -42,11 +42,11 @@ def _evidence(quote="q", confidence=0.9):
     return {"source_id": "s", "location": None, "quote": quote, "confidence": confidence}
 
 
-def _entity(entity_type, entity_name, quote="q"):
+def _entity(entity_type, name, quote="q"):
     return {
         "kind": "entity",
         "entity_type": entity_type,
-        "entity_name": entity_name,
+        "entity_name": name,
         "attribute": None,
         "value": None,
         "value_type": None,
@@ -57,11 +57,11 @@ def _entity(entity_type, entity_name, quote="q"):
     }
 
 
-def _attribute(entity_type, entity_name, attribute, value, quote="q"):
+def _attribute(entity_type, name, attribute, value, quote="q"):
     return {
         "kind": "attribute",
         "entity_type": entity_type,
-        "entity_name": entity_name,
+        "entity_name": name,
         "attribute": attribute,
         "value": value,
         "value_type": "string",
@@ -72,8 +72,9 @@ def _attribute(entity_type, entity_name, attribute, value, quote="q"):
     }
 
 
-def test_ac_disc2_008_dropped_claim_after_new_version():
-    fl = _fact_ledger()
+def test_ac_disc2_008_dropped_claims_after_new_version():
+    fl = _load_fact_ledger()
+    root = _tool_root()
 
     run_specs = [
         ("p0", "h00", 1, "2026-12-09T08:00:00Z"),
@@ -83,20 +84,21 @@ def test_ac_disc2_008_dropped_claim_after_new_version():
         ("c2", "h1", 2, "2026-12-09T10:00:01Z"),
     ]
     runs = []
-    rid = {}
-    for name, content_hash, pass_no, started_at in run_specs:
-        r = fl.run_id("s", content_hash, "m", "p", pass_no, "digest-" + name)
-        rid[name] = r
+    run_ids = {}
+    for name, chash, pass_no, started in run_specs:
+        digest = "digest-" + name
+        rid = fl.run_id("s", chash, "m", "p", pass_no, digest)
+        run_ids[name] = rid
         runs.append({
-            "run_id": r,
+            "run_id": rid,
             "kind": "extract",
             "source_id": "s",
-            "content_hash": content_hash,
+            "content_hash": chash,
             "model": "m",
             "prompt_version": "p",
             "pass_no": pass_no,
-            "output_digest": "digest-" + name,
-            "started_at": started_at,
+            "output_digest": digest,
+            "started_at": started,
         })
 
     obs_specs = [
@@ -114,24 +116,23 @@ def test_ac_disc2_008_dropped_claim_after_new_version():
         ("k11", "c2", _attribute("decision", "Case", "material", "plastic")),
     ]
     observations = []
-    oid = {}
+    obs_ids = {}
     for name, run_name, fact in obs_specs:
-        r = rid[run_name]
-        o = fl.observation_id(r, fact)
-        oid[name] = o
+        rid = run_ids[run_name]
+        oid = fl.observation_id(rid, fact)
+        obs_ids[name] = oid
         observations.append({
-            "observation_id": o,
-            "run_id": r,
+            "observation_id": oid,
+            "run_id": rid,
             "claim_key": fl.claim_key(fact),
             "fact": fact,
             "message_id": None,
         })
 
     ledger = fl.Ledger(runs=runs, observations=observations, events=[])
-    current = {"s": "h1"}
 
     detection = discrepancy_detector.detect(
-        ledger, current, now="2026-12-09T11:00:00Z", repo_root=str(_tool_root())
+        ledger, {"s": "h1"}, now="2026-12-09T11:00:00Z", repo_root=str(root)
     )
 
     claims = field(detection, "claims")
@@ -142,31 +143,27 @@ def test_ac_disc2_008_dropped_claim_after_new_version():
         "attribute|risk|over budget|amount",
     ]
 
-    third = claims[2]
-    expected_third = {
-        "claim_key": "entity|risk|over budget",
-        "kind": "entity",
-        "entity_type": "risk",
-        "entity_name": "Over budget",
-        "subject": None,
-        "target_name": None,
-        "current_value": "true",
-        "support": 0,
-        "runs": 2,
-        "first_seen": "2026-12-09T09:00:00Z",
-        "last_seen": "2026-12-09T09:00:01Z",
-    }
-    for name, value in expected_third.items():
-        assert field(third, name) == value, name
-    if not isinstance(third, dict):
-        assert third == discrepancy_detector.Claim(**expected_third)
+    expected_third = discrepancy_detector.Claim(
+        claim_key="entity|risk|over budget",
+        kind="entity",
+        entity_type="risk",
+        entity_name="Over budget",
+        subject=None,
+        target_name=None,
+        current_value="true",
+        support=0,
+        runs=2,
+        first_seen="2026-12-09T09:00:00Z",
+        last_seen="2026-12-09T09:00:01Z",
+    )
+    assert claims[2] == expected_third
 
-    fourth = claims[3]
-    assert field(fourth, "current_value") == "0.3"
-    assert field(fourth, "support") == 0
+    assert field(claims[3], "current_value") == "0.3"
+    assert field(claims[3], "support") == 0
 
-    case_claim = claims[1]
-    assert field(case_claim, "current_value") == "plastic"
+    case = claims[1]
+    assert field(case, "entity_name") == "Case"
+    assert field(case, "current_value") == "plastic"
 
     discrepancies = field(detection, "discrepancies")
     assert [(field(d, "kind"), field(d, "claim_key")) for d in discrepancies] == [
@@ -176,7 +173,7 @@ def test_ac_disc2_008_dropped_claim_after_new_version():
 
     dropped = discrepancies[1]
     assert field(dropped, "values") == ["true"]
-    assert field(dropped, "observation_ids") == [oid["k1"], oid["k2"]]
+    assert field(dropped, "observation_ids") == [obs_ids["k1"], obs_ids["k2"]]
     assert field(dropped, "source_ids") == ["s"]
     assert field(dropped, "status") == "open"
     assert field(dropped, "suggested_check") == (

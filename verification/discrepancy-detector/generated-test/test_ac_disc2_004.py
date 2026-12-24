@@ -1,9 +1,5 @@
-# hotdocs-criterion: sha256:f44d9fce7d0dedd71df30b0c4ad519c0bc67c5e86d4829ee828317dae1f669cd
-"""AC-DISC2-004: detect falls back to the tool root for fact-ledger when
-repo_root has no gen directory."""
-
+# hotdocs-criterion: sha256:bfa283e18a9ef221cea2198444ff420020c32c76d103216b2333d3e56d3a3818
 import importlib.util
-import os
 import sys
 from pathlib import Path
 
@@ -29,7 +25,7 @@ def _tool_gen_dir():
     )
 
 
-def _load_tool_fact_ledger():
+def _load_real_fact_ledger():
     base = _tool_gen_dir() / "fact-ledger"
     flat = base / "fact_ledger.py"
     path = flat if flat.is_file() else base / "fact_ledger" / "__init__.py"
@@ -41,33 +37,26 @@ def _load_tool_fact_ledger():
     return load_module(str(path), "fact_ledger")
 
 
-def test_detect_loads_fact_ledger_from_tool_root_when_repo_root_has_no_gen(tmp_path):
-    r = tmp_path / "repo"
+def test_ac_disc2_004_fact_ledger_loaded_from_tool_root(tmp_path):
+    r = tmp_path / "r"
     r.mkdir()
-    assert list(r.iterdir()) == []
     assert not (r / "gen").exists()
+    assert list(r.iterdir()) == []
 
-    fact_ledger = _load_tool_fact_ledger()
-    empty_ledger_dir = tmp_path / "ledger"
-    ledger = fact_ledger.read(str(empty_ledger_dir))
-    assert list(field(ledger, "runs")) == []
-    assert list(field(ledger, "observations")) == []
-    assert list(field(ledger, "events")) == []
+    fact_ledger = _load_real_fact_ledger()
+    ledger = fact_ledger.read(str(tmp_path / "no-ledger-here"))
+    assert field(ledger, "runs") == []
+    assert field(ledger, "observations") == []
+    assert field(ledger, "events") == []
 
     result = discrepancy_detector.detect(
         ledger, {}, now="2026-12-09T11:00:00Z", repo_root=str(r)
     )
 
-    assert type(result).__name__ == "Detection"
     assert list(field(result, "claims")) == []
     assert list(field(result, "values")) == []
     assert list(field(result, "discrepancies")) == []
     assert list(field(result, "new_events")) == []
 
-    expected = discrepancy_detector.Detection(
-        claims=[], values=[], discrepancies=[], new_events=[]
-    )
-    assert result == expected
-
-    # The fallback must not create a gen directory under repo_root.
+    # repo_root stays untouched: no gen directory was created there.
     assert not (r / "gen").exists()

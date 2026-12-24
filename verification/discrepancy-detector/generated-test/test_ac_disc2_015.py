@@ -1,14 +1,10 @@
-# hotdocs-criterion: sha256:718ed19c9d9230d7e99ea566e82269e7381be08629a674a651f66786ad03e5fd
+# hotdocs-criterion: sha256:bc7c36358de0d8cca749376055a95b8e1e727791f398fdfce5aef935c0d0779c
 import importlib.util
+import os
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 import discrepancy_detector
-
-
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def load_module(path, module_name):
@@ -19,49 +15,39 @@ def load_module(path, module_name):
     return module
 
 
-def _gen_dir():
-    try:
-        here = Path(discrepancy_detector.__file__).resolve()
-    except Exception:
-        return None
-    return next((p for p in here.parents if p.name == "gen"), None)
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _fact_ledger():
-    try:
-        candidates = []
-        cwd_base = Path(".").resolve() / "gen" / "fact-ledger"
-        candidates.append(cwd_base)
-        gen = _gen_dir()
-        if gen is not None:
-            candidates.append(gen / "fact-ledger")
-        for base in candidates:
-            flat = base / "fact_ledger.py"
-            path = flat if flat.is_file() else base / "fact_ledger" / "__init__.py"
-            if not path.is_file():
-                continue
-            existing = sys.modules.get("fact_ledger")
-            if existing is not None and getattr(existing, "__file__", None):
-                try:
-                    if Path(existing.__file__).resolve() == path.resolve():
-                        return existing
-                except OSError:
-                    pass
-            return load_module(str(path), "fact_ledger")
-    except Exception:
-        return None
-    return None
+def _tool_root():
+    gen = next(
+        p for p in Path(discrepancy_detector.__file__).resolve().parents if p.name == "gen"
+    )
+    return gen.parent
 
 
-def _norm(t):
-    return "" if t is None else " ".join(str(t).casefold().split())
+def _repo_root():
+    cwd = Path(os.getcwd()).resolve()
+    if (cwd / "gen" / "fact-ledger").is_dir():
+        return cwd
+    return _tool_root()
 
 
-def claim_key(fact):
-    return "|".join(["attribute", fact["entity_type"], _norm(fact["entity_name"]), _norm(fact["attribute"])])
+def _fact_ledger(repo_root):
+    base = Path(repo_root) / "gen" / "fact-ledger"
+    if (base / "fact_ledger.py").is_file():
+        path = base / "fact_ledger.py"
+    else:
+        path = base / "fact_ledger" / "__init__.py"
+    existing = sys.modules.get("fact_ledger")
+    if existing is not None:
+        existing_file = getattr(existing, "__file__", None)
+        if existing_file and Path(existing_file).resolve() == path.resolve():
+            return existing
+    return load_module(str(path), "fact_ledger")
 
 
-def make_fact(value, start):
+def _fact(value, start):
     return {
         "kind": "attribute",
         "entity_type": "project",
@@ -81,9 +67,12 @@ def make_fact(value, start):
     }
 
 
-def make_ledger():
+def _build():
+    repo_root = _repo_root()
+    fl = _fact_ledger(repo_root)
+    rid = fl.run_id("box.mbox", "h1", "m", "p", 1, "d1")
     run = {
-        "run_id": "r1",
+        "run_id": rid,
         "kind": "extract",
         "source_id": "box.mbox",
         "content_hash": "h1",
@@ -93,62 +82,74 @@ def make_ledger():
         "output_digest": "d1",
         "started_at": "2026-12-20T10:00:00Z",
     }
-    f1 = make_fact("2000", 100)
-    f2 = make_fact("1000", 900)
-    observations = [
-        {"observation_id": "o1", "run_id": "r1", "claim_key": claim_key(f1), "fact": f1, "message_id": "a"},
-        {"observation_id": "o2", "run_id": "r1", "claim_key": claim_key(f2), "fact": f2, "message_id": "b"},
-    ]
-    fl = _fact_ledger()
-    if fl is not None and hasattr(fl, "Ledger"):
-        try:
-            return fl.Ledger(runs=[run], observations=observations, events=[])
-        except Exception:
-            pass
-    return SimpleNamespace(runs=[run], observations=observations, events=[])
+    f1 = _fact("2000", 100)
+    f2 = _fact("1000", 900)
+    ck = fl.claim_key(f1)
+    assert ck == fl.claim_key(f2)
+    o1 = {
+        "observation_id": fl.observation_id(rid, f1),
+        "run_id": rid,
+        "claim_key": ck,
+        "fact": f1,
+        "message_id": "a",
+    }
+    o2 = {
+        "observation_id": fl.observation_id(rid, f2),
+        "run_id": rid,
+        "claim_key": ck,
+        "fact": f2,
+        "message_id": "b",
+    }
+    ledger = fl.Ledger(runs=[run], observations=[o1, o2], events=[])
+    return ledger, ck, str(repo_root)
 
 
-KEY = claim_key(make_fact("2000", 100))
+def _claim(detection, ck):
+    matches = [c for c in field(detection, "claims") if field(c, "claim_key") == ck]
+    assert len(matches) == 1
+    return matches[0]
 
 
-def run_detect(said):
-    return discrepancy_detector.detect(
-        make_ledger(),
-        {"box.mbox": "h1"},
-        now="2026-12-20T11:00:00Z",
-        said=said,
+def test_said_time_order_beats_file_position():
+    ledger, ck, repo_root = _build()
+    said = {
+        "box.mbox": {
+            "a": ["2024-03-04T10:00:00Z", "time"],
+            "b": ["2024-01-15T09:00:00Z", "time"],
+        }
+    }
+    det = discrepancy_detector.detect(
+        ledger, {"box.mbox": "h1"}, now="2026-12-20T11:00:00Z", said=said, repo_root=repo_root
     )
-
-
-def get_claim(det):
-    claims = [c for c in field(det, "claims") if field(c, "claim_key") == KEY]
-    assert len(claims) == 1
-    return claims[0]
-
-
-def test_said_time_orders_before_position():
-    det = run_detect({"box.mbox": {
-        "a": ["2024-03-04T10:00:00Z", "time"],
-        "b": ["2024-01-15T09:00:00Z", "time"],
-    }})
-    assert field(get_claim(det), "current_value") == "2000"
-    found = [
-        d for d in field(det, "discrepancies")
-        if field(d, "claim_key") == KEY and field(d, "kind") == "superseded"
+    claim = _claim(det, ck)
+    assert field(claim, "current_value") == "2000"
+    sup = [
+        d
+        for d in field(det, "discrepancies")
+        if field(d, "claim_key") == ck and field(d, "kind") == "superseded"
     ]
-    assert len(found) == 1
-    assert field(found[0], "status") == "accepted"
-    assert list(field(found[0], "values")) == ["1000", "2000"]
+    assert len(sup) == 1
+    assert field(sup[0], "status") == "accepted"
+    assert list(field(sup[0], "values")) == ["1000", "2000"]
 
 
-def test_same_time_later_position_counts():
-    det = run_detect({"box.mbox": {
-        "a": ["2024-03-04T10:00:00Z", "time"],
-        "b": ["2024-03-04T10:00:00Z", "time"],
-    }})
-    assert field(get_claim(det), "current_value") == "1000"
+def test_same_said_time_later_position_counts():
+    ledger, ck, repo_root = _build()
+    said = {
+        "box.mbox": {
+            "a": ["2024-03-04T10:00:00Z", "time"],
+            "b": ["2024-03-04T10:00:00Z", "time"],
+        }
+    }
+    det = discrepancy_detector.detect(
+        ledger, {"box.mbox": "h1"}, now="2026-12-20T11:00:00Z", said=said, repo_root=repo_root
+    )
+    assert field(_claim(det, ck), "current_value") == "1000"
 
 
-def test_without_said_later_position_counts():
-    det = run_detect(None)
-    assert field(get_claim(det), "current_value") == "1000"
+def test_no_said_uses_position():
+    ledger, ck, repo_root = _build()
+    det = discrepancy_detector.detect(
+        ledger, {"box.mbox": "h1"}, now="2026-12-20T11:00:00Z", said=None, repo_root=repo_root
+    )
+    assert field(_claim(det, ck), "current_value") == "1000"
