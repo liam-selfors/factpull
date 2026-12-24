@@ -5,7 +5,7 @@ All notable changes to Factpull are listed here. Factpull follows
 alpha (`0.1.0aN`), any release may change commands, `factpull.toml` or
 the tables it builds.
 
-## Unreleased
+## 0.1.0a7 (2026-12-24)
 
 ### Added
 - A build that reads conversations ends with the model usage of its calls:
