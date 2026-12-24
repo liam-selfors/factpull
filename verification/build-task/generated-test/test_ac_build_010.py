@@ -1,4 +1,5 @@
-# hotdocs-criterion: sha256:700ef6577e04adaff2e2fa9bb7dea67b28ff703bcd2fdff9f5d61b660455022e
+# hotdocs-criterion: sha256:81eacea974b1e81143706fdc9d47dd92a4d6649f55d402a502c337ae272b82b0
+import json
 import os
 import stat
 import sys
@@ -8,96 +9,103 @@ import duckdb
 import build_task
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
+ORDERS_JSON = (
+    '{"data": [{"id": 7, "customer": "Acme", "items": '
+    '[{"sku": "A1"}, {"sku": "B2"}]}]}'
+)
+THREE_JSON = '{"title": "x", "tags": ["a", "b"]}'
 
 
-def _write_fake_dmt(tmp_path):
-    log_path = str(tmp_path / "dmt.log")
+def write_fake_dmt(tmp_path):
+    log = str(tmp_path / "dmt.log")
     template = str(tmp_path / "template.duckdb")
-    script = tmp_path / "fake_dmt"
-    src = (
+    script = (
         "#!" + sys.executable + "\n"
         "import os\n"
         "import shutil\n"
         "import sys\n"
-        "LOG = " + repr(log_path) + "\n"
-        "TEMPLATE = " + repr(template) + "\n"
         "arg = sys.argv[1] if len(sys.argv) > 1 else ''\n"
-        "with open(LOG, 'a', encoding='utf-8') as f:\n"
+        "with open(" + repr(log) + ", 'a', encoding='utf-8') as f:\n"
         "    f.write(arg + '\\n')\n"
-        "if arg == 'apply' and os.path.exists(TEMPLATE):\n"
+        "template = " + repr(template) + "\n"
+        "if arg == 'apply' and os.path.exists(template):\n"
         "    path = None\n"
         "    with open('profiles.yml', encoding='utf-8') as f:\n"
         "        for line in f:\n"
         "            s = line.strip()\n"
         "            if s.startswith('path:'):\n"
         "                path = s[len('path:'):].strip()\n"
-        "                if len(path) >= 2 and path[0] == path[-1] and path[0] in ('\\'', '\"'):\n"
+        "                if len(path) >= 2 and path[0] == path[-1] and path[0] in '\"\\'':\n"
         "                    path = path[1:-1]\n"
-        "                break\n"
         "    if path:\n"
-        "        shutil.copyfile(TEMPLATE, path)\n"
+        "        shutil.copyfile(template, path)\n"
         "if arg == 'test':\n"
         "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
         "sys.exit(0)\n"
     )
-    script.write_text(src, encoding="utf-8")
-    script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-    return str(script), log_path
+    dmt = tmp_path / "fake_dmt"
+    dmt.write_text(script, encoding="utf-8")
+    os.chmod(str(dmt), os.stat(str(dmt)).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return str(dmt), log
 
 
-def _make_workspace(tmp_path, monkeypatch, file_name, content, ddl):
-    ws = tmp_path / "ws"
-    (ws / "sources").mkdir(parents=True)
+def make_workspace(tmp_path, file_name, content):
+    w = tmp_path / "w"
+    (w / "sources").mkdir(parents=True)
+    (w / "sources" / file_name).write_text(content, encoding="utf-8")
     duckdb_path = str(tmp_path / "out.duckdb")
     toml = (
+        "[sources]\n"
+        "paths = [\"sources\"]\n"
+        "\n"
         "[model]\n"
         "provider = \"none\"\n"
         "\n"
         "[output]\n"
-        "duckdb_path = '" + duckdb_path + "'\n"
+        "duckdb_path = " + json.dumps(duckdb_path) + "\n"
     )
-    (ws / "factpull.toml").write_text(toml, encoding="utf-8")
-    (ws / "sources" / file_name).write_text(content, encoding="utf-8")
+    (w / "factpull.toml").write_text(toml, encoding="utf-8")
+    return str(w), duckdb_path
 
+
+def make_template(tmp_path, statements):
     con = duckdb.connect(str(tmp_path / "template.duckdb"))
     try:
-        for stmt in ddl:
-            con.execute(stmt)
+        for s in statements:
+            con.execute(s)
     finally:
         con.close()
 
-    dmt, log_path = _write_fake_dmt(tmp_path)
-    monkeypatch.setenv("FACTPULL_DMT", dmt)
-    return str(ws), duckdb_path, log_path
+
+def empty_repo_root(tmp_path):
+    r = tmp_path / "repo"
+    r.mkdir()
+    return str(r)
 
 
-def _unquote(value):
-    value = value.strip()
-    if len(value) >= 2 and value[0] == "'" and value[-1] == "'":
-        return value[1:-1].replace("''", "'")
-    if len(value) >= 2 and value[0] == '"' and value[-1] == '"':
-        return value[1:-1]
-    return value
-
-
-def _entity_blocks(text):
+def entity_blocks(text):
     blocks = {}
     current = None
+    lines = []
     for line in text.splitlines():
         if line.startswith("- name: "):
-            current = _unquote(line[len("- name: "):])
-            blocks[current] = []
+            if current is not None:
+                blocks[current] = "\n".join(lines)
+            current = line[len("- name: "):].strip().strip("'\"")
+            lines = [line]
         elif current is not None:
             if line and not line.startswith(" ") and not line.startswith("-"):
+                blocks[current] = "\n".join(lines)
                 current = None
-                continue
-            blocks[current].append(line)
+                lines = []
+            else:
+                lines.append(line)
+    if current is not None:
+        blocks[current] = "\n".join(lines)
     return blocks
 
 
-def _provenance(duckdb_path):
+def provenance_rows(duckdb_path):
     con = duckdb.connect(duckdb_path, read_only=True)
     try:
         return con.execute(
@@ -108,79 +116,72 @@ def _provenance(duckdb_path):
         con.close()
 
 
-def test_ac_build_010_tree_tables_load_table_ingest_rows_and_provenance(tmp_path, monkeypatch, capsys):
-    content = "{\"data\": [{\"id\": 7, \"customer\": \"Acme\", \"items\": [{\"sku\": \"A1\"}, {\"sku\": \"B2\"}]}]}"
-    w, duckdb_path, _log = _make_workspace(
-        tmp_path,
-        monkeypatch,
-        "orders.json",
-        content,
-        [
-            "CREATE TABLE main.orders (id INTEGER, customer VARCHAR)",
-            "CREATE TABLE main.orders_items (orders_items_id INTEGER, orders_id INTEGER, sku VARCHAR)",
-        ],
-    )
+def test_orders_tree_tables_rows_model_and_provenance(tmp_path, monkeypatch, capsys):
+    dmt, _log = write_fake_dmt(tmp_path)
+    monkeypatch.setenv("FACTPULL_DMT", dmt)
+    w, duckdb_path = make_workspace(tmp_path, "orders.json", ORDERS_JSON)
+    make_template(tmp_path, [
+        "CREATE TABLE main.orders (id INTEGER, customer VARCHAR)",
+        "CREATE TABLE main.orders_items (orders_items_id INTEGER, orders_id INTEGER, sku VARCHAR)",
+    ])
 
-    rc = build_task.main(["build", "--workspace", w])
+    rc = build_task.main(["build", "--workspace", w], repo_root=empty_repo_root(tmp_path))
     out = capsys.readouterr().out
 
     assert rc == 0
     assert out.splitlines()[0] == "Read 2 table(s) from 1 source(s); skipped 0 source(s) of other kinds"
 
-    model_text = (tmp_path / "ws" / "model" / "models" / "factpull.yml").read_text(encoding="utf-8")
-    blocks = _entity_blocks(model_text)
+    yml_path = os.path.join(w, "model", "models", "factpull.yml")
+    with open(yml_path, encoding="utf-8") as f:
+        text = f.read()
+    blocks = entity_blocks(text)
     assert "orders" in blocks
     assert "orders_items" in blocks
-    refs = []
-    for line in blocks["orders_items"]:
-        s = line.strip()
-        if s.startswith("references:"):
-            refs.append(_unquote(s[len("references:"):]))
-    assert "ref('orders')" in refs
+    items_block = blocks["orders_items"]
+    assert "foreign_keys:" in items_block
+    ref_lines = [ln for ln in items_block.splitlines() if ln.strip().startswith("references:")]
+    assert any(
+        ("ref('orders')" in ln) or ("ref(''orders'')" in ln) for ln in ref_lines
+    ), items_block
 
     con = duckdb.connect(duckdb_path, read_only=True)
     try:
-        orders = con.execute("SELECT id, customer FROM main.orders ORDER BY id").fetchall()
-        items = con.execute(
-            "SELECT orders_items_id, orders_id, sku FROM main.orders_items ORDER BY orders_items_id"
-        ).fetchall()
+        orders = con.execute("SELECT id, customer FROM main.orders").fetchall()
+        items = sorted(con.execute(
+            "SELECT orders_items_id, orders_id, sku FROM main.orders_items"
+        ).fetchall())
     finally:
         con.close()
     assert orders == [(7, "Acme")]
     assert items == [(1, 7, "A1"), (2, 7, "B2")]
 
-    prov = _provenance(duckdb_path)
+    rows = provenance_rows(duckdb_path)
     assert (
         "orders_items", "2", "sku", "sources/orders.json",
         "pointer /data/0/items/1/sku", "B2", 1.0,
-    ) in prov
+    ) in rows
 
 
-def test_ac_build_010_document_root_location_and_no_empty_pointer(tmp_path, monkeypatch, capsys):
-    content = "{\"title\": \"x\", \"tags\": [\"a\", \"b\"]}"
-    w, duckdb_path, _log = _make_workspace(
-        tmp_path,
-        monkeypatch,
-        "three.json",
-        content,
-        [
-            "CREATE TABLE main.three (three_id INTEGER, title VARCHAR)",
-            "CREATE TABLE main.three_tags (three_tags_id INTEGER, three_id INTEGER, value VARCHAR)",
-        ],
-    )
+def test_root_pointer_is_document_root(tmp_path, monkeypatch, capsys):
+    dmt, _log = write_fake_dmt(tmp_path)
+    monkeypatch.setenv("FACTPULL_DMT", dmt)
+    w, duckdb_path = make_workspace(tmp_path, "three.json", THREE_JSON)
+    make_template(tmp_path, [
+        "CREATE TABLE main.three (three_id INTEGER, title VARCHAR)",
+        "CREATE TABLE main.three_tags (three_tags_id INTEGER, three_id INTEGER, value VARCHAR)",
+    ])
 
-    rc = build_task.main(["build", "--workspace", w])
+    rc = build_task.main(["build", "--workspace", w], repo_root=empty_repo_root(tmp_path))
     capsys.readouterr()
 
     assert rc == 0
-
-    prov = _provenance(duckdb_path)
+    rows = provenance_rows(duckdb_path)
     assert any(
         r[0] == "three" and r[1] == "1" and r[2] == "three_id" and r[4] == "document root"
-        for r in prov
-    ), prov
+        for r in rows
+    ), rows
     assert any(
         r[0] == "three" and r[2] == "title" and r[4] == "pointer /title"
-        for r in prov
-    ), prov
-    assert not any(r[4] == "pointer " for r in prov), prov
+        for r in rows
+    ), rows
+    assert not any(r[4] == "pointer " for r in rows), rows

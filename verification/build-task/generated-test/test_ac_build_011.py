@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:5eff6fdd59f52cae042de054ec738cb33ab8528460800efb936dccb069e20894
+# hotdocs-criterion: sha256:ea2c261262d02624d62b5a979fe67169bcacc06e50607aee7ea0243d644f7dd1
 import json
 import os
 import stat
@@ -7,8 +7,7 @@ import sys
 import build_task
 
 
-def _write_fake_dmt(tmp_path, log_path):
-    template = str(tmp_path / "template.duckdb")
+def _write_fake_dmt(tmp_path, log_path, template_path):
     script = tmp_path / "fake_dmt.py"
     source = (
         "#!" + sys.executable + "\n"
@@ -16,22 +15,18 @@ def _write_fake_dmt(tmp_path, log_path):
         "import shutil\n"
         "import sys\n"
         "LOG = " + repr(str(log_path)) + "\n"
-        "TEMPLATE = " + repr(template) + "\n"
+        "TEMPLATE = " + repr(str(template_path)) + "\n"
         "arg = sys.argv[1] if len(sys.argv) > 1 else ''\n"
-        "with open(LOG, 'a', encoding='utf-8') as fh:\n"
-        "    fh.write(arg + '\\n')\n"
+        "with open(LOG, 'a', encoding='utf-8') as f:\n"
+        "    f.write(arg + '\\n')\n"
         "if arg == 'apply' and os.path.exists(TEMPLATE):\n"
         "    target = None\n"
         "    if os.path.exists('profiles.yml'):\n"
-        "        with open('profiles.yml', encoding='utf-8') as fh:\n"
-        "            for line in fh:\n"
+        "        with open('profiles.yml', encoding='utf-8') as pf:\n"
+        "            for line in pf:\n"
         "                s = line.strip()\n"
         "                if s.startswith('path:'):\n"
-        "                    v = s[len('path:'):].strip()\n"
-        "                    if len(v) >= 2 and v[0] == v[-1] and v[0] in ('\"', \"'\"):\n"
-        "                        v = v[1:-1]\n"
-        "                    target = v\n"
-        "                    break\n"
+        "                    target = s[len('path:'):].strip().strip('\\'\"')\n"
         "    if target:\n"
         "        shutil.copyfile(TEMPLATE, target)\n"
         "if arg == 'test':\n"
@@ -39,32 +34,42 @@ def _write_fake_dmt(tmp_path, log_path):
         "sys.exit(0)\n"
     )
     script.write_text(source, encoding="utf-8")
-    script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-    return str(script)
+    mode = os.stat(script).st_mode
+    os.chmod(script, mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return script
 
 
-def test_ac_build_011_invalid_json_returns_3_and_runs_no_dmt(tmp_path, monkeypatch, capsys):
-    w = tmp_path / "w"
-    sources = w / "sources"
+def test_ac_build_011_invalid_json_returns_3_before_dmt(tmp_path, monkeypatch, capsys):
+    workspace = tmp_path / "ws"
+    sources = workspace / "sources"
     sources.mkdir(parents=True)
-    duckdb_path = str(tmp_path / "out.duckdb")
-    toml_text = (
+    (sources / "t.csv").write_text("id\n1\n", encoding="utf-8")
+    (sources / "bad.json").write_text("{\"a\": }", encoding="utf-8")
+
+    duckdb_path = tmp_path / "factpull.duckdb"
+    toml = (
+        "[sources]\n"
+        "paths = [\"sources\"]\n"
+        "\n"
         "[model]\n"
         "provider = \"none\"\n"
         "\n"
         "[output]\n"
-        "duckdb_path = " + json.dumps(duckdb_path) + "\n"
+        "duckdb_path = " + json.dumps(duckdb_path.as_posix()) + "\n"
     )
-    (w / "factpull.toml").write_text(toml_text, encoding="utf-8")
-    (sources / "t.csv").write_text("id\n1\n", encoding="utf-8")
-    (sources / "bad.json").write_text("{\"a\": }", encoding="utf-8")
+    (workspace / "factpull.toml").write_text(toml, encoding="utf-8")
 
     log_path = tmp_path / "dmt.log"
-    fake = _write_fake_dmt(tmp_path, log_path)
-    monkeypatch.setenv("FACTPULL_DMT", fake)
-    monkeypatch.chdir(tmp_path)
+    template_path = tmp_path / "template.duckdb"
+    fake = _write_fake_dmt(tmp_path, log_path, template_path)
+    monkeypatch.setenv("FACTPULL_DMT", str(fake))
 
-    code = build_task.main(["build", "--workspace", str(w)], repo_root=str(tmp_path))
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+
+    code = build_task.main(
+        ["build", "--workspace", str(workspace)], repo_root=str(repo_root)
+    )
     captured = capsys.readouterr()
 
     assert code == 3

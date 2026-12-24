@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:d172f5d27d0cdbd8aa7f8d9144460ebd5f82f2554df5f95757b299cda282fc5e
+# hotdocs-criterion: sha256:465246eac63ba3ca0ab166b41c8142876a1bd4ed3451a9fa87039c0a9b70457d
 import json
 import os
 import stat
@@ -9,19 +9,25 @@ import duckdb
 import build_task
 
 
-def _write_fake_dmt(tmp_path, log_path, template_path):
+def write_fake_dmt(tmp_path):
+    log_path = str(tmp_path / "dmt.log")
+    template = str(tmp_path / "template.duckdb")
     script = tmp_path / "fake_dmt.py"
     src = (
         "#!" + sys.executable + "\n"
         "import os\n"
         "import shutil\n"
         "import sys\n"
-        "LOG = " + repr(str(log_path)) + "\n"
-        "TEMPLATE = " + repr(str(template_path)) + "\n"
-        "cmd = sys.argv[1] if len(sys.argv) > 1 else ''\n"
+        "LOG = " + repr(log_path) + "\n"
+        "TEMPLATE = " + repr(template) + "\n"
+        "arg = sys.argv[1] if len(sys.argv) > 1 else ''\n"
         "with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "    f.write(cmd + '\\n')\n"
-        "if cmd == 'apply' and os.path.exists(TEMPLATE):\n"
+        "    f.write(arg + '\\n')\n"
+        "if arg == 'plan':\n"
+        "    os.makedirs('target', exist_ok=True)\n"
+        "    with open(os.path.join('target', 'plan.json'), 'w', encoding='utf-8') as f:\n"
+        "        f.write('{\"steps\": []}')\n"
+        "if arg == 'apply' and os.path.exists(TEMPLATE):\n"
         "    path = None\n"
         "    with open('profiles.yml', encoding='utf-8') as f:\n"
         "        for line in f:\n"
@@ -30,32 +36,22 @@ def _write_fake_dmt(tmp_path, log_path, template_path):
         "                path = s[len('path:'):].strip()\n"
         "                if len(path) >= 2 and path[0] == path[-1] and path[0] in ('\"', \"'\"):\n"
         "                    path = path[1:-1]\n"
+        "                break\n"
         "    if path:\n"
         "        shutil.copyfile(TEMPLATE, path)\n"
-        "if cmd == 'test':\n"
+        "if arg == 'test':\n"
         "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
         "sys.exit(0)\n"
     )
     script.write_text(src, encoding="utf-8")
     script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-    return script
+    return str(script), log_path
 
 
-def _rows(db_path, sql):
-    con = duckdb.connect(str(db_path), read_only=True)
-    try:
-        return con.execute(sql).fetchall()
-    finally:
-        con.close()
-
-
-def test_ac_build_017(tmp_path, monkeypatch, capsys):
+def make_workspace(tmp_path):
     w = tmp_path / "w"
     (w / "sources").mkdir(parents=True)
-    csv_path = w / "sources" / "t.csv"
-    csv_path.write_bytes(b"id,x\n1,a\n")
-
-    db_path = str(tmp_path / "out.duckdb")
+    db = str(tmp_path / "out.duckdb")
     toml = (
         "[sources]\n"
         "paths = [\"sources\"]\n"
@@ -64,91 +60,97 @@ def test_ac_build_017(tmp_path, monkeypatch, capsys):
         "provider = \"none\"\n"
         "\n"
         "[output]\n"
-        "target = \"duckdb\"\n"
-        "duckdb_path = " + json.dumps(db_path) + "\n"
+        "duckdb_path = " + json.dumps(db) + "\n"
     )
     (w / "factpull.toml").write_text(toml, encoding="utf-8")
+    (w / "sources" / "t.csv").write_text("id,x\n1,a\n", encoding="utf-8")
+    return w, db
 
-    template = tmp_path / "template.duckdb"
-    con = duckdb.connect(str(template))
-    con.execute("CREATE TABLE main.t (id INTEGER, x VARCHAR)")
-    con.close()
 
-    log_path = tmp_path / "dmt.log"
-    fake = _write_fake_dmt(tmp_path, log_path, template)
-    monkeypatch.setenv("FACTPULL_DMT", str(fake))
+def make_template(tmp_path):
+    con = duckdb.connect(str(tmp_path / "template.duckdb"))
+    try:
+        con.execute("CREATE TABLE main.t (id INTEGER, x VARCHAR)")
+    finally:
+        con.close()
 
-    # First build
+
+def rows_of(db, sql):
+    con = duckdb.connect(db, read_only=True)
+    try:
+        return con.execute(sql).fetchall()
+    finally:
+        con.close()
+
+
+def test_ac_build_017(tmp_path, monkeypatch, capsys):
+    dmt, log_path = write_fake_dmt(tmp_path)
+    monkeypatch.setenv("FACTPULL_DMT", dmt)
+    w, db = make_workspace(tmp_path)
+    make_template(tmp_path)
+
     rc = build_task.main(["build", "--workspace", str(w)])
-    out1 = capsys.readouterr()
-    assert rc == 0, out1.err
+    capsys.readouterr()
+    assert rc == 0
+
+    con = duckdb.connect(db)
+    try:
+        con.execute("CREATE TABLE main.notes (n VARCHAR)")
+        con.execute("INSERT INTO main.notes VALUES ('mine')")
+        con.execute("CREATE VIEW main.t_view AS select * from main.t")
+        con.execute("CREATE SCHEMA scratch")
+        con.execute("CREATE TABLE scratch.dmt_x (n INTEGER)")
+    finally:
+        con.close()
 
     build_json = w / ".factpull" / "build.json"
-    first_build_json = build_json.read_bytes()
+    before = build_json.read_bytes()
 
-    # The test creates its own objects in the database
-    con = duckdb.connect(db_path)
-    con.execute("CREATE TABLE main.notes (n VARCHAR)")
-    con.execute("INSERT INTO main.notes VALUES ('mine')")
-    con.execute("CREATE VIEW main.t_view AS select * from main.t")
-    con.execute("CREATE SCHEMA scratch")
-    con.execute("CREATE TABLE scratch.dmt_x (n INTEGER)")
-    con.close()
+    (w / "sources" / "t.csv").write_text("id,x\n1,a\n2,b\n", encoding="utf-8")
 
-    csv_path.write_bytes(b"id,x\n1,a\n2,b\n")
-
-    # Second build: refused
     rc = build_task.main(["build", "--workspace", str(w)])
-    out2 = capsys.readouterr()
+    out, err = capsys.readouterr()
     assert rc == 3
-    assert out2.out == ""
+    assert out == ""
     expected_err = (
-        "factpull: " + db_path + " holds objects Factpull did not create: "
+        "factpull: " + db + " holds objects Factpull did not create: "
         "main.notes (table), main.t_view (view), scratch (schema), scratch.dmt_x (table)\n"
         "factpull: keep your own tables and views in a separate database file that attaches "
-        "this one read-only, ATTACH '" + db_path + "' AS factpull (READ_ONLY), "
-        "or run factpull build --replace to drop them\n"
+        "this one read-only, ATTACH '" + db + "' AS factpull (READ_ONLY), or run factpull "
+        "build --replace to drop them\n"
     )
-    assert out2.err == expected_err
+    assert err == expected_err
+    with open(log_path, encoding="utf-8") as f:
+        log = [line for line in f.read().splitlines() if line]
+    assert log == ["compile", "plan", "apply", "test"]
+    assert sorted(rows_of(db, "SELECT id, x FROM main.t")) == [(1, "a")]
+    assert rows_of(db, "SELECT n FROM main.notes") == [("mine",)]
+    assert not os.path.exists(db + ".next")
+    assert build_json.read_bytes() == before
 
-    log_lines = log_path.read_text(encoding="utf-8").splitlines()
-    assert log_lines == ["compile", "plan", "apply", "test"]
-
-    assert _rows(db_path, "SELECT id, x FROM main.t ORDER BY id") == [(1, "a")]
-    assert _rows(db_path, "SELECT n FROM main.notes") == [("mine",)]
-    assert not os.path.exists(db_path + ".next")
-    assert build_json.read_bytes() == first_build_json
-
-    # Third build: --replace
     rc = build_task.main(["build", "--replace", "--workspace", str(w)])
-    out3 = capsys.readouterr()
-    assert rc == 0, out3.err
-    lines3 = out3.out.splitlines()
-    assert lines3, out3.out
-    assert lines3[0] == (
+    out, err = capsys.readouterr()
+    assert rc == 0, err
+    assert out.splitlines()[0] == (
         "Replacing 4 object(s) Factpull did not create: main.notes (table), "
         "main.t_view (view), scratch (schema), scratch.dmt_x (table)"
     )
-    assert _rows(db_path, "SELECT id, x FROM main.t ORDER BY id") == [(1, "a"), (2, "b")]
-    assert _rows(
-        db_path,
-        "SELECT count(*) FROM duckdb_tables() WHERE database_name = current_database() "
-        "AND schema_name = 'main' AND table_name = 'notes'",
-    ) == [(0,)]
-    assert _rows(
-        db_path,
-        "SELECT count(*) FROM duckdb_views() WHERE database_name = current_database() "
-        "AND schema_name = 'main' AND view_name = 't_view'",
-    ) == [(0,)]
-    assert _rows(
-        db_path,
-        "SELECT count(*) FROM duckdb_schemas() WHERE database_name = current_database() "
-        "AND schema_name = 'scratch'",
-    ) == [(0,)]
+    assert sorted(rows_of(db, "SELECT id, x FROM main.t")) == [(1, "a"), (2, "b")]
+    assert rows_of(
+        db,
+        "SELECT table_name FROM duckdb_tables() WHERE schema_name = 'main' AND table_name = 'notes'",
+    ) == []
+    assert rows_of(
+        db,
+        "SELECT view_name FROM duckdb_views() WHERE schema_name = 'main' AND view_name = 't_view'",
+    ) == []
+    assert rows_of(
+        db,
+        "SELECT schema_name FROM duckdb_schemas() WHERE schema_name = 'scratch'",
+    ) == []
 
-    # Fourth build: nothing to replace
-    csv_path.write_bytes(b"id,x\n1,a\n2,b\n3,c\n")
+    (w / "sources" / "t.csv").write_text("id,x\n1,a\n2,b\n3,c\n", encoding="utf-8")
     rc = build_task.main(["build", "--workspace", str(w)])
-    out4 = capsys.readouterr()
-    assert rc == 0, out4.err
-    assert not any(line.startswith("Replacing") for line in out4.out.splitlines())
+    out, err = capsys.readouterr()
+    assert rc == 0, err
+    assert not any(line.startswith("Replacing") for line in out.splitlines())

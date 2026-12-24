@@ -1,9 +1,11 @@
-# hotdocs-criterion: sha256:663c5552275e3853c1cab86d6989f644d1715c05ec5db112500fdbdff51cc63b
-import json
+# hotdocs-criterion: sha256:17d074e31e93c2e46d0746b1f36c2cebf3a84c8a8b495c14bb5e3d8733c27355
 import os
 import shutil
 import stat
 import sys
+from pathlib import Path
+
+import duckdb
 
 import build_task
 
@@ -11,56 +13,64 @@ import build_task
 def _write_fake_dmt(tmp_path):
     log = tmp_path / "dmt.log"
     template = tmp_path / "template.duckdb"
-    failfile = tmp_path / "fail_on.txt"
+    fail = tmp_path / "fail_on.txt"
     script = tmp_path / "fake_dmt.py"
-    lines = [
-        "#!" + sys.executable,
-        "import os, sys, shutil",
-        "LOG = " + repr(str(log)),
-        "TEMPLATE = " + repr(str(template)),
-        "FAILFILE = " + repr(str(failfile)),
-        "args = sys.argv[1:]",
-        "first = args[0] if args else ''",
-        "with open(LOG, 'a') as f:",
-        "    f.write(first + '\\n')",
-        "if first == 'apply' and os.path.exists(TEMPLATE):",
-        "    path = None",
-        "    if os.path.exists('profiles.yml'):",
-        "        with open('profiles.yml', encoding='utf-8') as f:",
-        "            for line in f:",
-        "                s = line.strip()",
-        "                if s.startswith('path:'):",
-        "                    path = s[len('path:'):].strip().strip('\"').strip(\"'\")",
-        "    if path:",
-        "        shutil.copyfile(TEMPLATE, path)",
-        "fail = ''",
-        "if os.path.exists(FAILFILE):",
-        "    with open(FAILFILE, encoding='utf-8') as f:",
-        "        fail = f.read().strip()",
-        "if first == 'test':",
-        "    if fail == 'test':",
-        "        print('Tests: 0 passed, 1 failed, 0 errored')",
-        "        sys.exit(1)",
-        "    print('Tests: 1 passed, 0 failed, 0 errored')",
-        "    sys.exit(0)",
-        "if fail == first:",
-        "    sys.exit(1)",
-        "sys.exit(0)",
-    ]
-    script.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    src = (
+        "#!" + sys.executable + "\n"
+        "import os\n"
+        "import shutil\n"
+        "import sys\n"
+        "LOG = " + repr(str(log)) + "\n"
+        "TEMPLATE = " + repr(str(template)) + "\n"
+        "FAIL = " + repr(str(fail)) + "\n"
+        "arg = sys.argv[1] if len(sys.argv) > 1 else ''\n"
+        "with open(LOG, 'a') as f:\n"
+        "    f.write(arg + '\\n')\n"
+        "if arg == 'apply' and os.path.exists(TEMPLATE):\n"
+        "    path = None\n"
+        "    if os.path.exists('profiles.yml'):\n"
+        "        with open('profiles.yml', encoding='utf-8') as f:\n"
+        "            for line in f:\n"
+        "                s = line.strip()\n"
+        "                if s.startswith('path:'):\n"
+        "                    path = s[len('path:'):].strip()\n"
+        "                    if len(path) >= 2 and path[0] == path[-1] and path[0] in ('\"', \"'\"):\n"
+        "                        path = path[1:-1]\n"
+        "    if path:\n"
+        "        shutil.copyfile(TEMPLATE, path)\n"
+        "fail = ''\n"
+        "if os.path.exists(FAIL):\n"
+        "    with open(FAIL) as f:\n"
+        "        fail = f.read().strip()\n"
+        "if arg == 'test':\n"
+        "    if fail == 'test':\n"
+        "        print('Tests: 0 passed, 1 failed, 0 errored')\n"
+        "        sys.exit(1)\n"
+        "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
+        "    sys.exit(0)\n"
+        "if fail and arg == fail:\n"
+        "    print(arg + ' failed')\n"
+        "    sys.exit(1)\n"
+        "sys.exit(0)\n"
+    )
+    script.write_text(src, encoding="utf-8")
     script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-    return script, failfile, log
+    return script, fail
+
+
+def _make_template(tmp_path):
+    con = duckdb.connect(str(tmp_path / "template.duckdb"))
+    try:
+        con.execute("CREATE TABLE main.t (id INTEGER)")
+    finally:
+        con.close()
 
 
 def _setup(tmp_path, monkeypatch):
-    import duckdb
-
     w = tmp_path / "w"
     (w / "sources").mkdir(parents=True)
     (w / "sources" / "t.csv").write_text("id\n1\n", encoding="utf-8")
-    out = tmp_path / "out"
-    out.mkdir()
-    db_path = out / "factpull.duckdb"
+    db = w / "factpull.duckdb"
     toml = (
         "[sources]\n"
         "paths = [\"sources\"]\n"
@@ -70,18 +80,25 @@ def _setup(tmp_path, monkeypatch):
         "\n"
         "[output]\n"
         "target = \"duckdb\"\n"
-        "duckdb_path = " + json.dumps(str(db_path)) + "\n"
+        "duckdb_path = " + repr(str(db)).replace("'", "\"") + "\n"
+    )
+    # Use a TOML literal string to avoid escape issues with the path
+    toml = (
+        "[sources]\n"
+        "paths = [\"sources\"]\n"
+        "\n"
+        "[model]\n"
+        "provider = \"none\"\n"
+        "\n"
+        "[output]\n"
+        "target = \"duckdb\"\n"
+        "duckdb_path = '" + str(db) + "'\n"
     )
     (w / "factpull.toml").write_text(toml, encoding="utf-8")
-
-    template = tmp_path / "template.duckdb"
-    con = duckdb.connect(str(template))
-    con.execute("CREATE TABLE main.t (id INTEGER)")
-    con.close()
-
-    script, failfile, log = _write_fake_dmt(tmp_path)
-    monkeypatch.setenv("FACTPULL_DMT", str(script))
-    return w, out, db_path, failfile
+    _make_template(tmp_path)
+    script, fail = _write_fake_dmt(tmp_path)
+    monkeypatch.setenv(build_task.DMT_ENV, str(script))
+    return w, db, w / "model", fail
 
 
 def _next_files(folder):
@@ -91,49 +108,50 @@ def _next_files(folder):
     ]
 
 
-def test_ac_build_024_failure_leaves_previous_database_and_project(tmp_path, monkeypatch, capsys):
-    w, out, db_path, failfile = _setup(tmp_path, monkeypatch)
+def test_ac_build_024_failure_keeps_previous_database_and_project(tmp_path, monkeypatch, capsys):
+    w, db, project, fail = _setup(tmp_path, monkeypatch)
 
-    rc = build_task.main(["build", "--workspace", str(w)])
+    assert build_task.main(["build", "--workspace", str(w)]) == 0
+    assert db.is_file()
+    assert project.is_dir()
+
+    (project / "keep.txt").write_text("keep\n", encoding="utf-8")
+    db_bytes = db.read_bytes()
     capsys.readouterr()
-    assert rc == 0
-    assert db_path.is_file()
 
-    project_dir = w / "model"
-    assert project_dir.is_dir()
-    (project_dir / "keep.txt").write_text("keep me\n", encoding="utf-8")
-    before = db_path.read_bytes()
-
-    for cmd in ["compile", "plan", "apply", "test"]:
-        failfile.write_text(cmd, encoding="utf-8")
+    for cmd in ["compile", "plan", "apply"]:
+        fail.write_text(cmd, encoding="utf-8")
         rc = build_task.main(["build", "--workspace", str(w), "--force"])
-        captured = capsys.readouterr()
-        assert rc == 1, (cmd, captured.out, captured.err)
-        if cmd in ("compile", "plan", "apply"):
-            assert (project_dir / "keep.txt").is_file(), cmd
-            assert db_path.read_bytes() == before, cmd
-            assert _next_files(out) == [], (cmd, os.listdir(out))
-        else:
-            assert "Build finished with failing tests" in captured.out
-            assert [n for n in os.listdir(out) if n.endswith(".next")] == [], os.listdir(out)
+        capsys.readouterr()
+        assert rc == 1, cmd
+        assert (project / "keep.txt").is_file(), cmd
+        assert db.read_bytes() == db_bytes, cmd
+        assert _next_files(db.parent) == [], cmd
 
-
-def test_ac_build_024_failure_without_previous_project_leaves_none(tmp_path, monkeypatch, capsys):
-    w, out, db_path, failfile = _setup(tmp_path, monkeypatch)
-
-    rc = build_task.main(["build", "--workspace", str(w)])
-    capsys.readouterr()
-    assert rc == 0
-
-    project_dir = w / "model"
-    shutil.rmtree(project_dir)
-    os.remove(db_path)
-    wal = str(db_path) + ".wal"
-    if os.path.exists(wal):
-        os.remove(wal)
-
-    failfile.write_text("compile", encoding="utf-8")
+    fail.write_text("test", encoding="utf-8")
     rc = build_task.main(["build", "--workspace", str(w), "--force"])
-    captured = capsys.readouterr()
-    assert rc == 1, (captured.out, captured.err)
-    assert not project_dir.exists()
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert "Build finished with failing tests" in out
+    assert [n for n in os.listdir(db.parent) if n.endswith(".next")] == []
+    assert db.is_file()
+
+
+def test_ac_build_024_no_previous_project_stays_deleted(tmp_path, monkeypatch, capsys):
+    w, db, project, fail = _setup(tmp_path, monkeypatch)
+
+    assert build_task.main(["build", "--workspace", str(w)]) == 0
+    assert project.is_dir()
+
+    shutil.rmtree(project)
+    db.unlink()
+    wal = Path(str(db) + ".wal")
+    if wal.exists():
+        wal.unlink()
+    capsys.readouterr()
+
+    fail.write_text("compile", encoding="utf-8")
+    rc = build_task.main(["build", "--workspace", str(w), "--force"])
+    capsys.readouterr()
+    assert rc == 1
+    assert not project.exists()
