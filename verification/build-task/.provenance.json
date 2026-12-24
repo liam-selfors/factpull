@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:fa39a57bea1a0b79fb9d9a3cbbc3bce3811cd61bd61dea02015b441cf949091d",
+  "spec_bundle_hash": "sha256:4998d584c02ff9675f95c7dd1531c86df90b7df3fa7bd09405e002c9b0683d22",
   "spec_bundle_parts": {
-    "spec": "sha256:db01b4650cdf165f06248eefeb7772c3b64276d3da2fb35e6d1ba6c202f363dd",
-    "dependency_code": "sha256:640c8db53460fef51ce3919a82b0997db1054324fadd04497c20862aa6d71f70"
+    "spec": "sha256:c26aad975bd903df0b0e99aa5e48bfbad902ea00d9d68c11e2949ab9d07e8934",
+    "dependency_code": "sha256:529ba15936a403626967b607829f786466e3cbc35cc4ff66b4e3fa66eac581b1"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-24T09:23:42Z",
+  "generated_at": "2026-12-24T13:22:09Z",
   "verification_run_id": "build-task-attempt-1",
   "verification_report": {
     "component_id": "comp-build-task",
@@ -303,17 +303,17 @@
     "overall": "pass"
   },
   "license_scan": {
-    "component_id": "comp-build-task",
-    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
-    "evaluated": false,
-    "reason": "no-reference-corpus",
-    "similarity_score": null,
     "block_threshold": null,
     "blocked": false,
+    "cache_hit": true,
+    "component_id": "comp-build-task",
+    "evaluated": false,
+    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
     "matches": [],
-    "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "notified": false,
+    "reason": "no-reference-corpus",
+    "similarity_score": null
   },
   "secret_scan": {
     "scope": "full",
@@ -344,7 +344,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 130
+        "line": 137
       }
     ],
     "digests": [
