@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:f0bcbffbd2aae7cd9eab8acc39a4960a17bcf1adeb9dc1d97a582666af694cb4",
+  "spec_bundle_hash": "sha256:932379a8206e7f706f0f2d8ad790c3b20f764e1752dedf00c14265edff098842",
   "spec_bundle_parts": {
-    "spec": "sha256:f0bcbffbd2aae7cd9eab8acc39a4960a17bcf1adeb9dc1d97a582666af694cb4",
-    "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
+    "spec": "sha256:8a06cef0f1783af45b829e04fa779f4d24edc1a176a116a84709b70089aa3e5f",
+    "dependency_code": "sha256:724137db4a052dc26b7694e3c9e8603c5c61fed0de1fd385b5ab73d3c9c565f4"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T22:52:07Z",
+  "generated_at": "2026-12-24T03:50:56Z",
   "verification_run_id": "tree-reader-attempt-1",
   "verification_report": {
     "component_id": "comp-tree-reader",
@@ -79,15 +79,17 @@
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.8125,
+    "mutation_score": 0.8076923076923077,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 16,
-    "mutation_killed": 13,
+    "mutation_mutants": 26,
+    "mutation_killed": 21,
     "mutation_survivors": [
-      "tree_reader.py:91: True -> False",
-      "tree_reader.py:126: True -> False",
-      "tree_reader.py:100: i + 1 -> i - 1"
+      "tree_reader.py:110: True -> False",
+      "tree_reader.py:33: existing is not None -> existing is None",
+      "tree_reader.py:34: os.path.realpath(existing_file) == file_path -> os.path.realpath(existing_file) != file_path",
+      "tree_reader.py:143: True -> False",
+      "tree_reader.py:92: i + 1 -> i - 1"
     ],
     "assets": [
       {
@@ -251,11 +253,11 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/tree-reader/tree_reader.py": "sha256:5d18cd0f519437269988580377f572c255d297cd686b73033b1e5afac179944e",
-    "verification/tree-reader/generated-test/test_ac_tree_001.py": "sha256:05183af968d51924808a0774878064a17b1e6d68c41eddbd6ca708227dadf0c0",
-    "verification/tree-reader/generated-test/test_ac_tree_002.py": "sha256:b48ce597c00050e7a3305b036946c4269880b9e84390b99a54f0f22ba075229a",
-    "verification/tree-reader/generated-test/test_ac_tree_003.py": "sha256:d4089e6ed40a53b093af2613dcb8bf2ae3214a9dbeb07e8e9a954953c705dc61",
-    "verification/tree-reader/generated-test/test_ac_tree_004.py": "sha256:ab49bd02636822ac5bc7e07b4830aa1c41735e85dab79be90d09d89080463286",
-    "verification/tree-reader/generated-test/test_ac_tree_005.py": "sha256:373cb3463ad2ee490f70d84080389742e995c4643e30b192d5cd90cea9284c2a"
+    "gen/tree-reader/tree_reader.py": "sha256:0e1de92d0e8a9d3bb685bcc704f113b3db07fd237bbe22c453260a1838c5c2d2",
+    "verification/tree-reader/generated-test/test_ac_tree_001.py": "sha256:380b12cb8473341a1fd388dcd796a8788487a7a4af0b99462840c4932e5b73a0",
+    "verification/tree-reader/generated-test/test_ac_tree_002.py": "sha256:1373b6d9e75e92b31396d69e1343328b8b57c7e67880c6269c4a4882efc9b08f",
+    "verification/tree-reader/generated-test/test_ac_tree_003.py": "sha256:c7822543c7e9c80ba2807642871f1889dde2ec2518f7b780e09f3ede71455172",
+    "verification/tree-reader/generated-test/test_ac_tree_004.py": "sha256:09190fca6df6e7e3bdeeb24606c2f9cdfb53171d385d900945f657caf4c24900",
+    "verification/tree-reader/generated-test/test_ac_tree_005.py": "sha256:cf7e4848385b522365df0b1d414c4a100547f377edea5c35f6bc67b72fa61122"
   }
 }

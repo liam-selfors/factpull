@@ -1,39 +1,44 @@
-# hotdocs-criterion: sha256:b56df0da0ee5eb63460efb00dd5d139d315752a80d97982402a7c6ca445226ba
+# hotdocs-criterion: sha256:d584c209b2c175803380a789967be3938784058da48569c339f167ce46c2054a
 import pytest
 
 import tree_reader
 
 
-def write(tmp_path, name, text):
+def _write(tmp_path, name, content):
     path = tmp_path / name
-    path.write_bytes(text.encode("utf-8"))
+    path.write_text(content, encoding="utf-8")
     return str(path)
 
 
-def assert_raises_with(path, fragment):
+def test_yaml_extension_is_unsupported(tmp_path):
+    path = _write(tmp_path, "data.yaml", "a: 1")
     with pytest.raises(tree_reader.TreeReadError) as excinfo:
         tree_reader.read_tree(path)
-    assert isinstance(excinfo.value, Exception)
-    assert fragment in str(excinfo.value)
+    assert "unsupported" in str(excinfo.value)
 
 
-def test_unsupported_extension(tmp_path):
-    path = write(tmp_path, "data.yaml", "a: 1")
-    assert_raises_with(path, "unsupported")
+def test_internal_entity_expansion_is_rejected(tmp_path):
+    content = (
+        '<!DOCTYPE r [<!ENTITY a "aaaa"><!ENTITY b "&a;&a;">]><r>&b;</r>'
+    )
+    path = _write(tmp_path, "bomb.xml", content)
+    with pytest.raises(tree_reader.TreeReadError) as excinfo:
+        tree_reader.read_tree(path)
+    assert "entity" in str(excinfo.value)
 
 
-def test_internal_entity_declaration_rejected(tmp_path):
-    text = '<!DOCTYPE r [<!ENTITY a "aaaa"><!ENTITY b "&a;&a;">]><r>&b;</r>'
-    path = write(tmp_path, "bomb.xml", text)
-    assert_raises_with(path, "entity")
+def test_external_entity_is_rejected(tmp_path):
+    content = (
+        '<!DOCTYPE r [<!ENTITY x SYSTEM "file:///etc/passwd">]><r>&x;</r>'
+    )
+    path = _write(tmp_path, "ext.xml", content)
+    with pytest.raises(tree_reader.TreeReadError) as excinfo:
+        tree_reader.read_tree(path)
+    assert "entity" in str(excinfo.value)
 
 
-def test_external_entity_declaration_rejected(tmp_path):
-    text = '<!DOCTYPE r [<!ENTITY x SYSTEM "file:///etc/passwd">]><r>&x;</r>'
-    path = write(tmp_path, "ext.xml", text)
-    assert_raises_with(path, "entity")
-
-
-def test_malformed_xml(tmp_path):
-    path = write(tmp_path, "broken.xml", "<r><a></r>")
-    assert_raises_with(path, "invalid XML")
+def test_malformed_xml_is_invalid(tmp_path):
+    path = _write(tmp_path, "broken.xml", "<r><a></r>")
+    with pytest.raises(tree_reader.TreeReadError) as excinfo:
+        tree_reader.read_tree(path)
+    assert "invalid XML" in str(excinfo.value)
