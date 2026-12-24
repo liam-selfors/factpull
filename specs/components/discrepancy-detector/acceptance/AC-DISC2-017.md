@@ -48,4 +48,12 @@ When detect is called with now "2026-12-21T13:00:00Z" and said S2
 Then no discrepancy is a value_conflict for the claim (the newest value now agrees with the resolution, and nothing
   newer has come since it), new_events holds no "opened" or "reopened" event for it, and the claim's current_value is
   "2500"
+
+Given only o1 and o2 with said {"a": {"a1": ["2024-03-04T10:00:00Z", "time"]}, "b": {"b1": ["2024-05-01T10:00:00Z", "time"]}}
+  (a change over time, so no value_conflict is detected) and one event: "resolved" for
+  discrepancy_id("value_conflict", <the claim's key>) (actor "person:liam", value "1500", fingerprint None,
+  at "2026-12-20T12:00:00Z")
+When detect is called with now "2026-12-20T13:00:00Z"
+Then the claim's current_value is "1500" (the person's value stands though no conflict is detected now)
+And new_events holds no event for that discrepancy id
 ```

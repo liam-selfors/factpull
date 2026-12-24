@@ -105,9 +105,12 @@ observations' runs. The
 `current_value` is, in order:
 
 1. the `value` of the latest `resolved` event for the `value_conflict`
-   of that claim when that discrepancy's status (see "Status and audit
-   events") is `resolved`, or when it is `open` after a reopening by a
-   newer statement (see "Status and audit events");
+   of that claim (`discrepancy_id("value_conflict", claim_key)`) when
+   the last event of that id is `resolved`, whether or not a
+   `value_conflict` is detected for the claim now (a person's value
+   outlives a change of rule that no longer calls it a conflict), or
+   when that discrepancy is `open` after a reopening by a newer
+   statement (see "Status and audit events");
 2. otherwise, including after another reopening, when `judgments` holds
    the claim key with verdict `same` and a `value` that is not `None`,
    `canonical(normalize(value))`;
