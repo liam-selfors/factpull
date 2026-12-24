@@ -262,7 +262,8 @@ A test that creates the conversation tables itself maps logical types to
 DuckDB types as `string` → `VARCHAR`, `bigint` → `BIGINT`,
 `decimal(p,s)` → `DECIMAL(p,s)`, `timestamp_tz` → `TIMESTAMPTZ`.
 
-Tests make a workspace with a `factpull.toml` whose `[output]` sets
+Tests make a workspace with a `factpull.toml` whose `[sources]` sets
+`paths = ["sources"]` (a list) and whose `[output]` sets
 `duckdb_path` inside `tmp_path`, and a fake `dmt`: an executable script in
 `tmp_path`, named by `FACTPULL_DMT`, that appends its first argument to a
 log file and exits 0, printing `Tests: 1 passed, 0 failed, 0 errored` for
