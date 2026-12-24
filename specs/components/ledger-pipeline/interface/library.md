@@ -37,7 +37,9 @@ third element, when it has one, replaced by the `party_id` of the
 party in `party.parties` that has a `participant` member whose
 `member_ref` equals it, else `None`. So the same person writing from
 two addresses that party resolution joins is one speaker, and a
-document's or recording's own participant is none.
+document's or recording's own participant is none. Every `detect`
+call is also given `names=<{party_id: name} for each party in
+party.parties>`, so checks name people as party resolution does.
 `participants`, `entities` and `tables` are passed to `party-resolver`
 and `cross-checker` in the forms they state.
 
@@ -78,7 +80,7 @@ ensure_ascii=False)`.
    reserved=<reserved followed by ledger-modeler's FIXED>)` (passing
    `call` only when given); then `detection = discrepancy-detector
    detect(matched, current, now=now, contradictions=pairs,
-   judgments=judgments, said=<said by party>)`. The ledger files keep the
+   judgments=judgments, said=<said by party>, names=<names>)`. The ledger files keep the
    observations as recorded; matching is redone on every build.
 4a. `findings = cross-checker find_cross_source(detection.claims, tables,
    party.parties, model=match_model, cache_dir=cache_dir,
@@ -88,7 +90,7 @@ ensure_ascii=False)`.
    `call` only when given). When `findings` is not empty, `detection`
    is replaced by `detect(matched, current, now=now,
    contradictions=pairs, cross_source=findings, judgments=judgments,
-   said=<said by party>)`.
+   said=<said by party>, names=<names>)`.
 5. `append(ledger_dir, [], [], detection.new_events)`; the ledger used
    from here on is `matched` with `detection.new_events` added to the
    end of its events.

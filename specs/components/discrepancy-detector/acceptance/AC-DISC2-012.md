@@ -19,11 +19,11 @@ Given a Ledger (fact-ledger) with one run per source, all pass 1, model "m", pro
 When detect(ledger, current, now="2026-12-20T11:00:00Z") is called
 Then no discrepancy has kind value_conflict
 And the claim of "Budget" has current_value "$5mm" and gives a ("superseded", "accepted") discrepancy with values
-  ["$4mm", "$5mm"] and suggested_check "amount changed to $5mm; earlier $4mm. Confirm the earlier value no longer holds."
+  ["$4mm", "$5mm"] and suggested_check "amount was given as $5mm, after $4mm. Confirm the earlier value no longer holds."
 And the claim "Raptor approval" has current_value "2000-05" and its only ClaimValue has value "2000-05" and observations 2
 And claim "K" has current_value "regular chip" and gives a ("superseded", "accepted") discrepancy with values
   ["advanced chip", "regular chip"] and suggested_check
-  "chip changed to regular chip; earlier advanced chip. Confirm the earlier value no longer holds."
+  "chip was given as regular chip, after advanced chip. Confirm the earlier value no longer holds."
 And the relationship claim of "Regular chip" gives a ("superseded", "accepted") discrepancy
 
 Given the same ledger without o6

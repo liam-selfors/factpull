@@ -36,6 +36,14 @@ the tables it builds.
   upgrade although no source changed**: a rebuild shows the newest value
   where it used to show the first one. Without a ledger, a cell shows the
   value said last.
+- `factpull resolve ID --value V` on a `superseded` or `low_support` item
+  now sets the value, as it already did on a `value_conflict`; before, it
+  was recorded and then ignored. On items where a value can't apply
+  (`unstable`, `dropped`, `contradiction`, `cross_source`, or anything
+  about an entity or a relationship) it now refuses and says what to use
+  instead.
+- A change is now described as what was said: "Ann gave 2000 on
+  2026-03-02, after 1000 on 2026-01-05", instead of "cost changed to 2000".
 - `factpull history`, and the decisions and action items in `factpull
   report`, now include things the model described only by their details
   (a project's cost, say) without naming them on their own. When nothing

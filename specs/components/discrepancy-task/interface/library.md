@@ -52,6 +52,17 @@ code given:
   build with conversation or document sources first`, 1;
 - `resolve` with an `ID` that is not a `discrepancy_id` of the
   `discrepancy` table: `no discrepancy <ID>`, 1;
+- `resolve --value` on a discrepancy where a value has no effect: its
+  row's `kind` is none of `value_conflict`, `superseded` and
+  `low_support` (`discrepancy-detector`'s `VALUE_KINDS`), or
+  its claim (the `claim` table's row with its `claim_key`) is not of
+  kind `attribute` (or has no row): `--value has no effect on this <kind>
+  discrepancy; use --accept to confirm it or --reopen to reopen it`
+  followed, when the claim is an attribute claim that has another
+  discrepancy row of one of those kinds, by `, or set the value on
+  <that row's discrepancy_id> (<its kind>)` (the first such row in
+  the table's order), 3. So `--value` never records a value that no
+  build would apply. `--accept` and `--reopen` apply to every kind.
 - a `duckdb` error or a `LedgerError`: `str()` of it with each run of
   whitespace holding a newline replaced by one space, stripped, 1.
 

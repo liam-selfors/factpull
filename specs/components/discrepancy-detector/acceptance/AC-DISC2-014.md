@@ -15,7 +15,8 @@ When detect(ledger, current, now="2026-12-20T11:00:00Z",
 Then the claim's current_value is "2000"
 And no discrepancy has kind value_conflict
 And the claim gives a ("superseded", "accepted") discrepancy with values ["1000", "2000"] and suggested_check
-  "cost changed to 2000 on 2024-03-04; earlier 1000 on 2024-01-15. Confirm the earlier value no longer holds."
+  "pA gave 2000 on 2024-03-04, after 1000 on 2024-01-15. Confirm the earlier value no longer holds." (no names given,
+  so the speaker labels itself)
 
 When detect is called on the same ledger with said None
 Then the claim's current_value is "1000" (no dates: the runs tie and "1000" is the smaller)

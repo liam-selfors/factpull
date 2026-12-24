@@ -6,7 +6,9 @@ One module file, `discrepancy_detector.py`.
 
 ```
 detect(ledger, current: dict[str, str], *, now: str, contradictions: list = (), cross_source: list = (),
-       judgments: dict | None = None, said: dict | None = None, repo_root: str = ".") -> Detection
+       judgments: dict | None = None, said: dict | None = None, names: dict | None = None,
+       repo_root: str = ".") -> Detection
+VALUE_KINDS = ("value_conflict", "superseded", "low_support")
 discrepancy_id(kind: str, claim_key: str) -> str
 canonical(text: str) -> str
 MONTHS: dict[str, int]
@@ -63,7 +65,10 @@ message_id>]` when both keys are present, else it has none (it is
 *undated*). Its *speaker* is that entry's third element when it has
 one that is a non-empty string, else it has none. Speakers are
 compared as strings; a caller that knows two names are one person
-passes one string for both. A said time is
+passes one string for both. `names` (`None` counts as `{}`) maps a
+speaker to the name to show for it; a speaker's *label* is
+`names[speaker]` when present, else the speaker itself, and an
+observation with no speaker is labelled by its source id. A said time is
 *impossible* when its time is later than `now` plus one day, or earlier
 than `1990-01-01T00:00:00Z`; an impossible said time counts as none,
 and the observation is also *impossibly dated*.
@@ -109,13 +114,17 @@ not, in order of first observation, counting observations, with
 observations' runs. The
 `current_value` is, in order:
 
-1. the `value` of the latest `resolved` event for the `value_conflict`
-   of that claim (`discrepancy_id("value_conflict", claim_key)`) when
-   the last event of that id is `resolved`, whether or not a
-   `value_conflict` is detected for the claim now (a person's value
-   outlives a change of rule that no longer calls it a conflict), or
-   when that discrepancy is `open` after a reopening by a newer
-   statement (see "Status and audit events");
+1. for an attribute claim, the `value` of its *resolution*: the
+   latest `resolved` event, in ledger order, with a `value` that is not
+   `None`, among the events of the ids `discrepancy_id(kind,
+   claim_key)` for each `kind` in `VALUE_KINDS` whose last event is
+   `resolved`, or that is the claim's `value_conflict` while it is
+   detected because it is reopened by a newer statement (see "Status
+   and audit events"; its first event may then be `opened`, when the
+   resolution was made on another item). It holds whether or not that kind is detected for the claim
+   now (a person's value outlives a change of rule that no longer calls
+   it a conflict), and a value resolved on any of these items counts, so
+   when several carry one, the latest wins;
 2. otherwise, including after another reopening, when `judgments` holds
    the claim key with verdict `same` and a `value` that is not `None`,
    `canonical(normalize(value))`;
@@ -305,17 +314,21 @@ first active observation's quote and `<s>` its source id:
   the smallest source id), from the latest to the earliest (ties: the
   smallest value first), joined by ` and `. When the claim is reopened
   by a newer statement it is
-  instead `You resolved this to <resolved value> on <date of the
-  resolved event's at>. A newer statement on <its said time's date>
+  instead `You resolved this to <the resolution's value> on <date of
+  the resolution's at>. A newer statement on <its said time's date>
   says <its value>.`, with the latest such statement (ties: the one
   later in the ledger).
 - `superseded`: for a relationship, `"<entity_name>" replaces "<target_name>". Confirm the earlier decision no longer holds.`;
-  for an attribute, `<subject> changed to <current_value>; earlier <the other values joined by " / ">. Confirm the earlier value no longer holds.`;
-  when the claim has at least two dated source values that differ, it
-  is instead `<subject> changed to <current_value> on <date>; earlier <value> on <date>, ...`, listing
-  the other dated source values from the latest to the earliest (ties:
-  smallest value first), each with its time's date, joined by `, `,
-  then `. Confirm the earlier value no longer holds.`
+  for an attribute, `<subject> was given as <current_value>, after <the other values joined by " / ">. Confirm the earlier value no longer holds.`;
+  when the claim's dated, not marked past active observations whose
+  subject entity claim key is not retired give at least two distinct
+  values, it is instead `<label> gave <value> on <date>, after <value>
+  on <date>, .... Confirm the earlier value no longer holds.`: first
+  the newest value, then the other values of those observations from
+  the latest to the earliest (ties: smallest value first), each with
+  the said time's date of its observation said last, the others joined
+  by `, `; `<label>` is the label of the newest value's observation said
+  last. So the check says what was said, not that the thing changed.
 - `low_support`: `One weak sighting (confidence <c>). Confirm "<q>" in <s>.`, with `<c>` the observation's confidence written with `str` (`0.6`).
 - `dropped`: `Seen in every pass of the previous version of <s> but in none of the current one. Check whether "<q>" was removed or missed.`
 - `contradiction`: `These claims disagree: <first's label> / <second's label>. Check which one holds now.`
@@ -334,18 +347,19 @@ detected discrepancy:
   event; status `open`. Otherwise the status is that action.
 - otherwise: status `open`, no new event.
 
-A resolved `value_conflict` is *reopened by a newer statement* when
-the claim has an active observation whose run's `started_at` is later
-than the `at` of the latest `resolved` event, whose said time is later
+An attribute claim's `value_conflict` is *reopened by a newer
+statement* when the claim has a resolution (see "Claims and values"),
+whichever item it was resolved on, and an active observation whose
+run's `started_at` is later than the resolution's `at`, whose said time is later
 than the said time of every dated observation of the claim whose
 run's `started_at` is not later than that `at` (any said time counts
 when none of them is dated; an undated observation never reopens), and
-whose value differs from that event's `value`. It is then detected,
+whose value differs from the resolution's `value`. It is then detected,
 with the fingerprint `"|".join(values) + "|after " + <that
 observation's observation_id>` (the latest such observation, ties: the
 one later in the ledger), so it differs from the resolved one and gets
 a `reopened` event as above; while its status is `open` the claim's
-`current_value` stays the resolved value.
+`current_value` stays the resolution's value.
 
 `opened_at` is the `at` of its latest `opened` or `reopened` event (a
 new one included). A discrepancy id whose last event is `opened` or

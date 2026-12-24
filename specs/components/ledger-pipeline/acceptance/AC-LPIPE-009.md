@@ -18,6 +18,7 @@ When record_and_detect(those extractions, {"march.eml": "h1", "january.eml": "h2
     "january.eml": {"j1": ["2024-01-15T09:00:00Z", "time", "ann@b.org"]}}) is called
 Then the claim batch's row for "attribute|project|alpha|cost" has current_value "2000"
 And it returns open 0 and accepted 1 (Ann's two addresses are one party, so one speaker changed the value)
+And the discrepancy batch's superseded row has suggested_check starting "Ann Lee gave 2000 on 2024-03-04, after 1000 on 2024-01-15"
 
 When the same call is made on a new empty ledger directory with "j1"'s speaker "bo@a.org"
 Then that row's current_value is "2000" and it returns open 1 with open_by_kind {"value_conflict": 1}
