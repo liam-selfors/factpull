@@ -44,5 +44,7 @@ And it ends "(c has no date)"
 Given the reopened ledger above with that "reopened" event added and a second "resolved" event (value "2500",
   fingerprint "1000|2000|2500|after " + o3's observation_id, at "2026-12-21T12:00:00Z")
 When detect is called with now "2026-12-21T13:00:00Z" and said S2
-Then the value_conflict has status "resolved" and the claim's current_value is "2500"
+Then no discrepancy is a value_conflict for the claim (the newest value now agrees with the resolution, and nothing
+  newer has come since it), new_events holds no "opened" or "reopened" event for it, and the claim's current_value is
+  "2500"
 ```
