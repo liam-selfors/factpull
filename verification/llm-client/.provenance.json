@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:7590d294423b625acdb39d64705b1975b283d8aa48559fd15e8e692913654d93",
+  "spec_bundle_hash": "sha256:ddb18eead3ffbfaab84fcbf9b3677f9ceed6822d7a6a574cc5bcb4cf131887ae",
   "spec_bundle_parts": {
-    "spec": "sha256:7590d294423b625acdb39d64705b1975b283d8aa48559fd15e8e692913654d93",
+    "spec": "sha256:ddb18eead3ffbfaab84fcbf9b3677f9ceed6822d7a6a574cc5bcb4cf131887ae",
     "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
   },
   "model_pin": "claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T23:51:02Z",
+  "generated_at": "2026-12-24T04:24:48Z",
   "verification_run_id": "llm-client-attempt-1",
   "verification_report": {
     "component_id": "comp-llm-client",
@@ -70,6 +70,12 @@
         "covers": "R-LLM-004",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-LLM-006",
+        "covers": "R-LLM-001",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -88,8 +94,8 @@
     "mutation_survivors": [
       "llm_client.py:48: True -> False",
       "llm_client.py:49: False -> True",
-      "llm_client.py:98: True -> False",
-      "llm_client.py:179: False -> True"
+      "llm_client.py:108: True -> False",
+      "llm_client.py:185: False -> True"
     ],
     "assets": [
       {
@@ -253,11 +259,12 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/llm-client/llm_client.py": "sha256:f5cc10ba189d9582d0fd5ce50e26620d8c569a8c05b64a78bf7acd56184a32a6",
-    "verification/llm-client/generated-test/test_ac_llm_001.py": "sha256:48868c7480533fd7fd624d9447104e296555a2fbc6a460e1059c48796bf9b75b",
-    "verification/llm-client/generated-test/test_ac_llm_002.py": "sha256:0c4b5792477f55792aa1117b05f143a72ff56642909a459c7b193e7e3e06c55a",
-    "verification/llm-client/generated-test/test_ac_llm_003.py": "sha256:8d53c5e11bc91e11cc074346743f7c8c5a12efc5cbefd8a6bbc7216f49a61b8e",
-    "verification/llm-client/generated-test/test_ac_llm_004.py": "sha256:c554ab73a3f7319a88b3a730f4b3fde784db204874a317b1a05df02bf92ffe12",
-    "verification/llm-client/generated-test/test_ac_llm_005.py": "sha256:b912d5b0152711e9abd5fe47e2e4b8bb322e9fe64e0d73ac311623d5d5552203"
+    "gen/llm-client/llm_client.py": "sha256:493f41dcf5a9968ea63f4b4cdfc54ef8f9e5e5d0f81dcb40ff450462fac65205",
+    "verification/llm-client/generated-test/test_ac_llm_001.py": "sha256:2895915cfd5f4f9c1cf298d2b946fa7645e54082af57fd566d2fb028bcf8a4e7",
+    "verification/llm-client/generated-test/test_ac_llm_002.py": "sha256:55689e42317420ba7e57064af8149e127f02ad27a29ee4ae30fa9f6567864995",
+    "verification/llm-client/generated-test/test_ac_llm_003.py": "sha256:c9280c27399404444cf2f5c3f3355dc619b1d0fcfb5b2c6080c968e81c8acdf6",
+    "verification/llm-client/generated-test/test_ac_llm_004.py": "sha256:879e7799434bc140678a374ff0fb795334289fc9eec985effd88cde855601733",
+    "verification/llm-client/generated-test/test_ac_llm_005.py": "sha256:1fb7695e40de99dc33eb901d0c777b19dac516dcebfce975f908903b3875a180",
+    "verification/llm-client/generated-test/test_ac_llm_006.py": "sha256:21f1e4ae3ae96d14e411a8ade79e852ce6254901c965e1a5b76316315f539d54"
   }
 }
