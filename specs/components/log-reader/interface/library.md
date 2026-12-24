@@ -1,10 +1,12 @@
 # Library
 
+Implements: `specs/architecture/dependency-loading.md`
+
 One module file, `log_reader.py`.
 
 ```
 class LogRead
-read_log(path: str) -> LogRead
+read_log(path: str, *, repo_root: str = ".") -> LogRead
 class LogReadError(Exception)
 ```
 
@@ -15,10 +17,10 @@ when the file cannot be opened.
 
 ## Lines
 
-Bytes are decoded as UTF-8 with `errors="surrogateescape"`, so a byte
-that is not UTF-8 becomes a lone surrogate (`\xff` becomes `\udcff`),
-which `table-ingest` replaces (D13); a
-leading byte-order mark is dropped. Lines are split on `\n`, and a
+The text is `text-decoder` `read_text(path)` (D13), reached through
+dependency loading with `repo_root`: UTF-8, UTF-16 or cp1252, with any
+byte-order mark dropped and every byte it cannot read a lone surrogate,
+which `table-ingest` replaces. Lines are split on `\n`, and a
 trailing `\r` is removed from each. Line numbers are 1-based over all
 lines, blank or not. A line is *blank* when it is empty after stripping
 whitespace; blank lines are ignored everywhere.

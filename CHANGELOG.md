@@ -15,6 +15,16 @@ the tables it builds.
   unchanged, and older cache entries work as before.
 
 ### Fixed
+- JSON, JSON Lines, log, transcript, Slack and CSV files in UTF-16 (with or
+  without a byte-order mark) or cp1252 are now read as what they are, and
+  the build says so (`factpull: read <source> as <encoding>`). Before,
+  UTF-16 files loaded garbage or failed, and cp1252 names came out as
+  "Jos�" (D13).
+- A CSV that is mostly UTF-8 with a few bad bytes is now read as UTF-8
+  with those bytes replaced, instead of the whole file as cp1252, so it
+  reads differently, and better.
+- A name the model writes with half an emoji no longer fails the build:
+  model replies are cleaned the same way as sources (D13).
 - A character that isn't valid text, such as half an emoji in a truncated
   Slack export or a byte that isn't UTF-8, no longer stops the build or
   skips its source (D13). It becomes U+FFFD when the source is read, and

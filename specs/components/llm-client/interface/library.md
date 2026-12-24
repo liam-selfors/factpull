@@ -35,7 +35,11 @@ an object; when it is an array (the form `claude` prints when the
 person's settings turn verbose output on), it is the last element that is
 an object whose `type` is `result`. The call succeeds when the return
 code is 0, the result object's `is_error` is not `true`, and it has a
-`structured_output` that is a JSON object; `call` returns that object.
+`structured_output` that is a JSON object; `call` returns that object
+*cleaned*: every code point from `"\ud800"` to `"\udfff"` (a lone
+surrogate, which a JSON `\ud83d` escape in the reply gives) in its
+strings, dict keys and values at any depth, is replaced by U+FFFD
+(D13). A reply without one is unchanged.
 
 ## Usage
 
@@ -79,9 +83,10 @@ Every failure raises `LlmError` whose `category` is one of:
 `json.dumps({"model": model, "system": system, "prompt": prompt, "schema": schema}, sort_keys=True, ensure_ascii=False)`
 encoded as UTF-8. When `cache_dir` is given, `call` first looks for
 `<cache_dir>/<key[:2]>/<key>.json`; if it exists, `call` returns its
-`"response"` value without running anything. After a successful call it
+`"response"` value, cleaned the same way, without running anything. After a successful call it
 writes that file (creating directories) with the text
-`json.dumps({"model": model, "response": result}, sort_keys=True, ensure_ascii=False)`.
+`json.dumps({"model": model, "response": result}, sort_keys=True, ensure_ascii=False)`,
+`result` being the cleaned reply.
 When the result object's usage is not `None`, the
 written object also holds it under `"usage"`:
 `json.dumps({"model": model, "response": result, "usage": usage}, sort_keys=True, ensure_ascii=False)`.

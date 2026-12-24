@@ -3,7 +3,7 @@ id: comp-log-reader
 title: Log Reader
 status: draft
 owners: [factpull]
-depends_on: []
+depends_on: [comp-text-decoder]
 realizes: [P-READ-SOURCES]
 sealed: false
 ---

@@ -14,9 +14,9 @@ Then it returns LogRead(format="leveled", records=[
   {"log_line": "4", "time": "2001-03-30 09:14:04", "level": "INFO", "message": "done"}],
   written=[{}, {}, {}, {}])
 
-Given a file "plain.log" whose bytes are "first line  \r\n\xff second\r\n"
+Given a file "plain.log" whose bytes are "first line  \r\n\xff second\r\n" (read as cp1252)
 When read_log(path) is called
 Then it returns LogRead(format="lines", records=[
   {"log_line": "1", "message": "first line"},
-  {"log_line": "2", "message": "\udcff second"}], written=[{}, {}])
+  {"log_line": "2", "message": "\u00ff second"}], written=[{}, {}])
 ```
