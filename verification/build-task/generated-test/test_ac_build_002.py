@@ -1,4 +1,5 @@
-# hotdocs-criterion: sha256:f4854fb5ec86ea0483118b979130fe70118fe5da0a0adb78cbfa2a1d29a22e16
+# hotdocs-criterion: sha256:4fd11cd225110ac8cf0d2751f6b074e6e3469fad673fc55fa9df184f0c772c21
+import json
 import os
 import stat
 import sys
@@ -12,53 +13,49 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _write_fake_dmt(tmp_path):
-    log_path = str(tmp_path / "dmt.log")
-    template_path = str(tmp_path / "template.duckdb")
+def _write_fake_dmt(tmp_path, log_path, template_path):
     script = tmp_path / "fake_dmt.py"
     src = (
         "#!" + sys.executable + "\n"
-        "import os\n"
-        "import shutil\n"
-        "import sys\n"
-        "LOG = " + repr(log_path) + "\n"
-        "TEMPLATE = " + repr(template_path) + "\n"
+        "import os, shutil, sys, json\n"
+        "LOG = " + repr(str(log_path)) + "\n"
+        "TEMPLATE = " + repr(str(template_path)) + "\n"
         "cmd = sys.argv[1] if len(sys.argv) > 1 else ''\n"
-        "with open(LOG, 'a', encoding='utf-8') as fh:\n"
-        "    fh.write(cmd + '\\n')\n"
-        "if cmd == 'apply' and os.path.exists(TEMPLATE):\n"
-        "    target = None\n"
-        "    with open('profiles.yml', encoding='utf-8') as fh:\n"
-        "        for line in fh:\n"
+        "with open(LOG, 'a', encoding='utf-8') as f:\n"
+        "    f.write(cmd + '\\n')\n"
+        "def profile_path():\n"
+        "    with open('profiles.yml', encoding='utf-8') as f:\n"
+        "        for line in f:\n"
         "            s = line.strip()\n"
         "            if s.startswith('path:'):\n"
         "                v = s[len('path:'):].strip()\n"
-        "                if len(v) >= 2 and v[0] == v[-1] and v[0] in ('\\'', '\"'):\n"
-        "                    q = v[0]\n"
+        "                if len(v) >= 2 and v[0] == v[-1] and v[0] in ('\"', \"'\"):\n"
         "                    v = v[1:-1]\n"
-        "                    if q == '\\'':\n"
-        "                        v = v.replace('\\'\\'', '\\'')\n"
-        "                target = v\n"
-        "                break\n"
-        "    if target:\n"
-        "        shutil.copyfile(TEMPLATE, target)\n"
-        "if cmd == 'test':\n"
+        "                return v\n"
+        "    return None\n"
+        "if cmd == 'apply':\n"
+        "    if os.path.exists(TEMPLATE):\n"
+        "        dest = profile_path()\n"
+        "        if dest:\n"
+        "            shutil.copyfile(TEMPLATE, dest)\n"
+        "elif cmd == 'plan':\n"
+        "    os.makedirs('target', exist_ok=True)\n"
+        "    with open(os.path.join('target', 'plan.json'), 'w', encoding='utf-8') as f:\n"
+        "        f.write(json.dumps({'steps': []}))\n"
+        "elif cmd == 'test':\n"
         "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
         "sys.exit(0)\n"
     )
     script.write_text(src, encoding="utf-8")
-    os.chmod(str(script), os.stat(str(script)).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-    return str(script)
+    script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return script
 
 
 def test_ac_build_002_table_batches_loaded_with_provenance(tmp_path, monkeypatch):
-    workspace = tmp_path / "w"
-    sources = workspace / "sources"
-    sources.mkdir(parents=True)
-    with open(str(sources / "events.csv"), "w", encoding="utf-8", newline="") as fh:
-        fh.write("what,who\nopen,Ada\nclose,\n")
-
-    db_path = str(tmp_path / "out.duckdb")
+    w = tmp_path / "w"
+    (w / "sources").mkdir(parents=True)
+    (w / "sources" / "events.csv").write_bytes(b"what,who\nopen,Ada\nclose,\n")
+    duckdb_path = tmp_path / "factpull.duckdb"
     toml = (
         "[sources]\n"
         "paths = [\"sources\"]\n"
@@ -67,26 +64,30 @@ def test_ac_build_002_table_batches_loaded_with_provenance(tmp_path, monkeypatch
         "provider = \"none\"\n"
         "\n"
         "[output]\n"
-        "duckdb_path = " + '"' + db_path.replace("\\", "\\\\").replace('"', '\\"') + '"' + "\n"
+        "duckdb_path = " + json.dumps(str(duckdb_path)) + "\n"
     )
-    (workspace / "factpull.toml").write_text(toml, encoding="utf-8")
+    (w / "factpull.toml").write_text(toml, encoding="utf-8")
 
-    template = str(tmp_path / "template.duckdb")
-    con = duckdb.connect(template)
+    template = tmp_path / "template.duckdb"
+    con = duckdb.connect(str(template))
     try:
-        con.execute("CREATE TABLE main.events (events_key BIGINT, what VARCHAR, who VARCHAR)")
+        con.execute(
+            "CREATE TABLE main.events (events_key BIGINT, what VARCHAR, who VARCHAR)"
+        )
     finally:
         con.close()
 
-    dmt = _write_fake_dmt(tmp_path)
-    monkeypatch.setenv("FACTPULL_DMT", dmt)
+    log_path = tmp_path / "dmt.log"
+    script = _write_fake_dmt(tmp_path, log_path, template)
+    monkeypatch.setenv("FACTPULL_DMT", str(script))
 
-    code = build_task.main(["build", "--workspace", str(workspace)])
-    assert code == 0
+    rc = build_task.main(["build", "--workspace", str(w)])
+    assert rc == 0
 
-    con = duckdb.connect(db_path, read_only=True)
+    assert duckdb_path.exists()
+    con = duckdb.connect(str(duckdb_path), read_only=True)
     try:
-        events = con.execute(
+        rows = con.execute(
             "SELECT events_key, what, who FROM main.events ORDER BY events_key"
         ).fetchall()
         prov = con.execute(
@@ -96,9 +97,7 @@ def test_ac_build_002_table_batches_loaded_with_provenance(tmp_path, monkeypatch
     finally:
         con.close()
 
-    assert sorted(events, key=lambda r: r[0]) == [(1, "open", "Ada"), (2, "close", None)]
-    assert len(events) == 2
-
+    assert rows == [(1, "open", "Ada"), (2, "close", None)]
     assert len(prov) == 3
     expected = (
         "events",
@@ -109,5 +108,4 @@ def test_ac_build_002_table_batches_loaded_with_provenance(tmp_path, monkeypatch
         "Ada",
         1.0,
     )
-    matches = [tuple(r) for r in prov if tuple(r) == expected]
-    assert len(matches) == 1, prov
+    assert expected in [tuple(r) for r in prov]

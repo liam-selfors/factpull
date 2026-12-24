@@ -1,5 +1,7 @@
-# hotdocs-criterion: sha256:cdbe60375a135a5521e1f1b14e7092cf6ba84a96e321094ed8cff16405b2bc2f
+# hotdocs-criterion: sha256:c6a6097dcb0b1ce695a4d55b39b2db3a19979d27f2e45d1f848855d6ca4bce5e
+import json
 import os
+import stat
 import sys
 
 import duckdb
@@ -8,58 +10,69 @@ import build_task
 
 
 def _write_fake_dmt(tmp_path, log_path, template_path):
-    script = tmp_path / "fake_dmt.py"
-    src = (
-        "#!" + sys.executable + "\n"
+    body = (
         "import os\n"
         "import shutil\n"
         "import sys\n"
-        "LOG = " + repr(str(log_path)) + "\n"
-        "TEMPLATE = " + repr(str(template_path)) + "\n"
+        "\n"
+        "def _profile_path():\n"
+        "    p = os.path.join(os.getcwd(), 'profiles.yml')\n"
+        "    if not os.path.exists(p):\n"
+        "        return None\n"
+        "    with open(p, encoding='utf-8') as fh:\n"
+        "        for line in fh:\n"
+        "            s = line.strip()\n"
+        "            if s.startswith('path:'):\n"
+        "                v = s[len('path:'):].strip()\n"
+        "                if len(v) >= 2 and v[0] == v[-1] and v[0] in ('\"', \"'\"):\n"
+        "                    v = v[1:-1]\n"
+        "                return v\n"
+        "    return None\n"
+        "\n"
         "arg = sys.argv[1] if len(sys.argv) > 1 else ''\n"
-        "with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "    f.write(arg + '\\n')\n"
+        "with open(LOG, 'a', encoding='utf-8') as fh:\n"
+        "    fh.write(arg + '\\n')\n"
         "if arg == 'apply' and os.path.exists(TEMPLATE):\n"
-        "    target = None\n"
-        "    if os.path.exists('profiles.yml'):\n"
-        "        with open('profiles.yml', encoding='utf-8') as f:\n"
-        "            for line in f:\n"
-        "                s = line.strip()\n"
-        "                if s.startswith('path:'):\n"
-        "                    target = s[len('path:'):].strip().strip(\"'\").strip('\"')\n"
+        "    target = _profile_path()\n"
         "    if target:\n"
         "        shutil.copyfile(TEMPLATE, target)\n"
         "if arg == 'test':\n"
-        "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
+        "    print('Tests: 1 passed, 0 failed, 0errored'.replace('0errored', '0 errored'))\n"
         "sys.exit(0)\n"
     )
-    script.write_text(src, encoding="utf-8")
-    os.chmod(str(script), 0o755)
-    return script
+    script = (
+        "#!" + sys.executable + "\n"
+        + "LOG = " + repr(str(log_path)) + "\n"
+        + "TEMPLATE = " + repr(str(template_path)) + "\n"
+        + body
+    )
+    dmt = tmp_path / "fake_dmt"
+    dmt.write_text(script, encoding="utf-8")
+    dmt.chmod(dmt.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return dmt
 
 
 def _compile_count(log_path):
     if not log_path.exists():
         return 0
-    lines = log_path.read_text(encoding="utf-8").splitlines()
-    return sum(1 for line in lines if line.strip() == "compile")
+    return [line.strip() for line in log_path.read_text(encoding="utf-8").splitlines()].count("compile")
 
 
-def test_ac_build_025_each_deleted_artifact_forces_full_build(tmp_path, monkeypatch, capsys):
+def test_ac_build_025_missing_state_build_json_or_database_forces_full_build(tmp_path, monkeypatch, capsys):
     w = tmp_path / "w"
     (w / "sources").mkdir(parents=True)
     (w / "sources" / "t.csv").write_text("id\n1\n", encoding="utf-8")
-    duckdb_path = tmp_path / "out.duckdb"
+    db_path = w / "factpull.duckdb"
     toml = (
         "[sources]\n"
-        "paths = [" + repr("sources") + "]\n"
+        "paths = [\"sources\"]\n"
         "\n"
         "[model]\n"
-        "provider = " + repr("none") + "\n"
+        "provider = \"none\"\n"
         "\n"
         "[output]\n"
-        "target = " + repr("duckdb") + "\n"
-        "duckdb_path = " + repr(str(duckdb_path)) + "\n"
+        "target = \"duckdb\"\n"
+        "duckdb_path = " + json.dumps(str(db_path)) + "\n"
     )
     (w / "factpull.toml").write_text(toml, encoding="utf-8")
 
@@ -71,36 +84,24 @@ def test_ac_build_025_each_deleted_artifact_forces_full_build(tmp_path, monkeypa
         con.close()
 
     log_path = tmp_path / "dmt.log"
-    script = _write_fake_dmt(tmp_path, log_path, template)
-    monkeypatch.setenv("FACTPULL_DMT", str(script))
+    dmt = _write_fake_dmt(tmp_path, log_path, template)
+    monkeypatch.setenv("FACTPULL_DMT", str(dmt))
 
-    repo_root = str(tmp_path)
-    argv = ["build", "--workspace", str(w)]
-
-    rc = build_task.main(list(argv), repo_root=repo_root)
+    rc = build_task.main(["build", "--workspace", str(w)])
     first = capsys.readouterr()
     assert rc == 0, first.out + first.err
-    count = _compile_count(log_path)
-    assert count == 1
+    assert db_path.exists()
 
-    def delete_state():
-        os.remove(str(w / ".factpull" / "state.json"))
+    state = w / ".factpull" / "state.json"
+    build_json = w / ".factpull" / "build.json"
 
-    def delete_build_json():
-        os.remove(str(w / ".factpull" / "build.json"))
-
-    def delete_database():
-        os.remove(str(duckdb_path))
-        wal = str(duckdb_path) + ".wal"
-        if os.path.exists(wal):
-            os.remove(wal)
-
-    for delete in (delete_state, delete_build_json, delete_database):
-        delete()
-        rc = build_task.main(list(argv), repo_root=repo_root)
-        captured = capsys.readouterr()
-        assert rc == 0, captured.out + captured.err
-        assert "Nothing changed since the last build" not in captured.out
-        new_count = _compile_count(log_path)
-        assert new_count == count + 1, (delete.__name__, new_count, count)
-        count = new_count
+    deletions = [state, build_json, db_path]
+    for target in deletions:
+        assert target.exists(), str(target)
+        before = _compile_count(log_path)
+        os.remove(str(target))
+        rc = build_task.main(["build", "--workspace", str(w)])
+        out = capsys.readouterr()
+        assert rc == 0, (str(target), out.out, out.err)
+        assert "Nothing changed since the last build" not in out.out, str(target)
+        assert _compile_count(log_path) == before + 1, str(target)
