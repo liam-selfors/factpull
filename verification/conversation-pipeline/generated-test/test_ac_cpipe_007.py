@@ -1,4 +1,5 @@
-# hotdocs-criterion: sha256:63b383339fee6de524ec7d682f28d565651e58d9d9693a2fd68d673690a82afb
+# hotdocs-criterion: sha256:9368e518a775bf1859c129d90431973683dad6ba6d535fbe5dec0201c31431e4
+import json
 import types
 
 import conversation_pipeline
@@ -10,40 +11,42 @@ def field(value, name):
 
 def _batch(batches, entity):
     found = [b for b in batches if field(b, "entity") == entity]
-    assert len(found) == 1, "expected one " + repr(entity) + " batch"
+    assert len(found) == 1, entity
     return found[0]
 
 
 def _cell(batch, row, column):
     columns = list(field(batch, "columns"))
-    return row[columns.index(column)]
+    return list(row)[columns.index(column)]
 
 
 def test_ac_cpipe_007(tmp_path):
-    src = tmp_path / "sources"
-    src.mkdir()
-    (src / "d.html").write_text("<title>Plan</title><p>Fred owns the plan.</p>", encoding="utf-8")
-    (src / "e.pdf").write_bytes(b"not a pdf")
-    (src / "f.docx").write_bytes(b"not a zip")
-    (src / "g.txt").write_text("Fred owns the plan.", encoding="utf-8")
+    src_dir = tmp_path / "sources"
+    src_dir.mkdir()
+    d_path = src_dir / "d.html"
+    d_path.write_text("<title>Plan</title><p>Fred owns the plan.</p>", encoding="utf-8")
+    e_path = src_dir / "e.pdf"
+    e_path.write_bytes(b"not a pdf")
+    f_path = src_dir / "f.docx"
+    f_path.write_bytes(b"not a zip")
+    g_path = src_dir / "g.txt"
+    g_path.write_text("Fred owns the plan.", encoding="utf-8")
 
-    def make(name, media_type):
-        return types.SimpleNamespace(
-            source_id="sources/" + name,
-            path=str(src / name),
-            media_type=media_type,
-        )
-
-    d = make("d.html", "text/html")
-    e = make("e.pdf", "application/pdf")
-    f = make("f.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
-    g = make("g.txt", "text/plain")
+    d = types.SimpleNamespace(source_id="sources/d.html", path=str(d_path), media_type="text/html")
+    e = types.SimpleNamespace(source_id="sources/e.pdf", path=str(e_path), media_type="application/pdf")
+    f = types.SimpleNamespace(
+        source_id="sources/f.docx",
+        path=str(f_path),
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    )
+    g = types.SimpleNamespace(source_id="sources/g.txt", path=str(g_path), media_type="text/plain")
     sources = [d, e, f, g]
 
-    calls = []
+    log_path = tmp_path / "calls.log"
 
-    def stub(system, user, schema, *args, **kwargs):
-        calls.append({"system": system, "user": user, "schema": schema, "args": args, "kwargs": kwargs})
+    def stub(system, user, schema, model=None, cache_dir=None, **kwargs):
+        with open(str(log_path), "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"user": user, "model": model}) + "\n")
         return {"facts": [{"kind": "entity", "entity_type": "action_item",
                            "entity_name": "Prepare plan", "quote": "Fred owns the plan",
                            "confidence": 0.9}]}
@@ -55,8 +58,9 @@ def test_ac_cpipe_007(tmp_path):
 
     result = conversation_pipeline.build_conversations(sources, model="m", call=stub)
 
-    skipped = [list(item) for item in field(result, "skipped")]
+    skipped = [list(x) for x in field(result, "skipped")]
     assert len(skipped) == 2
+    assert len(skipped[0]) == 2 and len(skipped[1]) == 2
     assert skipped[0][0] == "sources/e.pdf"
     assert isinstance(skipped[0][1], str) and "e.pdf" in skipped[0][1]
     assert skipped[1][0] == "sources/f.docx"
@@ -67,8 +71,9 @@ def test_ac_cpipe_007(tmp_path):
     assert field(result, "messages") == 1
     assert field(result, "facts") == 1
 
-    assert len(calls) == 1
-    user = calls[0]["user"]
+    lines = [ln for ln in log_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert len(lines) == 1
+    user = json.loads(lines[0])["user"]
     assert "\ndocument: Fred owns the plan." in user
     assert "paragraph 1" not in user
 

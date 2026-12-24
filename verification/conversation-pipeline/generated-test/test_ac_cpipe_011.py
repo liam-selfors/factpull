@@ -1,12 +1,14 @@
-# hotdocs-criterion: sha256:fbbc94b7d48b1428ce1fef86f589a6aae5fc3e684e6cc636929deca9af6b0e2d
+# hotdocs-criterion: sha256:95749f1dc1227ef8f4a20883ad21ba8d33893436a07cab8a8a4844d645c17946
+"""AC-CPIPE-011: lone surrogates from a reader are replaced by U+FFFD before chunking."""
+
 import hashlib
 import importlib.util
 import json
 import os
 import sys
-import types
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import conversation_pipeline
 
@@ -23,124 +25,123 @@ def load_module(path, module_name):
     return module
 
 
-def has_surrogate(text):
-    return any(0xD800 <= ord(c) <= 0xDFFF for c in text)
+CHANNELS_TEXT = '[{"id": "C1", "name": "general"}]'
+
+USERS_ESCAPED = (
+    '[{"id": "U1", "name": "ada", "real_name": "Ada", '
+    '"profile": {"display_name": "Ada' + "\\" + 'ud83d"}}]'
+)
+USERS_CLEAN = (
+    '[{"id": "U1", "name": "ada", "real_name": "Ada", '
+    '"profile": {"display_name": "Ada"}}]'
+)
+
+BS = "\\"
+
+DAY_ESCAPED = (
+    '[{"type": "message", "user": "U1", "ts": "1700000000.000100", "text": "We ship on Friday."},\n'
+    ' {"type": "message", "user": "U1", "ts": "1700000060.000100", "text": "Great '
+    + BS + 'ud83d news ' + BS + 'ud83d"},\n'
+    ' {"type": "message", "user": "U1", "ts": "1700000120.000100", "text": "Half '
+    + BS + 'ude00 a smile"}]'
+)
+DAY_CLEAN = (
+    '[{"type": "message", "user": "U1", "ts": "1700000000.000100", "text": "We ship on Friday."},\n'
+    ' {"type": "message", "user": "U1", "ts": "1700000060.000100", "text": "Great  news "},\n'
+    ' {"type": "message", "user": "U1", "ts": "1700000120.000100", "text": "Half  a smile"}]'
+)
 
 
-def build_workspace(root, with_escape):
+def make_workspace(root, users_text, day_text):
     root = Path(root)
     (root / "sources").mkdir(parents=True, exist_ok=True)
-    if with_escape:
-        display = "Ada\ud83d"
-        texts = ["We ship on Friday.", "Great \ud83d news \ud83d", "Half \ude00 a smile"]
-    else:
-        display = "Ada"
-        texts = ["We ship on Friday.", "Great  news ", "Half  a smile"]
-    channels = [{"id": "C1", "name": "general"}]
-    users = [{"id": "U1", "name": "ada", "real_name": "Ada", "profile": {"display_name": display}}]
-    day = [
-        {"type": "message", "user": "U1", "ts": "1700000000.000100", "text": texts[0]},
-        {"type": "message", "user": "U1", "ts": "1700000060.000100", "text": texts[1]},
-        {"type": "message", "user": "U1", "ts": "1700000120.000100", "text": texts[2]},
-    ]
-    # ensure_ascii=True writes each lone surrogate as a six-character \uXXXX escape
-    users_text = json.dumps(users, ensure_ascii=True)
-    day_text = json.dumps(day, ensure_ascii=True)
-    if with_escape:
-        assert "\\ud83d" in day_text and "\\ude00" in day_text and "\\ud83d" in users_text
-    zpath = root / "sources" / "c.zip"
-    with zipfile.ZipFile(str(zpath), "w") as zf:
-        zf.writestr("channels.json", json.dumps(channels).encode("ascii"))
+    zip_path = root / "sources" / "c.zip"
+    with zipfile.ZipFile(str(zip_path), "w") as zf:
+        zf.writestr("channels.json", CHANNELS_TEXT.encode("ascii"))
         zf.writestr("users.json", users_text.encode("ascii"))
         zf.writestr("general/2023-11-14.json", day_text.encode("ascii"))
-    data = zpath.read_bytes()
-    return types.SimpleNamespace(
+    data = zip_path.read_bytes()
+    return SimpleNamespace(
         source_id="sources/c.zip",
-        path=str(zpath.resolve()),
+        path=str(zip_path.resolve()),
         media_type="application/zip",
         content_hash=hashlib.sha256(data).hexdigest(),
+        kind="text",
+        meta={},
     )
 
 
-def make_stub(record):
-    def stub(system, user, schema, **kwargs):
-        record.append((system, user))
+def make_stub(prompts):
+    def stub(system_prompt, user_prompt, schema, **kwargs):
+        prompts.append(system_prompt)
+        prompts.append(user_prompt)
         return {name: [] for name in schema.get("required", [])}
 
     return stub
 
 
-def replaced_of(build):
-    return [list(r) for r in field(build, "replaced")]
+def has_surrogate(text):
+    return any(0xD800 <= ord(ch) <= 0xDFFF for ch in text)
+
+
+def load_fact_extractor():
+    gen = next(
+        p for p in Path(conversation_pipeline.__file__).resolve().parents if p.name == "gen"
+    )
+    base = gen / "fact-extractor"
+    path = base / "fact_extractor.py"
+    if not path.is_file():
+        path = base / "fact_extractor" / "__init__.py"
+    existing = sys.modules.get("fact_extractor")
+    if existing is not None and getattr(existing, "__file__", None):
+        if Path(existing.__file__).resolve() == path.resolve():
+            return existing
+    return load_module(str(path), "fact_extractor")
 
 
 def test_ac_cpipe_011(tmp_path):
     ws = tmp_path / "ws"
-    ws.mkdir()
-    src = build_workspace(ws, with_escape=True)
+    source = make_workspace(ws, USERS_ESCAPED, DAY_ESCAPED)
     repo_root = str(ws)
 
-    # No model: build succeeds, nothing skipped, surrogates counted and located.
-    build = conversation_pipeline.build_conversations([src], model=None, repo_root=repo_root)
+    # Without a model: no failure, nothing skipped, the source listed in replaced.
+    build = conversation_pipeline.build_conversations(
+        [source], model=None, repo_root=repo_root
+    )
     assert field(build, "messages") == 3
     assert list(field(build, "skipped")) == []
-    assert replaced_of(build) == [["sources/c.zip", 4, "general/2023-11-14.json message 2"]]
+    replaced = [list(r) for r in field(build, "replaced")]
+    assert replaced == [["sources/c.zip", 4, "general/2023-11-14.json message 2"]]
 
     # With a stub model call: prompts carry U+FFFD, never a lone surrogate.
-    escaped_prompts = []
-    build2 = conversation_pipeline.build_conversations(
-        [src], model="m", call=make_stub(escaped_prompts), repo_root=repo_root
+    prompts_escaped = []
+    conversation_pipeline.build_conversations(
+        [source], model="m", call=make_stub(prompts_escaped), repo_root=repo_root
     )
-    assert escaped_prompts, "the stub call was never made"
-    for system, user in escaped_prompts:
-        assert not has_surrogate(system)
-        assert not has_surrogate(user)
-    assert any(
-        "Great \ufffd news \ufffd" in user and "Half \ufffd a smile" in user
-        for _, user in escaped_prompts
-    ) or (
-        any("Great \ufffd news \ufffd" in user for _, user in escaped_prompts)
-        and any("Half \ufffd a smile" in user for _, user in escaped_prompts)
-    )
-    assert replaced_of(build2) == [["sources/c.zip", 4, "general/2023-11-14.json message 2"]]
+    assert prompts_escaped, "the stub call was never made"
+    for p in prompts_escaped:
+        assert not has_surrogate(p)
+    assert any("Great \ufffd news \ufffd" in p for p in prompts_escaped)
+    assert any("Half \ufffd a smile" in p for p in prompts_escaped)
 
-    # Same workspace without the escapes: nothing replaced, prompts equal the
-    # escaped ones with every U+FFFD removed.
-    ws_plain = tmp_path / "ws_plain"
-    ws_plain.mkdir()
-    src_plain = build_workspace(ws_plain, with_escape=False)
-    plain_prompts = []
-    build3 = conversation_pipeline.build_conversations(
-        [src_plain], model="m", call=make_stub(plain_prompts), repo_root=str(ws_plain)
+    # The same export without escapes: nothing replaced, prompts unchanged.
+    ws_clean = tmp_path / "ws_clean"
+    clean_source = make_workspace(ws_clean, USERS_CLEAN, DAY_CLEAN)
+    prompts_clean = []
+    clean_build = conversation_pipeline.build_conversations(
+        [clean_source], model="m", call=make_stub(prompts_clean), repo_root=str(ws_clean)
     )
-    assert replaced_of(build3) == []
-    expected = [
-        (system.replace("\ufffd", ""), user.replace("\ufffd", ""))
-        for system, user in escaped_prompts
-    ]
-    assert plain_prompts == expected
+    assert list(field(clean_build, "replaced")) == []
+    assert prompts_clean == [p.replace("\ufffd", "") for p in prompts_escaped]
 
     # prompt_version
-    pv = conversation_pipeline.prompt_version(repo_root)
-    gen = next(p for p in Path(conversation_pipeline.__file__).resolve().parents if p.name == "gen")
-    base = gen / "fact-extractor"
-    fe_path = base / "fact_extractor.py"
-    if not fe_path.is_file():
-        fe_path = base / "fact_extractor" / "__init__.py"
-    existing = sys.modules.get("fact_extractor")
-    if (
-        existing is not None
-        and getattr(existing, "__file__", None)
-        and os.path.realpath(existing.__file__) == os.path.realpath(str(fe_path))
-    ):
-        fe = existing
-    else:
-        fe = load_module(str(fe_path), "fact_extractor")
-
+    fe = load_fact_extractor()
     head = fe.SYSTEM_PROMPT + "\n" + fe.LINK_PROMPT + "\n"
     sorted_text = head + json.dumps([fe.SCHEMA, fe.LINK_SCHEMA], sort_keys=True)
     unsorted_text = head + json.dumps([fe.SCHEMA, fe.LINK_SCHEMA])
-    expected_pv = hashlib.sha256(sorted_text.encode("utf-8")).hexdigest()[:12]
-    unsorted_pv = hashlib.sha256(unsorted_text.encode("utf-8")).hexdigest()[:12]
-    assert pv == expected_pv
-    assert pv != unsorted_pv
+    expected = hashlib.sha256(sorted_text.encode("utf-8")).hexdigest()[:12]
+    unsorted_hash = hashlib.sha256(unsorted_text.encode("utf-8")).hexdigest()[:12]
+
+    version = conversation_pipeline.prompt_version(repo_root=repo_root)
+    assert version == expected
+    assert version != unsorted_hash

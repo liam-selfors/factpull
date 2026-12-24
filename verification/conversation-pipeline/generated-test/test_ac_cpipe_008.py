@@ -1,6 +1,5 @@
-# hotdocs-criterion: sha256:c98c4548286f3523be15c88e63070115a9e68ff1f2c25d5ec78635be30146a2e
+# hotdocs-criterion: sha256:d8224523bdcf71f1998573c782f952c273fd7d5608f109baa633702f2a529e38
 import hashlib
-import json
 import os
 import types
 
@@ -11,17 +10,17 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def test_ac_cpipe_008_audio_source_read_from_transcript_cache(tmp_path):
-    cache_dir = tmp_path / "cache"
-    cache_dir.mkdir()
-    sources_dir = tmp_path / "sources"
-    sources_dir.mkdir()
-    audio_path = sources_dir / "m.ogg"
+def test_ac_cpipe_008_audio_source_from_cached_transcript(tmp_path):
+    c = tmp_path / "cache"
+    c.mkdir()
+    work = tmp_path / "work"
+    (work / "sources").mkdir(parents=True)
+    audio_path = work / "sources" / "m.ogg"
     audio_bytes = b"ogg"
     audio_path.write_bytes(audio_bytes)
 
     digest = hashlib.sha256(audio_bytes).hexdigest()
-    transcripts = cache_dir / "transcripts"
+    transcripts = c / "transcripts"
     transcripts.mkdir()
     (transcripts / (digest + "-small.json")).write_text(
         '[[0.0, 2.0, "Fred owns the plan."]]', encoding="utf-8"
@@ -32,19 +31,23 @@ def test_ac_cpipe_008_audio_source_read_from_transcript_cache(tmp_path):
     )
 
     calls = []
+    reply = {
+        "facts": [
+            {
+                "kind": "entity",
+                "entity_type": "action_item",
+                "entity_name": "Prepare plan",
+                "quote": "Fred owns the plan",
+                "confidence": 0.9,
+            }
+        ]
+    }
 
-    def stub(system, user, schema, *args, **kwargs):
-        calls.append({"system": system, "user": user, "schema": schema,
-                      "args": args, "kwargs": kwargs})
-        return {"facts": [{"kind": "entity", "entity_type": "action_item",
-                           "entity_name": "Prepare plan", "quote": "Fred owns the plan",
-                           "confidence": 0.9}]}
+    def stub(*args, **kwargs):
+        calls.append((args, kwargs))
+        return {"facts": [dict(f) for f in reply["facts"]]}
 
-    result = conversation_pipeline.build_conversations(
-        [source], model="m", cache_dir=str(cache_dir), call=stub
-    )
-
-    # is_conversation_source
+    # Then: is_conversation_source true for the source and other audio types
     assert conversation_pipeline.is_conversation_source(source) is True
     for media_type in ("audio/wav", "audio/mpeg", "audio/mp4", "audio/flac", "audio/webm"):
         other = types.SimpleNamespace(
@@ -52,18 +55,27 @@ def test_ac_cpipe_008_audio_source_read_from_transcript_cache(tmp_path):
         )
         assert conversation_pipeline.is_conversation_source(other) is True, media_type
 
-    # counts
-    assert list(field(result, "skipped")) == []
-    assert field(result, "conversations") == 1
-    assert field(result, "messages") == 1
-    assert field(result, "facts") == 1
+    build = conversation_pipeline.build_conversations(
+        [source], model="m", cache_dir=str(c), call=stub
+    )
 
-    # the stub was called once with the rendered line
-    assert len(calls) == 1, calls
-    assert "[00:00:00.000] speaker: Fred owns the plan." in calls[0]["user"]
+    assert field(build, "skipped") == []
+    assert field(build, "conversations") == 1
+    assert field(build, "messages") == 1
+    assert field(build, "facts") == 1
 
-    # message batch
-    batches = field(result, "batches")
+    # The stub was called once, with the expected user prompt line
+    assert len(calls) == 1
+    args, kwargs = calls[0]
+    if len(args) >= 2:
+        user = args[1]
+    else:
+        user = kwargs.get("user_prompt", kwargs.get("user"))
+    assert isinstance(user, str)
+    assert "[00:00:00.000] speaker: Fred owns the plan." in user
+
+    # The "message" batch has one row with the expected id and start_seconds
+    batches = field(build, "batches")
     message_batches = [b for b in batches if field(b, "entity") == "message"]
     assert len(message_batches) == 1
     batch = message_batches[0]
