@@ -1,16 +1,14 @@
-# hotdocs-criterion: sha256:c29ba97b89da11aacd787493be9b4d81c9f2bcc3112e7b43f945a2306981e314
+# hotdocs-criterion: sha256:500a57a06b17c03c20f344ea9f4f313294a6c8f7a57a5da3c31c57848eeb1c9c
 import importlib.util
-import json
 import sys
 import types
 from pathlib import Path
 
-import pytest
-
 import ledger_pipeline
 
 
-_MISSING = object()
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def load_module(path, module_name):
@@ -21,81 +19,54 @@ def load_module(path, module_name):
     return module
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-def tool_root():
+def _tool_claim_identity_path():
     gen = next(p for p in Path(ledger_pipeline.__file__).resolve().parents if p.name == "gen")
-    return gen.parent
+    return gen / "claim-identity" / "claim_identity.py"
 
 
-def claim_identity_path():
-    return tool_root() / "gen" / "claim-identity" / "claim_identity.py"
-
-
-@pytest.fixture
-def restore_claim_identity():
-    saved = sys.modules.get("claim_identity", _MISSING)
-    try:
-        yield
-    finally:
-        if saved is _MISSING:
-            sys.modules.pop("claim_identity", None)
-        else:
-            sys.modules["claim_identity"] = saved
-
-
-@pytest.fixture
-def empty_dir(tmp_path, monkeypatch):
+def test_preloaded_claim_identity_module_is_reused(tmp_path, monkeypatch):
     d = tmp_path / "d"
     d.mkdir()
-    # The default repo_root "." then has no gen directory, so dependencies
-    # come from the tool root.
     monkeypatch.chdir(d)
-    return d
+    # Records the prior state of sys.modules["claim_identity"] so it is restored after the test.
+    monkeypatch.delitem(sys.modules, "claim_identity", raising=False)
 
-
-def _call(d):
-    return ledger_pipeline.record_and_detect(
-        [],
-        {},
-        ledger_dir=str(d / "led"),
-        model_name=None,
-        now="2026-12-09T11:00:00Z",
-    )
-
-
-def test_loaded_claim_identity_is_reused(restore_claim_identity, empty_dir, tmp_path, monkeypatch):
-    path = claim_identity_path()
-    assert path.is_file(), str(path)
+    path = _tool_claim_identity_path()
+    assert path.is_file()
     module = load_module(str(path), "claim_identity")
 
-    log = tmp_path / "assign_calls.log"
+    calls = []
     original = module.assign
 
     def wrapped(*args, **kwargs):
-        with open(log, "a", encoding="utf-8") as fh:
-            fh.write(json.dumps({"kwargs": sorted(kwargs)}) + "\n")
+        calls.append((args, kwargs))
         return original(*args, **kwargs)
 
     monkeypatch.setattr(module, "assign", wrapped)
 
-    _call(empty_dir)
+    ledger_pipeline.record_and_detect(
+        [], {}, ledger_dir=str(d / "led"), model_name=None, now="2026-12-09T11:00:00Z"
+    )
 
-    lines = [ln for ln in log.read_text(encoding="utf-8").splitlines() if ln.strip()] if log.exists() else []
-    assert len(lines) == 1
+    assert len(calls) == 1
     assert sys.modules["claim_identity"] is module
 
 
-def test_foreign_claim_identity_is_replaced_from_tool_root(restore_claim_identity, empty_dir):
-    stub = types.ModuleType("claim_identity")
-    stub.__file__ = "/no/such/claim_identity.py"
-    sys.modules["claim_identity"] = stub
+def test_stale_claim_identity_module_is_replaced(tmp_path, monkeypatch):
+    d = tmp_path / "d"
+    d.mkdir()
+    monkeypatch.chdir(d)
+    monkeypatch.delitem(sys.modules, "claim_identity", raising=False)
 
-    build = _call(empty_dir)
+    stale = types.ModuleType("claim_identity")
+    stale.__file__ = "/no/such/claim_identity.py"
+    assert not hasattr(stale, "assign")
+    sys.modules["claim_identity"] = stale
+
+    build = ledger_pipeline.record_and_detect(
+        [], {}, ledger_dir=str(d / "led"), model_name=None, now="2026-12-09T11:00:00Z"
+    )
 
     assert field(build, "open") == 0
     loaded = sys.modules["claim_identity"]
-    assert getattr(loaded, "__file__", None) is not None
-    assert Path(loaded.__file__).resolve() == claim_identity_path().resolve()
+    assert Path(loaded.__file__).resolve() == _tool_claim_identity_path().resolve()

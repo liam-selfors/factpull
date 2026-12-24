@@ -1,10 +1,15 @@
-# hotdocs-criterion: sha256:f03dabb51de57c8f84f288c83cd8bd94aa40b1ec46d662f087409aa8d009161e
+# hotdocs-criterion: sha256:806b1bb18c8dd0b2b85a288a2bd6b1676148d1a93ebc4904938090cc48fa9d54
 import dataclasses
 import importlib.util
+import os
 import sys
 from pathlib import Path
 
 import ledger_pipeline
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def load_module(path, module_name):
@@ -15,30 +20,20 @@ def load_module(path, module_name):
     return module
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
 def tool_root():
     gen = next(p for p in Path(ledger_pipeline.__file__).resolve().parents if p.name == "gen")
     return gen.parent
 
 
-def dep_path(slug):
+def dependency(slug):
     module_name = slug.replace("-", "_")
     base = tool_root() / "gen" / slug
     flat = base / (module_name + ".py")
-    if flat.is_file():
-        return flat, module_name
-    return base / module_name / "__init__.py", module_name
-
-
-def get_dependency(slug):
-    path, module_name = dep_path(slug)
+    path = flat if flat.is_file() else base / module_name / "__init__.py"
     existing = sys.modules.get(module_name)
     if existing is not None:
         existing_file = getattr(existing, "__file__", None)
-        if existing_file and Path(existing_file).resolve() == path.resolve():
+        if existing_file and os.path.realpath(existing_file) == os.path.realpath(str(path)):
             return existing
     return load_module(str(path), module_name)
 
@@ -70,7 +65,7 @@ def test_ac_lpipe_003_falls_back_to_tool_root(tmp_path):
     assert field(first, "resolved") == 0
     assert field(first, "open_by_kind") == {}
 
-    fp_records = get_dependency("fp-records")
+    fp_records = dependency("fp-records")
     assert isinstance(field(first, "model"), fp_records.LogicalModel)
 
     second = call_pipeline(r, d)
@@ -79,7 +74,7 @@ def test_ac_lpipe_003_falls_back_to_tool_root(tmp_path):
     altered = dataclasses.replace(first, open=1)
     assert (second != altered) is True
 
-    ledger_modeler = get_dependency("ledger-modeler")
-    party_resolver = get_dependency("party-resolver")
+    ledger_modeler = dependency("ledger-modeler")
+    party_resolver = dependency("party-resolver")
     expected = tuple(ledger_modeler.FIXED) + tuple(party_resolver.FIXED)
     assert ledger_pipeline.LEDGER_TABLES == expected

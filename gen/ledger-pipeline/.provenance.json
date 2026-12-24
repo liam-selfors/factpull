@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:b9ce45f432c5f1174def45c691873fc17e054fbd5dd482f5ea9b7840fb06c5eb",
+  "spec_bundle_hash": "sha256:ab7eda68900473c0d87c58cba0012d7c423159987899c81c6381460bc6322a7a",
   "spec_bundle_parts": {
-    "spec": "sha256:9a214197e8bb996948291566574fd350a294cdc62b19c01197b9e411a81dc3f9",
-    "dependency_code": "sha256:cd52a1e637d962f435d4894d88d75d5275335b5f68db0faf2071f6c78711569b"
+    "spec": "sha256:f98bb880d13fb43b75e1a746a6abd1d032d47a3d7585dfa263d663a8e7563334",
+    "dependency_code": "sha256:e2e5518b3a66f4913f5759ad8232d1acb896b30228cde6d493955a8f3018f6d0"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T14:57:54Z",
+  "generated_at": "2026-12-24T08:24:34Z",
   "verification_run_id": "ledger-pipeline-attempt-1",
   "verification_report": {
     "component_id": "comp-ledger-pipeline",
@@ -88,23 +88,28 @@
         "covers": "R-LPIPE-003",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-LPIPE-009",
+        "covers": "R-LPIPE-004",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
       "R-LPIPE-001": "pass",
       "R-LPIPE-002": "pass",
-      "R-LPIPE-003": "pass"
+      "R-LPIPE-003": "pass",
+      "R-LPIPE-004": "pass"
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.9545454545454546,
+    "mutation_score": 1.0,
     "mutation_error": null,
     "mutation_threshold": 0.8,
     "mutation_mutants": 22,
-    "mutation_killed": 21,
-    "mutation_survivors": [
-      "ledger_pipeline.py:172: current.get(_get(run, 'source_id')) == _get(run, 'content_hash') and key not in quotes -> current.get(_get(run, 'source_id')) == _get(run, 'content_hash') or key not in quotes"
-    ],
+    "mutation_killed": 22,
+    "mutation_survivors": [],
     "assets": [
       {
         "kind": "python",
@@ -200,7 +205,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 132
+        "line": 130
       }
     ],
     "digests": [
@@ -267,14 +272,15 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/ledger-pipeline/ledger_pipeline.py": "sha256:b8df6b540896896f998638c2a228c153005ea0e8baf377ab92fa04329b4e7f98",
-    "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py": "sha256:e5f9d6e91855c0cd16e853c1d90d4455c1e29f6c0a7afcb3e2c895643dfdd4a4",
-    "verification/ledger-pipeline/generated-test/test_ac_lpipe_002.py": "sha256:b1c70da13ebad5d8ac67684d272444ecec6f8c6c7ead1f22522fc9230ed1b739",
-    "verification/ledger-pipeline/generated-test/test_ac_lpipe_003.py": "sha256:105f485a4460bb064421c102a6d205204ed8bd1b00c067a10efc13da120b5b1a",
-    "verification/ledger-pipeline/generated-test/test_ac_lpipe_004.py": "sha256:564d2e8f87dfec4f6f50486deeae8c8c44d2de26db9b81241ee2633836dbb545",
-    "verification/ledger-pipeline/generated-test/test_ac_lpipe_005.py": "sha256:965c9ffe03210314a7721c566b0c9c4541b922b0e2079e72a19f91f925fe595f",
-    "verification/ledger-pipeline/generated-test/test_ac_lpipe_006.py": "sha256:cafdff6d096172ef970f8f7611dfd831adc9aec83da77ad27d6f02ecfbe56840",
-    "verification/ledger-pipeline/generated-test/test_ac_lpipe_007.py": "sha256:065e2cda594c9073317f04473a1f83300304d7b6d4a9a0123ebde4878d994a8c",
-    "verification/ledger-pipeline/generated-test/test_ac_lpipe_008.py": "sha256:c1bd0a0f2cef29ed735861190be71775e793b1a65dc6d64229759abb963b9b3a"
+    "gen/ledger-pipeline/ledger_pipeline.py": "sha256:433fc7ee266c3a229e1e781763d7a81c02a2ff4b8ae1786f7984bdd419c33227",
+    "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py": "sha256:512e97540a99c9df4ee2dddfd599f1efbdc1dafbbfd1e72a40ae09b75f4f4893",
+    "verification/ledger-pipeline/generated-test/test_ac_lpipe_002.py": "sha256:243aa893e5612ef1d5d52163836d11ecbe52928a77cdf509194ff63a37741b17",
+    "verification/ledger-pipeline/generated-test/test_ac_lpipe_003.py": "sha256:c7de68179d011de64600c2aea61adfaca3a51f0aa49b803df2685b9e0e734a53",
+    "verification/ledger-pipeline/generated-test/test_ac_lpipe_004.py": "sha256:d1739bbe44ba9cc3a1d4cd574e1a82d9c9f1fc1248dbbeccd053776fd71fa62f",
+    "verification/ledger-pipeline/generated-test/test_ac_lpipe_005.py": "sha256:a23bcc532cf91acc74539ef576d1fd86680497f4c1a37ccbb84d1dbf1c4355da",
+    "verification/ledger-pipeline/generated-test/test_ac_lpipe_006.py": "sha256:5ef6bcf5c86d8030127f88d8f19878d552aca77cfc6e8058b46af99d067acd4a",
+    "verification/ledger-pipeline/generated-test/test_ac_lpipe_007.py": "sha256:f5228771c28bf623b3dac9f3eb1302bf4487f2d180f6c6e46a10a7f45eadbc0f",
+    "verification/ledger-pipeline/generated-test/test_ac_lpipe_008.py": "sha256:5a5e4a9261097c29589075320c8417f8d0d14efb9f52706c6ae59235d03633cc",
+    "verification/ledger-pipeline/generated-test/test_ac_lpipe_009.py": "sha256:6959655640dc5d5422bd7db25b79f7116b9b12bab28f9b092f4aac1db9a3d859"
   }
 }
