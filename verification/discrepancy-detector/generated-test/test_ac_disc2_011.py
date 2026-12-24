@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:7ed717966f2c5261e6f106365edffed144eb8a5cd5d9d3aeab7fe94245b81fff
+# hotdocs-criterion: sha256:5be97bb2fafffdc12777ecf4dc76ba7f198ab678fd4c0dadbdf978cc9945662b
 import pytest
 
 import discrepancy_detector
@@ -40,8 +40,8 @@ CASES = [
 ]
 
 
-@pytest.mark.parametrize("text,expected", CASES, ids=[repr(c[0]) for c in CASES])
-def test_canonical_each_text(text, expected):
+@pytest.mark.parametrize("text,expected", CASES)
+def test_canonical_case(text, expected):
     assert discrepancy_detector.canonical(text) == expected
 
 
@@ -50,7 +50,7 @@ def test_canonical_all_in_order():
     assert results == [expected for _, expected in CASES]
 
 
-def test_months_table():
+def test_months():
     months = discrepancy_detector.MONTHS
     assert months["january"] == 1
     assert months["sept"] == 9

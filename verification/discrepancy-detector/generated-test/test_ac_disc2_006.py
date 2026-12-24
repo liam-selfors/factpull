@@ -1,4 +1,5 @@
-# hotdocs-criterion: sha256:d5208b2ae42af44c840ac4941f4e293d2df58637e8e50cfa961b213ce7aeaf11
+# hotdocs-criterion: sha256:b435ee44e479e0672b455a9f7945620b601c04adeda3af7d9617697727aad125
+import hashlib
 import importlib.util
 import sys
 from pathlib import Path
@@ -23,75 +24,60 @@ def _gen_dir():
 
 
 def _load_fact_ledger():
-    base = _gen_dir() / "fact-ledger"
-    flat = base / "fact_ledger.py"
-    path = flat if flat.is_file() else base / "fact_ledger" / "__init__.py"
+    gen = _gen_dir()
+    base = gen / "fact-ledger"
+    path = base / "fact_ledger.py" if (base / "fact_ledger.py").is_file() else base / "fact_ledger" / "__init__.py"
     existing = sys.modules.get("fact_ledger")
     if existing is not None and getattr(existing, "__file__", None):
-        if Path(existing.__file__).resolve() == path.resolve():
-            return existing
+        try:
+            if Path(existing.__file__).resolve() == path.resolve():
+                return existing
+        except OSError:
+            pass
     return load_module(str(path), "fact_ledger")
 
 
-def _evidence(source_id, quote, confidence):
-    return {"source_id": source_id, "location": None, "quote": quote, "confidence": confidence}
-
-
-def _entity(entity_type, entity_name, source_id, quote="q", confidence=0.9):
+def _fact(kind, entity_type, entity_name, source_id, quote, confidence,
+          attribute=None, value=None, value_type=None,
+          target_type=None, target_name=None, relation=None):
     return {
-        "kind": "entity",
-        "entity_type": entity_type,
-        "entity_name": entity_name,
-        "attribute": None,
-        "value": None,
-        "value_type": None,
-        "target_type": None,
-        "target_name": None,
-        "relation": None,
-        "evidence": _evidence(source_id, quote, confidence),
-    }
-
-
-def _attribute(entity_type, entity_name, attribute, value, source_id, quote="q", confidence=0.9):
-    return {
-        "kind": "attribute",
+        "kind": kind,
         "entity_type": entity_type,
         "entity_name": entity_name,
         "attribute": attribute,
         "value": value,
-        "value_type": "string",
-        "target_type": None,
-        "target_name": None,
-        "relation": None,
-        "evidence": _evidence(source_id, quote, confidence),
-    }
-
-
-def _relationship(entity_type, entity_name, relation, target_type, target_name, source_id,
-                  quote="q", confidence=0.9):
-    return {
-        "kind": "relationship",
-        "entity_type": entity_type,
-        "entity_name": entity_name,
-        "attribute": None,
-        "value": None,
-        "value_type": None,
+        "value_type": value_type,
         "target_type": target_type,
         "target_name": target_name,
         "relation": relation,
-        "evidence": _evidence(source_id, quote, confidence),
+        "evidence": {
+            "source_id": source_id,
+            "location": None,
+            "quote": quote,
+            "confidence": confidence,
+        },
     }
 
 
-def test_ac_disc2_006_low_support_only_and_attribute_value_counts():
-    fl = _load_fact_ledger()
+DISCREPANCY_FIELDS = ("discrepancy_id", "kind", "claim_key", "status", "values",
+                      "observation_ids", "source_ids", "suggested_check", "opened_at")
+CLAIM_VALUE_FIELDS = ("claim_key", "value", "observations", "first_seen", "last_seen")
 
-    def make_run(source_id, content_hash, pass_no, started_at, digest):
-        rid = fl.run_id(source_id, content_hash, "m", "p", pass_no, digest)
+
+def _as_fields(value, names):
+    return {n: field(value, n) for n in names}
+
+
+def test_ac_disc2_006_low_support_only_for_single_weak_sighting():
+    fl = _load_fact_ledger()
+    repo_root = str(_gen_dir().parent)
+
+    def make_run(source, content_hash, pass_no, started_at, digest):
+        rid = fl.run_id(source, content_hash, "m", "p", pass_no, digest)
         return {
             "run_id": rid,
             "kind": "extract",
-            "source_id": source_id,
+            "source_id": source,
             "content_hash": content_hash,
             "model": "m",
             "prompt_version": "p",
@@ -113,47 +99,65 @@ def test_ac_disc2_006_low_support_only_and_attribute_value_counts():
             "message_id": None,
         }
 
-    p1 = make_obs(r1, _relationship("action_item", "Report", "owned_by", "person", "Ada", "s"))
-    p2 = make_obs(r2, _relationship("action_item", "Report", "owned_by", "person", "Ada", "s"))
-    p3 = make_obs(r1, _entity("decision", "Ship", "s", quote="Ada said ship"))
-    p4 = make_obs(r2, _entity("decision", "Ship", "s", quote="ship it"))
-    p5 = make_obs(r1, _attribute("decision", "Case", "thickness", "3 cm", "s"))
-    p6 = make_obs(r2, _attribute("decision", "Case", "thickness", "3 cm", "s"))
-    q1 = make_obs(ru, _entity("risk", "Weak", "u", quote="w", confidence=0.6))
-    q2 = make_obs(ru, _entity("risk", "Strong", "u", quote="q", confidence=0.9))
+    def rel(run):
+        return _fact("relationship", "action_item", "Report", run["source_id"], "q", 0.9,
+                     target_type="person", target_name="Ada", relation="owned_by")
 
-    ledger = fl.Ledger(runs=[r1, r2, ru], observations=[p1, p2, p3, p4, p5, p6, q1, q2], events=[])
+    def ship(run, quote):
+        return _fact("entity", "decision", "Ship", run["source_id"], quote, 0.9)
+
+    def thick(run):
+        return _fact("attribute", "decision", "Case", run["source_id"], "q", 0.9,
+                     attribute="thickness", value="3 cm", value_type="string")
+
+    p1 = make_obs(r1, rel(r1))
+    p2 = make_obs(r2, rel(r2))
+    p3 = make_obs(r1, ship(r1, "Ada said ship"))
+    p4 = make_obs(r2, ship(r2, "ship it"))
+    p5 = make_obs(r1, thick(r1))
+    p6 = make_obs(r2, thick(r2))
+    q1 = make_obs(ru, _fact("entity", "risk", "Weak", "u", "w", 0.6))
+    q2 = make_obs(ru, _fact("entity", "risk", "Strong", "u", "q", 0.9))
+
+    ledger = fl.Ledger(runs=[r1, r2, ru],
+                       observations=[p1, p2, p3, p4, p5, p6, q1, q2],
+                       events=[])
     current = {"s": "h", "u": "hu"}
-    repo_root = str(_gen_dir().parent)
+    now = "2026-12-09T11:00:00Z"
 
-    result = discrepancy_detector.detect(ledger, current, now="2026-12-09T11:00:00Z", repo_root=repo_root)
+    result = discrepancy_detector.detect(ledger, current, now=now, repo_root=repo_root)
 
-    discrepancies = list(field(result, "discrepancies"))
-    expected_id = discrepancy_detector.discrepancy_id("low_support", "entity|risk|weak")
-    assert len(discrepancies) == 1
-    d = discrepancies[0]
-    assert field(d, "discrepancy_id") == expected_id
-    assert field(d, "kind") == "low_support"
-    assert field(d, "claim_key") == "entity|risk|weak"
-    assert field(d, "status") == "open"
-    assert list(field(d, "values")) == ["true"]
-    assert list(field(d, "observation_ids")) == [q1["observation_id"]]
-    assert list(field(d, "source_ids")) == ["u"]
-    assert field(d, "suggested_check") == 'One weak sighting (confidence 0.6). Confirm "w" in u.'
-    assert field(d, "opened_at") == "2026-12-09T11:00:00Z"
+    key = "entity|risk|weak"
+    expected_id = discrepancy_detector.discrepancy_id("low_support", key)
+    assert expected_id == hashlib.sha256(("low_support|" + key).encode("utf-8")).hexdigest()[:16]
 
-    values = list(field(result, "values"))
-    matching = [v for v in values if field(v, "claim_key") == "attribute|decision|case|thickness"]
-    assert len(matching) == 1
-    cv = matching[0]
-    assert field(cv, "claim_key") == "attribute|decision|case|thickness"
-    assert field(cv, "value") == "3 cm"
-    assert field(cv, "observations") == 2
-    assert field(cv, "first_seen") == "2026-12-09T10:00:00Z"
-    assert field(cv, "last_seen") == "2026-12-09T10:00:01Z"
+    expected = {
+        "discrepancy_id": expected_id,
+        "kind": "low_support",
+        "claim_key": key,
+        "status": "open",
+        "values": ["true"],
+        "observation_ids": [q1["observation_id"]],
+        "source_ids": ["u"],
+        "suggested_check": "One weak sighting (confidence 0.6). Confirm \"w\" in u.",
+        "opened_at": now,
+    }
+    discrepancies = field(result, "discrepancies")
+    assert [_as_fields(d, DISCREPANCY_FIELDS) for d in discrepancies] == [expected]
 
-    new_events = list(field(result, "new_events"))
+    values = field(result, "values")
+    thickness = [v for v in values if field(v, "claim_key") == "attribute|decision|case|thickness"]
+    assert [_as_fields(v, CLAIM_VALUE_FIELDS) for v in thickness] == [{
+        "claim_key": "attribute|decision|case|thickness",
+        "value": "3 cm",
+        "observations": 2,
+        "first_seen": "2026-12-09T10:00:00Z",
+        "last_seen": "2026-12-09T10:00:01Z",
+    }]
+
+    new_events = field(result, "new_events")
     assert len(new_events) == 1
-    ev = new_events[0]
-    assert field(ev, "action") == "opened"
-    assert field(ev, "discrepancy_id") == expected_id
+    event = new_events[0]
+    assert field(event, "action") == "opened"
+    assert field(event, "discrepancy_id") == expected_id
+    assert field(event, "at") == now
