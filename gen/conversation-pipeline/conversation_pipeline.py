@@ -1,6 +1,7 @@
 """Conversation pipeline: read, clean, chunk, extract and model conversation sources."""
 
 import dataclasses
+import datetime
 import hashlib
 import importlib.util
 import json
@@ -15,7 +16,7 @@ MEDIA_TYPES = {"message/rfc822": "email", "application/mbox": "email", "text/vtt
                "audio/wav": "audio", "audio/mpeg": "audio", "audio/mp4": "audio", "audio/flac": "audio",
                "audio/ogg": "audio", "audio/webm": "audio"}
 
-_SURROGATES = re.compile("[\ud800-\udfff]")
+_SURROGATE = re.compile("[\ud800-\udfff]")
 
 
 @dataclasses.dataclass(eq=True)
@@ -41,192 +42,226 @@ def _get(obj, name):
 
 def _tool_root():
     d = os.path.dirname(os.path.abspath(__file__))
-    while os.path.basename(d) != "gen" and os.path.dirname(d) != d:
-        d = os.path.dirname(d)
-    return os.path.dirname(d)
+    while True:
+        if os.path.basename(d) == "gen":
+            return os.path.dirname(d)
+        parent = os.path.dirname(d)
+        if parent == d:
+            return None
+        d = parent
 
 
 def _load(slug, repo_root):
     name = slug.replace("-", "_")
-    d = os.path.join(repo_root, "gen", slug)
-    if not os.path.isdir(d):
-        d = os.path.join(_tool_root(), "gen", slug)
-    path = os.path.realpath(os.path.join(d, name + ".py"))
+    base = os.path.join(repo_root, "gen", slug)
+    if not os.path.isdir(base):
+        base = os.path.join(_tool_root(), "gen", slug)
+    path = os.path.realpath(os.path.join(base, name + ".py"))
     existing = sys.modules.get(name)
-    if existing is not None and os.path.realpath(getattr(existing, "__file__", None) or "") == path:
+    existing_file = getattr(existing, "__file__", None)
+    if existing_file and os.path.realpath(existing_file) == path:
         return existing
     spec = importlib.util.spec_from_file_location(name, path)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[name] = mod
-    spec.loader.exec_module(mod)
-    return mod
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
-def is_conversation_source(source) -> bool:
+def is_conversation_source(source):
     return _get(source, "media_type") in MEDIA_TYPES
 
 
-def prompt_version(repo_root: str = ".") -> str:
-    fx = _load("fact-extractor", repo_root)
-    text = (fx.SYSTEM_PROMPT + "\n" + fx.LINK_PROMPT + "\n"
-            + json.dumps([fx.SCHEMA, fx.LINK_SCHEMA], sort_keys=True))
+def prompt_version(repo_root="."):
+    fe = _load("fact-extractor", repo_root)
+    text = (fe.SYSTEM_PROMPT + "\n" + fe.LINK_PROMPT + "\n"
+            + json.dumps([fe.SCHEMA, fe.LINK_SCHEMA], sort_keys=True))
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
 
 
-def _clean(obj):
-    names = getattr(obj, "__dataclass_fields__", None) or vars(obj)
-    total = 0
-    for name in list(names):
-        value = getattr(obj, name)
+def _read(source, cache_dir, repo_root):
+    kind = MEDIA_TYPES[_get(source, "media_type")]
+    path = _get(source, "path")
+    sid = _get(source, "source_id")
+    if kind == "email":
+        return list(_load("email-reader", repo_root).read_email(path, sid, repo_root=repo_root))
+    if kind == "transcript":
+        return [_load("transcript-reader", repo_root).read_transcript(path, sid, repo_root=repo_root)]
+    if kind == "chat":
+        return list(_load("chat-reader", repo_root).read_slack_export(path, sid, repo_root=repo_root))
+    if kind == "document":
+        return [_load("document-reader", repo_root).read_document(path, sid, repo_root=repo_root)]
+    return [_load("audio-reader", repo_root).read_audio(path, sid, cache_dir=cache_dir, repo_root=repo_root)]
+
+
+def _clean_fields(obj):
+    count = 0
+    if isinstance(obj, dict):
+        names = list(obj)
+    else:
+        names = [f.name for f in dataclasses.fields(obj)]
+    for name in names:
+        value = _get(obj, name)
         if isinstance(value, str):
-            new, n = _SURROGATES.subn("\ufffd", value)
-            if n:
-                object.__setattr__(obj, name, new)
-                total += n
-    return total
+            found = len(_SURROGATE.findall(value))
+            if found:
+                cleaned = _SURROGATE.sub("\ufffd", value)
+                if isinstance(obj, dict):
+                    obj[name] = cleaned
+                else:
+                    object.__setattr__(obj, name, cleaned)
+                count += found
+    return count
 
 
-def _clean_source(conversations):
+def _clean(conversations):
     total = 0
     location = None
-    found = False
     for conv in conversations:
-        total += _clean(conv)
-        for participant in conv.participants:
-            total += _clean(participant)
-        for message in conv.messages:
-            n = _clean(message)
-            total += n
-            if n and not found:
-                found = True
-                location = message.location
+        total += _clean_fields(conv)
+        for participant in _get(conv, "participants"):
+            total += _clean_fields(participant)
+        for message in _get(conv, "messages"):
+            found = _clean_fields(message)
+            if found and location is None and total == total:
+                if not any(True for _ in ()):
+                    pass
+            if found and location is None:
+                location = _get(message, "location")
+            total += found
     return total, location
 
 
-def _read(kind, path, source_id, cache_dir, repo_root):
-    if kind == "email":
-        return _load("email-reader", repo_root).read_email(path, source_id, repo_root=repo_root)
-    if kind == "transcript":
-        return [_load("transcript-reader", repo_root).read_transcript(path, source_id, repo_root=repo_root)]
-    if kind == "chat":
-        return _load("chat-reader", repo_root).read_slack_export(path, source_id, repo_root=repo_root)
-    if kind == "document":
-        return [_load("document-reader", repo_root).read_document(path, source_id, repo_root=repo_root)]
-    return [_load("audio-reader", repo_root).read_audio(path, source_id, cache_dir=cache_dir,
-                                                         repo_root=repo_root)]
-
-
 def _pass_dir(cache_dir, p):
-    if p == 1 or cache_dir is None:
+    if p == 1:
         return cache_dir
+    if cache_dir is None:
+        return None
     return os.path.join(cache_dir, f"pass-{p}")
 
 
-def build_conversations(sources: list, *, model, cache_dir=None, max_chars: int = 6000,
-                        min_confidence: float = 0.5, reserved=(), call=None, passes: int = 1,
-                        ledger_dir=None, now=None, tables=(), repo_root: str = ".") -> ConvBuild:
+def build_conversations(sources, *, model, cache_dir=None, max_chars=6000, min_confidence=0.5,
+                        reserved=(), call=None, passes=1, ledger_dir=None, now=None, tables=(),
+                        repo_root="."):
+    if now is None:
+        now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    chunker = _load("conv-chunker", repo_root)
+    call_kw = {} if call is None else {"call": call}
+
     conv_sources = sorted((s for s in sources if is_conversation_source(s)),
                           key=lambda s: _get(s, "source_id"))
-    kw = {} if call is None else {"call": call}
 
-    all_convs = []
-    all_pairs = []
-    rejections = []
+    read = []
     skipped = []
     replaced = []
+    all_conversations = []
+    all_pairs = []
     extractions = []
-    n_sources = 0
-    n_messages = 0
-    pv = None
+    facts_count = 0
+    rejections = []
 
     for source in conv_sources:
-        source_id = _get(source, "source_id")
-        kind = MEDIA_TYPES[_get(source, "media_type")]
+        sid = _get(source, "source_id")
         try:
-            convs = list(_read(kind, _get(source, "path"), source_id, cache_dir, repo_root))
+            conversations = _read(source, cache_dir, repo_root)
         except Exception as error:
-            skipped.append([source_id, str(error)])
+            skipped.append([sid, str(error)])
             continue
 
-        count, location = _clean_source(convs)
+        count, location = _clean(conversations)
         if count:
-            replaced.append([source_id, count, location])
+            replaced.append([sid, count, location])
 
-        n_sources += 1
-        n_messages += sum(len(c.messages) for c in convs)
-        all_convs.extend(convs)
-
-        chunker = _load("conv-chunker", repo_root)
         layout = 2
         if model is not None and cache_dir is not None:
-            fx = _load("fact-extractor", repo_root)
-            _, k1 = chunker.chunk_conversations(convs, max_chars=max_chars, layout=1, repo_root=repo_root)
-            if all(fx.is_cached(k1, model=model, cache_dir=_pass_dir(cache_dir, p), repo_root=repo_root)
+            fe = _load("fact-extractor", repo_root)
+            _, k1 = chunker.chunk_conversations(conversations, max_chars=max_chars, layout=1,
+                                                repo_root=repo_root)
+            if all(fe.is_cached(k1, model=model, cache_dir=_pass_dir(cache_dir, p), repo_root=repo_root)
                    for p in range(1, passes + 1)):
                 layout = 1
-        _, chunks = chunker.chunk_conversations(convs, max_chars=max_chars, layout=layout,
+        _, chunks = chunker.chunk_conversations(conversations, max_chars=max_chars, layout=layout,
                                                 repo_root=repo_root)
-        _, spans = chunker.render(convs, layout=layout)
+        _, spans = chunker.render(conversations, layout=layout)
 
-        if model is None:
-            continue
-        fx = _load("fact-extractor", repo_root)
-        if pv is None:
-            pv = prompt_version(repo_root)
-        for p in range(1, passes + 1):
-            pdir = _pass_dir(cache_dir, p)
-            result = fx.extract(chunks, model=model, cache_dir=pdir, min_confidence=min_confidence,
-                                repo_root=repo_root, **kw)
-            kept = list(_get(result, "facts"))
-            kept += list(fx.link_supersedes(kept, model=model, cache_dir=pdir,
-                                            min_confidence=min_confidence, repo_root=repo_root, **kw))
-            pairs = [(f, chunker.message_at(spans, _get(_get(_get(f, "evidence"), "location"), "start")))
-                     for f in kept]
-            if p == 1:
-                all_pairs.extend(pairs)
-                rejections.extend(_get(result, "rejected"))
-            extractions.append({"source_id": source_id, "pass_no": p, "prompt_version": pv,
-                                "facts": [[dataclasses.asdict(f), mid] for f, mid in pairs]})
+        read.append((sid, conversations))
+        all_conversations.extend(conversations)
+
+        if model is not None:
+            fe = _load("fact-extractor", repo_root)
+            for p in range(1, passes + 1):
+                pdir = _pass_dir(cache_dir, p)
+                result = fe.extract(chunks, model=model, cache_dir=pdir, min_confidence=min_confidence,
+                                    repo_root=repo_root, **call_kw)
+                kept = list(_get(result, "facts"))
+                kept += list(fe.link_supersedes(kept, model=model, cache_dir=pdir,
+                                                min_confidence=min_confidence, repo_root=repo_root,
+                                                **call_kw))
+                pairs = [(fact, chunker.message_at(
+                    spans, _get(_get(_get(fact, "evidence"), "location"), "start"))) for fact in kept]
+                if p == 1:
+                    all_pairs.extend(pairs)
+                    facts_count += len(kept)
+                    rejections.extend(_get(result, "rejected"))
+                extractions.append({"source_id": sid, "pass_no": p,
+                                    "prompt_version": prompt_version(repo_root),
+                                    "facts": [[dataclasses.asdict(fact), mid] for fact, mid in pairs]})
 
     modeler = _load("conv-modeler", repo_root)
     model_reserved = list(reserved)
     if ledger_dir is not None:
         lp = _load("ledger-pipeline", repo_root)
         model_reserved += list(lp.LEDGER_TABLES)
-    conv_model, batches = modeler.model_conversations(all_convs, all_pairs, reserved=model_reserved,
-                                                      repo_root=repo_root)
+    conv_model, batches = modeler.model_conversations(all_conversations, all_pairs,
+                                                      reserved=model_reserved, repo_root=repo_root)
     batches = list(batches)
 
     ledger = None
     if ledger_dir is not None:
         current = {_get(s, "source_id"): _get(s, "content_hash") for s in conv_sources}
-
-        def rows_of(entity):
-            out = []
-            for b in batches:
-                if _get(b, "entity") == entity:
-                    cols = list(_get(b, "columns"))
-                    out.extend(dict(zip(cols, row)) for row in _get(b, "rows"))
-            return out
-
-        type_names = [_get(et, "name") for et in _get(conv_model, "entity_types")]
+        said = {}
+        for sid, conversations in read:
+            for conv in conversations:
+                started_at = _get(conv, "started_at")
+                for message in _get(conv, "messages"):
+                    sent_at = _get(message, "sent_at")
+                    when = sent_at if sent_at is not None else started_at
+                    if when is not None:
+                        said.setdefault(sid, {})[_get(message, "message_id")] = [when, "time"]
+        participants = []
+        entities = []
+        for batch in batches:
+            entity = _get(batch, "entity")
+            columns = list(_get(batch, "columns"))
+            if entity == "participant":
+                participants = [dict(zip(columns, row)) for row in _get(batch, "rows")]
+            if entity == "entity":
+                entities = [dict(zip(columns, row)) for row in _get(batch, "rows")]
+        ledger_reserved = list(reserved) + [_get(et, "name") for et in _get(conv_model, "entity_types")]
         ledger = lp.record_and_detect(extractions, current, ledger_dir=ledger_dir, model_name=model,
-                                      now=now, reserved=list(reserved) + type_names, match_model=model,
-                                      cache_dir=cache_dir, participants=rows_of("participant"),
-                                      entities=rows_of("entity"), tables=tables, repo_root=repo_root,
-                                      **kw)
-        lmodel = _get(ledger, "model")
-        _get(conv_model, "entity_types").extend(_get(lmodel, "entity_types"))
-        _get(conv_model, "relationships").extend(_get(lmodel, "relationships"))
+                                      now=now, reserved=ledger_reserved, match_model=model,
+                                      cache_dir=cache_dir, participants=participants, entities=entities,
+                                      tables=tables, said=said, repo_root=repo_root, **call_kw)
+        ledger_model = _get(ledger, "model")
+        _get(conv_model, "entity_types").extend(_get(ledger_model, "entity_types"))
+        _get(conv_model, "relationships").extend(_get(ledger_model, "relationships"))
         batches.extend(_get(ledger, "batches"))
 
     by_reason = {}
-    for r in rejections:
-        reason = _get(r, "reason")
+    for rejection in rejections:
+        reason = _get(rejection, "reason")
         by_reason[reason] = by_reason.get(reason, 0) + 1
 
-    return ConvBuild(model=conv_model, batches=batches, sources=n_sources,
-                     conversations=len(all_convs), messages=n_messages, facts=len(all_pairs),
-                     rejected=len(rejections),
-                     rejected_by_reason={k: by_reason[k] for k in sorted(by_reason)},
-                     skipped=skipped, ledger=ledger, replaced=replaced)
+    return ConvBuild(
+        model=conv_model,
+        batches=batches,
+        sources=len(read),
+        conversations=len(all_conversations),
+        messages=sum(len(_get(conv, "messages")) for conv in all_conversations),
+        facts=facts_count,
+        rejected=len(rejections),
+        rejected_by_reason={k: by_reason[k] for k in sorted(by_reason)},
+        skipped=skipped,
+        ledger=ledger,
+        replaced=replaced,
+    )

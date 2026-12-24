@@ -1,11 +1,6 @@
-# hotdocs-criterion: sha256:93dc821c22fd6081c5ace0ee1d9276cdd08b654b85382d310b2ab32cf8b857cc
-import datetime
-import email.message
-import email.utils
+# hotdocs-criterion: sha256:e894a8cc7d581857b105804293f081da552556c3bfdbfe06419133fb241bad24
 import hashlib
 import importlib.util
-import json
-import mailbox
 import sys
 import types
 from pathlib import Path
@@ -14,6 +9,7 @@ import conversation_pipeline
 
 
 QUOTE = "Fred owns the launch plan"
+SOURCE_ID = "sources/t.mbox"
 
 
 def field(value, name):
@@ -28,104 +24,122 @@ def load_module(path, module_name):
     return module
 
 
-def _tool_module(slug):
+def _tool_dep_path(slug):
     gen = next(p for p in Path(conversation_pipeline.__file__).resolve().parents if p.name == "gen")
-    name = slug.replace("-", "_")
     base = gen / slug
-    path = base / (name + ".py")
-    if not path.is_file():
-        path = base / name / "__init__.py"
-    return load_module(str(path), name)
+    module_name = slug.replace("-", "_")
+    flat = base / (module_name + ".py")
+    if flat.is_file():
+        return flat
+    return base / module_name / "__init__.py"
 
 
-def _write_mbox(path):
-    box = mailbox.mbox(str(path))
-    try:
-        for n in range(1, 14):
-            msg = email.message.EmailMessage()
-            msg["From"] = "ada@x"
-            msg["To"] = "team@x"
-            msg["Subject"] = "Note " + str(n)
-            msg["Date"] = email.utils.format_datetime(
-                datetime.datetime(2025, 3, 1, 9, n, 0, tzinfo=datetime.timezone.utc)
-            )
-            msg["Message-ID"] = "<m" + str(n) + "@x>"
-            body = "Fred owns the launch plan." if n == 12 else "Note " + str(n) + "."
-            msg.set_content(body)
-            box.add(msg)
-        box.flush()
-    finally:
-        box.close()
+def _mbox_text():
+    parts = []
+    for n in range(1, 14):
+        if n == 12:
+            body = "Fred owns the launch plan."
+        else:
+            body = "Note " + str(n) + "."
+        parts.append(
+            "From ada@x Mon Mar  3 09:00:00 2025\n"
+            + "From: ada@x\n"
+            + "To: bo@x\n"
+            + "Subject: Plan\n"
+            + "Message-ID: <m" + str(n) + "@x>\n"
+            + "Date: Mon, 03 Mar 2025 09:" + str(n).zfill(2) + ":00 +0000\n"
+            + "\n"
+            + body + "\n"
+            + "\n"
+        )
+    return "".join(parts)
 
 
-def test_ac_cpipe_010(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    (tmp_path / "sources").mkdir()
-    mbox_path = tmp_path / "sources" / "t.mbox"
-    _write_mbox(mbox_path)
-    ledger_dir = tmp_path / "l"
+def test_ac_cpipe_010_reader_locations_kept_out_of_prompts_but_in_provenance(tmp_path, monkeypatch):
+    workspace = tmp_path / "ws"
+    (workspace / "sources").mkdir(parents=True)
+    mbox_path = workspace / "sources" / "t.mbox"
+    mbox_path.write_bytes(_mbox_text().encode("utf-8"))
+    ledger_dir = workspace / "l"
     ledger_dir.mkdir()
-    log_path = tmp_path / "calls.log"
 
-    def stub(system, user, schema, model=None, cache_dir=None, **kwargs):
-        with open(log_path, "a", encoding="utf-8") as fh:
-            fh.write(json.dumps({"system": system, "user": user}) + "\n")
-        required = list((schema or {}).get("required", []))
-        prompt = str(system) + "\n" + str(user)
-        if QUOTE in prompt and "facts" in required:
+    # Run from the workspace so the default repo_root "." holds no gen/ and
+    # every dependency comes from the tool's own copy.
+    monkeypatch.chdir(workspace)
+
+    content_hash = hashlib.sha256(mbox_path.read_bytes()).hexdigest()
+    source = types.SimpleNamespace(
+        source_id=SOURCE_ID,
+        kind="text",
+        path=str(mbox_path),
+        content_hash=content_hash,
+        media_type="application/mbox",
+        meta={},
+    )
+
+    prompts = []
+
+    def stub(*args, **kwargs):
+        system = args[0] if len(args) > 0 else kwargs.get("system", "")
+        user = args[1] if len(args) > 1 else kwargs.get("user", "")
+        schema = args[2] if len(args) > 2 else kwargs.get("schema", {})
+        prompts.append(str(system))
+        prompts.append(str(user))
+        required = list(schema.get("required", [])) if isinstance(schema, dict) else []
+        if QUOTE in (str(system) + str(user)) and "facts" in required:
             return {"facts": [{"kind": "entity", "entity_type": "action_item",
                                "entity_name": "Launch plan", "quote": QUOTE,
                                "confidence": 0.9}]}
         return {name: [] for name in required}
 
-    source = types.SimpleNamespace(
-        source_id="sources/t.mbox",
-        path=str(mbox_path.resolve()),
-        media_type="application/mbox",
-        content_hash=hashlib.sha256(mbox_path.read_bytes()).hexdigest(),
-    )
-
     result = conversation_pipeline.build_conversations(
-        [source], model="m", call=stub, ledger_dir=str(ledger_dir)
-    )
+        [source], model="m", call=stub, ledger_dir=str(ledger_dir))
 
-    # The stub ran, and no prompt contains "message 12".
-    assert log_path.is_file()
-    lines = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    assert lines
-    assert any(QUOTE in entry["user"] for entry in lines)
-    for entry in lines:
-        assert "message 12" not in entry["system"]
-        assert "message 12" not in entry["user"]
+    # Then no prompt contains "message 12"
+    assert prompts, "the stub call was never used"
+    for prompt in prompts:
+        assert "message 12" not in prompt, prompt
 
-    # Message 12's id as email-reader gives it.
-    email_reader = _tool_module("email-reader")
-    convs = email_reader.read_email(str(mbox_path.resolve()), "sources/t.mbox")
+    # Collect the batches (provenance may be a one-shot iterable).
+    batches = []
+    for batch in field(result, "batches"):
+        batches.append({
+            "entity": field(batch, "entity"),
+            "columns": list(field(batch, "columns")),
+            "rows": [list(r) for r in field(batch, "rows")],
+            "provenance": list(field(batch, "provenance")),
+        })
+
+    # And a ProvenanceRow with the quote located at "message 12"
+    matching = []
+    for batch in batches:
+        for row in batch["provenance"]:
+            if field(row, "quote") == QUOTE and field(row, "location") == "message 12":
+                matching.append(row)
+    assert matching, [
+        (field(r, "quote"), field(r, "location")) for b in batches for r in b["provenance"]
+    ]
+
+    # And the fact's message_id is that of message 12 as email-reader gives it
+    email_reader = load_module(_tool_dep_path("email-reader"), "email_reader")
+    conversations = email_reader.read_email(str(mbox_path), SOURCE_ID, repo_root=str(workspace))
     expected_ids = [
         field(m, "message_id")
-        for c in convs
+        for c in conversations
         for m in field(c, "messages")
         if field(m, "location") == "message 12"
     ]
     assert len(expected_ids) == 1
     expected_id = expected_ids[0]
 
-    batches = list(field(result, "batches"))
-    found_prov = False
     fact_message_ids = []
     for batch in batches:
-        for row in field(batch, "provenance"):
-            if field(row, "quote") == QUOTE and field(row, "location") == "message 12":
-                found_prov = True
-        if field(batch, "entity") == "fact":
-            columns = list(field(batch, "columns"))
-            if "quote" in columns and "message_id" in columns:
-                qi = columns.index("quote")
-                mi = columns.index("message_id")
-                for r in field(batch, "rows"):
-                    if r[qi] == QUOTE:
-                        fact_message_ids.append(r[mi])
-
-    assert found_prov, "no ProvenanceRow with the quote and location 'message 12'"
-    assert fact_message_ids, "no fact row for the quote"
-    assert all(mid == expected_id for mid in fact_message_ids)
+        columns = batch["columns"]
+        if "quote" in columns and "message_id" in columns:
+            qi = columns.index("quote")
+            mi = columns.index("message_id")
+            for row in batch["rows"]:
+                if row[qi] == QUOTE:
+                    fact_message_ids.append(row[mi])
+    assert fact_message_ids, "no fact row holds the quote"
+    assert expected_id in fact_message_ids, (expected_id, fact_message_ids)
