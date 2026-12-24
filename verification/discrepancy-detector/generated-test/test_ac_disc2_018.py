@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:0d4179326389272b0fa93594f58f78d8eca9bb7e30ab62a80e19fa17fde08664
+# hotdocs-criterion: sha256:a49fc838b920860d57f0c4fcfe65b2d5cc1c466cbf7cce1da0d75dd924e98a4a
 import importlib.util
 import sys
 from pathlib import Path
@@ -18,10 +18,14 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _load_fact_ledger():
-    gen = next(
+def _tool_gen():
+    return next(
         p for p in Path(discrepancy_detector.__file__).resolve().parents if p.name == "gen"
     )
+
+
+def _load_fact_ledger():
+    gen = _tool_gen()
     base = gen / "fact-ledger"
     flat = base / "fact_ledger.py"
     path = flat if flat.is_file() else base / "fact_ledger" / "__init__.py"
@@ -46,15 +50,16 @@ def _attr_fact(source_id, value):
         "relation": None,
         "evidence": {
             "source_id": source_id,
-            "location": None,
+            "location": {"start": 0, "end": 1},
             "quote": "q",
             "confidence": 0.9,
         },
     }
 
 
-def test_ac_disc2_018_resolved_value_outlives_its_conflict(tmp_path):
+def test_ac_disc2_018_resolved_value_outlives_conflict():
     fl = _load_fact_ledger()
+    repo_root = str(_tool_gen().parent)
 
     started = "2026-12-20T10:00:00Z"
     r1_id = fl.run_id("a", "ha", "m", "p", 1, "d-a")
@@ -106,12 +111,12 @@ def test_ac_disc2_018_resolved_value_outlives_its_conflict(tmp_path):
         },
     ]
 
-    did = discrepancy_detector.discrepancy_id("value_conflict", key)
+    disc_id = discrepancy_detector.discrepancy_id("value_conflict", key)
     events = [
         {
-            "event_id": "e" * 16,
+            "event_id": "e000000000000001",
             "at": "2026-12-20T12:00:00Z",
-            "discrepancy_id": did,
+            "discrepancy_id": disc_id,
             "action": "resolved",
             "actor": "person:liam",
             "note": None,
@@ -123,21 +128,21 @@ def test_ac_disc2_018_resolved_value_outlives_its_conflict(tmp_path):
     ledger = fl.Ledger(runs=runs, observations=observations, events=events)
     current = {"a": "ha", "b": "hb"}
     said = {
-        "a": {"a1": ["2024-03-04T10:00:00Z", "time"]},
-        "b": {"b1": ["2024-05-01T10:00:00Z", "time"]},
+        "a": {"a1": ["2024-03-04T10:00:00Z", "time", "pA"]},
+        "b": {"b1": ["2024-05-01T10:00:00Z", "time", "pA"]},
     }
 
-    result = discrepancy_detector.detect(
+    detection = discrepancy_detector.detect(
         ledger,
         current,
         now="2026-12-20T13:00:00Z",
         said=said,
-        repo_root=str(tmp_path),
+        repo_root=repo_root,
     )
 
-    claims = [c for c in field(result, "claims") if field(c, "claim_key") == key]
+    claims = [c for c in field(detection, "claims") if field(c, "claim_key") == key]
     assert len(claims) == 1
     assert field(claims[0], "current_value") == "1500"
 
-    for ev in field(result, "new_events"):
-        assert field(ev, "discrepancy_id") != did
+    for ev in field(detection, "new_events"):
+        assert field(ev, "discrepancy_id") != disc_id
