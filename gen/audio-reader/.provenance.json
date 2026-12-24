@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:e8afbf3f43dd53a553418517448322efb54475730a7fd59853d099262dcba2e2",
+  "spec_bundle_hash": "sha256:6a09e074cfd870a5865fe31809cac4b47ec299ef2d2529b0eb21583737706d2c",
   "spec_bundle_parts": {
-    "spec": "sha256:5f4c95d2109c2b577984999a379ff88e821aba8c8de5a99a98351ff52d677d8f",
-    "dependency_code": "sha256:0c82a91ddc0fece03ae3f94bedba734e47591cff00259fb4b3c9964e4f0a8592"
+    "spec": "sha256:c397eb92ca18574a46d58c32fd1d4c2d3e7183e327cc494e2df202bef46ec689",
+    "dependency_code": "sha256:c103846e4a2d5ef330fc699ac4646417daded24b656521e99f2fb1e5ea3ff16c"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T02:39:31Z",
+  "generated_at": "2026-12-24T03:22:22Z",
   "verification_run_id": "audio-reader-attempt-1",
   "verification_report": {
     "component_id": "comp-audio-reader",
@@ -145,42 +145,42 @@
     "matches": [],
     "allowed": [
       {
-        "rule_id": "Hex High Entropy String",
         "file": "specs/components/fact-ledger/acceptance/AC-LED-003.md",
-        "line": 14
+        "line": 14,
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "Hex High Entropy String",
         "file": "specs/components/ledger-pipeline/acceptance/AC-LPIPE-001.md",
-        "line": 27
+        "line": 27,
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/fact-ledger/generated-test/test_ac_led_003.py",
-        "line": 59
+        "line": 59,
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/fp-records/generated-test/test_ac_rec_007.py",
-        "line": 54
+        "line": 54,
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 133
+        "line": 132,
+        "rule_id": "Hex High Entropy String"
       }
     ],
     "digests": [
       {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/fp-records/generated-test/test_ac_rec_005.py",
-        "line": 45
+        "line": 45,
+        "rule_id": "Hex High Entropy String"
       }
     ],
     "unused_allowlist_entries": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "assets": [
     {
