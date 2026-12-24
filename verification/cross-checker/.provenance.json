@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:60c889e24427571849804fe1d1dcb04983f9bbce7208c8c990aef8e7a42dfb14",
+  "spec_bundle_hash": "sha256:d3cf20e78d703b3e78f3f024d2841bb6bab8b4abfe727792511f841fd8d872e1",
   "spec_bundle_parts": {
-    "spec": "sha256:4d56b1077051f071ae3cc8e4ea60432bf1e494e8009ee9ede63b29481b892016",
-    "dependency_code": "sha256:087a4f75f47675ba92ac276b78a7abcc0e08e3b7e39c3bef55b152c87845b68c"
+    "spec": "sha256:245cbbc0ddbf139d06d28cd653b7324ab89cbaf416b2b973be1b92a30a2638e8",
+    "dependency_code": "sha256:be5254e09feac49f975f2348db0abfbb84c1873c0408adb81a79df599969cc4f"
   },
   "model_pin": "claude-cli:claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-24T03:42:56Z",
+  "generated_at": "2026-12-24T05:00:52Z",
   "verification_run_id": "cross-checker-attempt-4",
   "verification_report": {
     "component_id": "comp-cross-checker",
