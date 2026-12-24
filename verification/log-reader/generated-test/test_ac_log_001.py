@@ -1,4 +1,6 @@
-# hotdocs-criterion: sha256:abbcd7658d116125b9ef24a7d35ee78623006bc58b2ad8619d5f106db5f42e40
+# hotdocs-criterion: sha256:1d6175277dcaa0980195f7b14aa1faef3ee5d6daaaac1e750cfce0cd2a41fef1
+"""AC-LOG-001: read_log decodes, splits lines and detects the format (R-LOG-001)."""
+
 import log_reader
 
 
@@ -12,17 +14,20 @@ def _write(tmp_path, name, text):
     return str(path)
 
 
-def test_leveled_with_blank_line_and_continuations(tmp_path):
+def _read(tmp_path, name, text):
+    path = _write(tmp_path, name, text)
+    return log_reader.read_log(path, repo_root=str(tmp_path))
+
+
+def test_leveled_with_blank_and_continuation_lines(tmp_path):
     text = (
         "2001-03-30 09:14:02,120 INFO deal D-101 approved\n"
         "\n"
         "2001-03-30T09:15:00Z [ERROR] pricing failed\n"
         "Traceback (most recent call last):\n"
-        "  File \"x.py\", line 3\n"
+        '  File "x.py", line 3\n'
     )
-    path = _write(tmp_path, "app.log", text)
-
-    result = log_reader.read_log(path)
+    result = _read(tmp_path, "app.log", text)
 
     expected_records = [
         {
@@ -35,50 +40,45 @@ def test_leveled_with_blank_line_and_continuations(tmp_path):
             "log_line": "3",
             "time": "2001-03-30T09:15:00Z",
             "level": "ERROR",
-            "message": "pricing failed\nTraceback (most recent call last):\n  File \"x.py\", line 3",
+            "message": 'pricing failed\nTraceback (most recent call last):\n  File "x.py", line 3',
         },
     ]
     expected_written = [{"time": "2001-03-30 09:14:02,120"}, {}]
 
     assert field(result, "format") == "leveled"
-    assert field(result, "records") == expected_records
-    assert field(result, "written") == expected_written
+    records = field(result, "records")
+    assert [dict(r) for r in records] == expected_records
+    assert [list(r.keys()) for r in records] == [list(r.keys()) for r in expected_records]
+    assert [dict(w) for w in field(result, "written")] == expected_written
 
-    expected = log_reader.LogRead(
+    assert result == log_reader.LogRead(
         format="leveled", records=expected_records, written=expected_written
     )
-    assert result == expected
 
 
 def test_logfmt_majority_with_unparsed_continuation(tmp_path):
     text = "a=1 b=2\n" * 4 + "plain words\n"
-    path = _write(tmp_path, "mixed.log", text)
-
-    result = log_reader.read_log(path)
+    result = _read(tmp_path, "mixed.log", text)
 
     assert field(result, "format") == "logfmt"
     records = field(result, "records")
     last = records[-1]
-    assert last == {"log_line": "4", "a": "1", "b": "2", "unparsed": "plain words"}
+    assert dict(last) == {"log_line": "4", "a": "1", "b": "2", "unparsed": "plain words"}
     assert list(last.keys()) == ["log_line", "a", "b", "unparsed"]
 
 
-def test_below_half_falls_back_to_lines(tmp_path):
+def test_less_than_half_matching_falls_back_to_lines(tmp_path):
     text = "a=1 b=2\n" * 2 + "plain words\n" * 3
-    path = _write(tmp_path, "notes.log", text)
-
-    result = log_reader.read_log(path)
+    result = _read(tmp_path, "notes.log", text)
 
     assert field(result, "format") == "lines"
     assert len(field(result, "records")) == 5
 
 
-def test_only_blank_lines_is_empty_lines(tmp_path):
-    path = _write(tmp_path, "empty.log", "\n  \n")
-
-    result = log_reader.read_log(path)
+def test_only_blank_lines_is_empty_lines_format(tmp_path):
+    result = _read(tmp_path, "empty.log", "\n  \n")
 
     assert field(result, "format") == "lines"
-    assert field(result, "records") == []
-    assert field(result, "written") == []
+    assert list(field(result, "records")) == []
+    assert list(field(result, "written")) == []
     assert result == log_reader.LogRead(format="lines", records=[], written=[])
