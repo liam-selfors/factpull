@@ -22,6 +22,14 @@ the tables it builds.
   value reopens it and says so ("You resolved this to 1000 on ... A newer
   statement on ... says 2500"). Your value stays current until you decide
   again.
+- The per-type tables (such as `project`) now show each fact's current
+  value, the same value as the `claim` table, including a value you set
+  with `factpull resolve`, whose provenance then names your resolution.
+  Before, they showed whichever value the extraction happened to give
+  first, and ignored resolutions. **Cells can therefore change on
+  upgrade although no source changed**: a rebuild shows the newest value
+  where it used to show the first one. Without a ledger, a cell shows the
+  value said last.
 - `factpull history`, and the decisions and action items in `factpull
   report`, now include things the model described only by their details
   (a project's cost, say) without naming them on their own. When nothing

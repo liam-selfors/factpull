@@ -100,7 +100,15 @@ entities=<likewise for its "entity" batch>, tables=tables, said=<said>)` follows
 not `None`; `ledger` is its
 `LedgerBuild`, its model's entity types and relationships are appended
 to the conversation model's, and its batches to the conversation
-batches. Otherwise `ledger` is `None`.
+batches. Then, the conversation model's batches are replaced by
+those of `conv-modeler` `model_conversations(<the same arguments>,
+current=<current>)`, where `<current>` has, for each (fact,
+message_id) pair given to it, in order, `[claim_key, *ledger.current[claim_key]]`
+when the pair's claim key (`ledger.fact_claims` of its source's pass-1
+extraction, at the pair's position in it) is a key of `ledger.current`,
+else `None`; the model and the ledger's batches are unchanged. So
+every typed table cell shows its claim's current value (D15).
+Otherwise `ledger` is `None`.
 
 `<said>` has, for each conversation of every source read, in order,
 `said[<its source_id>][<message_id>] = [<the message's sent_at, else

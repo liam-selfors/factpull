@@ -15,6 +15,6 @@ When model_conversations([c1], facts) is called
 Then the conversation_participant rows are exactly ["c1", "a@x"], ["c1", "b@x"] and ["c1", "z@x"]
 And the participant rows are ["a@x", "A", None, None], ["b@x", "B", None, None] and ["z@x", "z@x", None, None]
 And the risk table's fields are entity_key, name, due_date, due_date_2 and severity,
-  and its rows are ["1", "R1", "May", "June", None] and ["2", "R2", None, None, "high"]
+  and its rows are ["1", "R1", "July", "June", None] and ["2", "R2", None, None, "high"] (g5 is said last: same message and start, later in facts)
 And the action_item table's fields are entity_key, name and owner, and its rows are [["3", "A1", "Bo"]]
 ```

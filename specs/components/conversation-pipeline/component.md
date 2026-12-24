@@ -57,3 +57,4 @@ None.
 - Stable chunks (2026-12-23): layout 1 kept while every pass is cached, else layout 2.
 - Gives the ledger the said time of each message read, D15 (2026-12-24).
 - `now` defaults to the clock when it is `None` (2026-12-24).
+- Typed table cells follow their claims' current values (D15, 2026-12-24).

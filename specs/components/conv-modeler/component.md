@@ -3,7 +3,7 @@ id: comp-conv-modeler
 title: Conversation Modeler
 status: draft
 owners: [factpull]
-depends_on: [comp-fp-records, comp-record-loader]
+depends_on: [comp-fp-records, comp-record-loader, comp-fact-ledger, comp-discrepancy-detector]
 realizes: [P-PULL-FACTS, P-BUILD-MODEL]
 sealed: false
 ---
@@ -50,3 +50,4 @@ None.
 
 - Initial draft.
 - `conversation.medium` accepts `document` (2026-12-15).
+- A typed cell shows its claim's current value, or a person's resolution, with provenance to match; without a ledger, the value said last (D15, 2026-12-24).
