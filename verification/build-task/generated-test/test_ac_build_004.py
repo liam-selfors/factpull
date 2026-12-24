@@ -1,15 +1,24 @@
-# hotdocs-criterion: sha256:cd1ae6b2efbc72ab409fa9811828a5650608e53062db41944e154298ae84f85d
+# hotdocs-criterion: sha256:2b57251f6d208f7cc5df46bf5f45b18978463380fb31fe01dc03fb0b2982322e
 import hashlib
 import importlib.util
+import json
 import os
 import stat
 import sys
 import types
+from datetime import datetime, timezone
 from pathlib import Path
 
 import duckdb
 
 import build_task
+
+
+VTT_TEXT = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Ada>We ship Friday.\n"
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def load_module(path, module_name):
@@ -20,167 +29,155 @@ def load_module(path, module_name):
     return module
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
 def _gen_dir():
     return next(p for p in Path(build_task.__file__).resolve().parents if p.name == "gen")
 
 
 def _load_dependency(slug):
-    gen = _gen_dir()
     module_name = slug.replace("-", "_")
-    base = gen / slug
-    path = base / (module_name + ".py")
-    if not path.is_file():
-        path = base / module_name / "__init__.py"
+    repo_gen = Path(os.getcwd()) / "gen" / slug
+    base = repo_gen if repo_gen.is_dir() else _gen_dir() / slug
+    flat = base / (module_name + ".py")
+    path = flat if flat.is_file() else base / module_name / "__init__.py"
+    existing = sys.modules.get(module_name)
+    if existing is not None:
+        existing_file = getattr(existing, "__file__", None)
+        if existing_file and Path(existing_file).resolve() == path.resolve():
+            return existing
     return load_module(str(path), module_name)
 
 
-def _ddl_type(logical):
-    t = str(logical).strip()
-    base = t.split("(")[0].strip().lower()
-    if base == "string":
+def _duckdb_type(logical):
+    t = str(logical).strip().lower()
+    if t.startswith("string"):
         return "VARCHAR"
-    if base == "bigint":
+    if t == "bigint":
         return "BIGINT"
-    if base == "decimal":
+    if t.startswith("decimal"):
         return "DECIMAL" + t[len("decimal"):]
-    if base == "timestamp_tz":
+    if t == "timestamp_tz":
         return "TIMESTAMPTZ"
-    if base == "timestamp":
+    if t == "timestamp":
         return "TIMESTAMP"
-    if base == "integer":
+    if t == "integer":
         return "INTEGER"
-    if base == "smallint":
+    if t == "smallint":
         return "SMALLINT"
-    if base == "boolean":
+    if t == "boolean":
         return "BOOLEAN"
-    if base == "date":
+    if t == "date":
         return "DATE"
-    if base == "float32":
-        return "FLOAT"
-    if base == "float64":
+    if t == "float64":
         return "DOUBLE"
+    if t == "float32":
+        return "FLOAT"
     return "VARCHAR"
-
-
-def _quote(name):
-    return '"' + str(name).replace('"', '""') + '"'
 
 
 def _write_fake_dmt(tmp_path, log_path, template_path):
     script = tmp_path / "fake_dmt.py"
-    lines = [
-        "#!" + sys.executable,
-        "import os",
-        "import shutil",
-        "import sys",
-        "LOG = " + repr(str(log_path)),
-        "TEMPLATE = " + repr(str(template_path)),
-        "cmd = sys.argv[1] if len(sys.argv) > 1 else ''",
-        "with open(LOG, 'a', encoding='utf-8') as f:",
-        "    f.write(cmd + '\\n')",
-        "if cmd == 'apply' and os.path.exists(TEMPLATE):",
-        "    path = None",
-        "    with open('profiles.yml', encoding='utf-8') as f:",
-        "        for line in f:",
-        "            s = line.strip()",
-        "            if s.startswith('path:'):",
-        "                path = s[5:].strip()",
-        "                if len(path) >= 2 and path[0] == path[-1] and path[0] in ('\"', \"'\"):",
-        "                    path = path[1:-1]",
-        "                break",
-        "    if path:",
-        "        shutil.copyfile(TEMPLATE, path)",
-        "if cmd == 'test':",
-        "    print('Tests: 1 passed, 0 failed, 0 errored')",
-        "sys.exit(0)",
-        "",
-    ]
-    script.write_text("\n".join(lines), encoding="utf-8")
-    os.chmod(str(script), os.stat(str(script)).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    src = (
+        "#!" + sys.executable + "\n"
+        "import os\n"
+        "import shutil\n"
+        "import sys\n"
+        "LOG = " + repr(str(log_path)) + "\n"
+        "TEMPLATE = " + repr(str(template_path)) + "\n"
+        "cmd = sys.argv[1] if len(sys.argv) > 1 else ''\n"
+        "with open(LOG, 'a', encoding='utf-8') as fh:\n"
+        "    fh.write(cmd + '\\n')\n"
+        "if cmd == 'plan':\n"
+        "    os.makedirs('target', exist_ok=True)\n"
+        "    with open(os.path.join('target', 'plan.json'), 'w', encoding='utf-8') as fh:\n"
+        "        fh.write('{\"steps\": []}')\n"
+        "if cmd == 'apply' and os.path.exists(TEMPLATE):\n"
+        "    target = None\n"
+        "    with open('profiles.yml', encoding='utf-8') as fh:\n"
+        "        for line in fh:\n"
+        "            s = line.strip()\n"
+        "            if s.startswith('path:'):\n"
+        "                v = s[len('path:'):].strip()\n"
+        "                if len(v) >= 2 and v[0] == v[-1] and v[0] in ('\"', \"'\"):\n"
+        "                    v = v[1:-1]\n"
+        "                target = v\n"
+        "                break\n"
+        "    if target:\n"
+        "        shutil.copyfile(TEMPLATE, target)\n"
+        "if cmd == 'test':\n"
+        "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
+        "sys.exit(0)\n"
+    )
+    script.write_text(src, encoding="utf-8")
+    script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     return script
 
 
-def test_ac_build_004(tmp_path, monkeypatch, capsys):
-    gen = _gen_dir()
-    tool_root = str(gen.parent)
-    monkeypatch.chdir(tool_root)
-
-    w = tmp_path / "ws"
-    sources = w / "sources"
-    sources.mkdir(parents=True)
-    vtt_text = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Ada>We ship Friday.\n"
-    vtt_path = sources / "standup.vtt"
-    vtt_path.write_bytes(vtt_text.encode("utf-8"))
+def test_ac_build_004_conversation_only_build(tmp_path, monkeypatch, capsys):
+    workspace = tmp_path / "ws"
+    sources_dir = workspace / "sources"
+    sources_dir.mkdir(parents=True)
+    vtt_path = sources_dir / "standup.vtt"
+    vtt_bytes = VTT_TEXT.encode("utf-8")
+    vtt_path.write_bytes(vtt_bytes)
 
     duckdb_path = tmp_path / "factpull.duckdb"
     toml = (
         "[sources]\n"
-        + "paths = [" + repr("sources") + "]\n"
-        + "\n[model]\n"
-        + "provider = " + repr("none") + "\n"
-        + "\n[output]\n"
-        + "duckdb_path = " + repr(str(duckdb_path)) + "\n"
+        "paths = [\"sources\"]\n"
+        "\n"
+        "[model]\n"
+        "provider = \"none\"\n"
+        "\n"
+        "[output]\n"
+        "duckdb_path = " + json.dumps(str(duckdb_path)) + "\n"
     )
-    (w / "factpull.toml").write_text(toml, encoding="utf-8")
+    (workspace / "factpull.toml").write_text(toml, encoding="utf-8")
 
     # Build the conversation model for the same source, model None, fresh ledger dir.
-    cp = _load_dependency("conversation-pipeline")
+    conversation_pipeline = _load_dependency("conversation-pipeline")
     source = types.SimpleNamespace(
         source_id="sources/standup.vtt",
         kind="text",
         path=str(vtt_path),
-        content_hash=hashlib.sha256(vtt_path.read_bytes()).hexdigest(),
+        content_hash=hashlib.sha256(vtt_bytes).hexdigest(),
         media_type="text/vtt",
         meta={},
     )
-    assert cp.is_conversation_source(source)
-    pre_ledger = tmp_path / "pre-ledger"
-    pre_ledger.mkdir()
-    pre_cache = tmp_path / "pre-llm"
-    pre_cache.mkdir()
-    conv = cp.build_conversations(
+    ledger_dir = tmp_path / "template-ledger"
+    ledger_dir.mkdir()
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    conv = conversation_pipeline.build_conversations(
         [source],
         model=None,
-        cache_dir=str(pre_cache),
-        max_chars=6000,
-        min_confidence=0.5,
-        reserved=[],
-        passes=2,
-        ledger_dir=str(pre_ledger),
-        now="2026-01-01T00:00:00Z",
-        tables=[],
-        repo_root=tool_root,
+        cache_dir=str(tmp_path / "template-llm"),
+        ledger_dir=str(ledger_dir),
+        now=now,
     )
     conv_model = field(conv, "model")
 
-    template = tmp_path / "template.duckdb"
-    con = duckdb.connect(str(template))
+    template_path = tmp_path / "template.duckdb"
+    con = duckdb.connect(str(template_path))
     try:
         for et in field(conv_model, "entity_types"):
+            name = field(et, "name")
             cols = []
             for f in field(et, "fields"):
-                cols.append(_quote(field(f, "name")) + " " + _ddl_type(field(f, "type")))
-            con.execute(
-                "CREATE TABLE main." + _quote(field(et, "name")) + " (" + ", ".join(cols) + ")"
-            )
+                cols.append('"' + field(f, "name") + '" ' + _duckdb_type(field(f, "type")))
+            con.execute('CREATE TABLE main."' + name + '" (' + ", ".join(cols) + ")")
     finally:
         con.close()
 
     log_path = tmp_path / "dmt.log"
-    script = _write_fake_dmt(tmp_path, log_path, template)
-    monkeypatch.setenv("FACTPULL_DMT", str(script))
+    fake_dmt = _write_fake_dmt(tmp_path, log_path, template_path)
+    monkeypatch.setenv("FACTPULL_DMT", str(fake_dmt))
 
     capsys.readouterr()
-    rc = build_task.main(["build", "--workspace", str(w)], repo_root=tool_root)
-    captured = capsys.readouterr()
+    rc = build_task.main(["build", "--workspace", str(workspace)])
+    out = capsys.readouterr().out
 
-    assert rc == 0, captured.err
-    lines = captured.out.splitlines()
-    assert len(lines) >= 4, captured.out
+    assert rc == 0, out
+    lines = out.splitlines()
+    assert len(lines) >= 4, out
     assert lines[0] == "Read 0 table(s) from 0 source(s); skipped 0 source(s) of other kinds"
     assert lines[1] == (
         "Read 1 conversation(s) with 1 message(s) from 1 source(s); 0 fact(s) kept, 0 rejected"
@@ -193,15 +190,10 @@ def test_ac_build_004(tmp_path, monkeypatch, capsys):
         rows = con.execute('SELECT "text" FROM main."message"').fetchall()
     finally:
         con.close()
-    assert len(rows) == 1
-    assert rows[0][0] == "We ship Friday."
+    assert rows == [("We ship Friday.",)]
 
-    log = [l for l in log_path.read_text(encoding="utf-8").splitlines() if l]
-    positions = []
-    start = 0
+    log_lines = [l.strip() for l in log_path.read_text(encoding="utf-8").splitlines() if l.strip()]
+    pos = -1
     for cmd in ["compile", "plan", "apply", "test"]:
-        assert cmd in log[start:], log
-        idx = log.index(cmd, start)
-        positions.append(idx)
-        start = idx + 1
-    assert positions == sorted(positions)
+        assert cmd in log_lines[pos + 1:], log_lines
+        pos = log_lines.index(cmd, pos + 1)

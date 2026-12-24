@@ -1,6 +1,5 @@
 """The ``factpull build`` verb."""
 
-import dataclasses
 import datetime
 import hashlib
 import importlib.metadata
@@ -14,44 +13,15 @@ import urllib.parse
 
 DMT_ENV = "FACTPULL_DMT"
 
-_USAGE = "usage: factpull build [--workspace DIR] [--force] [--replace]"
-_EMPTY_NOTE = "factpull: the tables are empty until the next successful build"
-_TREE_EXTS = (".json", ".jsonl", ".ndjson", ".xml")
+USAGE = "usage: factpull build [--workspace DIR] [--force] [--replace]"
+TREE_EXTS = (".json", ".jsonl", ".ndjson", ".xml")
+BUILD_KEYS = ("config_sha256", "factpull", "ledger_sha256")
+
+_MISSING = object()
 
 
-# ---------------------------------------------------------------- helpers
-
-
-class _Fail(Exception):
-    def __init__(self, code):
-        super().__init__(code)
-        self.code = code
-
-
-class _Ctx:
-    def __init__(self):
-        self.llm = None
-        self.restore = False
-        self.emptied = False
-        self.backup = None
-        self.next = None
-        self.project_dir = None
-
-
-def _get(obj, key):
-    if isinstance(obj, dict):
-        return obj[key]
-    return getattr(obj, key)
-
-
-def _g(obj, *keys):
-    for key in keys:
-        obj = _get(obj, key)
-    return obj
-
-
-def _err(msg):
-    print(msg, file=sys.stderr)
+# --------------------------------------------------------------------------
+# Dependency loading
 
 
 def _tool_root():
@@ -61,71 +31,45 @@ def _tool_root():
             return os.path.dirname(d)
         parent = os.path.dirname(d)
         if parent == d:
-            return d
+            return None
         d = parent
 
 
 def _load(slug, repo_root):
     name = slug.replace("-", "_")
     d = os.path.join(repo_root, "gen", slug)
-    if not os.path.isdir(d):
-        d = os.path.join(_tool_root(), "gen", slug)
-    path = os.path.realpath(os.path.join(d, name + ".py"))
-    existing = sys.modules.get(name)
-    if existing is not None and getattr(existing, "__file__", None) \
-            and os.path.realpath(existing.__file__) == path:
-        return existing
+    root = _tool_root()
+    if not os.path.isdir(d) and root is not None:
+        d = os.path.join(root, "gen", slug)
+    path = os.path.join(d, name + ".py")
+    real = os.path.realpath(path)
+    mod = sys.modules.get(name)
+    mod_file = getattr(mod, "__file__", None) if mod is not None else None
+    if mod_file and os.path.realpath(mod_file) == real:
+        return mod
     spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
 
 
-def _sha256_file(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        h.update(f.read())
-    return h.hexdigest()
+def _get(obj, key, default=_MISSING):
+    if isinstance(obj, dict):
+        return obj[key] if default is _MISSING else obj.get(key, default)
+    return getattr(obj, key) if default is _MISSING else getattr(obj, key, default)
 
 
-def _ledger_hash(ledger_dir):
-    entries = []
-    for dirpath, _dirnames, filenames in os.walk(ledger_dir):
-        for fn in filenames:
-            full = os.path.join(dirpath, fn)
-            if os.path.isfile(full):
-                rel = os.path.relpath(full, ledger_dir).replace(os.sep, "/")
-                entries.append((rel, full))
-    entries.sort()
-    h = hashlib.sha256()
-    for rel, full in entries:
-        h.update((rel + "\n").encode("utf-8"))
-        h.update((_sha256_file(full) + "\n").encode("utf-8"))
-    return h.hexdigest()
+# --------------------------------------------------------------------------
+# Helpers
 
 
-def _version():
-    try:
-        return importlib.metadata.version("factpull")
-    except importlib.metadata.PackageNotFoundError:
-        return "unknown"
+def _out(line):
+    print(line, flush=True)
 
 
-def _read_json(path):
-    try:
-        with open(path, "rb") as f:
-            return json.loads(f.read())
-    except (OSError, ValueError):
-        return None
-
-
-def _read_build(path):
-    data = _read_json(path)
-    keys = ("config_sha256", "factpull", "ledger_sha256")
-    if isinstance(data, dict) and all(isinstance(data.get(k), str) for k in keys):
-        return data
-    return None
+def _err(line):
+    print(line, file=sys.stderr, flush=True)
 
 
 def _remove(path):
@@ -133,131 +77,136 @@ def _remove(path):
         os.remove(path)
 
 
-def _remove_db(path):
-    _remove(path)
-    _remove(path + ".wal")
+def _file_sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
 
 
-def _parse(args):
-    opts = {"workspace": None, "force": False, "replace": False}
-    i = 0
-    while i < len(args):
-        a = args[i]
-        if a == "--workspace" and i + 1 < len(args):
-            opts["workspace"] = args[i + 1]
-            i += 2
-            continue
-        if a == "--force":
-            opts["force"] = True
-        elif a == "--replace":
-            opts["replace"] = True
-        else:
-            _err(f"factpull: bad argument: {a}; {_USAGE}")
-            raise _Fail(3)
-        i += 1
-    return opts
+def _ledger_hash(ledger_dir):
+    entries = []
+    for root, _dirs, files in os.walk(ledger_dir):
+        for fname in files:
+            full = os.path.join(root, fname)
+            if os.path.isfile(full):
+                rel = os.path.relpath(full, ledger_dir).replace(os.sep, "/")
+                entries.append((rel, full))
+    h = hashlib.sha256()
+    for rel, full in sorted(entries):
+        h.update((rel + "\n").encode("utf-8"))
+        h.update((_file_sha256(full) + "\n").encode("utf-8"))
+    return h.hexdigest()
+
+
+def _factpull_version():
+    try:
+        return importlib.metadata.version("factpull")
+    except importlib.metadata.PackageNotFoundError:
+        return "unknown"
+
+
+def _read_build_json(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            doc = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if isinstance(doc, dict) and all(isinstance(doc.get(k), str) for k in BUILD_KEYS):
+        return doc
+    return None
+
+
+def _read_json_object(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            doc = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return doc if isinstance(doc, dict) else {}
 
 
 def _other_objects(duckdb_path, project_dir):
     import duckdb
     import yaml
 
-    own = set()
+    own = {"main.factpull_provenance"}
     try:
-        with open(os.path.join(project_dir, "models", "factpull.yml"), "r", encoding="utf-8") as f:
+        with open(os.path.join(project_dir, "models", "factpull.yml"), encoding="utf-8") as f:
             doc = yaml.safe_load(f)
     except (OSError, ValueError, yaml.YAMLError):
         doc = None
     entities = doc.get("entities") if isinstance(doc, dict) else None
-    if isinstance(entities, list):
-        for entry in entities:
-            if isinstance(entry, dict):
-                own.add((entry.get("schema"), entry.get("name")))
-    own.add(("main", "factpull_provenance"))
+    for entry in entities if isinstance(entities, list) else []:
+        if isinstance(entry, dict):
+            own.add(f"{entry.get('schema')}.{entry.get('name')}")
 
+    db = "database_name = current_database()"
+    queries = [
+        ("table", f"SELECT schema_name, table_name FROM duckdb_tables() WHERE NOT internal AND {db}"),
+        ("view", f"SELECT schema_name, view_name FROM duckdb_views() WHERE NOT internal AND {db}"),
+        ("sequence", f"SELECT schema_name, sequence_name FROM duckdb_sequences() WHERE {db}"),
+        ("macro", "SELECT schema_name, function_name FROM duckdb_functions() WHERE NOT internal"
+                  f" AND function_type IN ('macro', 'table_macro') AND {db}"),
+        ("index", f"SELECT schema_name, index_name FROM duckdb_indexes() WHERE {db}"),
+        ("type", f"SELECT schema_name, type_name FROM duckdb_types() WHERE NOT internal AND {db}"),
+    ]
+    found = set()
     con = duckdb.connect(duckdb_path, read_only=True)
     try:
-        db = con.execute("SELECT current_database()").fetchone()[0]
-
-        def q(sql):
-            return con.execute(sql, [db]).fetchall()
-
-        found = set()
-        for s, n in q("SELECT schema_name, table_name FROM duckdb_tables() "
-                      "WHERE NOT internal AND database_name = ?"):
-            if (s, n) in own or (s == "main" and n.startswith("dmt_")):
-                continue
-            found.add(f"{s}.{n} (table)")
-        for s, n in q("SELECT schema_name, view_name FROM duckdb_views() "
-                      "WHERE NOT internal AND database_name = ?"):
-            found.add(f"{s}.{n} (view)")
-        for s, n in q("SELECT schema_name, sequence_name FROM duckdb_sequences() "
-                      "WHERE database_name = ?"):
-            found.add(f"{s}.{n} (sequence)")
-        for s, n in q("SELECT schema_name, function_name FROM duckdb_functions() "
-                      "WHERE NOT internal AND function_type IN ('macro', 'table_macro') "
-                      "AND database_name = ?"):
-            found.add(f"{s}.{n} (macro)")
-        for s, n in q("SELECT schema_name, index_name FROM duckdb_indexes() "
-                      "WHERE database_name = ?"):
-            found.add(f"{s}.{n} (index)")
-        for s, n in q("SELECT schema_name, type_name FROM duckdb_types() "
-                      "WHERE NOT internal AND database_name = ?"):
-            found.add(f"{s}.{n} (type)")
-        for (s,) in q("SELECT schema_name FROM duckdb_schemas() "
-                      "WHERE NOT internal AND database_name = ?"):
-            if s != "main":
-                found.add(f"{s} (schema)")
+        for kind, query in queries:
+            for schema, name in con.execute(query).fetchall():
+                key = f"{schema}.{name}"
+                if kind == "table" and (key in own or (schema == "main" and name.startswith("dmt_"))):
+                    continue
+                found.add(f"{key} ({kind})")
+        rows = con.execute(
+            f"SELECT schema_name FROM duckdb_schemas() WHERE NOT internal AND {db}").fetchall()
+        for (schema,) in rows:
+            if schema != "main":
+                found.add(f"{schema} (schema)")
     finally:
         con.close()
     return sorted(found)
 
 
-def _combine(parts):
-    if len(parts) == 1:
-        return parts[0]
-    ets = [et for p in parts for et in _get(p, "entity_types")]
-    rels = [r for p in parts for r in _get(p, "relationships")]
-    base = parts[0]
-    if isinstance(base, dict):
-        return {**base, "entity_types": ets, "relationships": rels}
-    return dataclasses.replace(base, entity_types=ets, relationships=rels)
+def _is_ledger_error(exc):
+    return any(c.__name__ in ("LedgerError", "RegistryError") for c in type(exc).__mro__)
 
 
-def _report(result, cmd):
-    _err(f"factpull: dmt {cmd} failed (exit {_get(result, 'exit_code')})")
-    diags = _get(result, "diagnostics")
+def _report(res, cmd):
+    _err(f"factpull: dmt {cmd} failed (exit {_get(res, 'exit_code')})")
+    diags = _get(res, "diagnostics")
     if diags:
         for d in diags:
             _err(f"  {_get(d, 'path')}:{_get(d, 'line')}: {_get(d, 'severity')} "
                  f"{_get(d, 'code')}: {_get(d, 'message')}")
     else:
-        text = _get(result, "stderr") + "\n" + _get(result, "stdout")
+        text = _get(res, "stderr") + "\n" + _get(res, "stdout")
         lines = [line for line in text.splitlines() if line.strip()]
         for line in lines[-20:]:
             _err("  " + line)
 
 
-def _refused(plan_path, names):
-    plan = _read_json(plan_path)
-    refusals = plan.get("refusals") if isinstance(plan, dict) else None
+def _refused_tables(doc, names):
+    keys = {f"public.{n}": n for n in names}
+    refusals = doc.get("refusals")
     if not isinstance(refusals, list) or not refusals:
         return []
-    keys = {"public." + n for n in names}
-    out = []
-    for item in refusals:
-        if not (isinstance(item, dict) and item.get("code") == "E501"
-                and item.get("relation_key") in keys):
-            return []
-        table = item["relation_key"][len("public."):]
-        if table not in out:
-            out.append(table)
-    return out
+    if not all(isinstance(r, dict) and r.get("code") == "E501" and r.get("relation_key") in keys
+               for r in refusals):
+        return []
+    return list(dict.fromkeys(keys[r["relation_key"]] for r in refusals))
+
+
+def _step_table(step):
+    return step["relation_key"].split(".", 1)[-1]
 
 
 def _needs_room(step):
     kind = step.get("kind")
-    details = [r["detail"] for r in step.get("reasons", [])]
+    details = [r.get("detail") or {} for r in step.get("reasons") or []]
     if kind == "add_column":
         return any(d.get("requires_empty_table") is True for d in details)
     if kind == "alter_column_type":
@@ -267,357 +216,392 @@ def _needs_room(step):
     return kind in ("add_constraint", "rebuild_table")
 
 
-def _room(plan_path):
-    plan = _read_json(plan_path)
-    steps = plan.get("steps") if isinstance(plan, dict) else None
-    if not isinstance(steps, list):
-        return [], []
-    changed, drops = [], []
-    for step in steps:
-        table = (step.get("relation_key") or "").split(".", 1)[-1]
-        if step.get("kind") == "drop_table":
-            drops.append(table)
-        elif _needs_room(step) and table not in changed:
-            changed.append(table)
-    return changed, drops
+def _room(doc, names):
+    steps = doc.get("steps")
+    steps = [s for s in steps if isinstance(s, dict)] if isinstance(steps, list) else []
+    changed = list(dict.fromkeys(_step_table(s) for s in steps if _needs_room(s)))
+    drops = [_step_table(s) for s in steps if s.get("kind") == "drop_table"]
+    return changed, list(names) + drops
 
 
-def _usage(ctx):
-    llm = ctx.llm
+def _print_usage(llm):
     if llm is None:
         return
-    ctx.llm = None
-    t = llm.usage_totals()
-    calls = int(_get(t, "calls"))
-    cached = int(_get(t, "cached"))
+    totals = llm.usage_totals()
+    calls = _get(totals, "calls")
+    cached = _get(totals, "cached")
     if calls + cached == 0:
         return
-    unrecorded = int(_get(t, "unrecorded"))
-    line = (f"Model usage: {calls} call(s), {cached} from the cache; "
-            f"input {int(_get(t, 'uncached'))} uncached, {int(_get(t, 'cache_write'))} cache write, "
-            f"{int(_get(t, 'cache_read'))} cache read; output {int(_get(t, 'output'))}")
+    unrecorded = _get(totals, "unrecorded")
+    line = (f"Model usage: {int(calls)} call(s), {int(cached)} from the cache; "
+            f"input {int(_get(totals, 'uncached'))} uncached, {int(_get(totals, 'cache_write'))} cache write, "
+            f"{int(_get(totals, 'cache_read'))} cache read; output {int(_get(totals, 'output'))}")
     if cached:
-        line += (f" (partial: {cached} repl(ies) came from the cache, "
-                 f"and what they cost when first made is not counted)")
+        line += (f" (partial: {int(cached)} repl(ies) came from the cache, and what they cost "
+                 "when first made is not counted)")
     if unrecorded:
-        line += f" (partial: {unrecorded} call(s) reported no usage)"
-    print(line)
+        line += f" (partial: {int(unrecorded)} call(s) reported no usage)"
+    _out(line)
 
 
-def _put_back(ctx):
-    if ctx.next is not None:
-        _remove_db(ctx.next)
-    shutil.rmtree(ctx.project_dir, ignore_errors=True)
-    if ctx.backup is not None:
-        os.replace(ctx.backup, ctx.project_dir)
-        ctx.backup = None
+class _Fail(Exception):
+    def __init__(self, code):
+        super().__init__(code)
+        self.code = code
 
 
-# ---------------------------------------------------------------- build
+# --------------------------------------------------------------------------
+# main
 
 
-def _build(argv, repo_root, ctx):
-    opts = _parse(argv[1:])
+def main(argv, *, repo_root="."):
+    workspace_arg = None
+    force = False
+    replace = False
+    args = list(argv[1:])
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "--force":
+            force = True
+        elif a == "--replace":
+            replace = True
+        elif a == "--workspace" and i + 1 < len(args):
+            workspace_arg = args[i + 1]
+            i += 1
+        else:
+            _err(f"factpull: bad argument: {a}; {USAGE}")
+            return 3
+        i += 1
 
     # 1. Workspace
-    fc = _load("fp-config", repo_root)
+    cfgmod = _load("fp-config", repo_root)
     try:
-        workspace = fc.find_workspace(opts["workspace"] or os.getcwd())
-        config = fc.load_config(workspace)
-    except fc.ConfigError as e:
-        _err(f"factpull: {e}")
-        raise _Fail(3)
-    ws = _get(config, "workspace")
+        found = cfgmod.find_workspace(workspace_arg or os.getcwd())
+        config = cfgmod.load_config(found)
+    except cfgmod.ConfigError as exc:
+        _err(f"factpull: {exc}")
+        return 3
+    workspace = _get(config, "workspace")
+    sources_cfg = _get(config, "sources")
+    model_cfg = _get(config, "model")
+    extract_cfg = _get(config, "extract")
     output = _get(config, "output")
+    project_dir = _get(output, "project_dir")
     target = _get(output, "target")
     duckdb_path = _get(output, "duckdb_path")
-    project_dir = _get(output, "project_dir")
-    pg_url = _get(output, "postgres_url")
-    fpdir = os.path.join(ws, ".factpull")
-    state_path = os.path.join(fpdir, "state.json")
-    build_path = os.path.join(fpdir, "build.json")
-    ledger_dir = os.path.join(fpdir, "ledger")
-    llm_dir = os.path.join(fpdir, "llm")
-    toml_path = os.path.join(ws, "factpull.toml")
+    postgres_url = _get(output, "postgres_url")
+    duck = target == "duckdb"
+
+    fp_dir = os.path.join(workspace, ".factpull")
+    state_path = os.path.join(fp_dir, "state.json")
+    build_path = os.path.join(fp_dir, "build.json")
+    ledger_dir = os.path.join(fp_dir, "ledger")
+    cache_dir = os.path.join(fp_dir, "llm")
 
     # 2. Sources
     sd = _load("source-discovery", repo_root)
     try:
-        sources = sd.discover(_g(config, "sources", "paths"), _g(config, "sources", "exclude"),
-                              ws, repo_root=repo_root)
-    except sd.DiscoveryError as e:
-        _err(f"factpull: {e}")
-        raise _Fail(3)
+        sources = sd.discover(_get(sources_cfg, "paths"), _get(sources_cfg, "exclude"), workspace,
+                              repo_root=repo_root)
+    except sd.DiscoveryError as exc:
+        _err(f"factpull: {exc}")
+        return 3
+
     cp = _load("conversation-pipeline", repo_root)
-    table_srcs, conv_srcs, skipped = [], [], 0
+    tts = []
+    convs = []
+    skipped = 0
     for s in sources:
         kind = _get(s, "kind")
-        if kind in ("table", "log"):
-            table_srcs.append(s)
-        elif cp.is_conversation_source(s):
-            conv_srcs.append(s)
-        elif kind == "tree" and os.path.splitext(_get(s, "path"))[1].lower() in _TREE_EXTS:
-            table_srcs.append(s)
+        ext = os.path.splitext(os.path.basename(_get(s, "path") or ""))[1].lower()
+        if cp.is_conversation_source(s):
+            convs.append(s)
+        elif kind in ("table", "log") or (kind == "tree" and ext in TREE_EXTS):
+            tts.append(s)
         else:
             skipped += 1
-    if not table_srcs and not conv_srcs:
+    if not tts and not convs:
         _err("factpull: no table or conversation sources found")
-        raise _Fail(1)
+        return 1
+
+    with open(os.path.join(workspace, "factpull.toml"), "rb") as f:
+        config_sha = hashlib.sha256(f.read()).hexdigest()
+    version = _factpull_version()
 
     # 2a. Up to date
-    if not opts["force"] and os.path.exists(state_path):
-        info = _read_build(build_path)
-        if info is not None:
+    if not force and os.path.isfile(state_path) and os.path.isfile(build_path):
+        doc = _read_build_json(build_path)
+        if doc is not None:
             scan = sd.compare(sources, state_path)
             if (not _get(scan, "new") and not _get(scan, "changed") and not _get(scan, "removed")
-                    and info["config_sha256"] == _sha256_file(toml_path)
-                    and info["ledger_sha256"] == _ledger_hash(ledger_dir)
-                    and info["factpull"] == _version()
-                    and (target != "duckdb" or os.path.exists(duckdb_path))):
-                print("Nothing changed since the last build")
+                    and doc["config_sha256"] == config_sha
+                    and doc["ledger_sha256"] == _ledger_hash(ledger_dir)
+                    and doc["factpull"] == version
+                    and (not duck or os.path.exists(duckdb_path))):
+                _out("Nothing changed since the last build")
                 return 0
 
     # 2b. Own database
-    if target == "duckdb" and os.path.exists(duckdb_path):
+    if duck and os.path.exists(duckdb_path):
         others = _other_objects(duckdb_path, project_dir)
+        if others and not replace:
+            _err(f"factpull: {duckdb_path} holds objects Factpull did not create: {', '.join(others)}")
+            _err("factpull: keep your own tables and views in a separate database file that attaches "
+                 f"this one read-only, ATTACH '{duckdb_path}' AS factpull (READ_ONLY), or run "
+                 "factpull build --replace to drop them")
+            return 3
         if others:
-            listed = ", ".join(others)
-            if not opts["replace"]:
-                _err(f"factpull: {duckdb_path} holds objects Factpull did not create: {listed}")
-                _err(f"factpull: keep your own tables and views in a separate database file that "
-                     f"attaches this one read-only, ATTACH '{duckdb_path}' AS factpull (READ_ONLY), "
-                     f"or run factpull build --replace to drop them")
-                return 3
-            print(f"Replacing {len(others)} object(s) Factpull did not create: {listed}")
+            _out(f"Replacing {len(others)} object(s) Factpull did not create: {', '.join(others)}")
 
-    # 3-5. Tables, profiles, model
-    ti = None
+    # 3-5. Tables and model
+    td = _load("text-decoder", repo_root)
+    td.reset_reads()
+    ti = _load("table-ingest", repo_root)
     table_set = None
-    parts = []
-    table_types = []
-    table_tables = []
-    if table_srcs:
-        ti = _load("table-ingest", repo_root)
+    table_entities = []
+    relationships = []
+    tables = []
+    if tts:
         try:
-            table_set = ti.read_tables(table_srcs, repo_root=repo_root)
-        except ti.READ_ERRORS as e:
-            _err(f"factpull: {e}")
-            raise _Fail(3)
+            table_set = ti.read_tables(tts, repo_root=repo_root)
+        except ti.READ_ERRORS as exc:
+            _err(f"factpull: {exc}")
+            return 3
         tm = _load("table-modeler", repo_root)
         table_model = tm.build_model(_get(table_set, "profiles"), _get(table_set, "inclusions"),
                                      repo_root=repo_root)
-        parts.append(table_model)
-        table_types = list(_get(table_model, "entity_types"))
-        table_tables = list(_get(table_set, "tables"))
-    reserved = [_get(et, "name") for et in table_types]
-
+        table_entities = list(_get(table_model, "entity_types"))
+        relationships = list(_get(table_model, "relationships"))
+        tables = list(_get(table_set, "tables"))
+    reserved = [_get(e, "name") for e in table_entities]
+    entity_types = list(table_entities)
     extra_batches = []
+
+    # 5a. Conversations
     conv = None
-    if conv_srcs:
-        # 5a. Conversations
+    llm = None
+    if convs:
         llm = _load("llm-client", repo_root)
         llm.reset_usage()
-        ctx.llm = llm
-        mcfg = _get(config, "model")
-        ecfg = _get(config, "extract")
-        model_name = None if _get(mcfg, "provider") == "none" else _get(mcfg, "extract_model")
         now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         try:
             conv = cp.build_conversations(
-                conv_srcs, model=model_name, cache_dir=llm_dir,
-                max_chars=_get(ecfg, "chunk_chars"), min_confidence=_get(ecfg, "min_confidence"),
-                reserved=reserved, passes=_get(ecfg, "passes"), ledger_dir=ledger_dir,
-                now=now, tables=table_tables, repo_root=repo_root)
-        except Exception as e:
-            names = {c.__name__ for c in type(e).__mro__}
-            if "LlmError" in names:
-                _err(f"factpull: model call failed ({_get(e, 'category')}): {e}")
-                raise _Fail(1)
-            if names & {"LedgerError", "RegistryError"}:
-                _err(f"factpull: {e}")
-                raise _Fail(3)
+                convs,
+                model=None if _get(model_cfg, "provider") == "none" else _get(model_cfg, "extract_model"),
+                cache_dir=cache_dir,
+                max_chars=_get(extract_cfg, "chunk_chars"),
+                min_confidence=_get(extract_cfg, "min_confidence"),
+                reserved=reserved,
+                passes=_get(extract_cfg, "passes"),
+                ledger_dir=ledger_dir,
+                now=now,
+                tables=tables,
+                repo_root=repo_root,
+            )
+        except llm.LlmError as exc:
+            _err(f"factpull: model call failed ({getattr(exc, 'category', '')}): "
+                 f"{getattr(exc, 'message', str(exc))}")
+            return 1
+        except Exception as exc:
+            if _is_ledger_error(exc):
+                _err(f"factpull: {exc}")
+                return 3
             raise
-        parts.append(_get(conv, "model"))
+        conv_model = _get(conv, "model")
+        entity_types += list(_get(conv_model, "entity_types"))
+        relationships += list(_get(conv_model, "relationships"))
         extra_batches = list(_get(conv, "batches"))
-    elif table_tables:
+    elif tables:
         # 5b. Parties
         pr = _load("party-resolver", repo_root)
-        pb = pr.resolve_parties([], [], table_tables, model=None, cache_dir=llm_dir,
-                                reserved=reserved, repo_root=repo_root)
+        pb = pr.resolve_parties([], [], tables, model=None, cache_dir=cache_dir, reserved=reserved,
+                                repo_root=repo_root)
         if _get(pb, "parties"):
-            parts.append(_get(pb, "model"))
+            party_model = _get(pb, "model")
+            entity_types += list(_get(party_model, "entity_types"))
+            relationships += list(_get(party_model, "relationships"))
             extra_batches = list(_get(pb, "batches"))
 
-    print(f"Read {len(table_tables)} table(s) from {len(table_srcs)} source(s); "
-          f"skipped {skipped} source(s) of other kinds")
+    # Read lines
+    _out(f"Read {len(tables)} table(s) from {len(tts)} source(s); "
+         f"skipped {skipped} source(s) of other kinds")
+    if conv is not None:
+        rejected = _get(conv, "rejected")
+        line = (f"Read {_get(conv, 'conversations')} conversation(s) with {_get(conv, 'messages')} "
+                f"message(s) from {_get(conv, 'sources')} source(s); {_get(conv, 'facts')} fact(s) kept, "
+                f"{rejected} rejected")
+        if rejected:
+            line += " (" + ", ".join(f"{k} {v}" for k, v in _get(conv, "rejected_by_reason").items()) + ")"
+        _out(line)
+        ledger = _get(conv, "ledger")
+        n_open = _get(ledger, "open")
+        line = f"Discrepancies: {n_open} open"
+        if n_open:
+            line += " (" + ", ".join(f"{k} {v}" for k, v in _get(ledger, "open_by_kind").items()) + ")"
+        line += f", {_get(ledger, 'accepted')} accepted, {_get(ledger, 'resolved')} resolved"
+        _out(line)
+        for item in _get(conv, "skipped"):
+            _err(f"factpull: skipped {item[0]}: {item[1]}")
+    ids = {_get(s, "path"): _get(s, "source_id") for s in sources}
+    for item in td.reads():
+        path, member, encoding = item[0], item[1], item[2]
+        sid = ids.get(path, path)
+        if member is None:
+            _err(f"factpull: read {sid} as {encoding}")
+        else:
+            _err(f"factpull: read {member} in {sid} as {encoding}")
     replaced = list(_get(table_set, "replaced")) if table_set is not None else []
     if conv is not None:
-        line = (f"Read {_get(conv, 'conversations')} conversation(s) with {_get(conv, 'messages')} "
-                f"message(s) from {_get(conv, 'sources')} source(s); {_get(conv, 'facts')} fact(s) "
-                f"kept, {_get(conv, 'rejected')} rejected")
-        if _get(conv, "rejected"):
-            reasons = _get(conv, "rejected_by_reason")
-            line += " (" + ", ".join(f"{k} {v}" for k, v in reasons.items()) + ")"
-        print(line)
-        ledger = _get(conv, "ledger")
-        opened = _get(ledger, "open")
-        line = f"Discrepancies: {opened} open"
-        if opened:
-            kinds = _get(ledger, "open_by_kind")
-            line += " (" + ", ".join(f"{k} {v}" for k, v in kinds.items()) + ")"
-        line += f", {_get(ledger, 'accepted')} accepted, {_get(ledger, 'resolved')} resolved"
-        print(line)
-        for sid, msg in _get(conv, "skipped"):
-            _err(f"factpull: skipped {sid}: {msg}")
         replaced += list(_get(conv, "replaced"))
-    for sid, n, loc in replaced:
-        where = "" if loc is None else f", first at {loc}"
+    for item in replaced:
+        sid, n, location = item[0], item[1], item[2]
+        where = "" if location is None else f", first at {location}"
         _err(f"factpull: replaced {n} character(s) that are not valid text in {sid}{where}")
 
-    model = _combine(parts)
-    entity_types = list(_get(model, "entity_types"))
-    entity_names = [_get(et, "name") for et in entity_types]
+    # 6-10. Project, deploy, load, test, swap, state
+    fp = _load("fp-records", repo_root)
+    model = fp.LogicalModel(entity_types=entity_types, relationships=relationships)
+    names = [_get(e, "name") for e in entity_types]
+    next_path = duckdb_path + ".next"
+    db_path = next_path if duck else duckdb_path
+    dmt_cmd = os.environ.get(DMT_ENV, "dmt")
+    password = urllib.parse.unquote(urllib.parse.urlsplit(postgres_url).password or "")
+    env = {"FACTPULL_PG_PASSWORD": password}
+    plan_path = os.path.join(project_dir, "target", "plan.json")
 
-    # 6. Project
-    dw = _load("dmt-writer", repo_root)
-    ctx.project_dir = project_dir
-    if os.path.exists(project_dir):
-        ctx.backup = tempfile.mkdtemp(dir=os.path.dirname(os.path.abspath(project_dir)))
-        shutil.copytree(project_dir, ctx.backup, dirs_exist_ok=True)
-    ctx.restore = True
-    if target == "duckdb":
-        db_path = duckdb_path + ".next"
-        ctx.next = db_path
-        _remove_db(db_path)
-    else:
-        db_path = duckdb_path
-    try:
-        dw.write_project(model, project_dir, target, db_path, pg_url, repo_root=repo_root)
-    except dw.WriteError as e:
-        _err(f"factpull: {e}")
-        raise _Fail(3)
-    print(f"Model: {len(entity_types)} entities, {len(_get(model, 'relationships'))} "
-          f"relationships -> {project_dir}")
+    backup = None
+    if os.path.isdir(project_dir):
+        backup = tempfile.mkdtemp(dir=os.path.dirname(os.path.abspath(project_dir)))
+        shutil.copytree(project_dir, backup, dirs_exist_ok=True)
+    run = {"restore": True, "emptied": False}
 
-    # 7. Deploy
-    dr = _load("dmt-runner", repo_root)
-    rl = _load("record-loader", repo_root)
-    dmt_command = os.environ.get(DMT_ENV, "dmt")
-    password = urllib.parse.urlsplit(pg_url).password
-    env = {"FACTPULL_PG_PASSWORD": urllib.parse.unquote(password or "")}
+    writer = _load("dmt-writer", repo_root)
+    runner = _load("dmt-runner", repo_root)
+    loader = _load("record-loader", repo_root)
 
-    def run(args):
+    def dmt(dmt_args):
         try:
-            return dr.run_dmt(project_dir, args, dmt_command=dmt_command, env=env)
-        except dr.DmtNotFound as e:
-            _err(f"factpull: {e}")
+            return runner.run_dmt(project_dir, dmt_args, dmt_command=dmt_cmd, env=env)
+        except runner.DmtNotFound as exc:
+            _err(f"factpull: {exc}")
             raise _Fail(3)
 
-    def check(result, cmd):
-        if not _get(result, "ok"):
-            _report(result, cmd)
+    def check(res, cmd):
+        if not _get(res, "ok"):
+            _report(res, cmd)
             raise _Fail(1)
 
-    def empty(changed, tables):
+    def empty(changed, all_tables):
         try:
-            return rl.empty_tables(pg_url, "public", changed, tables, repo_root=repo_root)
-        except rl.LoadError as e:
-            _err(f"factpull: load failed: {e}")
+            return list(loader.empty_tables(postgres_url, "public", changed, all_tables,
+                                            repo_root=repo_root))
+        except loader.LoadError as exc:
+            _err(f"factpull: load failed: {exc}")
             raise _Fail(1)
 
-    check(run(["compile"]), "compile")
-    plan = run(["plan"])
-    plan_path = os.path.join(project_dir, "target", "plan.json")
-    if target == "postgres":
-        # 7r. Replan
-        if not _get(plan, "ok") and _get(plan, "exit_code") == 2:
-            refused = _refused(plan_path, entity_names)
-            if refused:
-                _remove(build_path)
-                names = empty(refused, entity_names)
-                if names:
-                    print(f"Emptied {len(names)} table(s) to apply the new model: {', '.join(names)}")
-                    ctx.emptied = True
-                plan = run(["plan"])
-        check(plan, "plan")
-        # 7a. Make room
-        changed, drops = _room(plan_path)
-        if changed:
-            _remove(build_path)
-            names = empty(changed, entity_names + drops)
-            if names:
-                print(f"Emptied {len(names)} table(s) whose rows may not fit the new model: "
-                      f"{', '.join(names)}; they stay empty until a build succeeds")
-                ctx.emptied = True
-        ctx.restore = False
-    else:
-        check(plan, "plan")
-    check(run(["apply", "--allow-destructive"]), "apply")
-
-    # 8. Load
-    batches = list(ti.table_batches(table_types, table_set, repo_root=repo_root)) \
-        if table_set is not None else []
-    batches += extra_batches
-    schema = "main" if target == "duckdb" else "public"
     try:
-        counts = rl.load(target, db_path, pg_url, schema, batches, repo_root=repo_root)
-    except rl.LoadError as e:
-        _err(f"factpull: load failed: {e}")
-        raise _Fail(1)
-    for name in entity_names:
-        print(f"Loaded {_get(counts, name)} rows into {name}")
-
-    # 9. Test
-    test = run(["test"])
-    sys.stdout.write(_get(test, "stdout"))
-    tests_ok = _get(test, "ok")
-    if not tests_ok:
-        _report(test, "test")
-
-    # 9a. Swap
-    if target == "duckdb":
         try:
-            rl.carry_audit(duckdb_path, db_path, repo_root=repo_root)
-        except rl.LoadError as e:
-            _err(f"factpull: load failed: {e}")
-            raise _Fail(1)
-        wal = duckdb_path + ".wal"
-        _remove(wal)
-        os.replace(db_path, duckdb_path)
-        if os.path.exists(db_path + ".wal"):
-            os.replace(db_path + ".wal", wal)
-        ctx.restore = False
-        ctx.next = None
-        dw.write_project(model, project_dir, target, duckdb_path, pg_url, repo_root=repo_root)
+            # 6. Project
+            if duck:
+                _remove(next_path)
+                _remove(next_path + ".wal")
+            try:
+                writer.write_project(model, project_dir, target, db_path, postgres_url, repo_root=repo_root)
+            except writer.WriteError as exc:
+                _err(f"factpull: {exc}")
+                raise _Fail(3)
+            _out(f"Model: {len(entity_types)} entities, {len(relationships)} relationships -> {project_dir}")
 
-    if not tests_ok:
-        _usage(ctx)
-        print("Build finished with failing tests")
-        return 1
+            # 7. Deploy
+            check(dmt(["compile"]), "compile")
+            plan = dmt(["plan"])
+            if not duck and _get(plan, "exit_code") == 2:
+                refused = _refused_tables(_read_json_object(plan_path), names)
+                if refused:
+                    _remove(build_path)
+                    emptied = empty(refused, names)
+                    if emptied:
+                        _out(f"Emptied {len(emptied)} table(s) to apply the new model: {', '.join(emptied)}")
+                        run["emptied"] = True
+                    plan = dmt(["plan"])
+            check(plan, "plan")
+            if not duck:
+                run["restore"] = False
+                changed, all_tables = _room(_read_json_object(plan_path), names)
+                if changed:
+                    _remove(build_path)
+                    emptied = empty(changed, all_tables)
+                    if emptied:
+                        _out(f"Emptied {len(emptied)} table(s) whose rows may not fit the new model: "
+                             f"{', '.join(emptied)}; they stay empty until a build succeeds")
+                        run["emptied"] = True
+            check(dmt(["apply", "--allow-destructive"]), "apply")
 
-    # 10. State
-    sd.save_state(sources, state_path)
-    info = {"config_sha256": _sha256_file(toml_path), "factpull": _version(),
-            "ledger_sha256": _ledger_hash(ledger_dir)}
-    with open(build_path, "w", encoding="utf-8") as f:
-        f.write(json.dumps(info, indent=2, sort_keys=True) + "\n")
-    _usage(ctx)
-    print("Build complete")
-    return 0
+            # 8. Load
+            batches = list(ti.table_batches(table_entities, table_set, repo_root=repo_root)) \
+                if table_set is not None else []
+            batches += extra_batches
+            try:
+                counts = loader.load(target, db_path, postgres_url, "main" if duck else "public", batches,
+                                     repo_root=repo_root)
+            except loader.LoadError as exc:
+                _err(f"factpull: load failed: {exc}")
+                raise _Fail(1)
+            run["emptied"] = False
+            for name in names:
+                _out(f"Loaded {_get(counts, name, 0)} rows into {name}")
 
+            # 9. Test
+            test = dmt(["test"])
+            text = _get(test, "stdout")
+            if text and not text.endswith("\n"):
+                text += "\n"
+            sys.stdout.write(text)
+            sys.stdout.flush()
 
-def main(argv, *, repo_root="."):
-    ctx = _Ctx()
-    try:
-        code = _build(list(argv), repo_root, ctx)
-    except _Fail as f:
-        code = f.code
-        if ctx.restore:
-            _put_back(ctx)
-        if ctx.emptied:
-            _err(_EMPTY_NOTE)
+            # 9a. Swap
+            if duck:
+                try:
+                    loader.carry_audit(duckdb_path, next_path, repo_root=repo_root)
+                except loader.LoadError as exc:
+                    _err(f"factpull: load failed: {exc}")
+                    raise _Fail(1)
+                run["restore"] = False
+                _remove(duckdb_path + ".wal")
+                os.replace(next_path, duckdb_path)
+                if os.path.exists(next_path + ".wal"):
+                    os.replace(next_path + ".wal", duckdb_path + ".wal")
+                writer.write_project(model, project_dir, target, duckdb_path, postgres_url,
+                                     repo_root=repo_root)
+
+            ok = _get(test, "ok")
+            if ok:
+                # 10. State
+                sd.save_state(sources, state_path)
+                doc = {"config_sha256": config_sha, "factpull": version,
+                       "ledger_sha256": _ledger_hash(ledger_dir)}
+                os.makedirs(fp_dir, exist_ok=True)
+                with open(build_path, "w", encoding="utf-8") as f:
+                    f.write(json.dumps(doc, indent=2, sort_keys=True) + "\n")
+            else:
+                _report(test, "test")
+            _print_usage(llm)
+            _out("Build complete" if ok else "Build finished with failing tests")
+            return 0 if ok else 1
+        except _Fail as fail:
+            if run["restore"]:
+                if os.path.isdir(project_dir):
+                    shutil.rmtree(project_dir)
+                if backup is not None:
+                    os.replace(backup, project_dir)
+                if duck:
+                    _remove(next_path)
+                    _remove(next_path + ".wal")
+            if run["emptied"]:
+                _err("factpull: the tables are empty until the next successful build")
+            _print_usage(llm)
+            return fail.code
     finally:
-        if ctx.backup is not None:
-            shutil.rmtree(ctx.backup, ignore_errors=True)
-    _usage(ctx)
-    return code
+        if backup is not None and os.path.isdir(backup):
+            shutil.rmtree(backup)

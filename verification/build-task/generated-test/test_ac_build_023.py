@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:b56e2e90c68cae6d4c1694a738b5755970ca29adbd94c453f31c54286118ea7f
+# hotdocs-criterion: sha256:61d1f38a442ce32f07c1acee64deab5b680ce9f5c91a05819c1fbc7c9c8f3216
 import importlib.util
 import json
 import os
@@ -6,7 +6,13 @@ import stat
 import sys
 from pathlib import Path
 
+import duckdb
+
 import build_task
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def load_module(path, module_name):
@@ -17,63 +23,48 @@ def load_module(path, module_name):
     return module
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
 def _tool_root():
     gen = next(p for p in Path(build_task.__file__).resolve().parents if p.name == "gen")
     return gen.parent
 
 
-def _dependency_path(root, slug):
-    module_name = slug.replace("-", "_")
-    base = Path(root) / "gen" / slug
-    flat = base / (module_name + ".py")
+def _table_ingest_path(root):
+    base = Path(root) / "gen" / "table-ingest"
+    flat = base / "table_ingest.py"
     if flat.is_file():
         return flat
-    return base / module_name / "__init__.py"
+    return base / "table_ingest" / "__init__.py"
 
 
-def _load_dependency(root, slug):
-    module_name = slug.replace("-", "_")
-    path = _dependency_path(root, slug).resolve()
-    existing = sys.modules.get(module_name)
-    if existing is not None and getattr(existing, "__file__", None):
-        try:
-            if Path(existing.__file__).resolve() == path:
-                return existing
-        except OSError:
-            pass
-    return load_module(str(path), module_name)
+def _real_table_ingest(root):
+    path = _table_ingest_path(root)
+    existing = sys.modules.get("table_ingest")
+    if existing is not None:
+        existing_file = getattr(existing, "__file__", None)
+        if existing_file and Path(existing_file).resolve() == path.resolve():
+            return existing
+    return load_module(str(path), "table_ingest")
 
 
-def _write_fake_dmt(tmp_path, log_path, template_path):
+def _write_fake_dmt(tmp_path, log, template):
     script = tmp_path / "fake_dmt"
     lines = [
         "#!" + sys.executable,
-        "import os",
-        "import shutil",
-        "import sys",
-        "LOG = " + repr(str(log_path)),
-        "TEMPLATE = " + repr(str(template_path)),
-        "arg = sys.argv[1] if len(sys.argv) > 1 else ''",
-        "with open(LOG, 'a') as f:",
-        "    f.write(arg + '\\n')",
-        "if arg == 'apply' and os.path.exists(TEMPLATE):",
-        "    target = None",
-        "    if os.path.exists('profiles.yml'):",
-        "        with open('profiles.yml') as f:",
-        "            for line in f:",
-        "                s = line.strip()",
-        "                if s.startswith('path:'):",
-        "                    v = s[len('path:'):].strip()",
-        "                    if len(v) >= 2 and v[0] == v[-1] and v[0] in ('\"', \"'\"):",
-        "                        v = v[1:-1]",
-        "                    target = v",
-        "    if target:",
-        "        shutil.copyfile(TEMPLATE, target)",
-        "if arg == 'test':",
+        "import os, shutil, sys",
+        "log = " + repr(str(log)),
+        "template = " + repr(str(template)),
+        "cmd = sys.argv[1] if len(sys.argv) > 1 else ''",
+        "with open(log, 'a') as f:",
+        "    f.write(cmd + '\\n')",
+        "if cmd == 'apply' and os.path.exists(template):",
+        "    with open('profiles.yml', encoding='utf-8') as f:",
+        "        for line in f:",
+        "            s = line.strip()",
+        "            if s.startswith('path:'):",
+        "                p = s[5:].strip().strip('\"').strip(\"'\")",
+        "                shutil.copyfile(template, p)",
+        "                break",
+        "if cmd == 'test':",
         "    print('Tests: 1 passed, 0 failed, 0 errored')",
         "sys.exit(0)",
     ]
@@ -82,25 +73,13 @@ def _write_fake_dmt(tmp_path, log_path, template_path):
     return script
 
 
-def _make_template(template_path):
-    import duckdb
+def test_ac_build_023_table_batches_from_table_ingest(tmp_path, monkeypatch):
+    root = _tool_root()
 
-    con = duckdb.connect(str(template_path))
-    try:
-        con.execute("CREATE TABLE main.items (id INTEGER, qty INTEGER)")
-        con.execute("CHECKPOINT")
-    finally:
-        con.close()
-
-
-def test_ac_build_023_table_ingest_read_and_batches_called(tmp_path, monkeypatch):
-    tool_root = _tool_root()
-    monkeypatch.chdir(tool_root)
-
-    workspace = tmp_path / "w"
-    (workspace / "sources").mkdir(parents=True)
-    (workspace / "sources" / "items.csv").write_bytes(b"id,qty\n1,5\n")
-    duckdb_path = tmp_path / "factpull.duckdb"
+    w = tmp_path / "w"
+    (w / "sources").mkdir(parents=True)
+    (w / "sources" / "items.csv").write_bytes(b"id,qty\n1,5\n")
+    duckdb_path = tmp_path / "out.duckdb"
     toml = (
         "[sources]\n"
         "paths = [\"sources\"]\n"
@@ -111,50 +90,41 @@ def test_ac_build_023_table_ingest_read_and_batches_called(tmp_path, monkeypatch
         "[output]\n"
         "duckdb_path = " + json.dumps(str(duckdb_path)) + "\n"
     )
-    (workspace / "factpull.toml").write_text(toml, encoding="utf-8")
+    (w / "factpull.toml").write_text(toml, encoding="utf-8")
 
-    template_path = tmp_path / "template.duckdb"
-    _make_template(template_path)
+    template = tmp_path / "template.duckdb"
+    con = duckdb.connect(str(template))
+    try:
+        con.execute("CREATE TABLE main.items (id INTEGER, qty INTEGER)")
+    finally:
+        con.close()
 
-    dmt_log = tmp_path / "dmt.log"
-    script = _write_fake_dmt(tmp_path, dmt_log, template_path)
+    log = tmp_path / "dmt.log"
+    script = _write_fake_dmt(tmp_path, log, template)
     monkeypatch.setenv("FACTPULL_DMT", str(script))
 
-    table_ingest = _load_dependency(tool_root, "table-ingest")
-    assert sys.modules.get("table_ingest") is table_ingest
-
-    calls_log = tmp_path / "calls.log"
-    original_read_tables = table_ingest.read_tables
-    original_table_batches = table_ingest.table_batches
+    ti = _real_table_ingest(root)
+    orig_read_tables = ti.read_tables
+    orig_table_batches = ti.table_batches
+    read_calls = []
+    batch_calls = []
 
     def wrapped_read_tables(sources, *args, **kwargs):
         sources = list(sources)
-        ids = [field(s, "source_id") for s in sources]
-        with open(calls_log, "a", encoding="utf-8") as f:
-            f.write(json.dumps({"fn": "read_tables", "source_ids": ids}) + "\n")
-        return original_read_tables(sources, *args, **kwargs)
+        read_calls.append(sources)
+        return orig_read_tables(sources, *args, **kwargs)
 
     def wrapped_table_batches(entity_types, tables, *args, **kwargs):
-        with open(calls_log, "a", encoding="utf-8") as f:
-            f.write(json.dumps({"fn": "table_batches"}) + "\n")
-        return original_table_batches(entity_types, tables, *args, **kwargs)
+        batch_calls.append((entity_types, tables))
+        return orig_table_batches(entity_types, tables, *args, **kwargs)
 
-    monkeypatch.setattr(table_ingest, "read_tables", wrapped_read_tables)
-    monkeypatch.setattr(table_ingest, "table_batches", wrapped_table_batches)
+    monkeypatch.setattr(ti, "read_tables", wrapped_read_tables)
+    monkeypatch.setattr(ti, "table_batches", wrapped_table_batches)
 
-    rc = build_task.main(["build", "--workspace", str(workspace)])
+    rc = build_task.main(["build", "--workspace", str(w)], repo_root=str(root))
 
     assert rc == 0
-
-    entries = []
-    if calls_log.exists():
-        for line in calls_log.read_text(encoding="utf-8").splitlines():
-            if line.strip():
-                entries.append(json.loads(line))
-
-    read_calls = [e for e in entries if e["fn"] == "read_tables"]
-    batch_calls = [e for e in entries if e["fn"] == "table_batches"]
-
     assert len(read_calls) == 1
-    assert read_calls[0]["source_ids"] == ["sources/items.csv"]
+    assert len(read_calls[0]) == 1
+    assert field(read_calls[0][0], "source_id") == "sources/items.csv"
     assert len(batch_calls) == 1
