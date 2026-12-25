@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/liam-selfors/factpull/main/.github/logo-on-dark.svg">
+  <img src="https://raw.githubusercontent.com/liam-selfors/factpull/main/.github/logo.svg" alt="Factpull logo" width="301">
+</picture>
+
 # Factpull
 
 Factpull reads structured, semi-structured and unstructured sources (databases,
