@@ -17,10 +17,7 @@ depth = 1
 all_listed = true
 all_exist = true
 not_listed = []
-# factpull-cli prints "discrepancies" with one space before its
-# description, which the shared parser doesn't read as a command. It is
-# one; this stays until factpull-cli's help pads every name.
-arguments = ["discrepancies"]
+arguments = []
 
 [decomposition]
 table = "specs/architecture/factpull-decomposition.md"
