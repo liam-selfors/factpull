@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:da88f114123fefa39f9a2336673c2a53b546f8282123bdf9414b294c34bb5279
+# hotdocs-criterion: sha256:5d210010f500d9728d39e12f33cb04bbc2c5deb9e967d4309863a2483d039db8
 import os
 
 import ledger_pipeline
@@ -28,17 +28,22 @@ def _fact(entity_type, entity_name, source_id, quote):
     }
 
 
-def _schema_has(schema, key):
-    if not isinstance(schema, dict):
-        return False
-    props = schema.get("properties")
-    return isinstance(props, dict) and key in props
+def _schema_of(args, kwargs):
+    if len(args) > 2:
+        return args[2]
+    return kwargs.get("schema")
 
 
-def test_ac_lpipe_005_contradiction_detected_with_one_call(tmp_path):
+def _arg(args, kwargs, name, index):
+    if name in kwargs:
+        return kwargs[name]
+    if len(args) > index:
+        return args[index]
+    return None
+
+
+def test_ac_lpipe_005_contradiction_from_stub_pairs(tmp_path):
     d = tmp_path
-    assert list(d.iterdir()) == []
-
     fa = _fact("action_item", "Reallocate to Llodra", "a", "to me")
     fb = _fact("decision", "Allocate to Ader", "b", "Ader")
     extractions = [
@@ -49,17 +54,10 @@ def test_ac_lpipe_005_contradiction_detected_with_one_call(tmp_path):
     calls = []
 
     def stub(*args, **kwargs):
-        prompt = args[0] if len(args) > 0 else kwargs.get("prompt")
-        lines = args[1] if len(args) > 1 else kwargs.get("lines", kwargs.get("text"))
-        schema = args[2] if len(args) > 2 else kwargs.get("schema")
-        calls.append({
-            "prompt": prompt,
-            "lines": lines,
-            "schema": schema,
-            "model": kwargs.get("model"),
-            "cache_dir": kwargs.get("cache_dir"),
-        })
-        if _schema_has(schema, "pairs"):
+        calls.append((args, kwargs))
+        schema = _schema_of(args, kwargs) or {}
+        props = schema.get("properties", {}) if isinstance(schema, dict) else {}
+        if "pairs" in props:
             return {"pairs": [{"a": 1, "b": 2, "confidence": 0.9}]}
         return {"groups": []}
 
@@ -77,26 +75,29 @@ def test_ac_lpipe_005_contradiction_detected_with_one_call(tmp_path):
         cache_dir=cache_dir,
     )
 
-    # Then the stub was called exactly once, with a "pairs" schema, model "m" and cache_dir d/"llm"
+    # The stub was called exactly once, with the contradiction schema.
     assert len(calls) == 1, calls
-    only = calls[0]
-    assert _schema_has(only["schema"], "pairs")
-    assert only["model"] == "m"
-    assert only["cache_dir"] is not None
-    assert os.path.normpath(str(only["cache_dir"])) == os.path.normpath(cache_dir)
+    args, kwargs = calls[0]
+    schema = _schema_of(args, kwargs)
+    assert isinstance(schema, dict)
+    assert "pairs" in schema.get("properties", {})
+    assert _arg(args, kwargs, "model", 3) == "m"
+    passed_cache = _arg(args, kwargs, "cache_dir", 4)
+    assert passed_cache is not None
+    assert os.fspath(passed_cache) == cache_dir
 
-    # And the result has open 1 and open_by_kind {"contradiction": 1}
+    # Counts.
     assert field(result, "open") == 1
     assert dict(field(result, "open_by_kind")) == {"contradiction": 1}
 
-    # And the discrepancy batch's one row has kind "contradiction" and the action item's claim_key
-    batches = field(result, "batches")
+    # The discrepancy batch.
+    batches = list(field(result, "batches"))
     disc = [b for b in batches if field(b, "entity") == "discrepancy"]
-    assert len(disc) == 1
+    assert len(disc) == 1, [field(b, "entity") for b in batches]
     batch = disc[0]
     columns = list(field(batch, "columns"))
     rows = list(field(batch, "rows"))
-    assert len(rows) == 1
+    assert len(rows) == 1, rows
     row = rows[0]
     assert row[columns.index("kind")] == "contradiction"
     assert row[columns.index("claim_key")] == "entity|action_item|reallocate to llodra"

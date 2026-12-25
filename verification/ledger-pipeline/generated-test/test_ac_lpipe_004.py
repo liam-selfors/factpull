@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:105cb0ddedfbd0bc1cd7f775eb419b690392b95426b4c4cd9ceb8d080b48a2dc
+# hotdocs-criterion: sha256:e22ade0447722c708af885575c80b6196dc5808a2fb5572234170335f3db3113
 import json
 from pathlib import Path
 
@@ -38,41 +38,14 @@ def make_extractions():
     ]
 
 
-def make_stub(calls):
-    def stub(*args, **kwargs):
-        calls.append({"args": args, "kwargs": kwargs})
-        return {"groups": [{"members": [1, 2], "confidence": 0.9}]}
-    return stub
-
-
-def call_model(c):
-    if "model" in c["kwargs"]:
-        return c["kwargs"]["model"]
-    return c["args"][3] if len(c["args"]) > 3 else None
-
-
-def call_cache_dir(c):
-    if "cache_dir" in c["kwargs"]:
-        return c["kwargs"]["cache_dir"]
-    return c["args"][4] if len(c["args"]) > 4 else None
-
-
-def is_align_call(c):
-    prompt = c["args"][0] if c["args"] else c["kwargs"].get("prompt", "")
-    schema = c["args"][2] if len(c["args"]) > 2 else c["kwargs"].get("schema")
-    return (
-        isinstance(prompt, str)
-        and prompt.startswith("Each numbered line is a claimed value of a property of some thing")
-        and isinstance(schema, dict)
-        and schema.get("required") == ["groups"]
-    )
-
-
 def test_ac_lpipe_004(tmp_path):
     d = tmp_path / "one"
     d.mkdir()
     calls = []
-    stub = make_stub(calls)
+
+    def stub(prompt, lines, schema, **kwargs):
+        calls.append({"prompt": prompt, "lines": lines, "schema": schema, "kwargs": kwargs})
+        return {"groups": [{"members": [1, 2], "confidence": 0.9}]}
 
     result = ledger_pipeline.record_and_detect(
         make_extractions(),
@@ -85,13 +58,18 @@ def test_ac_lpipe_004(tmp_path):
         cache_dir=str(d / "llm"),
     )
 
-    # The stub was called (the matching call exactly once) with model "m" and cache_dir d/"llm".
+    # The stub's alignment (groups) call happened exactly once, and every
+    # call it received named model "m" and cache_dir d/"llm".
     assert len(calls) >= 1
-    align_calls = [c for c in calls if is_align_call(c)]
-    assert len(align_calls) == 1
     for c in calls:
-        assert call_model(c) == "m"
-        assert str(call_cache_dir(c)) == str(d / "llm")
+        assert c["kwargs"].get("model") == "m"
+        assert c["kwargs"].get("cache_dir") is not None
+        assert str(Path(c["kwargs"]["cache_dir"])) == str(d / "llm")
+    align_calls = [
+        c for c in calls
+        if isinstance(c["schema"], dict) and c["schema"].get("required") == ["groups"]
+    ]
+    assert len(align_calls) == 1
 
     assert field(result, "open") == 1
     assert dict(field(result, "open_by_kind")) == {"value_conflict": 1}
@@ -113,7 +91,7 @@ def test_ac_lpipe_004(tmp_path):
     second = json.loads(lines[1])
     assert second["claim_key"] == "attribute|decision|original value|value"
 
-    # Same way without match_model and call, in a fresh directory.
+    # Same call without match_model and call, in a fresh directory.
     d2 = tmp_path / "two"
     d2.mkdir()
     result2 = ledger_pipeline.record_and_detect(
