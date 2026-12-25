@@ -18,9 +18,8 @@ Components are a flat namespace; the layers below are for reading only.
 | --- | --- | --- | --- |
 | foundation | `fp-records` | Source, Location, Chunk, Fact, Evidence and LogicalModel data classes; JSON (de)serialization. | — |
 | foundation | `fp-config` | `factpull.toml`: source paths, connections, model provider and names, chunk size, target. | — |
-| read | `source-discovery` | Walks source paths into file Sources (source id, kind, content hash) and compares them with the last run's state: new, changed, unchanged, removed. Database tables are listed by `database-reader`. | `fp-records` |
+| read | `source-discovery` | Walks source paths into file Sources (source id, kind, content hash) and compares them with the last run's state: new, changed, unchanged, removed. Database tables will be listed by `database-reader` (planned). | `fp-records` |
 | read | `tabular-reader` | CSV, TSV and Excel sheets into a header plus rows of text cells. | — |
-| read | `database-reader` | Tables of a DuckDB, SQLite or PostgreSQL database into rows, with declared keys. | `fp-records`, `fp-config` |
 | read | `tree-reader` | JSON, JSON Lines and XML files into one JSON-shaped tree each, numbers kept as literal text; XML entity declarations refused. | — |
 | read | `log-reader` | A log file into one record per entry: format detected from the first lines (JSON lines, access, syslog, levelled, logfmt), continuation lines joined, else one record per line. | — |
 | read | `document-reader` | PDF, Word and HTML files into one conversation of medium `document` each: paragraphs and table rows as messages with page, paragraph and row locations (`D5`). | `conv-records` |
@@ -29,14 +28,12 @@ Components are a flat namespace; the layers below are for reading only.
 | read | `chat-reader` | Slack export zips into conversations, one per channel and day, threads kept together. | `conv-records` |
 | read | `transcript-reader` | WebVTT and SubRip meeting transcripts into speaker turns with time offsets. | `conv-records` |
 | read | `audio-reader` | Meeting recordings transcribed on the local machine (faster-whisper by default) into one meeting conversation per file, segments as messages with time offsets; transcripts cached by file content. | `conv-records`, `transcript-reader` |
+| read | `text-decoder` | The bytes of a text source into text by one rule (UTF-8, UTF-16 or cp1252), recording the encoding used, for every reader of JSON, logs, transcripts, Slack exports and delimited text. | — |
 | read | `conv-chunker` | Conversations rendered as one text, a line per message, cut into chunks at message boundaries. | `fp-records` |
-| read | `chunker` | Text into overlapping chunks at paragraph boundaries. | `fp-records` |
 | extract | `table-profiler` | Rows into column profiles: inferred logical type, nulls, distinct counts, a primary key, inclusion dependencies between tables. | — |
 | extract | `tree-flattener` | A tree into a top table and one child table per nested list, with key and link columns the profiler recognizes and a JSON pointer per cell. | — |
 | extract | `llm-client` | One model call through the `claude` command with a JSON Schema and a structured reply; on-disk response cache. | — |
 | extract | `fact-extractor` | Chunks into facts through `llm-client`; span verification (`D3`). | `fp-records`, `llm-client` |
-| extract | `value-normalizer` | Dates, timestamps, amounts with currency, quantities with units, booleans into canonical values. | `fp-records` |
-| extract | `entity-resolver` | Merges facts that name the same entity into one entity key per entity. | `fp-records`, `value-normalizer` |
 | model | `conv-modeler` | Conversations and their facts into fixed conversation, message, fact, entity and link tables plus one table per entity type, with provenance. | `fp-records`, `record-loader` |
 | model | `conversation-pipeline` | Reads, chunks, extracts (in one or more passes) and models every conversation and document source of a build; hands the passes to the ledger. | `email-reader`, `chat-reader`, `transcript-reader`, `document-reader`, `audio-reader`, `conv-chunker`, `fact-extractor`, `conv-modeler`, `ledger-pipeline` |
 | ledger | `fact-ledger` | Append-only workspace ledger of extraction runs, observations and audit events; claim keys. | — |
@@ -49,7 +46,6 @@ Components are a flat namespace; the layers below are for reading only.
 | ledger | `ledger-pipeline` | Records a build's passes, gives claims durable IDs, matches claims, resolves parties, checks tables, detects, appends audit events, models the ledger. | `fact-ledger`, `claim-identity`, `claim-matcher`, `discrepancy-detector`, `ledger-modeler`, `party-resolver`, `cross-checker` |
 | model | `table-ingest` | A build's table, tree and log sources read into tables, profiled with unique names and related; the table entities' rows with lazy provenance. | `fp-records`, `tabular-reader`, `tree-reader`, `tree-flattener`, `log-reader`, `table-profiler`, `record-loader` |
 | model | `table-modeler` | Table profiles and inclusions into a LogicalModel, deterministically: one entity type per table, surrogate keys where none is found. | `fp-records`, `table-profiler` |
-| model | `schema-inferer` | Profiles and resolved facts into a LogicalModel; merges entity types across sources; repairs from dmt compile errors. | `fp-records`, `table-profiler`, `llm-client` |
 | model | `dmt-writer` | A LogicalModel into an output project: `models/factpull.yml`, `dmt_project.yml`, `profiles.yml`. | `fp-records` |
 | model | `dmt-runner` | Runs `dmt compile`, `plan`, `apply` and `test` in the output project; parses results (`D1`). | `fp-config` |
 | model | `record-loader` | Inserts entity rows and the provenance table into the target after `dmt apply`. | `fp-records`, `fp-config` |
@@ -62,13 +58,29 @@ Components are a flat namespace; the layers below are for reading only.
 | tasks | `eval-task` | `eval` verb: builds each case of sample sources several times in fresh workspaces and scores fact extraction and disagreement flags against answer keys; writes `results.json` and `results.md`. | `fp-config`, `build-task` |
 | entry | `factpull-cli` | The `factpull` command: routes verbs to task `main`s by path. | — |
 
+## Planned, not built
+
+These rows were part of the first decomposition. None has a spec or code
+yet; `entity-resolver` and `value-normalizer` are superseded by
+`party-resolver`, `cross-checker` and the detector's canonical values (see
+the change log), and the model is built by `table-modeler` and
+`conv-modeler` instead of `schema-inferer`.
+
+| Layer | Component | Purpose | `depends_on` |
+| --- | --- | --- | --- |
+| read | `database-reader` | Tables of a DuckDB, SQLite or PostgreSQL database into rows, with declared keys. | `fp-records`, `fp-config` |
+| read | `chunker` | Text into overlapping chunks at paragraph boundaries. | `fp-records` |
+| extract | `value-normalizer` | Dates, timestamps, amounts with currency, quantities with units, booleans into canonical values. | `fp-records` |
+| extract | `entity-resolver` | Merges facts that name the same entity into one entity key per entity. | `fp-records`, `value-normalizer` |
+| model | `schema-inferer` | Profiles and resolved facts into a LogicalModel; merges entity types across sources; repairs from dmt compile errors. | `fp-records`, `table-profiler`, `llm-client` |
+
 ## Rules
 
 - A component reaches a dependency only as
   `specs/architecture/dependency-loading.md` states, and names that
   document with `Implements:` on its interface.
 - Only `llm-client` calls a model. Only `dmt-runner` starts `dmt`.
-- Only `database-reader`, `record-loader`, `query-task`,
+- Only `database-reader` (planned), `record-loader`, `query-task`,
   `discrepancy-task`, `report-task` and `eval-task` open database
   connections.
 - Only task components and `factpull-cli` read `sys.argv`, write to
@@ -93,3 +105,4 @@ Components are a flat namespace; the layers below are for reading only.
 - Outputs and review (2026-12-21): `report-task` prints decisions and open action items for a week and lists claims stated with low confidence.
 - Evaluation (2026-12-21): `eval-task` scores Factpull against the answer keys in `examples/` (`examples/eval/cases.json`, `examples/eval/disagreement-key.json`).
 - Durable claim IDs (2026-12-23, D9): `claim-identity`; ledger-pipeline gives each observation its ID before matching; ledger-modeler adds `claim_join` and a value row per wording.
+- Docs: rows never built moved to "Planned, not built"; `text-decoder` added to the table.
