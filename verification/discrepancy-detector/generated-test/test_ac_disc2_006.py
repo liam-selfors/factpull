@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:bc6d48bc82ee304d0e1241815d3157853922b58112e0940f00122a9b3ca05498
+# hotdocs-criterion: sha256:f56c40208a8b477dbeff7ddcdddee5ea088aef03c1b89a13b995bc72cf075d9d
 import importlib.util
 import sys
 from pathlib import Path
@@ -21,7 +21,8 @@ def field(value, name):
 def _load_fact_ledger():
     gen = next(p for p in Path(discrepancy_detector.__file__).resolve().parents if p.name == "gen")
     base = gen / "fact-ledger"
-    path = base / "fact_ledger.py" if (base / "fact_ledger.py").is_file() else base / "fact_ledger" / "__init__.py"
+    flat = base / "fact_ledger.py"
+    path = flat if flat.is_file() else base / "fact_ledger" / "__init__.py"
     existing = sys.modules.get("fact_ledger")
     if existing is not None and getattr(existing, "__file__", None):
         try:
@@ -34,7 +35,7 @@ def _load_fact_ledger():
 
 def _fact(kind, entity_type, entity_name, source_id, quote="q", confidence=0.9,
           attribute=None, value=None, value_type=None,
-          relation=None, target_type=None, target_name=None):
+          target_type=None, target_name=None, relation=None):
     return {
         "kind": kind,
         "entity_type": entity_type,
@@ -54,26 +55,26 @@ def _fact(kind, entity_type, entity_name, source_id, quote="q", confidence=0.9,
     }
 
 
-def test_ac_disc2_006_low_support_only(tmp_path):
+def test_ac_disc2_006_low_support_only_and_agreeing_values(tmp_path):
     fl = _load_fact_ledger()
 
-    def make_run(source, chash, pass_no, started_at):
-        rid = fl.run_id(source, chash, "m", "p", pass_no, "d-" + source + "-" + str(pass_no))
+    def make_run(source_id, content_hash, pass_no, started_at, digest):
+        rid = fl.run_id(source_id, content_hash, "m", "p", pass_no, digest)
         return {
             "run_id": rid,
             "kind": "extract",
-            "source_id": source,
-            "content_hash": chash,
+            "source_id": source_id,
+            "content_hash": content_hash,
             "model": "m",
             "prompt_version": "p",
             "pass_no": pass_no,
-            "output_digest": "d-" + source + "-" + str(pass_no),
+            "output_digest": digest,
             "started_at": started_at,
         }
 
-    r1 = make_run("s", "h", 1, "2026-12-09T10:00:00Z")
-    r2 = make_run("s", "h", 2, "2026-12-09T10:00:01Z")
-    ru = make_run("u", "hu", 1, "2026-12-09T10:00:00Z")
+    r1 = make_run("s", "h", 1, "2026-12-09T10:00:00Z", "d1")
+    r2 = make_run("s", "h", 2, "2026-12-09T10:00:01Z", "d2")
+    ru = make_run("u", "hu", 1, "2026-12-09T10:00:00Z", "du")
 
     def make_obs(run, fact):
         return {
@@ -105,15 +106,14 @@ def test_ac_disc2_006_low_support_only(tmp_path):
                        observations=[p1, p2, p3, p4, p5, p6, q1, q2],
                        events=[])
     current = {"s": "h", "u": "hu"}
-    now = "2026-12-09T11:00:00Z"
 
-    det = discrepancy_detector.detect(ledger, current, now=now, repo_root=str(tmp_path))
-
-    expected_id = discrepancy_detector.discrepancy_id("low_support", "entity|risk|weak")
+    det = discrepancy_detector.detect(ledger, current, now="2026-12-09T11:00:00Z",
+                                      repo_root=str(tmp_path))
 
     discrepancies = list(field(det, "discrepancies"))
     assert len(discrepancies) == 1
     d = discrepancies[0]
+    expected_id = discrepancy_detector.discrepancy_id("low_support", "entity|risk|weak")
     assert field(d, "discrepancy_id") == expected_id
     assert field(d, "kind") == "low_support"
     assert field(d, "claim_key") == "entity|risk|weak"
@@ -122,13 +122,13 @@ def test_ac_disc2_006_low_support_only(tmp_path):
     assert list(field(d, "observation_ids")) == [q1["observation_id"]]
     assert list(field(d, "source_ids")) == ["u"]
     assert field(d, "suggested_check") == 'One weak sighting (confidence 0.6). Confirm "w" in u.'
-    assert field(d, "opened_at") == now
+    assert field(d, "opened_at") == "2026-12-09T11:00:00Z"
 
-    values = [v for v in field(det, "values")
-              if field(v, "claim_key") == "attribute|decision|case|thickness"]
-    assert len(values) == 1
-    cv = values[0]
-    assert field(cv, "claim_key") == "attribute|decision|case|thickness"
+    key = "attribute|decision|case|thickness"
+    matches = [v for v in field(det, "values") if field(v, "claim_key") == key]
+    assert len(matches) == 1
+    cv = matches[0]
+    assert field(cv, "claim_key") == key
     assert field(cv, "value") == "3 cm"
     assert field(cv, "observations") == 2
     assert field(cv, "first_seen") == "2026-12-09T10:00:00Z"

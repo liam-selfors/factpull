@@ -1,9 +1,4 @@
-# hotdocs-criterion: sha256:bc12cbe96b3798c1f03077efe412cf13dea9f14f039530567c26f83116f694c6
-"""AC-DISC2-011: canonical rewrites dates and numbers with units into one spelling.
-
-Covers: R-DISC2-005
-"""
-
+# hotdocs-criterion: sha256:cb418424c084a47481f55ae5dd8c13df84fc08665137642aa0b925b37752c743
 import pytest
 
 import discrepancy_detector
@@ -45,17 +40,17 @@ CASES = [
 ]
 
 
-@pytest.mark.parametrize("text,expected", CASES, ids=[repr(c[0]) for c in CASES])
-def test_canonical_each_text(text, expected):
+@pytest.mark.parametrize("text,expected", CASES)
+def test_canonical_each(text, expected):
     assert discrepancy_detector.canonical(text) == expected
 
 
-def test_canonical_all_in_order():
+def test_canonical_in_order():
     results = [discrepancy_detector.canonical(text) for text, _ in CASES]
     assert results == [expected for _, expected in CASES]
 
 
-def test_months_table():
+def test_months():
     months = discrepancy_detector.MONTHS
     assert months["january"] == 1
     assert months["sept"] == 9

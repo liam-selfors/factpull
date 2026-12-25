@@ -1,21 +1,10 @@
-# hotdocs-criterion: sha256:6d89061b3bd532429cca34af0e9b80421ec020a634e64660da03da6ef8d46754
+# hotdocs-criterion: sha256:949fcfbf131f66f810e0d4edf2ec1fa1fb151ca936935b73c753e5236515b98e
 import dataclasses
-import hashlib
 import importlib.util
-import json
 import sys
 from pathlib import Path
 
 import discrepancy_detector
-
-
-NOW = "2026-12-20T11:00:00Z"
-STARTED = "2026-12-20T10:00:00Z"
-ETYPE = "decision"
-
-
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def load_module(path, module_name):
@@ -26,35 +15,48 @@ def load_module(path, module_name):
     return module
 
 
-# Local implementations of fact-ledger's documented key functions.
-
-def normalize(text):
-    if text is None:
-        return ""
-    return " ".join(str(text).casefold().split())
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def claim_key(fact):
-    kind = fact["kind"]
-    if kind == "entity":
-        parts = ["entity", fact["entity_type"], normalize(fact["entity_name"])]
-    elif kind == "attribute":
-        parts = ["attribute", fact["entity_type"], normalize(fact["entity_name"]),
-                 normalize(fact["attribute"])]
-    else:
-        parts = ["relationship", fact["entity_type"], normalize(fact["entity_name"]),
-                 normalize(fact["relation"]), fact["target_type"], normalize(fact["target_name"])]
-    return "|".join(parts)
+def _gen_dir():
+    for p in Path(discrepancy_detector.__file__).resolve().parents:
+        if p.name == "gen":
+            return p
+    return None
 
 
-def run_id(source_id, content_hash, model, prompt_version, pass_no, output_digest):
-    text = "|".join([source_id, content_hash, model, prompt_version, str(pass_no), output_digest])
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+def _repo_root():
+    gen = _gen_dir()
+    if gen is not None:
+        return str(gen.parent)
+    return "."
 
 
-def observation_id(rid, fact):
-    text = rid + "|" + json.dumps(fact, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+def _fact_ledger():
+    candidates = []
+    gen = _gen_dir()
+    if gen is not None:
+        candidates.append(gen / "fact-ledger")
+    candidates.append(Path(".").resolve() / "gen" / "fact-ledger")
+    for base in candidates:
+        path = base / "fact_ledger.py"
+        if not path.is_file():
+            path = base / "fact_ledger" / "__init__.py"
+        if not path.is_file():
+            continue
+        existing = sys.modules.get("fact_ledger")
+        if existing is not None and getattr(existing, "__file__", None):
+            try:
+                if Path(existing.__file__).resolve() == path.resolve():
+                    return existing
+            except OSError:
+                pass
+        try:
+            return load_module(str(path), "fact_ledger")
+        except Exception:
+            continue
+    return None
 
 
 @dataclasses.dataclass(eq=True)
@@ -64,55 +66,67 @@ class _LocalLedger:
     events: list
 
 
-def _ledger_class():
-    try:
-        gen = next(p for p in Path(discrepancy_detector.__file__).resolve().parents if p.name == "gen")
-        base = gen / "fact-ledger"
-        path = base / "fact_ledger.py"
-        if not path.is_file():
-            path = base / "fact_ledger" / "__init__.py"
-        if not path.is_file():
-            return _LocalLedger
-        existing = sys.modules.get("fact_ledger")
-        if existing is not None and getattr(existing, "__file__", None):
-            if Path(existing.__file__).resolve() == path.resolve():
-                return existing.Ledger
-        return load_module(str(path), "fact_ledger").Ledger
-    except Exception:
-        return _LocalLedger
+def _normalize(text):
+    if text is None:
+        return ""
+    return " ".join(str(text).casefold().split())
 
 
-SOURCES = [("r1", "s", "h1"), ("r2", "t", "h2"), ("r3", "u", "h3"), ("r4", "m", "h4"), ("r5", "d", "h5")]
+def claim_key(fact):
+    kind = fact["kind"]
+    if kind == "entity":
+        parts = ["entity", fact["entity_type"], _normalize(fact["entity_name"])]
+    elif kind == "attribute":
+        parts = ["attribute", fact["entity_type"], _normalize(fact["entity_name"]),
+                 _normalize(fact["attribute"])]
+    else:
+        parts = ["relationship", fact["entity_type"], _normalize(fact["entity_name"]),
+                 _normalize(fact["relation"]), fact["target_type"], _normalize(fact["target_name"])]
+    return "|".join(parts)
 
 
-def _runs():
-    runs = {}
-    for name, src, h in SOURCES:
-        rid = run_id(src, h, "m", "p", 1, "digest-" + src)
-        runs[name] = {
+STARTED = "2026-12-20T10:00:00Z"
+NOW = "2026-12-20T11:00:00Z"
+ETYPE = "decision"
+
+RUNS = [
+    ("r1", "s", "h1"),
+    ("r2", "t", "h2"),
+    ("r3", "u", "h3"),
+    ("r4", "m", "h4"),
+    ("r5", "d", "h5"),
+]
+SOURCE_OF = {rid: sid for rid, sid, _ in RUNS}
+CURRENT = {"s": "h1", "t": "h2", "u": "h3", "m": "h4", "d": "h5"}
+
+
+def make_runs():
+    return [
+        {
             "run_id": rid,
             "kind": "extract",
-            "source_id": src,
+            "source_id": sid,
             "content_hash": h,
             "model": "m",
             "prompt_version": "p",
             "pass_no": 1,
-            "output_digest": "digest-" + src,
+            "output_digest": "dig-" + rid,
             "started_at": STARTED,
         }
-    return runs
+        for rid, sid, h in RUNS
+    ]
 
 
-def _evidence(src, start):
+def evidence(run, start):
     return {
-        "source_id": src,
-        "location": {"start": start} if start is not None else None,
+        "source_id": SOURCE_OF[run],
+        "location": None if start is None else {"start": start},
         "quote": "q",
         "confidence": 0.9,
     }
 
 
-def _attr(name, attribute, value, src, start=None):
+def attr_fact(run, name, attribute, value, start=None):
     return {
         "kind": "attribute",
         "entity_type": ETYPE,
@@ -123,11 +137,11 @@ def _attr(name, attribute, value, src, start=None):
         "target_type": None,
         "target_name": None,
         "relation": None,
-        "evidence": _evidence(src, start),
+        "evidence": evidence(run, start),
     }
 
 
-def _rel(name, relation, target, src, start=None):
+def rel_fact(run, name, relation, target, start=None):
     return {
         "kind": "relationship",
         "entity_type": ETYPE,
@@ -138,11 +152,11 @@ def _rel(name, relation, target, src, start=None):
         "target_type": ETYPE,
         "target_name": target,
         "relation": relation,
-        "evidence": _evidence(src, start),
+        "evidence": evidence(run, start),
     }
 
 
-def _entity(name, src, start=None):
+def ent_fact(run, name, start=None):
     return {
         "kind": "entity",
         "entity_type": ETYPE,
@@ -153,7 +167,17 @@ def _entity(name, src, start=None):
         "target_type": None,
         "target_name": None,
         "relation": None,
-        "evidence": _evidence(src, start),
+        "evidence": evidence(run, start),
+    }
+
+
+def obs(oid, run, fact, key=None):
+    return {
+        "observation_id": oid,
+        "run_id": run,
+        "claim_key": key if key is not None else claim_key(fact),
+        "fact": fact,
+        "message_id": None,
     }
 
 
@@ -161,55 +185,30 @@ def entity_key(name):
     return claim_key({"kind": "entity", "entity_type": ETYPE, "entity_name": name})
 
 
-def _obs(run, fact, key=None):
-    return {
-        "observation_id": observation_id(run["run_id"], fact),
-        "run_id": run["run_id"],
-        "claim_key": key if key is not None else claim_key(fact),
-        "fact": fact,
-        "message_id": None,
-    }
-
-
-def build(with_o6=True, with_entities=False):
-    runs = _runs()
-    r1, r2, r3, r4, r5 = (runs[k] for k in ("r1", "r2", "r3", "r4", "r5"))
-    obs = [
-        _obs(r1, _attr("Budget", "amount", "$4MM", "s", 100)),
-        _obs(r1, _attr("Budget", "amount", "$5MM", "s", 900)),
-        _obs(r2, _attr("Raptor approval", "date", "2000-05", "t")),
-        _obs(r3, _attr("Raptor approval", "date", "May 2000", "u")),
+def make_observations(with_o6=True, with_entities=False):
+    out = [
+        obs("o1", "r1", attr_fact("r1", "Budget", "amount", "$4MM", 100)),
+        obs("o2", "r1", attr_fact("r1", "Budget", "amount", "$5MM", 900)),
+        obs("o3", "r2", attr_fact("r2", "Raptor approval", "date", "2000-05")),
+        obs("o4", "r3", attr_fact("r3", "Raptor approval", "date", "May 2000")),
     ]
     if with_entities:
-        obs.append(_obs(r4, _entity("Advanced chip", "m")))  # o9
-    obs.append(_obs(r4, _attr("Advanced chip", "chip", "advanced chip", "m", 50), "K"))  # o5
+        out.append(obs("o9", "r4", ent_fact("r4", "Advanced chip")))
+    out.append(obs("o5", "r4", attr_fact("r4", "Advanced chip", "chip", "advanced chip", 50), key="K"))
     if with_o6:
-        obs.append(_obs(r4, _rel("Regular chip", "supersedes", "Advanced chip", "m", 400)))  # o6
+        out.append(obs("o6", "r4", rel_fact("r4", "Regular chip", "supersedes", "Advanced chip", 400)))
     if with_entities:
-        obs.append(_obs(r5, _entity("Chip", "d")))  # o8
-    obs.append(_obs(r5, _attr("Chip", "chip", "regular chip", "d"), "K"))  # o7
-    Ledger = _ledger_class()
-    return Ledger(runs=[runs[k] for k in ("r1", "r2", "r3", "r4", "r5")], observations=obs, events=[])
+        out.append(obs("o8", "r5", ent_fact("r5", "Chip")))
+    out.append(obs("o7", "r5", attr_fact("r5", "Chip", "chip", "regular chip"), key="K"))
+    return out
 
 
-CURRENT = {"s": "h1", "t": "h2", "u": "h3", "m": "h4", "d": "h5"}
-
-
-def _detect(ledger, **kw):
-    return discrepancy_detector.detect(ledger, dict(CURRENT), now=NOW, **kw)
-
-
-def _claim(detection, key):
-    found = [c for c in field(detection, "claims") if field(c, "claim_key") == key]
-    assert len(found) == 1, key
-    return found[0]
-
-
-def _discs(detection, key, kind=None):
-    return [
-        d for d in field(detection, "discrepancies")
-        if field(d, "claim_key") == key and (kind is None or field(d, "kind") == kind)
-    ]
+def make_ledger(**kw):
+    fl = _fact_ledger()
+    cls = getattr(fl, "Ledger", None) if fl is not None else None
+    if cls is None:
+        cls = _LocalLedger
+    return cls(runs=make_runs(), observations=make_observations(**kw), events=[])
 
 
 BUDGET_KEY = claim_key({"kind": "attribute", "entity_type": ETYPE, "entity_name": "Budget", "attribute": "amount"})
@@ -220,55 +219,78 @@ REL_KEY = claim_key({
 })
 
 
-def test_retired_entities_and_canonical_values():
-    det = _detect(build())
-    discs = field(det, "discrepancies")
-    assert not [d for d in discs if field(d, "kind") == "value_conflict"]
+def claim(det, key):
+    found = [c for c in field(det, "claims") if field(c, "claim_key") == key]
+    assert len(found) == 1, key
+    return found[0]
 
-    budget = _claim(det, BUDGET_KEY)
-    assert field(budget, "current_value") == "$5mm"
-    sup = _discs(det, BUDGET_KEY, "superseded")
+
+def discs(det, key, kind=None):
+    return [
+        d for d in field(det, "discrepancies")
+        if field(d, "claim_key") == key and (kind is None or field(d, "kind") == kind)
+    ]
+
+
+def test_ac_disc2_012_main():
+    det = discrepancy_detector.detect(make_ledger(), dict(CURRENT), now=NOW, repo_root=_repo_root())
+    kinds = [field(d, "kind") for d in field(det, "discrepancies")]
+    assert "value_conflict" not in kinds
+
+    # Budget
+    assert field(claim(det, BUDGET_KEY), "current_value") == "$5mm"
+    sup = discs(det, BUDGET_KEY, "superseded")
     assert len(sup) == 1
     assert field(sup[0], "status") == "accepted"
     assert list(field(sup[0], "values")) == ["$4mm", "$5mm"]
     assert field(sup[0], "suggested_check") == (
-        "amount changed to $5mm; earlier $4mm. Confirm the earlier value no longer holds."
+        "amount was given as $5mm, after $4mm. Confirm the earlier value no longer holds."
     )
 
-    raptor = _claim(det, RAPTOR_KEY)
-    assert field(raptor, "current_value") == "2000-05"
+    # Raptor approval
+    assert field(claim(det, RAPTOR_KEY), "current_value") == "2000-05"
     rvals = [v for v in field(det, "values") if field(v, "claim_key") == RAPTOR_KEY]
     assert len(rvals) == 1
     assert field(rvals[0], "value") == "2000-05"
     assert field(rvals[0], "observations") == 2
 
-    k = _claim(det, "K")
-    assert field(k, "current_value") == "regular chip"
-    ksup = _discs(det, "K", "superseded")
+    # K
+    assert field(claim(det, "K"), "current_value") == "regular chip"
+    ksup = discs(det, "K", "superseded")
     assert len(ksup) == 1
     assert field(ksup[0], "status") == "accepted"
     assert list(field(ksup[0], "values")) == ["advanced chip", "regular chip"]
     assert field(ksup[0], "suggested_check") == (
-        "chip changed to regular chip; earlier advanced chip. Confirm the earlier value no longer holds."
+        "chip was given as regular chip, after advanced chip. Confirm the earlier value no longer holds."
     )
 
-    rsup = _discs(det, REL_KEY, "superseded")
+    # Relationship
+    claim(det, REL_KEY)
+    rsup = discs(det, REL_KEY, "superseded")
     assert len(rsup) == 1
     assert field(rsup[0], "status") == "accepted"
 
 
-def test_without_supersedes_values_conflict():
-    det = _detect(build(with_o6=False))
-    vc = _discs(det, "K", "value_conflict")
+def test_ac_disc2_012_without_o6():
+    det = discrepancy_detector.detect(
+        make_ledger(with_o6=False), dict(CURRENT), now=NOW, repo_root=_repo_root()
+    )
+    vc = discs(det, "K", "value_conflict")
     assert len(vc) == 1
     assert field(vc[0], "status") == "open"
     assert list(field(vc[0], "values")) == ["advanced chip", "regular chip"]
-    assert field(_claim(det, "K"), "current_value") == "advanced chip"
+    assert field(claim(det, "K"), "current_value") == "advanced chip"
 
 
-def test_contradictions_with_retired_side_dropped():
-    ledger = build(with_entities=True)
+def test_ac_disc2_012_contradictions_with_retired_side():
+    ledger = make_ledger(with_entities=True)
     chip = entity_key("Chip")
     adv = entity_key("Advanced chip")
-    det = _detect(ledger, contradictions=[["K", chip], [adv, chip]])
-    assert not [d for d in field(det, "discrepancies") if field(d, "kind") == "contradiction"]
+    contradictions = [["K", chip], [adv, chip]]
+    det = discrepancy_detector.detect(
+        ledger, dict(CURRENT), now=NOW, contradictions=contradictions, repo_root=_repo_root()
+    )
+    keys = [field(c, "claim_key") for c in field(det, "claims")]
+    assert chip in keys and adv in keys and "K" in keys
+    kinds = [field(d, "kind") for d in field(det, "discrepancies")]
+    assert "contradiction" not in kinds
