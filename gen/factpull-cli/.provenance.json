@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:09edfabdc7d6eb7c28b435e0c5b46f78d05d45cce04d873799ebce1c7bf01b42",
+  "spec_bundle_hash": "sha256:073e80b4b85d3eacf5dd4183db00bb648f12ac74deffd7502fc2fdb0a6938cfd",
   "spec_bundle_parts": {
-    "spec": "sha256:09edfabdc7d6eb7c28b435e0c5b46f78d05d45cce04d873799ebce1c7bf01b42",
+    "spec": "sha256:073e80b4b85d3eacf5dd4183db00bb648f12ac74deffd7502fc2fdb0a6938cfd",
     "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
   },
   "model_pin": "claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T04:27:44Z",
+  "generated_at": "2026-12-25T23:51:11Z",
   "verification_run_id": "factpull-cli-attempt-1",
   "verification_report": {
     "component_id": "comp-factpull-cli",
@@ -70,8 +70,8 @@
     "mutation_score": 1.0,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 13,
-    "mutation_killed": 13,
+    "mutation_mutants": 23,
+    "mutation_killed": 23,
     "mutation_survivors": [],
     "assets": [
       {
@@ -168,7 +168,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 133
+        "line": 132
       }
     ],
     "digests": [
@@ -235,9 +235,9 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/factpull-cli/factpull_cli.py": "sha256:10fb9b41d4eca86dfb28f8527c55c7cc76b166e31fbd71fb25b07282d16b5a75",
-    "verification/factpull-cli/generated-test/test_ac_fpcli_001.py": "sha256:62460e971c50e7588d9a13692d2cfc583d484ad5340c2fe58eaaa47697cfbf46",
-    "verification/factpull-cli/generated-test/test_ac_fpcli_002.py": "sha256:bea321a6d6fc23ccd52858fd6337515410215cd47a800ab57195ae566ccf7690",
-    "verification/factpull-cli/generated-test/test_ac_fpcli_003.py": "sha256:9cabecb188791e8da5cfad3926bb9891a057528d64f63e9d9c858475babf7ee6"
+    "gen/factpull-cli/factpull_cli.py": "sha256:4c8901a1ef1d0c46d81bf6356331c630d0bf285ad415f9a8d1599f0c81bee67f",
+    "verification/factpull-cli/generated-test/test_ac_fpcli_001.py": "sha256:96c2f53179b929966aecd2079f776c105a13489f8b2163323537127b63f7b3d5",
+    "verification/factpull-cli/generated-test/test_ac_fpcli_002.py": "sha256:e1c30defb02ea4488d4c5b6128264b650572523c52c427bcdb3d22b035364633",
+    "verification/factpull-cli/generated-test/test_ac_fpcli_003.py": "sha256:9817e71795a2d0d828eda9c4c7455af29417f29a296850c53cefce1321ac9161"
   }
 }
