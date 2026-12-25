@@ -1,0 +1,59 @@
+# Settings for tools/check_docs.py in this repository. The script is the
+# same in every repository; only this file differs.
+
+[links]
+# Folders and files whose links are not checked.
+exclude = ["notes/"]
+# READMEs shown on PyPI, which can't follow relative links.
+pypi_readmes = ["README.md"]
+
+# The commands are read from the factpull program itself. The entry point
+# loads gen/factpull-cli from the checkout, so --help needs no install.
+[[commands]]
+program = "factpull"
+help = ["python", "tools/factpull_entry.py"]
+readme = "README.md"
+depth = 1
+all_listed = true
+all_exist = true
+not_listed = []
+# factpull-cli prints "discrepancies" with one space before its
+# description, which the shared parser doesn't read as a command. It is
+# one; this stays until factpull-cli's help pads every name.
+arguments = ["discrepancies"]
+
+[decomposition]
+table = "specs/architecture/factpull-decomposition.md"
+# Only the Component column: the Purpose column has other code words.
+pattern = "^\\| [a-z]+ \\| `([a-z0-9][a-z0-9-]*)`"
+components = "specs/components"
+built = "gen"
+planned_headings = ["Planned, not built"]
+
+[pr]
+# Paths whose change users see: what the commands accept and print, the
+# settings and the template factpull init writes, the product capabilities,
+# and the interfaces (prompts, what is put in them) of every component that
+# sends text to the model: the README's "what is sent to it" list follows them.
+visible = [
+  "specs/product/**",
+  "specs/components/*-task/interface/**",
+  "specs/components/factpull-cli/interface/**",
+  "specs/components/fp-config/interface/**",
+  "specs/components/fact-extractor/interface/**",
+  "specs/components/conv-chunker/interface/**",
+  "specs/components/claim-matcher/interface/**",
+  "specs/components/party-resolver/interface/**",
+  "specs/components/cross-checker/interface/**",
+  "specs/components/llm-client/interface/**",
+  "tools/factpull_entry.py",
+]
+not_visible = ["tools/test_*.py", "tools/ci_pytest_plugin.py", "tools/check_docs.py"]
+# A change to any of these counts as a documentation update. Never the
+# CHANGELOG: nearly every change adds a line there.
+# Only what people write for users: the eval report's JSON files are copied
+# from runs, and examples/fixtures/README.md describes test fixtures.
+docs = ["README.md", "docs/**/*.md"]
+pyproject_extras = true
+dependency_files = ["pyproject.toml", "requirements*.txt", "*.lock", ".github/dependabot.yml"]
+placeholder = "<reason>"

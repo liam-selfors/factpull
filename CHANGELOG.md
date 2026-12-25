@@ -5,6 +5,18 @@ All notable changes to Factpull are listed here. Factpull follows
 alpha (`0.1.0aN`), any release may change commands, `factpull.toml` or
 the tables it builds.
 
+## Unreleased
+
+### Fixed
+- `factpull --help` lines every description up in one column; before,
+  `discrepancies` ran into its description.
+
+### Added
+- The README says which sources need the `claude` command, exactly what
+  text is sent to the model and when, how to load into PostgreSQL, and
+  which settings in the generated `factpull.toml` are not used yet. A docs
+  check runs on every pull request.
+
 ## 0.1.0a7 (2026-12-24)
 
 ### Added

@@ -1,0 +1,47 @@
+name: docs
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    # edited: fixing the description reruns the pull request check alone.
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  # Links, commands and the decomposition table, and the script's own tests.
+  check:
+    if: github.event.action != 'edited'
+    # Only new commits start this job, so a newer commit may cancel an
+    # older one's run; an edited description never does.
+    concurrency:
+      group: docs-check-${{ github.ref }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python tools/check_docs.py
+      - run: python -m unittest tools/test_check_docs.py
+
+  # A change users see comes with a docs update, or a reason in the
+  # description. The script reads the description from the event payload
+  # file itself; it never passes through the shell.
+  pull-request:
+    if: github.event_name == 'pull_request'
+    concurrency:
+      group: docs-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python tools/check_docs.py --pr "origin/$GITHUB_BASE_REF"
