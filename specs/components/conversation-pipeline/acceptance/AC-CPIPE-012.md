@@ -10,7 +10,9 @@ Given a source (types.SimpleNamespace) "sources/box.mbox" (application/mbox, con
     "From a@x.org Mon Jan 15 09:00:00 2024\nFrom: Ada <a@x.org>\nTo: Bo <b@x.org>\nSubject: Alpha budget\nMessage-ID: <j@x.org>\nDate: Mon, 15 Jan 2024 09:00:00 +0000\n\nProject Alpha costs 1000 dollars.\n",
   an empty temporary directory d, and a stub call that returns, for each match of "Project Alpha costs (\d+) dollars"
     in its prompt, in order, {"kind": "attribute", "entity_type": "project", "entity_name": "Project Alpha",
-    "attribute": "cost", "value": <the number>, "value_type": "integer", "quote": <the match>, "confidence": 0.9}
+    "attribute": "cost", "value": <the number>, "value_type": "integer", "quote": <the match>, "confidence": 0.9},
+    as {"facts": [...]} when the schema requires "facts", and otherwise a dict with an empty list for each key
+    the schema requires (so party resolution's merge call gets {"groups": []})
 When build_conversations([source], model="m", call=stub, passes=1, ledger_dir=str(d/"led"), now="2026-12-20T11:00:00Z") is called
 Then the result ledger's "claim" batch row for "attribute|project|project alpha|cost" has current_value "2000"
 And its ledger has open 0, and its "discrepancy" batch has one row, of kind "superseded", whose suggested_check is
