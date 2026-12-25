@@ -20,4 +20,11 @@ And its current is {"attribute|decision|case|thickness": ["2.5 cm", {"actor": "p
 Given a new empty ledger directory e
 When record_and_detect([x1, x2], {"s": "h"}, ledger_dir=e, model_name="m", now="2026-12-09T11:00:00Z") is called
 Then its current maps "attribute|decision|case|thickness" to [<that claim's current_value in its "claim" batch>, None]
+
+Given the ledger directory d of the first case with one more audit line, a "resolved" event for discrepancy-detector
+  discrepancy_id("superseded", "attribute|decision|case|thickness") (actor "person:ann", note "invoice", value "3 cm",
+  fingerprint None, at "2026-12-10T10:00:00Z")
+When record_and_detect([x1, x2], {"s": "h"}, ledger_dir=d, model_name="m", now="2026-12-10T11:00:00Z") is called
+Then its current maps "attribute|decision|case|thickness" to ["3 cm", {"actor": "person:ann", "at": "2026-12-10T10:00:00Z",
+  "note": "invoice"}] (the later resolution, made on the superseded item, wins)
 ```

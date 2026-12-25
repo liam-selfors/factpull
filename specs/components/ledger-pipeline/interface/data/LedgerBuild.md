@@ -17,6 +17,8 @@ matched ledger of step 4. `current` (default an empty dict) maps the
 that is not dropped to `[current_value, resolution]`: `resolution` is
 `{"actor", "at", "note"}` of the latest `resolved` event, in the ledger
 used from step 5 on, whose `discrepancy_id` is `discrepancy-detector`
-`discrepancy_id("value_conflict", claim_key)`, when there is one and
-its `value` equals `current_value`; else `None`. So a value a person
+`discrepancy_id(kind, claim_key)` for a `kind` in its `VALUE_KINDS`
+(a value resolved on a `superseded` or `low_support` item counts as on
+a `value_conflict`), when there is one and its `value` equals
+`current_value`; else `None`. So a value a person
 chose is known as theirs.
