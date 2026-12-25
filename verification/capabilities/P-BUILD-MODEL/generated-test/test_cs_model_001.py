@@ -1,14 +1,12 @@
-# hotdocs-criterion: sha256:7a8f4d609eca56c98ba7aa14a75f40986aed3ef8370e245c0ac3c203e9e08dc2
+# hotdocs-criterion: sha256:1f74646701a7211b7e77d879d00410de88ee9a0445124c426ce2bd252e50b421
 import os
 import subprocess
 import sys
 from pathlib import Path
 
+import yaml
+
 import build_task
-
-
-def _real_dmt():
-    return os.path.join(os.path.dirname(sys.executable), "dmt")
 
 
 def _tool_root():
@@ -16,48 +14,55 @@ def _tool_root():
     return str(gen.parent)
 
 
-def _write_workspace(ws):
+def _real_dmt():
+    path = os.path.join(os.path.dirname(sys.executable), "dmt")
+    assert os.path.isfile(path), "real dmt not found at " + path
+    assert os.access(path, os.X_OK), "real dmt at " + path + " is not executable"
+    return path
+
+
+def _make_workspace(ws):
     ws.mkdir(parents=True, exist_ok=True)
-    (ws / "factpull.toml").write_text(
+    toml = (
         "[sources]\n"
-        "paths = [\"sources\"]\n"
+        "paths = [" + '"sources"' + "]\n"
         "\n"
         "[model]\n"
-        "provider = \"none\"\n"
+        "provider = " + '"none"' + "\n"
         "\n"
         "[output]\n"
-        "target = \"duckdb\"\n"
-        "duckdb_path = \"factpull.duckdb\"\n",
-        encoding="utf-8",
+        "target = " + '"duckdb"' + "\n"
+        "duckdb_path = " + '"factpull.duckdb"' + "\n"
     )
-    sources = ws / "sources"
-    sources.mkdir()
-    (sources / "customers.csv").write_text(
+    (ws / "factpull.toml").write_text(toml, encoding="utf-8")
+    src = ws / "sources"
+    src.mkdir()
+    (src / "customers.csv").write_text(
         "customer_id,name,email\n"
         "1,Ada Lovelace,ada@example.com\n"
-        "2,Alan Turing,alan@example.com\n"
-        "3,Grace Hopper,grace@example.com\n",
+        "2,Grace Hopper,grace@example.com\n"
+        "3,Alan Turing,alan@example.com\n",
         encoding="utf-8",
     )
-    (sources / "orders.csv").write_text(
+    (src / "orders.csv").write_text(
         "order_id,customer_id,total\n"
-        "101,1,10.50\n"
-        "102,2,20.00\n"
-        "103,1,5.25\n"
-        "104,3,99.99\n",
+        "10,1,9.50\n"
+        "11,1,20.25\n"
+        "12,2,7.75\n",
         encoding="utf-8",
     )
+
+
+def _field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def test_cs_model_001_build_with_real_dmt(tmp_path, monkeypatch, capsys):
-    import yaml
-
     dmt = _real_dmt()
-    assert os.path.isfile(dmt), "real dmt not found at " + dmt
     monkeypatch.setenv("FACTPULL_DMT", dmt)
 
     ws = tmp_path / "ws"
-    _write_workspace(ws)
+    _make_workspace(ws)
     monkeypatch.chdir(ws)
 
     code = build_task.main(["build", "--workspace", str(ws)], repo_root=_tool_root())
@@ -70,6 +75,7 @@ def test_cs_model_001_build_with_real_dmt(tmp_path, monkeypatch, capsys):
         doc = yaml.safe_load(f)
 
     entities = doc["entities"]
+    assert isinstance(entities, list)
     by_name = {e["name"]: e for e in entities}
     assert "customers" in by_name
     assert "orders" in by_name
@@ -87,8 +93,7 @@ def test_cs_model_001_build_with_real_dmt(tmp_path, monkeypatch, capsys):
         cwd=str(ws / "model"),
         capture_output=True,
         text=True,
-        encoding="utf-8",
-        errors="replace",
+        env=dict(os.environ),
         timeout=600,
     )
     assert proc.returncode == 0, "dmt test failed: stdout=" + proc.stdout + " stderr=" + proc.stderr

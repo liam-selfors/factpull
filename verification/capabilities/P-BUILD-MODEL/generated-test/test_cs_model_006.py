@@ -1,7 +1,6 @@
-# hotdocs-criterion: sha256:820daaf84b2c38bfb1185b300533afb639573dde692aa7970df2d7c7fb672acc
-"""CS-MODEL-006: model changes that dmt refuses on PostgreSQL empty Factpull's
-tables (step 7r), apply the new model, reload the rows and leave the user's
-own tables alone."""
+# hotdocs-criterion: sha256:bdf7e303ce801f43dc7f93723f77fc0b085fdc4c205c7461639f5f91812b047e
+"""CS-MODEL-006: a model change on PostgreSQL empties Factpull's tables, reloads
+the rewritten table from its new source and leaves the user's own table alone."""
 
 import glob
 import json
@@ -18,44 +17,16 @@ import pytest
 import build_task
 
 
-SHAPES = [
-    (
-        "new column, no blanks",
-        {"t.csv": "id,name\n1,a\n2,b\n"},
-        {"t.csv": "id,name,city\n1,a,Oslo\n2,b,Rome\n"},
-        "t",
-        "t.csv",
-    ),
-    (
-        "generated key needed",
-        {"t.csv": "id,name\n1,a\n2,b\n"},
-        {"t.csv": "id,name\n1,a\n1,b\n"},
-        "t",
-        "t.csv",
-    ),
-    (
-        "renamed column",
-        {"t.csv": "id,v\n1,abc\n"},
-        {"t.csv": "id,w\n1,abc\n"},
-        "t",
-        "t.csv",
-    ),
-    (
-        "new relationship",
-        {
-            "orders.csv": "order_id,cust\n10,1\n",
-            "customers.csv": "customer_id,name\n1,a\n",
-        },
-        {"orders.csv": "order_id,customer_id\n10,1\n"},
-        "orders",
-        "orders.csv",
-    ),
-]
-
-
-def _tool_root():
+def _repo_root():
     gen = next(p for p in Path(build_task.__file__).resolve().parents if p.name == "gen")
     return str(gen.parent)
+
+
+def _real_dmt():
+    path = os.path.join(os.path.dirname(sys.executable), "dmt")
+    if not os.path.isfile(path):
+        pytest.fail("the real dmt command is missing: " + path)
+    return path
 
 
 def _find_pg_tool(name):
@@ -76,123 +47,179 @@ def _free_port():
     return port
 
 
-def _write_sources(src_dir, files):
-    for name, text in files.items():
-        with open(os.path.join(src_dir, name), "w", encoding="utf-8", newline="") as f:
-            f.write(text)
-
-
-def _qi(name):
-    return '"' + name.replace('"', '""') + '"'
-
-
-def _run_build(ws, capsys, repo_root):
-    capsys.readouterr()
-    rc = build_task.main(["build", "--workspace", ws], repo_root=repo_root)
-    out = capsys.readouterr()
-    return rc, out.out, out.err
-
-
-def test_cs_model_006_model_changes_empty_and_reload(tmp_path, monkeypatch, capsys):
-    dmt = os.path.join(os.path.dirname(sys.executable), "dmt")
-    if not os.path.isfile(dmt):
-        pytest.fail("real dmt not found at " + dmt)
-    monkeypatch.setenv("FACTPULL_DMT", dmt)
-
+@pytest.fixture(scope="module")
+def pg_server():
     initdb = _find_pg_tool("initdb")
     pg_ctl = _find_pg_tool("pg_ctl")
-    if not initdb or not pg_ctl:
-        pytest.fail("initdb and pg_ctl not found with shutil.which or in /usr/lib/postgresql/*/bin/")
+    if initdb is None or pg_ctl is None:
+        pytest.fail("initdb and pg_ctl were not found on PATH or in /usr/lib/postgresql/*/bin/")
+    import psycopg  # a real psycopg; the test fails when it is missing
 
-    import psycopg
-
-    repo_root = _tool_root()
-    pg_env = dict(os.environ)
-    pg_env["LC_ALL"] = "C"
-
-    base = tempfile.mkdtemp(dir="/tmp")
-    data_dir = os.path.join(base, "data")
-    log_file = os.path.join(base, "server.log")
+    data_dir = tempfile.mkdtemp(dir="/tmp")
+    env = dict(os.environ)
+    env["LC_ALL"] = "C"
     started = False
+    port = _free_port()
+    log_path = os.path.join(data_dir, "server.log")
     try:
         r = subprocess.run(
             [initdb, "-D", data_dir, "-U", "factpull", "-A", "trust", "-E", "UTF8", "--no-sync"],
-            env=pg_env, capture_output=True, text=True, timeout=300,
+            env=env, capture_output=True, text=True,
         )
-        assert r.returncode == 0, "initdb failed:\n" + r.stdout + r.stderr
-
-        port = _free_port()
+        if r.returncode != 0:
+            pytest.fail("initdb failed: " + r.stdout + r.stderr)
+        options = "-h 127.0.0.1 -p " + str(port) + " -k " + data_dir + " -F"
         r = subprocess.run(
-            [pg_ctl, "-w", "-D", data_dir, "-l", log_file,
-             "-o", "-h 127.0.0.1 -p " + str(port) + " -k " + base + " -F", "start"],
-            env=pg_env, capture_output=True, text=True, timeout=300,
+            [pg_ctl, "-D", data_dir, "-w", "-o", options, "-l", log_path, "start"],
+            env=env, capture_output=True, text=True,
         )
-        started = True
         if r.returncode != 0:
             log = ""
-            if os.path.exists(log_file):
-                with open(log_file, encoding="utf-8", errors="replace") as f:
+            if os.path.exists(log_path):
+                with open(log_path, encoding="utf-8", errors="replace") as f:
                     log = f.read()
-            pytest.fail("pg_ctl start failed:\n" + r.stdout + r.stderr + log)
-
-        def connect(dbname):
-            return psycopg.connect(host="127.0.0.1", port=port, user="factpull",
-                                   dbname=dbname, autocommit=True)
-
-        for i, (label, first, second, table, source) in enumerate(SHAPES, start=1):
-            dbname = "fp_shape_" + str(i)
-            with connect("postgres") as conn:
-                conn.execute("CREATE DATABASE " + _qi(dbname))
-
-            ws = str(tmp_path / ("ws" + str(i)))
-            src_dir = os.path.join(ws, "sources")
-            os.makedirs(src_dir)
-            url = "postgresql://factpull@127.0.0.1:" + str(port) + "/" + dbname
-            toml = (
-                "[sources]\n"
-                "paths = [\"sources\"]\n"
-                "\n"
-                "[model]\n"
-                "provider = \"none\"\n"
-                "\n"
-                "[output]\n"
-                "target = \"postgres\"\n"
-                "duckdb_path = " + json.dumps(os.path.join(ws, "factpull.duckdb")) + "\n"
-                "postgres_url = " + json.dumps(url) + "\n"
-            )
-            with open(os.path.join(ws, "factpull.toml"), "w", encoding="utf-8") as f:
-                f.write(toml)
-
-            _write_sources(src_dir, first)
-            rc, out, err = _run_build(ws, capsys, repo_root)
-            assert rc == 0, label + ": first build exit " + repr(rc) + "\nstdout:\n" + out + "\nstderr:\n" + err
-
-            with connect(dbname) as conn:
-                conn.execute("CREATE TABLE public.mine (x integer)")
-                conn.execute("INSERT INTO public.mine VALUES (7)")
-
-            _write_sources(src_dir, second)
-            rc, out, err = _run_build(ws, capsys, repo_root)
-            assert rc == 0, label + ": second build exit " + repr(rc) + "\nstdout:\n" + out + "\nstderr:\n" + err
-            assert any(
-                line.startswith("Emptied ") and " to apply the new model: " in line
-                for line in out.splitlines()
-            ), label + ": no 7r Emptied line\nstdout:\n" + out + "\nstderr:\n" + err
-
-            lines = second[source].split("\n")
-            header = lines[0].split(",")
-            data = [line.split(",") for line in lines[1:] if line != ""]
-            cols = ", ".join(_qi(c) for c in header)
-            with connect(dbname) as conn:
-                got = conn.execute("SELECT " + cols + " FROM public." + _qi(table)).fetchall()
-                mine = conn.execute("SELECT x FROM public.mine").fetchall()
-            got_rows = sorted(tuple(None if v is None else str(v) for v in row) for row in got)
-            want_rows = sorted(tuple(row) for row in data)
-            assert len(got) == len(data), label + ": rows " + repr(got)
-            assert got_rows == want_rows, label + ": rows " + repr(got_rows) + " != " + repr(want_rows)
-            assert mine == [(7,)], label + ": public.mine holds " + repr(mine)
+            pytest.fail("pg_ctl start failed: " + r.stdout + r.stderr + log)
+        started = True
+        yield {"port": port, "psycopg": psycopg}
     finally:
         if started:
-            subprocess.run([pg_ctl, "-D", data_dir, "-m", "immediate", "stop"],
-                           env=pg_env, capture_output=True, text=True, timeout=120)
-        shutil.rmtree(base, ignore_errors=True)
+            subprocess.run(
+                [pg_ctl, "-D", data_dir, "-m", "immediate", "stop"],
+                env=env, capture_output=True, text=True,
+            )
+        shutil.rmtree(data_dir, ignore_errors=True)
+
+
+def _conninfo(port, dbname):
+    return "host=127.0.0.1 port=" + str(port) + " user=factpull dbname=" + dbname
+
+
+def _create_database(server, dbname):
+    psycopg = server["psycopg"]
+    with psycopg.connect(_conninfo(server["port"], "postgres"), autocommit=True) as conn:
+        conn.execute('DROP DATABASE IF EXISTS "' + dbname + '"')
+        conn.execute('CREATE DATABASE "' + dbname + '"')
+
+
+def _query(server, dbname, sql):
+    psycopg = server["psycopg"]
+    with psycopg.connect(_conninfo(server["port"], dbname)) as conn:
+        cur = conn.execute(sql)
+        return [tuple(row) for row in cur.fetchall()]
+
+
+def _execute(server, dbname, statements):
+    psycopg = server["psycopg"]
+    with psycopg.connect(_conninfo(server["port"], dbname)) as conn:
+        for s in statements:
+            conn.execute(s)
+        conn.commit()
+
+
+SHAPES = [
+    (
+        "new_column",
+        {"t.csv": "id,name\n1,a\n2,b\n"},
+        {"t.csv": "id,name,city\n1,a,Oslo\n2,b,Rome\n"},
+        "t",
+        ["id", "name", "city"],
+        [("1", "a", "Oslo"), ("2", "b", "Rome")],
+    ),
+    (
+        "generated_key",
+        {"t.csv": "id,name\n1,a\n2,b\n"},
+        {"t.csv": "id,name\n1,a\n1,b\n"},
+        "t",
+        ["id", "name"],
+        [("1", "a"), ("1", "b")],
+    ),
+    (
+        "renamed_column",
+        {"t.csv": "id,v\n1,abc\n"},
+        {"t.csv": "id,w\n1,abc\n"},
+        "t",
+        ["id", "w"],
+        [("1", "abc")],
+    ),
+    (
+        "new_relationship",
+        {"orders.csv": "order_id,cust\n10,1\n", "customers.csv": "customer_id,name\n1,a\n"},
+        {"orders.csv": "order_id,customer_id\n10,1\n", "customers.csv": "customer_id,name\n1,a\n"},
+        "orders",
+        ["order_id", "customer_id"],
+        [("10", "1")],
+    ),
+]
+
+
+def _write_sources(sources_dir, files):
+    for name in list(os.listdir(sources_dir)):
+        os.remove(os.path.join(sources_dir, name))
+    for name, text in files.items():
+        Path(sources_dir, name).write_bytes(text.encode("utf-8"))
+
+
+@pytest.mark.parametrize(
+    "shape,first,second,table,columns,expected",
+    SHAPES,
+    ids=[s[0] for s in SHAPES],
+)
+def test_cs_model_006(pg_server, tmp_path, monkeypatch, capsys,
+                      shape, first, second, table, columns, expected):
+    monkeypatch.setenv("FACTPULL_DMT", _real_dmt())
+    port = pg_server["port"]
+    dbname = "fp_" + shape
+    _create_database(pg_server, dbname)
+
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    sources_dir = workspace / "sources"
+    sources_dir.mkdir()
+    url = "postgresql://factpull@127.0.0.1:" + str(port) + "/" + dbname
+    toml = (
+        "[sources]\n"
+        "paths = [\"sources\"]\n"
+        "\n"
+        "[model]\n"
+        "provider = \"none\"\n"
+        "\n"
+        "[output]\n"
+        "target = \"postgres\"\n"
+        "duckdb_path = " + json.dumps(str(tmp_path / "factpull.duckdb")) + "\n"
+        "postgres_url = " + json.dumps(url) + "\n"
+    )
+    (workspace / "factpull.toml").write_text(toml, encoding="utf-8")
+    _write_sources(str(sources_dir), first)
+
+    repo_root = _repo_root()
+    argv = ["build", "--workspace", str(workspace)]
+
+    code1 = build_task.main(list(argv), repo_root=repo_root)
+    out1 = capsys.readouterr()
+    assert code1 == 0, "first build failed:\n" + out1.out + "\n" + out1.err
+
+    _execute(pg_server, dbname, [
+        "CREATE TABLE public.mine (x integer)",
+        "INSERT INTO public.mine (x) VALUES (7)",
+    ])
+
+    _write_sources(str(sources_dir), second)
+
+    code2 = build_task.main(list(argv), repo_root=repo_root)
+    out2 = capsys.readouterr()
+    assert code2 == 0, "second build failed:\n" + out2.out + "\n" + out2.err
+
+    lines = out2.out.splitlines()
+    assert any(
+        line.startswith("Emptied ") and " to apply the new model: " in line for line in lines
+    ), "no 'Emptied ... to apply the new model: ' line in stdout:\n" + out2.out
+
+    select = (
+        "SELECT "
+        + ", ".join('"' + c + '"::text' for c in columns)
+        + ' FROM public."' + table + '"'
+    )
+    rows = _query(pg_server, dbname, select)
+    assert sorted(rows) == sorted(expected)
+
+    assert _query(pg_server, dbname, "SELECT x FROM public.mine") == [(7,)]
