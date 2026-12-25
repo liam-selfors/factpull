@@ -54,6 +54,35 @@ With conversations or documents among the sources, the build also writes
 
 Sources can be CSV and Excel tables; JSON, JSON Lines and XML files; log files; email (`.eml`, `.mbox`); Slack exports; meeting transcripts (`.vtt`, `.srt`); PDF, Word and HTML documents; and audio recordings (`.wav`, `.mp3`, `.m4a`, `.flac`, `.ogg`, `.opus`, `.webm`). Recordings are transcribed locally with faster-whisper. Its voice-activity filter needs onnxruntime, which has no wheels for Python 3.15 yet, so audio needs Python 3.14 or earlier.
 
+### Which value a table shows, and when it's flagged
+
+When sources say different things about one fact, the `claim` table and the
+per-type tables (such as `project`) show one value:
+
+1. a value someone set with `factpull resolve ID --value VALUE`, while no newer
+   statement contradicts it;
+2. otherwise the newest statement, by the date of the message or meeting that
+   made it. Within one file, the one said last counts.
+
+Statements without a date, with a date that can't be right (in the future, or
+before 1990), or worded as a past figure ("used to be 1000", "instead of 1000")
+never replace a dated value.
+
+`factpull discrepancies` lists what needs a look:
+
+- **The same person gave a newer value:** treated as a change and listed as
+  accepted, for example "Ann gave 2000 on 2026-03-02, after 1000 on 2026-01-05".
+- **Different people, or sources with no known author, gave different values:**
+  an open conflict. The newest is shown, but nothing says it changed: one of
+  them may be wrong, or they may mean different things.
+- **A newer statement contradicts a value you set:** the conflict reopens, and
+  your value stays until you decide again.
+
+To settle one, run `factpull resolve ID --value VALUE --note "why"`; the next
+build shows that value, and its provenance names your decision. A rebuild can
+change cells even when no source changed, when the rules that choose them
+change between releases; the changelog says when.
+
 ### The model, and what is sent to it
 
 Tables (CSV, Excel), JSON, XML and logs are read without a model. Conversations,
