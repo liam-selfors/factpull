@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:9159ccbeaf2e3fc83786ec6d2a5e8bf0f891e5120d48fd5e6e6f323fbbf87b26
+# hotdocs-criterion: sha256:7271770d0e6757cbd2ec8872e90920bddff01b0a4bff74723d679f5e2a4a8ed6
 import hashlib
 import json
 from pathlib import Path
@@ -8,10 +8,6 @@ import ledger_pipeline
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-def _discrepancy_id(kind, claim_key):
-    return hashlib.sha256((kind + "|" + claim_key).encode("utf-8")).hexdigest()[:16]
 
 
 def _evidence():
@@ -35,24 +31,24 @@ def _fact(**kw):
     return base
 
 
-def test_ac_lpipe_002_counts_with_resolved_conflict(tmp_path):
-    repo_root = tmp_path / "root"
-    repo_root.mkdir()
-    d = tmp_path / "ledger"
-    d.mkdir()
+def _discrepancy_id(kind, claim_key):
+    return hashlib.sha256((kind + "|" + claim_key).encode("utf-8")).hexdigest()[:16]
 
+
+def test_ac_lpipe_002_counts_with_resolved_value_conflict(tmp_path):
     sup = _fact(kind="relationship", entity_type="decision", entity_name="Remove LCD",
                 relation="supersedes", target_type="decision", target_name="Basic LCD")
     t2 = _fact(kind="attribute", entity_type="decision", entity_name="Case",
                attribute="thickness", value="2 cm")
     t3 = _fact(kind="attribute", entity_type="decision", entity_name="Case",
                attribute="thickness", value="3 cm")
-
     x1 = {"source_id": "s", "pass_no": 1, "prompt_version": "p", "facts": [[sup, None], [t2, None]]}
     x2 = {"source_id": "s", "pass_no": 2, "prompt_version": "p", "facts": [[sup, None], [t3, None]]}
 
     key = "attribute|decision|case|thickness"
-    event = {
+    d = tmp_path / "ledger"
+    d.mkdir()
+    e0 = {
         "event_id": "e0",
         "at": "2026-12-09T10:00:00Z",
         "discrepancy_id": _discrepancy_id("value_conflict", key),
@@ -62,9 +58,10 @@ def test_ac_lpipe_002_counts_with_resolved_conflict(tmp_path):
         "value": "3 cm",
         "fingerprint": "2 cm|3 cm",
     }
-    (d / "audit.jsonl").write_text(
-        json.dumps(event, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8"
-    )
+    (d / "audit.jsonl").write_text(json.dumps(e0, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
+
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
 
     build = ledger_pipeline.record_and_detect(
         [x1, x2], {"s": "h"}, ledger_dir=str(d), model_name="m",

@@ -1,7 +1,7 @@
-# hotdocs-criterion: sha256:6adc0da1a75ba8f08d3fc1ea26b2d8518be5d5141a1c8832ae93cb496e497368
-import copy
+# hotdocs-criterion: sha256:3530aa3e9a99a87dec8ff5100e690363fa64142caf6017db92271f99390eb43d
 import hashlib
 import json
+import os
 
 import ledger_pipeline
 
@@ -10,100 +10,96 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-KEY = "attribute|decision|case|thickness"
-
-
-def evidence():
+def _evidence():
     return {"source_id": "s", "location": {"start": 0, "end": 1}, "quote": "q", "confidence": 0.9}
 
 
-def base_fact():
+def _fact(kind, entity_type, entity_name, attribute=None, value=None):
     return {
-        "kind": None,
-        "entity_type": None,
-        "entity_name": None,
-        "attribute": None,
-        "value": None,
+        "kind": kind,
+        "entity_type": entity_type,
+        "entity_name": entity_name,
+        "attribute": attribute,
+        "value": value,
         "value_type": None,
         "target_type": None,
         "target_name": None,
         "relation": None,
-        "evidence": evidence(),
+        "evidence": _evidence(),
     }
 
 
-def make_extractions():
-    t2 = base_fact()
-    t2.update({"kind": "attribute", "entity_type": "decision", "entity_name": "Case",
-               "attribute": "thickness", "value": "2 cm"})
-    t3 = base_fact()
-    t3.update({"kind": "attribute", "entity_type": "decision", "entity_name": "Case",
-               "attribute": "thickness", "value": "3 cm"})
-    e1 = base_fact()
-    e1.update({"kind": "entity", "entity_type": "decision", "entity_name": "Case"})
-    x1 = {"source_id": "s", "pass_no": 1, "prompt_version": "p",
-          "facts": [[copy.deepcopy(e1), None], [copy.deepcopy(t2), None]]}
-    x2 = {"source_id": "s", "pass_no": 2, "prompt_version": "p",
-          "facts": [[copy.deepcopy(t3), None]]}
+def _extractions():
+    t2 = _fact("attribute", "decision", "Case", "thickness", "2 cm")
+    t3 = _fact("attribute", "decision", "Case", "thickness", "3 cm")
+    e1 = _fact("entity", "decision", "Case")
+    x1 = {"source_id": "s", "pass_no": 1, "prompt_version": "p", "facts": [[e1, None], [t2, None]]}
+    x2 = {"source_id": "s", "pass_no": 2, "prompt_version": "p", "facts": [[t3, None]]}
     return [x1, x2]
 
 
-def discrepancy_id(kind, claim_key):
+KEY = "attribute|decision|case|thickness"
+
+
+def _discrepancy_id(kind, claim_key):
     return hashlib.sha256((kind + "|" + claim_key).encode("utf-8")).hexdigest()[:16]
 
 
-def as_list(v):
-    return [as_list(x) for x in v] if isinstance(v, (list, tuple)) else v
+def _norm_current(cur):
+    return {k: [v[0], v[1]] for k, v in dict(cur).items()}
 
 
-def test_ac_lpipe_010_resolution_carried_in_current(tmp_path):
+def test_fact_claims_and_resolved_current(tmp_path):
+    root = tmp_path / "root"
+    root.mkdir()
     d = tmp_path / "d"
     d.mkdir()
     event = {
         "event_id": "e0",
         "at": "2026-12-09T10:00:00Z",
-        "discrepancy_id": discrepancy_id("value_conflict", KEY),
+        "discrepancy_id": _discrepancy_id("value_conflict", KEY),
         "action": "resolved",
         "actor": "person:reviewer",
         "note": "checked",
         "value": "2.5 cm",
         "fingerprint": "2 cm|3 cm",
     }
-    with open(d / "audit.jsonl", "w", encoding="utf-8") as f:
-        f.write(json.dumps(event, ensure_ascii=False, sort_keys=True) + "\n")
+    with open(os.path.join(str(d), "audit.jsonl"), "w", encoding="utf-8") as fh:
+        fh.write(json.dumps(event, ensure_ascii=False, sort_keys=True) + "\n")
 
     build = ledger_pipeline.record_and_detect(
-        make_extractions(), {"s": "h"}, ledger_dir=str(d), model_name="m",
-        now="2026-12-09T11:00:00Z")
-
-    fact_claims = as_list(field(build, "fact_claims"))
+        _extractions(), {"s": "h"}, ledger_dir=str(d), model_name="m",
+        now="2026-12-09T11:00:00Z", repo_root=str(root),
+    )
+    fact_claims = [list(x) for x in field(build, "fact_claims")]
     assert fact_claims == [["entity|decision|case", KEY], [KEY]]
-
-    current = field(build, "current")
-    normalized = {k: as_list(v) for k, v in dict(current).items()}
-    assert normalized == {KEY: ["2.5 cm", {"actor": "person:reviewer",
-                                           "at": "2026-12-09T10:00:00Z",
-                                           "note": "checked"}]}
+    assert _norm_current(field(build, "current")) == {
+        KEY: ["2.5 cm", {"actor": "person:reviewer", "at": "2026-12-09T10:00:00Z", "note": "checked"}]
+    }
 
 
-def test_ac_lpipe_010_empty_ledger_current_matches_claim_batch(tmp_path):
+def test_current_without_resolution(tmp_path):
+    root = tmp_path / "root"
+    root.mkdir()
     e = tmp_path / "e"
-
+    e.mkdir()
     build = ledger_pipeline.record_and_detect(
-        make_extractions(), {"s": "h"}, ledger_dir=str(e), model_name="m",
-        now="2026-12-09T11:00:00Z")
-
-    batches = field(build, "batches")
-    claim_batches = [b for b in batches if field(b, "entity") == "claim"]
-    assert len(claim_batches) == 1
-    batch = claim_batches[0]
-    columns = list(field(batch, "columns"))
-    key_i = columns.index("claim_key")
-    value_i = columns.index("current_value")
-    rows = [r for r in field(batch, "rows") if r[key_i] == KEY]
+        _extractions(), {"s": "h"}, ledger_dir=str(e), model_name="m",
+        now="2026-12-09T11:00:00Z", repo_root=str(root),
+    )
+    claim_batch = None
+    for b in field(build, "batches"):
+        if field(b, "entity") == "claim":
+            claim_batch = b
+            break
+    assert claim_batch is not None
+    columns = list(field(claim_batch, "columns"))
+    ki = columns.index("claim_key")
+    vi = columns.index("current_value")
+    rows = [r for r in field(claim_batch, "rows") if r[ki] == KEY]
     assert len(rows) == 1
-    expected_value = rows[0][value_i]
+    expected_value = rows[0][vi]
 
-    current = dict(field(build, "current"))
+    current = _norm_current(field(build, "current"))
     assert KEY in current
-    assert as_list(current[KEY]) == [expected_value, None]
+    assert current[KEY] == [expected_value, None]

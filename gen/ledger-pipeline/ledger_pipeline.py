@@ -7,9 +7,19 @@ import json
 import os
 import sys
 
-LEDGER_TABLES = ("extraction_run", "observation", "claim", "claim_value", "discrepancy",
-                 "discrepancy_observation", "audit_event", "open_discrepancy", "claim_join",
-                 "party", "party_member")
+LEDGER_TABLES = (
+    "extraction_run",
+    "observation",
+    "claim",
+    "claim_value",
+    "discrepancy",
+    "discrepancy_observation",
+    "audit_event",
+    "open_discrepancy",
+    "claim_join",
+    "party",
+    "party_member",
+)
 
 
 @dataclasses.dataclass(eq=True)
@@ -27,22 +37,17 @@ class LedgerBuild:
     current: dict = dataclasses.field(default_factory=dict)
 
 
-def _get(obj, name):
+def _get(obj, key):
     if isinstance(obj, dict):
-        return obj[name]
-    return getattr(obj, name)
+        return obj[key]
+    return getattr(obj, key)
 
 
 def _tool_root():
-    here = os.path.dirname(os.path.realpath(__file__))
-    d = here
-    while True:
-        if os.path.basename(d) == "gen":
-            return os.path.dirname(d)
-        parent = os.path.dirname(d)
-        if parent == d:
-            return None
-        d = parent
+    p = os.path.dirname(os.path.abspath(__file__))
+    while os.path.basename(p) != "gen" and os.path.dirname(p) != p:
+        p = os.path.dirname(p)
+    return os.path.dirname(p)
 
 
 def _load(slug, repo_root):
@@ -67,15 +72,17 @@ def output_digest(facts):
 
 
 def record_and_detect(extractions, current, *, ledger_dir, model_name, now, reserved=(),
-                      match_model=None, call=None, cache_dir=None, participants=(), entities=(),
-                      tables=(), said=None, repo_root="."):
+                      match_model=None, call=None, cache_dir=None, participants=(),
+                      entities=(), tables=(), said=None, repo_root="."):
     fl = _load("fact-ledger", repo_root)
     ci = _load("claim-identity", repo_root)
     cm = _load("claim-matcher", repo_root)
-    pr = _load("party-resolver", repo_root)
     dd = _load("discrepancy-detector", repo_root)
-    cc = _load("cross-checker", repo_root)
     lm = _load("ledger-modeler", repo_root)
+    pr = _load("party-resolver", repo_root)
+    cc = _load("cross-checker", repo_root)
+
+    ck = {"call": call} if call is not None else {}
 
     # Step 1
     before = fl.read(ledger_dir)
@@ -85,23 +92,23 @@ def record_and_detect(extractions, current, *, ledger_dir, model_name, now, rese
     # Step 2
     runs = []
     observations = []
-    extraction_obs_ids = []
+    extraction_oids = []
     runs_added = 0
     observations_added = 0
-    for ex in extractions:
-        source_id = ex["source_id"]
-        facts = ex["facts"]
+    for ext in extractions:
+        source_id = ext["source_id"]
+        facts = ext["facts"]
         digest = output_digest(facts)
-        rid = fl.run_id(source_id, current[source_id], model_name, ex["prompt_version"],
-                        ex["pass_no"], digest)
+        rid = fl.run_id(source_id, current[source_id], model_name, ext["prompt_version"],
+                        ext["pass_no"], digest)
         runs.append({
             "run_id": rid,
             "kind": "extract",
             "source_id": source_id,
             "content_hash": current[source_id],
             "model": model_name,
-            "prompt_version": ex["prompt_version"],
-            "pass_no": ex["pass_no"],
+            "prompt_version": ext["prompt_version"],
+            "pass_no": ext["pass_no"],
             "output_digest": digest,
             "started_at": now,
         })
@@ -122,7 +129,7 @@ def record_and_detect(extractions, current, *, ledger_dir, model_name, now, rese
             if oid not in seen_obs:
                 seen_obs.add(oid)
                 observations_added += 1
-        extraction_obs_ids.append(oids)
+        extraction_oids.append(oids)
 
     # Step 3
     fl.append(ledger_dir, runs, observations, [])
@@ -130,13 +137,13 @@ def record_and_detect(extractions, current, *, ledger_dir, model_name, now, rese
 
     # Step 3a
     ids = ci.assign(ledger, ledger_dir, repo_root=repo_root)
-    ids_map = _get(ids, "ids")
+    id_map = _get(ids, "ids")
     keys = _get(ids, "keys")
     joins = _get(ids, "joins")
     new_obs = []
     for o in _get(ledger, "observations"):
         d = dict(o)
-        cid = ids_map[d["observation_id"]]
+        cid = id_map[d["observation_id"]]
         d["claim_key"] = keys[cid]
         d["claim_id"] = cid
         new_obs.append(d)
@@ -144,63 +151,59 @@ def record_and_detect(extractions, current, *, ledger_dir, model_name, now, rese
                        events=_get(ledger, "events"))
 
     # Step 4
-    kw = {"call": call} if call is not None else {}
     matched = cm.canonicalize(ledger, current, model=match_model, cache_dir=cache_dir,
-                              repo_root=repo_root, **kw)
+                              repo_root=repo_root, **ck)
     pairs = cm.find_contradictions(matched, current, model=match_model, cache_dir=cache_dir,
-                                   repo_root=repo_root, **kw)
+                                   repo_root=repo_root, **ck)
     judgments = cm.judge_values(matched, current, model=match_model, cache_dir=cache_dir,
-                                repo_root=repo_root, **kw)
+                                repo_root=repo_root, **ck)
     party = pr.resolve_parties(participants, entities, tables, model=match_model,
-                               cache_dir=cache_dir,
-                               reserved=list(reserved) + list(lm.FIXED),
-                               repo_root=repo_root, **kw)
+                               cache_dir=cache_dir, reserved=list(reserved) + list(lm.FIXED),
+                               repo_root=repo_root, **ck)
     party_list = _get(party, "parties")
 
-    participant_party = {}
+    member_party = {}
+    names = {}
     for p in party_list:
+        pid = _get(p, "party_id")
+        names[pid] = _get(p, "name")
         for m in _get(p, "members"):
             if _get(m, "member_kind") == "participant":
-                participant_party.setdefault(_get(m, "member_ref"), _get(p, "party_id"))
+                member_party.setdefault(_get(m, "member_ref"), pid)
 
-    said_by_party = {}
-    for src, msgs in (said or {}).items():
-        out = {}
-        for mid, entry in msgs.items():
-            entry = list(entry)
-            if len(entry) > 2:
-                entry[2] = participant_party.get(entry[2])
-            out[mid] = entry
-        said_by_party[src] = out
+    said_by_party = {
+        sid: {
+            mid: (list(e[:2]) + [member_party.get(e[2])] if len(e) > 2 else list(e))
+            for mid, e in msgs.items()
+        }
+        for sid, msgs in (said or {}).items()
+    }
 
-    detection = dd.detect(matched, current, now=now, contradictions=pairs,
-                          judgments=judgments, said=said_by_party, repo_root=repo_root)
+    detection = dd.detect(matched, current, now=now, contradictions=pairs, judgments=judgments,
+                          said=said_by_party, names=names, repo_root=repo_root)
 
     # Step 4a
-    matched_runs = _get(matched, "runs")
-    matched_obs = _get(matched, "observations")
-    run_by_id = {_get(r, "run_id"): r for r in matched_runs}
+    matched_runs = {_get(r, "run_id"): r for r in _get(matched, "runs")}
     quotes = {}
-    for o in matched_obs:
-        run = run_by_id[_get(o, "run_id")]
-        if _get(run, "content_hash") != current.get(_get(run, "source_id")):
-            continue
-        ck = _get(o, "claim_key")
-        if ck not in quotes:
-            quotes[ck] = _get(_get(_get(o, "fact"), "evidence"), "quote")
+    for o in _get(matched, "observations"):
+        run = matched_runs[_get(o, "run_id")]
+        if _get(run, "content_hash") == current.get(_get(run, "source_id")):
+            key = _get(o, "claim_key")
+            if key not in quotes:
+                quotes[key] = _get(_get(_get(o, "fact"), "evidence"), "quote")
     findings = cc.find_cross_source(_get(detection, "claims"), tables, party_list,
                                     model=match_model, cache_dir=cache_dir, quotes=quotes,
-                                    repo_root=repo_root, **kw)
+                                    repo_root=repo_root, **ck)
     if findings:
         detection = dd.detect(matched, current, now=now, contradictions=pairs,
                               cross_source=findings, judgments=judgments,
-                              said=said_by_party, repo_root=repo_root)
+                              said=said_by_party, names=names, repo_root=repo_root)
 
     # Step 5
     new_events = list(_get(detection, "new_events"))
     fl.append(ledger_dir, [], [], new_events)
-    events = list(_get(matched, "events")) + new_events
-    final = fl.Ledger(runs=matched_runs, observations=matched_obs, events=events)
+    final = fl.Ledger(runs=_get(matched, "runs"), observations=_get(matched, "observations"),
+                      events=list(_get(matched, "events")) + new_events)
 
     # Step 6
     model, batches = lm.model_ledger(final, detection, reserved=reserved, joins=joins,
@@ -210,26 +213,31 @@ def record_and_detect(extractions, current, *, ledger_dir, model_name, now, rese
     _get(model, "relationships").extend(_get(party_model, "relationships"))
     batches = list(batches) + list(_get(party, "batches"))
 
+    # Counts
     counts = {"open": 0, "accepted": 0, "resolved": 0}
-    open_kinds = {}
+    by_kind = {}
     for d in _get(detection, "discrepancies"):
         status = _get(d, "status")
         counts[status] += 1
         if status == "open":
             kind = _get(d, "kind")
-            open_kinds[kind] = open_kinds.get(kind, 0) + 1
-    open_by_kind = {k: open_kinds[k] for k in sorted(open_kinds)}
+            by_kind[kind] = by_kind.get(kind, 0) + 1
+    open_by_kind = {k: by_kind[k] for k in sorted(by_kind)}
 
-    obs_key = {_get(o, "observation_id"): _get(o, "claim_key") for o in matched_obs}
-    fact_claims = [[obs_key[oid] for oid in oids] for oids in extraction_obs_ids]
+    # fact_claims
+    obs_keys = {_get(o, "observation_id"): _get(o, "claim_key")
+                for o in _get(matched, "observations")}
+    fact_claims = [[obs_keys[oid] for oid in oids] for oids in extraction_oids]
 
+    # current state
+    events = _get(final, "events")
     state = {}
     for c in _get(detection, "claims"):
-        if _get(c, "kind") != "attribute" or _get(c, "support") == 0:
+        if _get(c, "kind") != "attribute" or not _get(c, "support") > 0:
             continue
-        ck = _get(c, "claim_key")
+        key = _get(c, "claim_key")
         value = _get(c, "current_value")
-        did = dd.discrepancy_id("value_conflict", ck)
+        did = dd.discrepancy_id("value_conflict", key)
         latest = None
         for e in events:
             if _get(e, "discrepancy_id") == did and _get(e, "action") == "resolved":
@@ -238,7 +246,7 @@ def record_and_detect(extractions, current, *, ledger_dir, model_name, now, rese
         if latest is not None and _get(latest, "value") == value:
             resolution = {"actor": _get(latest, "actor"), "at": _get(latest, "at"),
                           "note": _get(latest, "note")}
-        state[ck] = [value, resolution]
+        state[key] = [value, resolution]
 
     return LedgerBuild(
         model=model,
