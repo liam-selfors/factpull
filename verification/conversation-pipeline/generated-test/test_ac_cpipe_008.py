@@ -10,18 +10,17 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def test_ac_cpipe_008_audio_source_from_cached_transcript(tmp_path):
-    c = tmp_path / "cache"
-    c.mkdir()
-    work = tmp_path / "work"
-    (work / "sources").mkdir(parents=True)
-    audio_path = work / "sources" / "m.ogg"
-    audio_bytes = b"ogg"
-    audio_path.write_bytes(audio_bytes)
+def test_ac_cpipe_008_audio_source_read_from_transcript_cache(tmp_path):
+    data = b"ogg"
+    src_dir = tmp_path / "work" / "sources"
+    src_dir.mkdir(parents=True)
+    audio_path = src_dir / "m.ogg"
+    audio_path.write_bytes(data)
 
-    digest = hashlib.sha256(audio_bytes).hexdigest()
+    c = tmp_path / "cache"
     transcripts = c / "transcripts"
-    transcripts.mkdir()
+    transcripts.mkdir(parents=True)
+    digest = hashlib.sha256(data).hexdigest()
     (transcripts / (digest + "-small.json")).write_text(
         '[[0.0, 2.0, "Fred owns the plan."]]', encoding="utf-8"
     )
@@ -31,51 +30,41 @@ def test_ac_cpipe_008_audio_source_from_cached_transcript(tmp_path):
     )
 
     calls = []
-    reply = {
-        "facts": [
-            {
-                "kind": "entity",
-                "entity_type": "action_item",
-                "entity_name": "Prepare plan",
-                "quote": "Fred owns the plan",
-                "confidence": 0.9,
-            }
-        ]
-    }
 
-    def stub(*args, **kwargs):
-        calls.append((args, kwargs))
-        return {"facts": [dict(f) for f in reply["facts"]]}
+    def stub(system, user, schema, **kwargs):
+        calls.append({"system": system, "user": user, "schema": schema, "kwargs": kwargs})
+        return {
+            "facts": [
+                {
+                    "kind": "entity",
+                    "entity_type": "action_item",
+                    "entity_name": "Prepare plan",
+                    "quote": "Fred owns the plan",
+                    "confidence": 0.9,
+                }
+            ]
+        }
 
-    # Then: is_conversation_source true for the source and other audio types
-    assert conversation_pipeline.is_conversation_source(source) is True
-    for media_type in ("audio/wav", "audio/mpeg", "audio/mp4", "audio/flac", "audio/webm"):
-        other = types.SimpleNamespace(
-            source_id="sources/x", path=str(audio_path), media_type=media_type
-        )
-        assert conversation_pipeline.is_conversation_source(other) is True, media_type
-
-    build = conversation_pipeline.build_conversations(
+    result = conversation_pipeline.build_conversations(
         [source], model="m", cache_dir=str(c), call=stub
     )
 
-    assert field(build, "skipped") == []
-    assert field(build, "conversations") == 1
-    assert field(build, "messages") == 1
-    assert field(build, "facts") == 1
+    assert conversation_pipeline.is_conversation_source(source) is True
+    for media_type in ("audio/wav", "audio/mpeg", "audio/mp4", "audio/flac", "audio/webm"):
+        other = types.SimpleNamespace(
+            source_id="sources/x", path=os.path.join(str(tmp_path), "x"), media_type=media_type
+        )
+        assert conversation_pipeline.is_conversation_source(other) is True, media_type
 
-    # The stub was called once, with the expected user prompt line
+    assert list(field(result, "skipped")) == []
+    assert field(result, "conversations") == 1
+    assert field(result, "messages") == 1
+    assert field(result, "facts") == 1
+
     assert len(calls) == 1
-    args, kwargs = calls[0]
-    if len(args) >= 2:
-        user = args[1]
-    else:
-        user = kwargs.get("user_prompt", kwargs.get("user"))
-    assert isinstance(user, str)
-    assert "[00:00:00.000] speaker: Fred owns the plan." in user
+    assert "[00:00:00.000] speaker: Fred owns the plan." in calls[0]["user"]
 
-    # The "message" batch has one row with the expected id and start_seconds
-    batches = field(build, "batches")
+    batches = field(result, "batches")
     message_batches = [b for b in batches if field(b, "entity") == "message"]
     assert len(message_batches) == 1
     batch = message_batches[0]

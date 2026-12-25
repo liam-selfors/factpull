@@ -9,7 +9,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-STUB_REPLY = {
+REPLY = {
     "facts": [
         {
             "kind": "entity",
@@ -29,7 +29,7 @@ STUB_REPLY = {
 }
 
 
-def make_sources(tmp_path):
+def _make_sources(tmp_path):
     src_dir = tmp_path / "sources"
     src_dir.mkdir()
     vtt = src_dir / "b.vtt"
@@ -40,7 +40,7 @@ def make_sources(tmp_path):
     csv = src_dir / "a.csv"
     csv.write_text("id,name\n1,Ada\n", encoding="utf-8")
     zf = src_dir / "c.zip"
-    zf.write_bytes(b"this is not a zip file")
+    zf.write_bytes(b"this is not a zip file at all\n")
     return [
         types.SimpleNamespace(source_id="sources/b.vtt", path=str(vtt), media_type="text/vtt"),
         types.SimpleNamespace(source_id="sources/a.csv", path=str(csv), media_type="text/csv"),
@@ -48,17 +48,17 @@ def make_sources(tmp_path):
     ]
 
 
-def make_stub():
+def _make_stub():
     calls = []
 
     def stub(*args, **kwargs):
         calls.append((args, kwargs))
-        return copy.deepcopy(STUB_REPLY)
+        return copy.deepcopy(REPLY)
 
     return stub, calls
 
 
-def assert_counts(result, sources, conversations, messages, facts, rejected, by_reason):
+def _assert_counts(result, sources, conversations, messages, facts, rejected, by_reason):
     assert field(result, "sources") == sources
     assert field(result, "conversations") == conversations
     assert field(result, "messages") == messages
@@ -67,25 +67,25 @@ def assert_counts(result, sources, conversations, messages, facts, rejected, by_
     assert dict(field(result, "rejected_by_reason")) == by_reason
 
 
-def test_no_model_makes_no_call_and_counts(tmp_path):
-    sources = make_sources(tmp_path)
-    stub, calls = make_stub()
+def test_no_model_makes_no_call(tmp_path):
+    sources = _make_sources(tmp_path)
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
+    stub, calls = _make_stub()
     result = conversation_pipeline.build_conversations(
         sources, model=None, call=stub, repo_root=str(repo_root)
     )
     assert calls == []
-    assert_counts(result, 1, 1, 1, 0, 0, {})
+    _assert_counts(result, 1, 1, 1, 0, 0, {})
 
 
 def test_with_model_counts_facts_and_rejections(tmp_path):
-    sources = make_sources(tmp_path)
-    stub, calls = make_stub()
+    sources = _make_sources(tmp_path)
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
+    stub, calls = _make_stub()
     result = conversation_pipeline.build_conversations(
         sources, model="m", call=stub, repo_root=str(repo_root)
     )
     assert len(calls) >= 1
-    assert_counts(result, 1, 1, 1, 1, 1, {"span_not_found": 1})
+    _assert_counts(result, 1, 1, 1, 1, 1, {"span_not_found": 1})

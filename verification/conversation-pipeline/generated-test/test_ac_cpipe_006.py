@@ -8,20 +8,24 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def test_ac_cpipe_006_ledger_counts_party_and_cross_source(tmp_path):
-    vtt = tmp_path / "b.vtt"
-    vtt.write_text(
+def test_ac_cpipe_006_ledger_parties_and_cross_source(tmp_path):
+    src_dir = tmp_path / "src"
+    src_dir.mkdir()
+    vtt_path = src_dir / "b.vtt"
+    vtt_path.write_text(
         "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Ada Lovelace>The case material is plastic.\n",
         encoding="utf-8",
     )
     source = types.SimpleNamespace(
         source_id="sources/b.vtt",
-        path=str(vtt),
+        path=str(vtt_path),
         media_type="text/vtt",
         content_hash="h",
     )
+
     d = tmp_path / "d"
     d.mkdir()
+
     table = {
         "source_id": "sources/spec.csv",
         "entity": "spec",
