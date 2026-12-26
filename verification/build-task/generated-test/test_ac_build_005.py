@@ -1,125 +1,124 @@
-# hotdocs-criterion: sha256:9454a8e077e9685037c990f0f9bea384649e815741844547c5e29a2f6c01a9f6
+# hotdocs-criterion: sha256:2e48297cf435062c0e7ad48444bd808ca2ed14f7ecf86df0e614ae1d29a4c82b
+import json
 import os
 import stat
 import sys
+from pathlib import Path
+
+import pytest
 
 import build_task
 
 
-def _make_executable(path, source):
-    with open(path, "w", encoding="utf-8") as fh:
-        fh.write(source)
+def _write_executable(path, text):
+    path.write_text(text, encoding="utf-8")
     mode = os.stat(path).st_mode
     os.chmod(path, mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
 
 def _make_fake_dmt(tmp_path):
-    log_path = str(tmp_path / "dmt.log")
-    template = str(tmp_path / "template.duckdb")
-    script = str(tmp_path / "fake_dmt")
-    source = (
+    log = tmp_path / "dmt.log"
+    script = tmp_path / "fake_dmt"
+    template = tmp_path / "template.duckdb"
+    src = (
         "#!" + sys.executable + "\n"
         "import os\n"
         "import shutil\n"
         "import sys\n"
-        "LOG = " + repr(log_path) + "\n"
-        "TEMPLATE = " + repr(template) + "\n"
         "arg = sys.argv[1] if len(sys.argv) > 1 else ''\n"
-        "with open(LOG, 'a', encoding='utf-8') as fh:\n"
-        "    fh.write(arg + '\\n')\n"
-        "if arg == 'apply' and os.path.exists(TEMPLATE):\n"
+        "with open(" + repr(str(log)) + ", 'a', encoding='utf-8') as f:\n"
+        "    f.write(arg + '\\n')\n"
+        "if arg == 'apply' and os.path.exists(" + repr(str(template)) + "):\n"
         "    target = None\n"
         "    if os.path.exists('profiles.yml'):\n"
-        "        with open('profiles.yml', encoding='utf-8') as fh:\n"
-        "            for line in fh:\n"
-        "                s = line.strip()\n"
-        "                if s.startswith('path:'):\n"
-        "                    v = s[len('path:'):].strip()\n"
-        "                    if len(v) >= 2 and v[0] == v[-1] and v[0] in ('\"', \"'\"):\n"
-        "                        v = v[1:-1]\n"
-        "                    target = v\n"
-        "                    break\n"
+        "        for line in open('profiles.yml', encoding='utf-8'):\n"
+        "            s = line.strip()\n"
+        "            if s.startswith('path:'):\n"
+        "                target = s[len('path:'):].strip().strip(\"'\").strip('\"')\n"
         "    if target:\n"
-        "        shutil.copyfile(TEMPLATE, target)\n"
+        "        shutil.copyfile(" + repr(str(template)) + ", target)\n"
         "if arg == 'test':\n"
         "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
         "sys.exit(0)\n"
     )
-    _make_executable(script, source)
-    return script, log_path
+    _write_executable(script, src)
+    return script, log
 
 
-def _dmt_log_empty(log_path):
-    if not os.path.exists(log_path):
-        return True
-    with open(log_path, encoding="utf-8") as fh:
-        return fh.read() == ""
+def _log_is_empty(log):
+    return (not log.exists()) or log.read_text(encoding="utf-8") == ""
 
 
-def _make_workspace(tmp_path, model_section):
+def _toml_str(value):
+    return json.dumps(str(value))
+
+
+def test_bad_arguments_return_3(tmp_path, monkeypatch, capsys):
+    script, log = _make_fake_dmt(tmp_path)
+    monkeypatch.setenv(build_task.DMT_ENV, str(script))
+    monkeypatch.setenv("FACTPULL_DMT", str(script))
+
     w = tmp_path / "w"
     (w / "sources").mkdir(parents=True)
-    duckdb_path = str(tmp_path / "out.duckdb")
-    text = (
+    (w / "factpull.toml").write_text(
         "[sources]\n"
-        "paths = [" + repr("sources") + "]\n"
+        "paths = [\"sources\"]\n"
         "\n"
-        + model_section
-        + "[output]\n"
-        "duckdb_path = " + repr(duckdb_path) + "\n"
+        "[output]\n"
+        "duckdb_path = " + _toml_str(tmp_path / "out.duckdb") + "\n",
+        encoding="utf-8",
     )
-    (w / "factpull.toml").write_text(text, encoding="utf-8")
-    return w
-
-
-def test_bad_arguments_return_3_without_running_dmt(tmp_path, monkeypatch, capsys):
-    dmt, log_path = _make_fake_dmt(tmp_path)
-    monkeypatch.setenv("FACTPULL_DMT", dmt)
-    w = _make_workspace(tmp_path, "")
     (w / "sources" / "t.csv").write_text("id,name\n1,Ada\n2,Bob\n", encoding="utf-8")
     monkeypatch.chdir(w)
-    capsys.readouterr()
 
     for argv in (["build", "--workspace"], ["build", "extra"], ["build", "--bogus"]):
+        capsys.readouterr()
         code = build_task.main(argv)
         out, err = capsys.readouterr()
         assert code == 3, (argv, code, out, err)
         assert out == "", (argv, out)
         assert any(line.startswith("factpull: ") for line in err.splitlines()), (argv, err)
+        assert _log_is_empty(log), (argv, log.read_text(encoding="utf-8"))
 
-    assert _dmt_log_empty(log_path)
 
+def test_model_auth_failure_returns_1(tmp_path, monkeypatch, capsys):
+    script, log = _make_fake_dmt(tmp_path)
+    monkeypatch.setenv("FACTPULL_DMT", str(script))
 
-def test_model_auth_failure_returns_1_without_running_dmt(tmp_path, monkeypatch, capsys):
-    dmt, log_path = _make_fake_dmt(tmp_path)
-    monkeypatch.setenv("FACTPULL_DMT", dmt)
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-
-    claude = str(tmp_path / "fake_claude")
+    claude = tmp_path / "fake_claude"
     reply = '{"type": "result", "is_error": true, "result": "Please run /login"}'
-    claude_source = (
+    _write_executable(
+        claude,
         "#!" + sys.executable + "\n"
         "import sys\n"
-        "try:\n"
-        "    sys.stdin.read()\n"
-        "except Exception:\n"
-        "    pass\n"
-        "print(" + repr(reply) + ")\n"
-        "sys.exit(1)\n"
+        "sys.stdout.write(" + repr(reply + "\n") + ")\n"
+        "sys.stdout.flush()\n"
+        "sys.exit(1)\n",
     )
-    _make_executable(claude, claude_source)
-    monkeypatch.setenv("FACTPULL_CLAUDE", claude)
+    monkeypatch.setenv("FACTPULL_CLAUDE", str(claude))
 
-    w = _make_workspace(tmp_path, "[model]\nprovider = " + repr("anthropic") + "\n\n")
+    w = tmp_path / "w"
+    (w / "sources").mkdir(parents=True)
+    (w / "factpull.toml").write_text(
+        "[sources]\n"
+        "paths = [\"sources\"]\n"
+        "\n"
+        "[model]\n"
+        "provider = \"anthropic\"\n"
+        "\n"
+        "[output]\n"
+        "duckdb_path = " + _toml_str(tmp_path / "out.duckdb") + "\n",
+        encoding="utf-8",
+    )
     (w / "sources" / "standup.vtt").write_text(
         "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Ada>We ship Friday.\n",
         encoding="utf-8",
     )
     monkeypatch.chdir(tmp_path)
-    capsys.readouterr()
 
+    capsys.readouterr()
     code = build_task.main(["build", "--workspace", str(w)])
     out, err = capsys.readouterr()
     assert code == 1, (code, out, err)
     assert "factpull: model call failed (auth): " in err, err
-    assert _dmt_log_empty(log_path)
+    assert _log_is_empty(log), log.read_text(encoding="utf-8")
