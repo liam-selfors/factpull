@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:eb18f350b6e610b91d3b59b4a626cabc17572f89876cdde2f5a05792bc67f65f",
+  "spec_bundle_hash": "sha256:4283f17fe97416681023bbdd46c834b35f6e20335b80a760c33bf18e4da3cbd4",
   "spec_bundle_parts": {
-    "spec": "sha256:0667c33155212e47bbd396be5c1a13f4f6e3a28529aa2b396d8970ce0b7c7013",
-    "dependency_code": "sha256:464e0593ec3430a508ac2a4c990d3d919474bbc2c7a4cd71ce5215da512ac30e"
+    "spec": "sha256:36f7e60aed9cc33078e0d372c201d6fc2279e74b519909e45ac0a23d7bf78d41",
+    "dependency_code": "sha256:4042ac28ce4135f02ee981be6dcfd913469ee5c2eb7b90baf15fed0193d7afe0"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -50,7 +50,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-25T23:14:46Z",
+  "generated_at": "2026-12-26T01:24:55Z",
   "verification_run_id": "conversation-pipeline-attempt-2",
   "verification_report": {
     "component_id": "comp-conversation-pipeline",
@@ -252,7 +252,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 130
+        "line": 150
       }
     ],
     "digests": [

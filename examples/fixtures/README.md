@@ -33,7 +33,7 @@ prompts or schema change.
 
 123 pairs of observations from three saved `factpull eval` runs of the
 cases in `examples/eval/` (conversations and documents) that D9's claim
-matching joined, each checked by hand: `correct` is true when both
+matching joined. `correct` is true when both
 observations state the same claim. They are every join at score 2 and
 4, and 30 of each case's joins at score 3. `sources` maps each
 `run_id` to its source. claim-identity's AC-CID-002 checks the matching

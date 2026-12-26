@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:76eaeefe266cb285eb6cf806563a232371bcfcbb1f6ccbb6edfccf8460ad5301",
+  "spec_bundle_hash": "sha256:6b733c005cf205cdff6f9c80cd775c410f6d45b12d4bf8f329be3c328f5df948",
   "spec_bundle_parts": {
-    "spec": "sha256:1a35ca7b0d4575cfb14715621768ede69d4533c64721e990911315061fa8cac1",
+    "spec": "sha256:30716a6ec6c53736d2373ad9d2a6c0bf682817b228dd75b300a9a43ae0a7bad5",
     "dependency_code": "sha256:786eceae261c3f8a1d3e6b9bbe7825b5396cfe2dd4f02abf3d9b91496d46b6df"
   },
   "model_pin": "claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-25T23:39:15Z",
+  "generated_at": "2026-12-26T03:20:57Z",
   "verification_run_id": "build-task-attempt-1",
   "verification_report": {
     "component_id": "comp-build-task",
@@ -63,7 +63,13 @@
         "id": "AC-BUILD-004",
         "covers": "R-BUILD-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-BUILD-005",
@@ -75,7 +81,13 @@
         "id": "AC-BUILD-006",
         "covers": "R-BUILD-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-BUILD-007",
@@ -303,17 +315,17 @@
     "overall": "pass"
   },
   "license_scan": {
+    "component_id": "comp-build-task",
+    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
+    "evaluated": false,
+    "reason": "no-reference-corpus",
+    "similarity_score": null,
     "block_threshold": null,
     "blocked": false,
-    "cache_hit": true,
-    "component_id": "comp-build-task",
-    "evaluated": false,
-    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
     "matches": [],
-    "notification_delivery_error": null,
     "notified": false,
-    "reason": "no-reference-corpus",
-    "similarity_score": null
+    "notification_delivery_error": null,
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -344,7 +356,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 130
+        "line": 150
       }
     ],
     "digests": [
@@ -415,9 +427,9 @@
     "verification/build-task/generated-test/test_ac_build_001.py": "sha256:21906471272948a58ed5228c34b7bb3f57b48a4a74c1ae640ac978f2192a9756",
     "verification/build-task/generated-test/test_ac_build_002.py": "sha256:f6d8bc9b0531a0b1757431367636da2ce9211ffb8782e6cedc6c53aec1d5e0ae",
     "verification/build-task/generated-test/test_ac_build_003.py": "sha256:2e1cf8f49a08b7ada7c5e5a9d036a4b8a90cdde75bca5e9c100200cd65c8b5d3",
-    "verification/build-task/generated-test/test_ac_build_004.py": "sha256:a9fe83d105311b2b4ef674730f5852cbb139b7ac9a7e996ad0f275c46072b4e8",
+    "verification/build-task/generated-test/test_ac_build_004.py": "sha256:4f425ee09230c9cb81aec753147e0d1d9bfde58ad852f224ecd80a91b497ca1d",
     "verification/build-task/generated-test/test_ac_build_005.py": "sha256:72a01b161e2d5823f7f0171d2cb19e63aebb2594031d40a0bb409ed2c1bb40a8",
-    "verification/build-task/generated-test/test_ac_build_006.py": "sha256:e0e07311c81e17148fbd20e9c4b59d0b33f083ae42c828c9650a09674341ae44",
+    "verification/build-task/generated-test/test_ac_build_006.py": "sha256:a4e1cf9b0462bcd4f38dcc503ac9d9ca02109f464f203483129fddb0beddb3fe",
     "verification/build-task/generated-test/test_ac_build_007.py": "sha256:45d249abea2d66906383b09f4cd28a27fc91224ca6740cbfe9b23c9feee0aa97",
     "verification/build-task/generated-test/test_ac_build_008.py": "sha256:a7246b60db7714f4f04f6286c57e1cfe8119f87439831b418569ded4db5e75f4",
     "verification/build-task/generated-test/test_ac_build_009.py": "sha256:5b7c1465c0c2fe30570229aca32313febadc5c534ca954de4c3db6f57a62e742",

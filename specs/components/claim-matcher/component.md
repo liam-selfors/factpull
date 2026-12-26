@@ -3,7 +3,7 @@ id: comp-claim-matcher
 title: Claim Matcher
 status: draft
 owners: [factpull]
-depends_on: [comp-fact-ledger, comp-llm-client]
+depends_on: [comp-fact-ledger, comp-llm-client, comp-discrepancy-detector]
 realizes: [P-PULL-FACTS, P-BUILD-MODEL]
 sealed: false
 ---

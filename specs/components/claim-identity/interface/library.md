@@ -10,7 +10,9 @@ score(x: dict, y: dict, sources: dict[str, str]) -> int
 similar(a: str | None, b: str | None) -> bool
 tokens(text: str | None) -> set[str]
 claim_id(observation_id: str) -> str
+name_groups(members: list[list[str]], ledger_dir: str, *, now: str, repo_root: str = ".") -> dict[str, str]
 FILE = "claims.jsonl"
+GROUP_FILE = "groups.jsonl"
 STOP = ("the", "a", "an", "of", "and", "to", "for", "with")
 MIN_SCORE = 2
 class RegistryError(Exception)
@@ -96,3 +98,47 @@ such a JSON object raises `RegistryError` with the message `cannot read
 the file to number the claims afresh`, `<n>` 1-based, and the file is
 left unchanged. Two records for one observation id also raise
 `RegistryError` (`... line <n>: observation <id> is registered twice`).
+
+## Group names
+
+A claim can hold several IDs: claim matching joins claims named
+differently, and the same claim in two sources has two IDs. Its durable
+name is a *group name*, one of its IDs, which corrections, history and
+answers use.
+
+`name_groups(members, ledger_dir, now=now)` takes this build's
+partition: lists of claim IDs that are one claim now, each ID in at most
+one list (a list may have one ID). It returns a dict from every ID in
+`members` to its group name.
+
+- An ID's *age* is the position of its first record in `FILE`; an ID
+  not in `FILE` raises `RegistryError` (`... claim <id> is not
+  registered`). Older means a smaller position.
+- An ID's *current name* is the `group` of its last record in
+  `GROUP_FILE`, else the ID itself.
+- The lists are taken in order of their oldest member. A list's
+  candidates are its members and their current names. Its name is the
+  oldest candidate that no earlier list has taken. An earlier list's
+  oldest member is older than this list's, and it can always take a
+  candidate at least that old, so this list's oldest member is never
+  taken and a name is always found.
+- An ID in two lists raises `ValueError` (`claim <id> is in two
+  groups`), before anything is written.
+
+So two claims that join take the older one's name; when they part
+again, the part holding that ID keeps it, and the other part gets its
+own old name back. A name whose ID is no longer observed (its source
+removed or erased) is still a candidate through the current names, so
+the group keeps it. With no `GROUP_FILE`, every ID's current name is
+itself.
+
+For each ID in `members` whose name differs from its current name, one
+record `{"claim_id", "group", "at"}` (`at` is `now`) is appended to
+`<ledger_dir>/GROUP_FILE`, in the order of `members`, in one write,
+then flushed and `os.fsync`ed; with none the file is not touched, and a
+missing file is created only when there are records. It is UTF-8 JSON
+Lines written like `FILE`, never rewritten, and read like it: a cut-off
+last line is removed; any other bad line raises `RegistryError` with
+`cannot read <path> line <n>: not a group record; restore it from a
+backup or remove the file to name the groups afresh`. A record holds only
+claim IDs (hex) and a time, so nothing a source says can be read from it.

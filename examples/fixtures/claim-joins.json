@@ -1,5 +1,5 @@
 {
- "about": "Pairs of claims from three saved factpull eval runs of examples/eval that D9's matching joined, each checked by hand: correct is true when both observations state the same claim. sources maps each run_id to its source_id.",
+ "about": "Pairs of claims from three saved factpull eval runs of examples/eval that D9's matching joined. correct is true when both observations state the same claim. sources maps each run_id to its source_id.",
  "sources": {
   "run-01": "sources/senate-levin-2002-05-07.pdf",
   "run-02": "sources/senate-levin-2002-05-07.pdf",

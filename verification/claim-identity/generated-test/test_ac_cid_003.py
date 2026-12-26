@@ -1,11 +1,14 @@
-# hotdocs-criterion: sha256:ec66125c243efaf274b3c471dac9cb67d5d104601e3f2e8f7d49834833c236d1
-import hashlib
+# hotdocs-criterion: sha256:ec7c8c5441112b73cc86b929dca5ce74128e0ab3a8900bb9354ad4ac4fb81049
 import importlib.util
 import json
 import sys
 from pathlib import Path
 
 import claim_identity
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def load_module(path, module_name):
@@ -16,28 +19,23 @@ def load_module(path, module_name):
     return module
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
+def _tool_root():
+    gen = next(p for p in Path(claim_identity.__file__).resolve().parents if p.name == "gen")
+    return gen.parent
 
 
-def _gen_dir():
-    return next(p for p in Path(claim_identity.__file__).resolve().parents if p.name == "gen")
-
-
-def _load_fact_ledger():
-    gen = _gen_dir()
-    base = gen / "fact-ledger"
+def _fact_ledger():
+    base = _tool_root() / "gen" / "fact-ledger"
     flat = base / "fact_ledger.py"
     path = flat if flat.is_file() else base / "fact_ledger" / "__init__.py"
     existing = sys.modules.get("fact_ledger")
     if existing is not None and getattr(existing, "__file__", None):
-        if Path(existing.__file__).resolve() == path.resolve():
-            return existing
+        try:
+            if Path(existing.__file__).resolve() == path.resolve():
+                return existing
+        except OSError:
+            pass
     return load_module(str(path), "fact_ledger")
-
-
-def _expected_claim_id(observation_id):
-    return hashlib.sha256(("claim|" + observation_id).encode("utf-8")).hexdigest()[:16]
 
 
 def _entity(name, start, end):
@@ -60,7 +58,7 @@ def _entity(name, start, end):
     }
 
 
-def _attribute(name, attribute, value, start, end):
+def _attribute(name, attribute, value):
     return {
         "kind": "attribute",
         "entity_type": "decision",
@@ -73,106 +71,107 @@ def _attribute(name, attribute, value, start, end):
         "relation": None,
         "evidence": {
             "source_id": "s",
-            "location": {"start": start, "end": end},
+            "location": {},
             "quote": value,
             "confidence": 0.9,
         },
     }
 
 
-def _run(fl, n, started_at):
-    rid = fl.run_id("s", "hash" + str(n), "model-x", "v1", 1, "digest" + str(n))
+def _run(rid, started_at):
     return {
         "run_id": rid,
         "kind": "extract",
         "source_id": "s",
-        "content_hash": "hash" + str(n),
-        "model": "model-x",
-        "prompt_version": "v1",
+        "content_hash": "0" * 64,
+        "model": "m",
+        "prompt_version": "1",
         "pass_no": 1,
-        "output_digest": "digest" + str(n),
+        "output_digest": "d-" + rid,
         "started_at": started_at,
     }
 
 
-def _obs(fl, run, fact):
-    return {
-        "observation_id": fl.observation_id(run["run_id"], fact),
-        "run_id": run["run_id"],
-        "claim_key": fl.claim_key(fact),
-        "fact": fact,
-        "message_id": None,
-    }
+def test_ac_cid_003_assign_matches_one_to_one_by_best_score(tmp_path):
+    fl = _fact_ledger()
+    runs = [
+        _run("r1", "2026-01-01T00:00:00Z"),
+        _run("r2", "2026-01-02T00:00:00Z"),
+        _run("r3", "2026-01-03T00:00:00Z"),
+    ]
+    specs = [
+        ("o1", "r1", _entity("jog-dial for volume", 0, 30)),
+        ("o2", "r1", _attribute("LCD screen", "value", "very small")),
+        ("o3", "r2", _entity("jog-dial as volume control", 10, 40)),
+        ("o4", "r2", _entity("jog dial for volume level", 50, 60)),
+        ("o5", "r2", _attribute("LCD screen", "size", "basic")),
+        ("o6", "r3", _entity("jog-dial for volume", 0, 30)),
+    ]
+    obs = {}
+    observations = []
+    for label, rid, fact in specs:
+        record = {
+            "observation_id": fl.observation_id(rid, fact),
+            "run_id": rid,
+            "claim_key": fl.claim_key(fact),
+            "fact": fact,
+            "message_id": None,
+        }
+        obs[label] = record
+        observations.append(record)
+    assert len({o["observation_id"] for o in observations}) == 6
 
-
-def test_ac_cid_003_assign_joins_one_to_one_by_score(tmp_path):
-    fl = _load_fact_ledger()
-    repo_root = str(_gen_dir().parent)
-
-    r1 = _run(fl, 1, "2026-01-01T00:00:00Z")
-    r2 = _run(fl, 2, "2026-01-02T00:00:00Z")
-    r3 = _run(fl, 3, "2026-01-03T00:00:00Z")
-
-    o1 = _obs(fl, r1, _entity("jog-dial for volume", 0, 30))
-    o2 = _obs(fl, r1, _attribute("LCD screen", "value", "very small", 100, 120))
-    o3 = _obs(fl, r2, _entity("jog-dial as volume control", 10, 40))
-    o4 = _obs(fl, r2, _entity("jog dial for volume level", 50, 60))
-    o5 = _obs(fl, r2, _attribute("LCD screen", "size", "basic", 100, 120))
-    o6 = _obs(fl, r3, _entity("jog-dial for volume", 0, 30))
-    observations = [o1, o2, o3, o4, o5, o6]
-
-    ids_in = [o["observation_id"] for o in observations]
-    assert len(set(ids_in)) == 6
-
-    ledger = fl.Ledger(runs=[r1, r2, r3], observations=observations, events=[])
-
+    ledger = fl.Ledger(runs=runs, observations=observations, events=[])
     ledger_dir = tmp_path / "ledger"
     ledger_dir.mkdir()
 
-    result = claim_identity.assign(ledger, str(ledger_dir), repo_root=repo_root)
+    result = claim_identity.assign(ledger, str(ledger_dir), repo_root=str(_tool_root()))
 
     ids = field(result, "ids")
     keys = field(result, "keys")
-    joins = list(field(result, "joins"))
+    joins = field(result, "joins")
 
-    i1, i2, i3, i4, i5, i6 = ids_in
+    def oid(label):
+        return obs[label]["observation_id"]
 
     assert len(ids) == 6
-    assert ids[i1] == _expected_claim_id(i1)
-    assert ids[i3] == ids[i1]
-    assert ids[i4] == _expected_claim_id(i4)
-    assert ids[i4] != ids[i1]
-    assert ids[i5] != ids[i2]
-    assert ids[i5] not in (ids[i1], ids[i4])
-    assert ids[i5] == _expected_claim_id(i5)
-    assert ids[i6] == ids[i1]
-    assert keys[ids[i1]] == o1["claim_key"]
+    assert ids[oid("o1")] == claim_identity.claim_id(oid("o1"))
+    assert ids[oid("o3")] == ids[oid("o1")]
+    assert ids[oid("o4")] == claim_identity.claim_id(oid("o4"))
+    assert ids[oid("o5")] == claim_identity.claim_id(oid("o5"))
+    assert ids[oid("o5")] != ids[oid("o2")]
+    assert ids[oid("o6")] == ids[oid("o1")]
+    assert keys[ids[oid("o1")]] == obs["o1"]["claim_key"]
 
+    joins = list(joins)
     assert len(joins) == 1
     join = joins[0]
-    assert field(join, "observation_id") == i3
+    assert field(join, "observation_id") == oid("o3")
     assert field(join, "rule") == "match"
-    assert field(join, "matched") == i1
-    assert field(join, "claim_id") == ids[i1]
-    assert field(join, "claim_key") == o3["claim_key"]
+    assert field(join, "matched") == oid("o1")
+    assert field(join, "claim_id") == ids[oid("o1")]
 
-    path = ledger_dir / "claims.jsonl"
+    path = ledger_dir / claim_identity.FILE
     text = path.read_text(encoding="utf-8")
-    lines = text.splitlines()
+    lines = text.split("\n")
+    assert lines[-1] == ""
+    lines = lines[:-1]
     assert len(lines) == 6
-    assert text.endswith("\n")
     records = [json.loads(line) for line in lines]
-    assert [r["observation_id"] for r in records] == ids_in
+    assert [r["observation_id"] for r in records] == [o["observation_id"] for o in observations]
 
-    rec6 = records[5]
-    assert rec6["rule"] == "key"
-    assert rec6["matched"] == i1
-    assert rec6["claim_id"] == ids[i1]
+    by_obs = {r["observation_id"]: r for r in records}
+    o6_record = by_obs[oid("o6")]
+    assert o6_record["rule"] == "key"
+    assert o6_record["matched"] == oid("o1")
+    assert o6_record["claim_id"] == ids[oid("o1")]
 
-    assert records[1] == {
-        "claim_id": ids[i2],
-        "claim_key": o2["claim_key"],
+    expected_o2 = {
+        "claim_id": ids[oid("o2")],
+        "claim_key": obs["o2"]["claim_key"],
         "matched": None,
-        "observation_id": i2,
+        "observation_id": oid("o2"),
         "rule": "new",
     }
+    assert by_obs[oid("o2")] == expected_o2
+    assert lines[1] == json.dumps(expected_o2, ensure_ascii=False, sort_keys=True)

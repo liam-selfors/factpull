@@ -84,6 +84,14 @@ build shows that value, and its provenance names your decision. A rebuild can
 change cells even when no source changed, when the rules that choose them
 change between releases; the changelog says when.
 
+Facts named differently (a "deadline" in one mail, a "due date" in another)
+are matched into one claim. Each claim keeps a durable name, `group_id` in
+the `claim` table, that stays the same across rebuilds, renamings and
+sources coming and going. When the model groups two facts that the data
+shows are different (both read from one subject at once, values of
+different kinds, or one sentence giving both), they are kept apart, and the
+`claim_veto` table lists each such pair and why.
+
 ### The model, and what is sent to it
 
 Tables (CSV, Excel), JSON, XML and logs are read without a model. Conversations,

@@ -1,8 +1,11 @@
-# hotdocs-criterion: sha256:e22ade0447722c708af885575c80b6196dc5808a2fb5572234170335f3db3113
+# hotdocs-criterion: sha256:bacbd23d7fcd678ec4d6702fafc65be0193a81b7353755122427277e7ec36025
 import json
 from pathlib import Path
 
 import ledger_pipeline
+
+
+ALIGN_START = "Each numbered line is a claimed value of a property of some thing"
 
 
 def field(value, name):
@@ -38,13 +41,19 @@ def make_extractions():
     ]
 
 
-def test_ac_lpipe_004(tmp_path):
-    d = tmp_path / "one"
-    d.mkdir()
+def find_batch(batches, entity):
+    for batch in batches:
+        if field(batch, "entity") == entity:
+            return batch
+    raise AssertionError("no batch for " + entity)
+
+
+def test_ac_lpipe_004_matched_claims_keep_first_key(tmp_path):
+    d = tmp_path
     calls = []
 
-    def stub(prompt, lines, schema, **kwargs):
-        calls.append({"prompt": prompt, "lines": lines, "schema": schema, "kwargs": kwargs})
+    def stub(*args, **kwargs):
+        calls.append((args, kwargs))
         return {"groups": [{"members": [1, 2], "confidence": 0.9}]}
 
     result = ledger_pipeline.record_and_detect(
@@ -58,26 +67,19 @@ def test_ac_lpipe_004(tmp_path):
         cache_dir=str(d / "llm"),
     )
 
-    # The stub's alignment (groups) call happened exactly once, and every
-    # call it received named model "m" and cache_dir d/"llm".
+    # The stub was called (the claim-matching call exactly once), with model "m"
+    # and cache_dir d/"llm".
     assert len(calls) >= 1
-    for c in calls:
-        assert c["kwargs"].get("model") == "m"
-        assert c["kwargs"].get("cache_dir") is not None
-        assert str(Path(c["kwargs"]["cache_dir"])) == str(d / "llm")
-    align_calls = [
-        c for c in calls
-        if isinstance(c["schema"], dict) and c["schema"].get("required") == ["groups"]
-    ]
+    for args, kwargs in calls:
+        assert kwargs.get("model") == "m"
+        assert str(kwargs.get("cache_dir")) == str(d / "llm")
+    align_calls = [c for c in calls if c[0] and isinstance(c[0][0], str) and c[0][0].startswith(ALIGN_START)]
     assert len(align_calls) == 1
 
     assert field(result, "open") == 1
-    assert dict(field(result, "open_by_kind")) == {"value_conflict": 1}
+    assert field(result, "open_by_kind") == {"value_conflict": 1}
 
-    batches = field(result, "batches")
-    disc = [b for b in batches if field(b, "entity") == "discrepancy"]
-    assert len(disc) == 1
-    batch = disc[0]
+    batch = find_batch(field(result, "batches"), "discrepancy")
     columns = list(field(batch, "columns"))
     rows = list(field(batch, "rows"))
     assert len(rows) == 1
@@ -85,21 +87,27 @@ def test_ac_lpipe_004(tmp_path):
     assert row[columns.index("claim_key")] == "attribute|risk|cmp deal misallocated|amount"
     assert row[columns.index("observed_values")] == "$4 mm / $5 mm"
 
-    obs_path = d / "led" / "observations.jsonl"
-    lines = [ln for ln in obs_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    lines = [
+        line
+        for line in (d / "led" / "observations.jsonl").read_text(encoding="utf-8").split("\n")
+        if line.strip()
+    ]
     assert len(lines) >= 2
     second = json.loads(lines[1])
     assert second["claim_key"] == "attribute|decision|original value|value"
 
-    # Same call without match_model and call, in a fresh directory.
-    d2 = tmp_path / "two"
-    d2.mkdir()
-    result2 = ledger_pipeline.record_and_detect(
+
+def test_ac_lpipe_004_without_matching_no_conflict(tmp_path):
+    d = tmp_path / "fresh"
+    d.mkdir()
+
+    result = ledger_pipeline.record_and_detect(
         make_extractions(),
         {"a": "ha", "b": "hb"},
-        ledger_dir=str(d2 / "led"),
+        ledger_dir=str(d / "led"),
         model_name="m",
         now="2026-12-10T10:00:00Z",
-        cache_dir=str(d2 / "llm"),
+        cache_dir=str(d / "llm"),
     )
-    assert field(result2, "open") == 0
+
+    assert field(result, "open") == 0

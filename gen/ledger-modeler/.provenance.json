@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:2dfe0942a6c7d90263fdd94a29f4834c76163512aa0f19e144df0379c4924ec2",
+  "spec_bundle_hash": "sha256:50efe5332ebd5889d29e9ceb20fe68e967ee98cfe2aab54728ebc54bc410aa6b",
   "spec_bundle_parts": {
-    "spec": "sha256:38beb490bedd47b7276b7a8446cf55591cd596087fdd890a33ed3483d8f27bf9",
+    "spec": "sha256:90b957975fa590a70a4cc0820a2debb7d8d2c1bdf09e210dcb8b09f5afb4fe9a",
     "dependency_code": "sha256:f16160b32b9eb342172f096b459d24316f950be378beb6690787b0f147a552ec"
   },
   "model_pin": "claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T14:46:06Z",
+  "generated_at": "2026-12-26T00:39:24Z",
   "verification_run_id": "ledger-modeler-attempt-1",
   "verification_report": {
     "component_id": "comp-ledger-modeler",
@@ -86,12 +86,14 @@
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 1.0,
+    "mutation_score": 0.991304347826087,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 104,
-    "mutation_killed": 104,
-    "mutation_survivors": [],
+    "mutation_mutants": 115,
+    "mutation_killed": 114,
+    "mutation_survivors": [
+      "ledger_modeler.py:166: mod is not None and os.path.realpath(getattr(mod, '__file__', None) or '') == path -> mod is not None or os.path.realpath(getattr(mod, '__file__', None) or '') == path"
+    ],
     "assets": [
       {
         "kind": "python",
@@ -187,7 +189,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 133
+        "line": 130
       }
     ],
     "digests": [
@@ -254,12 +256,12 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/ledger-modeler/ledger_modeler.py": "sha256:8684c9162a0f7ac70dde2b2e866343b3cdcf0d016a5e20931f85bbc80eaf4b5c",
-    "verification/ledger-modeler/generated-test/test_ac_lmod_001.py": "sha256:1fab1ff69fb86f4d883d622a1bd37e40d5bd1aed014b7f697ea4a32241cacf53",
-    "verification/ledger-modeler/generated-test/test_ac_lmod_002.py": "sha256:2b0f9c195d938bb6cd12b15f877f14948773e5a4cb51f01e2fc8218cac85a776",
-    "verification/ledger-modeler/generated-test/test_ac_lmod_003.py": "sha256:e8fbe1254f2a8f7e4e22f0ef4c452a3b9134a101b5d24f17826f1f69f8b90d4d",
-    "verification/ledger-modeler/generated-test/test_ac_lmod_004.py": "sha256:a6152350bbca71712b2eebd0ea61d24a650193ed0cf4716a179cda5e72227fb2",
-    "verification/ledger-modeler/generated-test/test_ac_lmod_005.py": "sha256:014d3b4a490af1e6d400f6c473a711fee8ac28d28d757e4914960555bef97f58",
-    "verification/ledger-modeler/generated-test/test_ac_lmod_006.py": "sha256:631a1fbcb5dd259c2bc59ac67a077015cdfff53beace06a4f5e1153a8f92b1c0"
+    "gen/ledger-modeler/ledger_modeler.py": "sha256:b8d0874cfaa86741de4ef61c3dba523b37b7436deb1f59cf05c6acedade8ee23",
+    "verification/ledger-modeler/generated-test/test_ac_lmod_001.py": "sha256:c7b1f88e49c1cf8230a18b454c24693bad703c72f9a4431064afc4b94b609aea",
+    "verification/ledger-modeler/generated-test/test_ac_lmod_002.py": "sha256:6876929bf7da2ce669c2856a0b4426c16e46fce613bc42fe1d0836a0f864259d",
+    "verification/ledger-modeler/generated-test/test_ac_lmod_003.py": "sha256:30bf9484430e837a47e8167dea39bf3591fdec3154d8a3a477d3321ac9eccd86",
+    "verification/ledger-modeler/generated-test/test_ac_lmod_004.py": "sha256:73ee31b6fefb704082df26e5ec031015e0538aace983399faaf3d7723aa7f179",
+    "verification/ledger-modeler/generated-test/test_ac_lmod_005.py": "sha256:46daf1333206b5b08fd7506b9668fb84251bfddb0d8104d722bf0d45b9a094ff",
+    "verification/ledger-modeler/generated-test/test_ac_lmod_006.py": "sha256:a25c14d20fc82dd89e608de5f5583c2741eb7aa53d165cb07e45746add448db1"
   }
 }

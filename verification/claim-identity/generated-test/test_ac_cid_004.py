@@ -1,7 +1,11 @@
-# hotdocs-criterion: sha256:d3615ed1d3b1c2fae94f63c205d75f88f6288a42bb9840b2b37b2c162f83a7ff
+# hotdocs-criterion: sha256:b5f81499b259399a21a1f21e746da6fae507d8b8aa8a4e9cb64105125d611c6b
+import dataclasses
+import hashlib
 import importlib.util
+import json
 import os
 import sys
+import time
 from pathlib import Path
 
 import claim_identity
@@ -19,26 +23,97 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _gen_dir():
-    return next(p for p in Path(claim_identity.__file__).resolve().parents if p.name == "gen")
+def _starts():
+    starts = []
+    try:
+        starts.append(Path(claim_identity.__file__).resolve())
+    except Exception:
+        pass
+    starts.append(Path(__file__).resolve())
+    starts.append(Path.cwd().resolve() / "x")
+    return starts
 
 
-def _load_fact_ledger():
-    gen = _gen_dir()
-    base = gen / "fact-ledger"
-    flat = base / "fact_ledger.py"
-    path = flat if flat.is_file() else base / "fact_ledger" / "__init__.py"
+def _locate_fact_ledger():
+    """Return (module_path, repo_root) for fact-ledger, or (None, None)."""
+    for start in _starts():
+        for p in start.parents:
+            gens = [p] if p.name == "gen" else [p / "gen"]
+            for g in gens:
+                base = g / "fact-ledger"
+                flat = base / "fact_ledger.py"
+                pkg = base / "fact_ledger" / "__init__.py"
+                if flat.is_file():
+                    return flat, str(g.parent)
+                if pkg.is_file():
+                    return pkg, str(g.parent)
+    return None, None
+
+
+def _fact_ledger_module():
+    path, root = _locate_fact_ledger()
+    if path is None:
+        return None, None
     existing = sys.modules.get("fact_ledger")
     if existing is not None and getattr(existing, "__file__", None):
-        if Path(existing.__file__).resolve() == path.resolve():
-            return existing
-    return load_module(str(path), "fact_ledger")
+        try:
+            if Path(existing.__file__).resolve() == path.resolve():
+                return existing, root
+        except Exception:
+            pass
+    return load_module(str(path), "fact_ledger"), root
 
 
-def _fact(name, start, end):
+@dataclasses.dataclass(eq=True)
+class _LocalLedger:
+    runs: list
+    observations: list
+    events: list
+
+
+def _normalize(text):
+    if text is None:
+        return ""
+    return " ".join(str(text).casefold().split())
+
+
+def _claim_key(fact):
+    kind = fact["kind"]
+    if kind == "entity":
+        parts = ["entity", fact["entity_type"], _normalize(fact["entity_name"])]
+    elif kind == "attribute":
+        parts = ["attribute", fact["entity_type"], _normalize(fact["entity_name"]),
+                 _normalize(fact["attribute"])]
+    else:
+        parts = ["relationship", fact["entity_type"], _normalize(fact["entity_name"]),
+                 _normalize(fact["relation"]), fact["target_type"],
+                 _normalize(fact["target_name"])]
+    return "|".join(parts)
+
+
+def _run_id(source_id, content_hash, model, prompt_version, pass_no, output_digest):
+    text = "|".join([source_id, content_hash, model, prompt_version, str(pass_no), output_digest])
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def _observation_id(run_id, fact):
+    text = run_id + "|" + json.dumps(fact, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def _evidence(source_id, start, end, quote):
+    return {
+        "source_id": source_id,
+        "location": {"start": start, "end": end},
+        "quote": quote,
+        "confidence": 0.9,
+    }
+
+
+def _entity(entity_type, name, source_id, start, end):
     return {
         "kind": "entity",
-        "entity_type": "decision",
+        "entity_type": entity_type,
         "entity_name": name,
         "attribute": None,
         "value": None,
@@ -46,69 +121,86 @@ def _fact(name, start, end):
         "target_type": None,
         "target_name": None,
         "relation": None,
-        "evidence": {
-            "source_id": "s",
-            "location": {"start": start, "end": end},
-            "quote": name,
-            "confidence": 0.9,
-        },
+        "evidence": _evidence(source_id, start, end, name),
     }
 
 
-def _run(fl, pass_no):
-    digest = "digest-" + str(pass_no)
-    rid = fl.run_id("s", "hash-s", "model-m", "v1", pass_no, digest)
+def _attribute(entity_type, name, attribute, value, source_id, start, end):
+    return {
+        "kind": "attribute",
+        "entity_type": entity_type,
+        "entity_name": name,
+        "attribute": attribute,
+        "value": value,
+        "value_type": "integer",
+        "target_type": None,
+        "target_name": None,
+        "relation": None,
+        "evidence": _evidence(source_id, start, end, name + " " + attribute),
+    }
+
+
+def _run(source_id, n):
+    content_hash = "c" * 64
+    model = "model-x"
+    prompt_version = "p1"
+    output_digest = "digest-" + str(n)
+    rid = _run_id(source_id, content_hash, model, prompt_version, 1, output_digest)
     return {
         "run_id": rid,
         "kind": "extract",
-        "source_id": "s",
-        "content_hash": "hash-s",
-        "model": "model-m",
-        "prompt_version": "v1",
-        "pass_no": pass_no,
-        "output_digest": digest,
-        "started_at": "2026-01-0" + str(pass_no) + "T00:00:00Z",
+        "source_id": source_id,
+        "content_hash": content_hash,
+        "model": model,
+        "prompt_version": prompt_version,
+        "pass_no": 1,
+        "output_digest": output_digest,
+        "started_at": "2026-01-0" + str(n) + "T00:00:00Z",
     }
 
 
-def _obs(fl, run, fact, n):
+def _obs(run, fact, n):
     return {
-        "observation_id": fl.observation_id(run["run_id"], fact),
+        "observation_id": _observation_id(run["run_id"], fact),
         "run_id": run["run_id"],
-        "claim_key": fl.claim_key(fact),
+        "claim_key": _claim_key(fact),
         "fact": fact,
-        "message_id": "msg-" + str(n),
+        "message_id": "m" + str(n),
     }
 
 
-def _build(fl):
-    r1 = _run(fl, 1)
-    r2 = _run(fl, 2)
-    r3 = _run(fl, 3)
-    o1 = _obs(fl, r1, _fact("jog-dial for volume", 0, 30), 1)
-    o2 = _obs(fl, r1, _fact("touchscreen for navigation", 40, 80), 2)
-    o3 = _obs(fl, r2, _fact("Jog-Dial  for Volume", 0, 30), 3)
-    o4 = _obs(fl, r2, _fact("touchscreen navigation", 40, 80), 4)
-    o5 = _obs(fl, r3, _fact("haptic feedback", 90, 120), 5)
-    o6 = _obs(fl, r3, _fact("voice control", 130, 160), 6)
-    runs = [r1, r2, r3]
-    observations = [o1, o2, o3, o4, o5, o6]
-    ledger = fl.Ledger(runs=runs, observations=observations, events=[])
-
-    r4 = _run(fl, 4)
-    o7 = _obs(fl, r4, _fact("jog-dial for volume level", 0, 30), 7)
-    extended = fl.Ledger(
-        runs=runs + [r4], observations=observations + [o7], events=[]
-    )
-    obs_ids = [o["observation_id"] for o in observations + [o7]]
-    return ledger, extended, obs_ids
+def _build(ledger_cls):
+    r1 = _run("s", 1)
+    r2 = _run("s", 2)
+    r3 = _run("t", 3)
+    r4 = _run("s", 4)
+    o1 = _obs(r1, _entity("decision", "jog dial for volume", "s", 0, 25), 1)
+    o2 = _obs(r1, _entity("decision", "battery life", "s", 40, 60), 2)
+    o3 = _obs(r2, _entity("decision", "jog dial for volume", "s", 0, 25), 3)
+    o4 = _obs(r2, _attribute("decision", "battery life", "hours", 10, "s", 40, 60), 4)
+    o5 = _obs(r3, _entity("decision", "jog dial for volume", "t", 0, 25), 5)
+    o6 = _obs(r3, _entity("decision", "charging port", "t", 30, 50), 6)
+    o7 = _obs(r4, _entity("decision", "jog-dial for volume level", "s", 0, 30), 7)
+    six = [o1, o2, o3, o4, o5, o6]
+    ids = [o["observation_id"] for o in six + [o7]]
+    assert len(set(ids)) == 7
+    ledger = ledger_cls(runs=[r1, r2, r3], observations=list(six), events=[])
+    extended = ledger_cls(runs=[r1, r2, r3, r4], observations=list(six) + [o7], events=[])
+    return ledger, extended, [o["observation_id"] for o in six], o7["observation_id"]
 
 
-def test_ac_cid_004_assign_is_deterministic_stable_and_extends(tmp_path):
-    fl = _load_fact_ledger()
-    repo_root = str(_gen_dir().parent)
-    ledger, extended, obs_ids = _build(fl)
-    assert len(set(obs_ids)) == 7
+def _assign(ledger, ledger_dir, root):
+    if root is None:
+        return claim_identity.assign(ledger, ledger_dir)
+    return claim_identity.assign(ledger, ledger_dir, repo_root=root)
+
+
+def test_ac_cid_004(tmp_path):
+    fl, root = _fact_ledger_module()
+    ledger_cls = getattr(fl, "Ledger", None) if fl is not None else None
+    if ledger_cls is None:
+        ledger_cls = _LocalLedger
+    ledger, extended, six_ids, o7_id = _build(ledger_cls)
 
     d1 = tmp_path / "d1"
     d2 = tmp_path / "d2"
@@ -117,32 +209,28 @@ def test_ac_cid_004_assign_is_deterministic_stable_and_extends(tmp_path):
     f1 = d1 / claim_identity.FILE
     f2 = d2 / claim_identity.FILE
 
-    # Same ledger, two empty dirs: equal results, same bytes.
-    res1 = claim_identity.assign(ledger, str(d1), repo_root=repo_root)
-    res2 = claim_identity.assign(ledger, str(d2), repo_root=repo_root)
+    res1 = _assign(ledger, str(d1), root)
+    res2 = _assign(ledger, str(d2), root)
     assert res1 == res2
     bytes1 = f1.read_bytes()
     assert bytes1 == f2.read_bytes()
-    lines1 = bytes1.decode("utf-8").splitlines(keepends=True)
-    assert len(lines1) == 6
-
     ids1 = field(res1, "ids")
-    for oid in obs_ids[:6]:
-        assert oid in ids1
+    assert set(ids1) == set(six_ids)
 
-    # Again on d1: same result, file untouched.
-    mtime_before = os.stat(f1).st_mtime_ns
-    res1b = claim_identity.assign(ledger, str(d1), repo_root=repo_root)
-    assert res1b == res1
+    mtime1 = os.stat(f1).st_mtime_ns
+    time.sleep(0.05)
+    res3 = _assign(ledger, str(d1), root)
+    assert res3 == res1
     assert f1.read_bytes() == bytes1
-    assert os.stat(f1).st_mtime_ns == mtime_before
+    assert os.stat(f1).st_mtime_ns == mtime1
 
-    # Extended ledger with r4/o7.
-    res3 = claim_identity.assign(extended, str(d1), repo_root=repo_root)
-    lines3 = f1.read_bytes().decode("utf-8").splitlines(keepends=True)
-    assert len(lines3) == 7
-    assert lines3[:6] == lines1
-    ids3 = field(res3, "ids")
-    for oid in obs_ids[:6]:
-        assert ids3[oid] == ids1[oid]
-    assert ids3[obs_ids[6]] == ids3[obs_ids[0]]
+    first_lines = bytes1.decode("utf-8").splitlines(keepends=True)
+    assert len(first_lines) == 6
+
+    res4 = _assign(extended, str(d1), root)
+    lines = f1.read_bytes().decode("utf-8").splitlines(keepends=True)
+    assert lines[:6] == first_lines
+    ids4 = field(res4, "ids")
+    for oid in six_ids:
+        assert ids4[oid] == ids1[oid]
+    assert ids4[o7_id] == ids4[six_ids[0]]

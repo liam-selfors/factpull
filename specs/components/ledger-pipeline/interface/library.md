@@ -69,8 +69,20 @@ ensure_ascii=False)`.
    claim keeps its key, and its discrepancies their ids, when a later
    pass or run names it differently. `RegistryError` is not caught.
 4. `matched = claim-matcher canonicalize(ledger, current,
-   model=match_model, cache_dir=cache_dir)`, passing `call=call` only
-   when `call` is not `None`; then `pairs = claim-matcher
+   model=match_model, cache_dir=cache_dir, vetoes=vetoes)` with `vetoes`
+   a new empty list, passing `call=call` only when `call` is not `None`.
+   Then group names: `groups = claim-identity name_groups(<members>,
+   ledger_dir, now=now)`, where `<members>` is the partition of the
+   `claim_id`s of `matched`'s observations into *connected* sets: two IDs
+   are in one set when some `claim_key` has observations of both,
+   directly or through other IDs (an ID whose observations carry two
+   keys joins both keys' IDs). Each set lists its IDs in ledger order of
+   first observation, and the sets come in that order of their first ID.
+   So one claim ID never has two group names; `matched` is replaced by a
+   `fact-ledger` `Ledger` with the same `runs` and `events` and, per
+   observation in order, a new dict holding every key of it plus
+   `group_id` (`groups[<its claim_id>]`, or `None` when it has no
+   `claim_id`). Then `pairs = claim-matcher
    find_contradictions(matched, current, model=match_model,
    cache_dir=cache_dir)` and `judgments = claim-matcher
    judge_values(matched, current, model=match_model,
@@ -95,7 +107,7 @@ ensure_ascii=False)`.
    from here on is `matched` with `detection.new_events` added to the
    end of its events.
 6. `ledger-modeler model_ledger(that ledger, detection,
-   reserved=reserved, joins=ids.joins)` gives `model` and `batches`; the party model's
+   reserved=reserved, joins=ids.joins, vetoes=vetoes)` gives `model` and `batches`; the party model's
    entity types and relationships are appended to that model, and its
    batches to `batches`. `parties` is the number of `party.parties`.
 
