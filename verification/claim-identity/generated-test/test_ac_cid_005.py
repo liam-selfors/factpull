@@ -1,6 +1,6 @@
-# hotdocs-criterion: sha256:c8d253e6f279f0c5b97849c846df53779c70d770f5b3648bcd974fdf8e2918f2
-"""AC-CID-005: the claim registry survives a cut-off last line and refuses
-bad or repeated lines, leaving the file unchanged (R-CID-003)."""
+# hotdocs-criterion: sha256:5f9d7f1fe769d9efd40dd135f570ce66e77a5b5a86a5d9f9ca0667db0e305d21
+"""AC-CID-005: the registry is append only, a cut-off last line is re-registered,
+and any other bad or repeated line is refused with RegistryError, file unchanged."""
 
 import importlib.util
 import os
@@ -12,10 +12,6 @@ import pytest
 import claim_identity
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
 def load_module(path, module_name):
     spec = importlib.util.spec_from_file_location(module_name, path)
     module = importlib.util.module_from_spec(spec)
@@ -24,17 +20,16 @@ def load_module(path, module_name):
     return module
 
 
-def _tool_root():
-    gen = next(
-        p for p in Path(claim_identity.__file__).resolve().parents if p.name == "gen"
-    )
-    return gen.parent
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _load_fact_ledger(root):
-    base = Path(root) / "gen" / "fact-ledger"
-    flat = base / "fact_ledger.py"
-    path = flat if flat.is_file() else base / "fact_ledger" / "__init__.py"
+def _fact_ledger():
+    gen = next(p for p in Path(claim_identity.__file__).resolve().parents if p.name == "gen")
+    base = gen / "fact-ledger"
+    path = base / "fact_ledger.py"
+    if not path.is_file():
+        path = base / "fact_ledger" / "__init__.py"
     existing = sys.modules.get("fact_ledger")
     if existing is not None and getattr(existing, "__file__", None):
         if Path(existing.__file__).resolve() == path.resolve():
@@ -42,109 +37,115 @@ def _load_fact_ledger(root):
     return load_module(str(path), "fact_ledger")
 
 
-def _fact(name, start, end):
+def _fact(kind, entity_type, entity_name, source_id, start, end,
+          attribute=None, value=None, value_type=None,
+          target_type=None, target_name=None, relation=None):
     return {
-        "kind": "entity",
-        "entity_type": "company",
-        "entity_name": name,
-        "attribute": None,
-        "value": None,
-        "value_type": None,
-        "target_type": None,
-        "target_name": None,
-        "relation": None,
+        "kind": kind,
+        "entity_type": entity_type,
+        "entity_name": entity_name,
+        "attribute": attribute,
+        "value": value,
+        "value_type": value_type,
+        "target_type": target_type,
+        "target_name": target_name,
+        "relation": relation,
         "evidence": {
-            "source_id": "notes.txt",
+            "source_id": source_id,
             "location": {"start": start, "end": end},
-            "span": name,
+            "quote": entity_name,
             "confidence": 0.9,
         },
     }
 
 
 def _build_ledger(fl):
-    rid = fl.run_id("notes.txt", "a" * 64, "model-x", "v1", 1, "digest-1")
-    run = {
-        "run_id": rid,
-        "kind": "extract",
-        "source_id": "notes.txt",
-        "content_hash": "a" * 64,
-        "model": "model-x",
-        "prompt_version": "v1",
-        "pass_no": 1,
-        "output_digest": "digest-1",
-        "started_at": "2026-01-01T00:00:00Z",
-    }
-    names = [
-        "Acme Corporation",
-        "Globex Industries",
-        "Initech Software",
-        "Umbrella Holdings",
-        "Stark Engineering",
-        "Wayne Logistics",
-    ]
+    runs = []
     observations = []
-    for i, name in enumerate(names):
-        fact = _fact(name, i * 100, i * 100 + len(name))
-        observations.append(
-            {
+    specs = [
+        ("a.txt", [
+            _fact("entity", "company", "Acme Corp", "a.txt", 0, 9),
+            _fact("attribute", "company", "Acme Corp", "a.txt", 10, 30,
+                  attribute="founded", value="1999", value_type="string"),
+            _fact("entity", "person", "Bob Smith", "a.txt", 40, 49),
+        ]),
+        ("b.txt", [
+            _fact("entity", "company", "Globex", "b.txt", 0, 6),
+            _fact("relationship", "person", "Jane Doe", "b.txt", 10, 40,
+                  target_type="company", target_name="Globex", relation="works_at"),
+            _fact("entity", "city", "Springfield Gardens", "b.txt", 50, 69),
+        ]),
+    ]
+    for i, (source_id, facts) in enumerate(specs):
+        content_hash = ("%064x" % (i + 1))
+        rid = fl.run_id(source_id, content_hash, "model-x", "v1", 1, "digest" + str(i))
+        runs.append({
+            "run_id": rid,
+            "kind": "extract",
+            "source_id": source_id,
+            "content_hash": content_hash,
+            "model": "model-x",
+            "prompt_version": "v1",
+            "pass_no": 1,
+            "output_digest": "digest" + str(i),
+            "started_at": "2026-01-0" + str(i + 1) + "T00:00:00Z",
+        })
+        for fact in facts:
+            observations.append({
                 "observation_id": fl.observation_id(rid, fact),
                 "run_id": rid,
                 "claim_key": fl.claim_key(fact),
                 "fact": fact,
                 "message_id": None,
-            }
-        )
-    return fl.Ledger(runs=[run], observations=observations, events=[])
+            })
+    return fl.Ledger(runs=runs, observations=observations, events=[])
 
 
-def test_ac_cid_005_registry_recovery_and_refusal(tmp_path):
-    root = _tool_root()
-    fl = _load_fact_ledger(root)
+def test_ac_cid_005_registry_cut_off_bad_and_repeated_lines(tmp_path):
+    fl = _fact_ledger()
     ledger = _build_ledger(fl)
     o1 = ledger.observations[0]["observation_id"]
 
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
     ledger_dir = str(tmp_path / "ledger")
-    os.makedirs(ledger_dir, exist_ok=True)
-    claims = os.path.join(ledger_dir, claim_identity.FILE)
+    os.makedirs(ledger_dir)
+    path = os.path.join(ledger_dir, claim_identity.FILE)
 
-    first = claim_identity.assign(ledger, ledger_dir, repo_root=str(root))
-    with open(claims, "rb") as fh:
-        B = fh.read()
+    first = claim_identity.assign(ledger, ledger_dir, repo_root=str(repo_root))
+    with open(path, "rb") as f:
+        B = f.read()
     lines = B.splitlines(keepends=True)
     assert len(lines) == 6
-    assert len(field(first, "ids")) == 6
+    assert len(lines[-1]) > 15
 
-    # A build killed while writing: the last line is cut off.
-    with open(claims, "wb") as fh:
-        fh.write(B[:-15])
-    again = claim_identity.assign(ledger, ledger_dir, repo_root=str(root))
-    assert again == first
-    with open(claims, "rb") as fh:
-        assert fh.read() == B
+    # A build killed while writing: last line cut off.
+    with open(path, "wb") as f:
+        f.write(B[:-15])
+    second = claim_identity.assign(ledger, ledger_dir, repo_root=str(repo_root))
+    assert second == first
+    assert field(second, "ids") == field(first, "ids")
+    with open(path, "rb") as f:
+        assert f.read() == B
 
-    # A bad line that is not the last one is refused.
+    # Second line not a claim record.
     bad = lines[0] + b"{not json\n" + b"".join(lines[2:])
-    with open(claims, "wb") as fh:
-        fh.write(bad)
+    with open(path, "wb") as f:
+        f.write(bad)
     with pytest.raises(claim_identity.RegistryError) as exc:
-        claim_identity.assign(ledger, ledger_dir, repo_root=str(root))
-    expected = (
-        "cannot read " + claims + " line 2: not a claim record; "
-        "restore it from a backup or remove the file to number the claims afresh"
-    )
+        claim_identity.assign(ledger, ledger_dir, repo_root=str(repo_root))
+    expected = ("cannot read " + path + " line 2: not a claim record; restore it from a backup"
+                + " or remove the file to number the claims afresh")
     assert str(exc.value) == expected
-    with open(claims, "rb") as fh:
-        assert fh.read() == bad
+    with open(path, "rb") as f:
+        assert f.read() == bad
 
-    # A repeated record is refused.
-    doubled = B + lines[0]
-    with open(claims, "wb") as fh:
-        fh.write(doubled)
-    with pytest.raises(claim_identity.RegistryError) as exc:
-        claim_identity.assign(ledger, ledger_dir, repo_root=str(root))
-    assert str(exc.value).endswith(
-        "line 7: observation " + o1 + " is registered twice"
-    )
-    with open(claims, "rb") as fh:
-        assert fh.read() == doubled
+    # First line repeated at the end.
+    repeated = B + lines[0]
+    with open(path, "wb") as f:
+        f.write(repeated)
+    with pytest.raises(claim_identity.RegistryError) as exc2:
+        claim_identity.assign(ledger, ledger_dir, repo_root=str(repo_root))
+    assert str(exc2.value).endswith("line 7: observation " + o1 + " is registered twice")
+    with open(path, "rb") as f:
+        assert f.read() == repeated

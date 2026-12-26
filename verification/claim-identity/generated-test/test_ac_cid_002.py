@@ -1,5 +1,8 @@
-# hotdocs-criterion: sha256:4ae33c1fe07d3aee27ae76aa4eaf6c67c04b87e8db1b58cc9bbe59b268701fb4
-"""AC-CID-002: score on the hand-checked claim-join pairs (covers R-CID-001)."""
+# hotdocs-criterion: sha256:2b9abeddc4912e7f1d8e54211e5f175c9911d3c40ad1a87231763bce2e7745ea
+"""AC-CID-002: score over the hand-checked claim-joins fixture.
+
+Covers R-CID-001.
+"""
 
 import json
 import os
@@ -14,138 +17,130 @@ import claim_identity
 FIXTURE_REL = Path("examples") / "fixtures" / "claim-joins.json"
 
 
-def _candidate_roots(extra=()):
+def _candidate_dirs():
     seen = []
 
     def add(p):
-        if not p:
-            return
         try:
-            p = Path(p).resolve()
-        except (OSError, TypeError, ValueError):
+            p = Path(p)
+        except TypeError:
             return
         if p not in seen:
             seen.append(p)
 
-    def add_with_parents(p):
-        if not p:
-            return
+    starts = []
+    for f in (claim_identity.__file__, __file__):
+        if not f:
+            continue
+        starts.append(Path(os.path.abspath(f)))
         try:
-            p = Path(p).resolve()
-        except (OSError, TypeError, ValueError):
-            return
+            starts.append(Path(f).resolve())
+        except OSError:
+            pass
+    # Preferred: the parent of the nearest directory named "gen".
+    for module_file in starts:
+        for p in module_file.parents:
+            if p.name == "gen":
+                add(p.parent)
+                break
+    # Fallbacks: any ancestor of the module file or of this test file.
+    for module_file in starts:
+        for p in module_file.parents:
+            add(p)
+    cwd = Path(os.getcwd())
+    add(cwd)
+    for p in cwd.parents:
         add(p)
-        for q in p.parents:
-            add(q)
-
-    module_file = Path(claim_identity.__file__).resolve()
-    # Preferred: the parent of the gen directory holding claim_identity.py.
-    for p in module_file.parents:
-        if p.name == "gen":
-            add(p.parent)
-    add_with_parents(module_file.parent)
-    here = Path(__file__).resolve()
-    for p in here.parents:
-        if p.name == "gen":
-            add(p.parent)
-    add_with_parents(here.parent)
-    for p in extra:
-        add_with_parents(p)
-    for name in ("REPO_ROOT", "FACTPULL_ROOT", "PYTEST_ROOTDIR"):
-        add_with_parents(os.environ.get(name))
-    add_with_parents(os.getcwd())
     for entry in sys.path:
-        if entry:
-            add_with_parents(entry)
+        if not entry:
+            continue
+        try:
+            q = Path(os.path.abspath(entry))
+        except (TypeError, ValueError):
+            continue
+        add(q)
+        for p in q.parents:
+            add(p)
     return seen
 
 
-def _repo_root(extra=()):
-    for root in _candidate_roots(extra):
-        if (root / FIXTURE_REL).is_file():
-            return root
+def _repo_root():
+    for d in _candidate_dirs():
+        try:
+            if (d / FIXTURE_REL).is_file():
+                return d
+        except OSError:
+            continue
     return None
 
 
-def _dependency_root(fixture_root, extra=()):
-    # score reaches fact-ledger's normalize through dependency loading, whose
-    # repo_root defaults to the current working directory.
-    candidates = [fixture_root] + _candidate_roots(extra)
-    for root in candidates:
-        if (root / "gen" / "fact-ledger").is_dir():
-            return root
-    return None
-
-
-def _extra_roots(request):
-    extra = []
-    config = request.config
-    for attr in ("rootpath", "rootdir", "invocation_dir"):
-        value = getattr(config, attr, None)
-        if value is not None:
-            extra.append(str(value))
-    params = getattr(config, "invocation_params", None)
-    if params is not None and getattr(params, "dir", None) is not None:
-        extra.append(str(params.dir))
-    return extra
+def _load_fixture(root):
+    with open(root / FIXTURE_REL, encoding="utf-8") as handle:
+        return json.load(handle)
 
 
 @pytest.fixture
-def scored(monkeypatch, request):
-    extra = _extra_roots(request)
-    root = _repo_root(extra)
+def fixture_data(monkeypatch):
+    root = _repo_root()
     if root is None:
         pytest.skip(
-            "cannot find " + str(FIXTURE_REL) + " above "
-            + repr(claim_identity.__file__)
+            "fixture " + str(FIXTURE_REL) + " not found above "
+            + repr(claim_identity.__file__) + " or this test file"
         )
-    dep_root = _dependency_root(root, extra)
-    if dep_root is not None:
-        monkeypatch.chdir(dep_root)
-    with open(root / FIXTURE_REL, encoding="utf-8") as fh:
-        data = json.load(fh)
-    pairs = data["pairs"]
+    # score may load its fact-ledger dependency relative to the current
+    # working directory (repo_root defaults to "."); run from the repo root
+    # when it holds a gen directory.
+    if (root / "gen").is_dir():
+        monkeypatch.chdir(root)
+    return _load_fixture(root)
+
+
+def _scores(data):
     sources = data["sources"]
-    results = {}
-    for pair in pairs:
-        s = claim_identity.score(pair["later"], pair["earlier"], sources)
-        results[pair["n"]] = (pair, s)
-    return pairs, results
+    result = {}
+    for pair in data["pairs"]:
+        result[pair["n"]] = (
+            pair,
+            claim_identity.score(pair["later"], pair["earlier"], sources),
+        )
+    return result
 
 
-def test_fixture_shape(scored):
-    pairs, results = scored
+def test_fixture_shape(fixture_data):
+    pairs = fixture_data["pairs"]
     assert len(pairs) == 123
-    assert len(results) == 123
+    assert sum(1 for p in pairs if p["correct"] is True) == 119
+    assert isinstance(fixture_data["sources"], dict)
 
 
-def test_correct_pairs_score_at_least_min_score(scored):
-    pairs, results = scored
-    correct = [p for p in pairs if p["correct"] is True]
+def test_every_correct_pair_scores_at_least_min_score(fixture_data):
+    scored = _scores(fixture_data)
+    correct = [(n, s) for n, (p, s) in scored.items() if p["correct"] is True]
     assert len(correct) == 119
-    failures = []
-    for pair in correct:
-        s = results[pair["n"]][1]
-        assert isinstance(s, int)
-        if s < claim_identity.MIN_SCORE:
-            failures.append((pair["n"], s))
-    assert failures == [], (
-        "correct pairs scoring below MIN_SCORE: " + repr(failures)
-    )
+    failing = [(n, s) for n, s in correct if not s >= claim_identity.MIN_SCORE]
+    assert failing == []
+
+
+def test_scores_are_integers(fixture_data):
+    scored = _scores(fixture_data)
+    for n, (_pair, s) in scored.items():
+        assert isinstance(s, int) and not isinstance(s, bool), (n, s)
+
+
+@pytest.mark.parametrize("number", [2, 16, 24])
+def test_named_pairs_score_zero(fixture_data, number):
+    scored = _scores(fixture_data)
+    assert number in scored
+    _pair, s = scored[number]
+    assert s == 0
+
+
+def test_pair_19_scores_two(fixture_data):
+    scored = _scores(fixture_data)
+    assert 19 in scored
+    _pair, s = scored[19]
+    assert s == 2
 
 
 def test_min_score_value():
     assert claim_identity.MIN_SCORE == 2
-
-
-@pytest.mark.parametrize("n", [2, 16, 24])
-def test_named_pairs_score_zero(scored, n):
-    _, results = scored
-    assert n in results
-    assert results[n][1] == 0
-
-
-def test_pair_19_scores_two(scored):
-    _, results = scored
-    assert 19 in results
-    assert results[19][1] == 2
