@@ -22,6 +22,11 @@ When main(["correct", "Alder", "value", " 1,500 ", "--source-wrong", "--note", "
 Then it returns 0 and corrections.jsonl gains a "withdrawn" record for X and a "corrected" record whose value is "1,500"
   and whose target equals X's (the stated value is what the source says, not what the correction made of it)
 
+Given also a run r2 for "b.eml" like r1 but with pass_no 2, in runs.jsonl and extraction_run, an observation row "ob2"
+  (run_id "r2", quote "Alder contract is 10,000", the other columns as ob's), and an empty corrections.jsonl
+When main(["correct", "Alder", "value", "1000", "--source-wrong", "--note", "per invoice", "--workspace", w]) is called
+Then it returns 0 and records one correction, whose target's quote is ob's (two quotes of one message are one statement)
+
 Given instead corrections.jsonl holding, in place of X, the same record with target quote "Alder: 10,000", target
   entity_name "ALDER" and the correction_id of that target
 When main(["correct", "--id", "ob", "1500", "--source-wrong", "--note", "amended", "--workspace", w]) is called

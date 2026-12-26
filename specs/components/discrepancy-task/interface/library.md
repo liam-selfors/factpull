@@ -201,10 +201,10 @@ statements. The statements of `NAME ATTRIBUTE` are the current
 `attribute` observations whose `normalize(entity_name)` and
 `normalize(attribute)` equal those of NAME and ATTRIBUTE. A statement is
 a group of current attribute observations with equal `source_id`,
-`message_id`, `quote`, stated value (written `canonical(normalize(<it>))`),
+`message_id`, stated value (written `canonical(normalize(<it>))`),
 `normalize(entity_name)` and `normalize(attribute)`, whatever their
-claim IDs and entity types, so every pass's reading of one sentence is
-one statement; only when one run holds two observations of a group with
+quotes, claim IDs and entity types, so every pass's reading of one
+message is one statement, as a correction covers them all; only when one run holds two observations of a group with
 different `normalize(entity_type)`s (two things of different types in
 one sentence) is the group split by entity type. A statement is shown by
 its first observation's id and that observation's stated value. With a
@@ -263,7 +263,7 @@ person's own spelling. When that id is
 already in force, nothing is appended and stdout is `Already recorded:
 <id>.\n`. When the same actor has another correction in force with an
 equal target (for statements, targets that `correction-ledger` takes as
-about one statement by themselves, whatever their quotes), a `withdrawn` record for it (same fields, `action`
+about one statement by themselves), a `withdrawn` record for it (same fields, `action`
 `withdrawn`, `at` now) is appended first, in the same `append`. stdout is
 `Recorded <verb> <id>: <what> now reads <value or "not a fact">. The
 next build applies it.\n`, where `<what>` is `<source_id> "<quote>"` for
