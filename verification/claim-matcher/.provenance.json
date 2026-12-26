@@ -1,10 +1,10 @@
 {
-  "spec_bundle_hash": "sha256:39e6a41be9779df0aa2582631324e3b9cab5a941b6063eceef5847262f7ffb35",
+  "spec_bundle_hash": "sha256:1e8af7ba93c0d79138c0ccbac4909b987b2b32a312ca898e3febf4bb6b3534cb",
   "spec_bundle_parts": {
-    "spec": "sha256:0967a5d29c9c3232cee1efead8c59fcd949ffd2b0fa2dbb026e4c1bd07e21cd7",
-    "dependency_code": "sha256:31985a398e649a36b91692173488ca2a4349dff57f3a7b9469982ed140640e62"
+    "spec": "sha256:3aa7cb0d28b13b49baca53bd31c80b2cc63e15cce2a3dcedd1099eca8b7f64ea",
+    "dependency_code": "sha256:4cee5a755aec6507804b16e8223593e55b6c7cd1bae1aae3559f8b589568492e"
   },
-  "model_pin": "claude-cli:claude-opus-5-5",
+  "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
   "retry_feedback": null,
   "generation": {
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 3,
+  "attempts": 1,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-24T04:59:54Z",
-  "verification_run_id": "claim-matcher-attempt-3",
+  "generated_at": "2026-12-26T00:31:13Z",
+  "verification_run_id": "claim-matcher-attempt-1",
   "verification_report": {
     "component_id": "comp-claim-matcher",
     "criteria": [
@@ -70,6 +70,12 @@
         "covers": "R-CMATCH-005",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-CMATCH-006",
+        "covers": "R-CMATCH-006",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -77,26 +83,33 @@
       "R-CMATCH-002": "pass",
       "R-CMATCH-003": "pass",
       "R-CMATCH-004": "pass",
-      "R-CMATCH-005": "pass"
+      "R-CMATCH-005": "pass",
+      "R-CMATCH-006": "pass"
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.8901098901098901,
+    "mutation_score": 0.8584070796460177,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 91,
-    "mutation_killed": 81,
+    "mutation_mutants": 113,
+    "mutation_killed": 97,
     "mutation_survivors": [
-      "claim_matcher.py:18: False -> True",
-      "claim_matcher.py:50: False -> True",
-      "claim_matcher.py:85: False -> True",
-      "claim_matcher.py:133: f and os.path.realpath(f) == real -> f or os.path.realpath(f) == real",
-      "claim_matcher.py:175: la['end'] - la['start'] -> la['end'] + la['start']",
-      "claim_matcher.py:175: lb['end'] - lb['start'] -> lb['end'] + lb['start']",
-      "claim_matcher.py:25: False -> True",
-      "claim_matcher.py:57: False -> True",
-      "claim_matcher.py:92: False -> True",
-      "claim_matcher.py:211: i + 1 -> i - 1"
+      "claim_matcher.py:27: False -> True",
+      "claim_matcher.py:56: False -> True",
+      "claim_matcher.py:89: False -> True",
+      "claim_matcher.py:130: mod is not None and os.path.realpath(getattr(mod, '__file__', None) or '') == path -> mod is not None or os.path.realpath(getattr(mod, '__file__', None) or '') == path",
+      "claim_matcher.py:170: t in persons -> t not in persons",
+      "claim_matcher.py:156: la['end'] - la['start'] -> la['end'] + la['start']",
+      "claim_matcher.py:156: lb['end'] - lb['start'] -> lb['end'] + lb['start']",
+      "claim_matcher.py:289: normalize(f.get('entity_type')) == 'person' -> normalize(f.get('entity_type')) != 'person'",
+      "claim_matcher.py:291: f['kind'] == 'relationship' and normalize(f.get('target_type')) == 'person' -> f['kind'] == 'relationship' or normalize(f.get('target_type')) == 'person'",
+      "claim_matcher.py:291: f['kind'] == 'relationship' -> f['kind'] != 'relationship'",
+      "claim_matcher.py:291: normalize(f.get('target_type')) == 'person' -> normalize(f.get('target_type')) != 'person'",
+      "claim_matcher.py:34: False -> True",
+      "claim_matcher.py:63: False -> True",
+      "claim_matcher.py:96: False -> True",
+      "claim_matcher.py:222: x + 1 -> x - 1",
+      "claim_matcher.py:313: c / len(vals) -> c * len(vals)"
     ],
     "assets": [
       {
@@ -193,7 +206,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 132
+        "line": 130
       }
     ],
     "digests": [
@@ -260,11 +273,12 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/claim-matcher/claim_matcher.py": "sha256:45a3012e358c357c14a3eb57bfd942110f46a955fe89b55f35d67770c7c0ed36",
-    "verification/claim-matcher/generated-test/test_ac_cmatch_001.py": "sha256:12f3181e04560a8d92c608b59356b0431faee886a7292014c2e65e232ac79b02",
-    "verification/claim-matcher/generated-test/test_ac_cmatch_002.py": "sha256:8529a7028a670419b0e41cf94064e2861ccfd4d62965fae356bc38de9333f5f5",
-    "verification/claim-matcher/generated-test/test_ac_cmatch_003.py": "sha256:9854f0c68f6a44008a79345b34a22b96f95e0aea4d10c2f326ec47e7b1b20335",
-    "verification/claim-matcher/generated-test/test_ac_cmatch_004.py": "sha256:89ca1e7b80090c36a0aecddd093e681e9a87a8781ffbb000d8e5b64314644370",
-    "verification/claim-matcher/generated-test/test_ac_cmatch_005.py": "sha256:034efea6a9285e9f3fe1d524a52cd3bb59180b424e9bf0f8647deac3a9e75673"
+    "gen/claim-matcher/claim_matcher.py": "sha256:88e0396ad6422fff114820f7cad03ae2121a4ba5e83752119104dc7940712a00",
+    "verification/claim-matcher/generated-test/test_ac_cmatch_001.py": "sha256:83475c12b5d78556d3b10a476c257299fcb4a4bb9d22c0c72b9234d960c1de47",
+    "verification/claim-matcher/generated-test/test_ac_cmatch_002.py": "sha256:5cf6f176452054babdce3bf88cdc723c898410b01680efdf518f65900ffaffb1",
+    "verification/claim-matcher/generated-test/test_ac_cmatch_003.py": "sha256:0e504931e04d77a4d0f17ec5eea7836513371765780c47523dbd858f90d0ebe1",
+    "verification/claim-matcher/generated-test/test_ac_cmatch_004.py": "sha256:920187cf7ce86978ee8ba8bd3f6dcc8044e1e483742fd1a88219e854712cc7be",
+    "verification/claim-matcher/generated-test/test_ac_cmatch_005.py": "sha256:b9e536525b52b40cc7c6c1d1747820f5a54fc2db885bf3ba2839eb8367956b08",
+    "verification/claim-matcher/generated-test/test_ac_cmatch_006.py": "sha256:ecbb85eb57d7f47e8b781792d7c84194d93f26382ccf2542111c4edc7c29d449"
   }
 }
