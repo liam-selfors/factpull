@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:4ddb60baa93e46eff08e193c9e09efb43942c19650a050ebb51fa290e5df79e9
+# hotdocs-criterion: sha256:0c65bca53e73c545c071b4fb7a87234618ae4bd48c14c57ba55a5db94d6b17e8
 import json
 import os
 from pathlib import Path
@@ -11,30 +11,33 @@ def _write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def test_ac_fpcli_001_routes_verbs_and_lists_table(tmp_path):
-    root = tmp_path / "tool"
+def test_ac_fpcli_001_routing_and_verbs(tmp_path):
+    root = tmp_path / "toolroot"
     root.mkdir()
-    root_str = str(root)
-    log_path = tmp_path / "calls.log"
+    log_path = tmp_path / "build_calls.log"
 
     build_src = (
         "import json\n"
+        "import os\n"
+        "\n"
+        "LOG_PATH = " + repr(str(log_path)) + "\n"
         "\n"
         "def main(argv, repo_root=None):\n"
-        "    with open(" + repr(str(log_path)) + ", 'a', encoding='utf-8') as fh:\n"
-        "        fh.write(json.dumps([list(argv), str(repo_root)]) + '\\n')\n"
+        "    with open(LOG_PATH, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(json.dumps([list(argv), os.fspath(repo_root)]) + '\\n')\n"
         "    return 7\n"
     )
-    _write(root / "gen" / "build-task" / "build_task.py", build_src)
-
     scan_src = (
         "def main(argv, repo_root=None):\n"
         "    return None\n"
     )
+    _write(root / "gen" / "build-task" / "build_task.py", build_src)
     _write(root / "gen" / "scan-task" / "scan_task.py", scan_src)
 
-    build_result = factpull_cli.main(["build", "--workspace", "w"], tool_root=root_str)
-    scan_result = factpull_cli.main(["scan"], tool_root=root_str)
+    tool_root = str(root)
+
+    build_result = factpull_cli.main(["build", "--workspace", "w"], tool_root=tool_root)
+    scan_result = factpull_cli.main(["scan"], tool_root=tool_root)
 
     assert build_result == 7
     assert isinstance(build_result, int)
@@ -45,9 +48,8 @@ def test_ac_fpcli_001_routes_verbs_and_lists_table(tmp_path):
     assert len(lines) == 1
     recorded_argv, recorded_root = json.loads(lines[0])
     assert recorded_argv == ["build", "--workspace", "w"]
-    assert os.path.normpath(os.path.abspath(recorded_root)) == os.path.normpath(
-        os.path.abspath(root_str)
-    )
+    assert os.path.realpath(recorded_root) == os.path.realpath(tool_root)
+    assert str(recorded_root) == tool_root
 
     rows = factpull_cli.verbs()
     assert len(rows) == 11
@@ -55,7 +57,8 @@ def test_ac_fpcli_001_routes_verbs_and_lists_table(tmp_path):
         assert isinstance(row, tuple)
         assert len(row) == 3
 
-    assert [row[0] for row in rows] == [
+    verb_names = [row[0] for row in rows]
+    assert verb_names == [
         "init",
         "scan",
         "build",

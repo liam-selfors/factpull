@@ -1,6 +1,6 @@
-# hotdocs-criterion: sha256:7df480026743d9a49d12c25b3c8a02bdc86ee0b977b31d2640edb15e3c22903c
-"""AC-FPCLI-003: version() reads pyproject.toml, else the installed
-distribution, else 0+unknown (R-FPCLI-003)."""
+# hotdocs-criterion: sha256:290fb66664e4318c2affd13f4441d2a1de9171861d7d676af4c340f28b7e887e
+"""AC-FPCLI-003: version() reads pyproject.toml of a source checkout, else the
+installed distribution, else returns 0+unknown."""
 
 import importlib.metadata
 import importlib.util
@@ -8,10 +8,12 @@ import shutil
 import sys
 from pathlib import Path
 
+import pytest
+
 import factpull_cli
 
 
-COPY_MODULE_NAME = "factpull_cli_ac_fpcli_003_copy"
+MODULE_NAME = "factpull_cli_copy_ac_fpcli_003"
 
 
 def load_module(path, module_name):
@@ -22,87 +24,107 @@ def load_module(path, module_name):
     return module
 
 
+@pytest.fixture
+def copy_env(tmp_path):
+    root = tmp_path / "root"
+    target_dir = root / "gen" / "factpull-cli"
+    target_dir.mkdir(parents=True)
+    target = target_dir / "factpull_cli.py"
+    shutil.copyfile(Path(factpull_cli.__file__).resolve(), target)
+    previous = sys.modules.get(MODULE_NAME)
+    module = load_module(str(target), MODULE_NAME)
+    try:
+        yield root, module
+    finally:
+        if previous is None:
+            sys.modules.pop(MODULE_NAME, None)
+        else:
+            sys.modules[MODULE_NAME] = previous
+
+
 def write_pyproject(root, name, version):
     text = (
         "[project]\n"
-        + "name = " + repr(name) + "\n"
-        + "version = " + repr(version) + "\n"
+        + "name = " + '"' + name + '"' + "\n"
+        + "version = " + '"' + version + '"' + "\n"
     )
     (root / "pyproject.toml").write_text(text, encoding="utf-8")
 
 
-def patch_metadata_version(monkeypatch, module, original, fake):
-    """Patch importlib.metadata.version, plus any direct reference to the
-    original function the copy may hold, so the fake is reached however the
-    copy calls it."""
+def patch_metadata_version(monkeypatch, module, fake):
+    original = importlib.metadata.version
     monkeypatch.setattr(importlib.metadata, "version", fake)
-    for attr_name, attr_value in list(vars(module).items()):
-        if attr_value is original:
+    # Also cover a module that bound the function by name at import time.
+    for attr_name, value in list(vars(module).items()):
+        if value is original:
             monkeypatch.setattr(module, attr_name, fake)
 
 
-def fake_returning(value):
-    def fake_version(distribution_name):
-        if distribution_name == "factpull":
-            return value
-        raise importlib.metadata.PackageNotFoundError(distribution_name)
-
-    return fake_version
+def call_version(module):
+    clear = getattr(module.version, "cache_clear", None)
+    if callable(clear):
+        clear()
+    return module.version()
 
 
-def fake_not_found(distribution_name):
-    raise importlib.metadata.PackageNotFoundError(distribution_name)
+def fake_returning_456(name):
+    if name == "factpull":
+        return "4.5.6"
+    raise importlib.metadata.PackageNotFoundError(name)
 
 
-def test_version_resolution_order(tmp_path, monkeypatch):
-    original_version = importlib.metadata.version
+def fake_not_found(name):
+    raise importlib.metadata.PackageNotFoundError(name)
 
-    root = tmp_path / "root"
-    copy_dir = root / "gen" / "factpull-cli"
-    copy_dir.mkdir(parents=True)
-    copy_path = copy_dir / "factpull_cli.py"
-    shutil.copyfile(Path(factpull_cli.__file__).resolve(), copy_path)
+
+def test_version_from_source_checkout_pyproject(copy_env, monkeypatch):
+    root, module = copy_env
+    write_pyproject(root, "factpull", "9.8.7a1")
+    patch_metadata_version(monkeypatch, module, fake_returning_456)
+    assert call_version(module) == "9.8.7a1"
+
+
+def test_version_falls_back_to_installed_when_name_differs(copy_env, monkeypatch):
+    root, module = copy_env
+    write_pyproject(root, "other", "1.2.3")
+    patch_metadata_version(monkeypatch, module, fake_returning_456)
+    assert call_version(module) == "4.5.6"
+
+
+def test_version_unknown_without_pyproject_or_distribution(copy_env, monkeypatch):
+    root, module = copy_env
+    pyproject = root / "pyproject.toml"
+    if pyproject.exists():
+        pyproject.unlink()
+    patch_metadata_version(monkeypatch, module, fake_not_found)
+    assert call_version(module) == "0+unknown"
+
+
+def test_version_invalid_pyproject_counts_as_absent(copy_env, monkeypatch):
+    root, module = copy_env
+    (root / "pyproject.toml").write_text("not [valid toml", encoding="utf-8")
+    patch_metadata_version(monkeypatch, module, fake_returning_456)
+    assert call_version(module) == "4.5.6"
+
+
+def test_same_copy_through_all_scenarios(copy_env, monkeypatch):
+    root, module = copy_env
+    pyproject = root / "pyproject.toml"
 
     write_pyproject(root, "factpull", "9.8.7a1")
+    assert call_version(module) == "9.8.7a1"
 
-    previous = sys.modules.get(COPY_MODULE_NAME)
-    try:
-        copy = load_module(str(copy_path), COPY_MODULE_NAME)
+    write_pyproject(root, "other", "1.2.3")
+    with monkeypatch.context() as m:
+        patch_metadata_version(m, module, fake_returning_456)
+        assert call_version(module) == "4.5.6"
 
-        # Scenario 1: pyproject.toml naming factpull wins, even over an
-        # installed distribution.
-        with monkeypatch.context() as m:
-            patch_metadata_version(
-                m, copy, original_version, fake_returning("4.5.6")
-            )
-            assert copy.version() == "9.8.7a1"
+    pyproject.unlink()
+    with monkeypatch.context() as m:
+        patch_metadata_version(m, module, fake_not_found)
+        assert call_version(module) == "0+unknown"
 
-        # Scenario 2: pyproject.toml names another project -> installed
-        # distribution.
-        write_pyproject(root, "other", "1.2.3")
-        with monkeypatch.context() as m:
-            patch_metadata_version(
-                m, copy, original_version, fake_returning("4.5.6")
-            )
-            assert copy.version() == "4.5.6"
-
-        # Scenario 3: no pyproject.toml and no installed distribution.
-        (root / "pyproject.toml").unlink()
-        with monkeypatch.context() as m:
-            patch_metadata_version(m, copy, original_version, fake_not_found)
-            assert copy.version() == "0+unknown"
-
-        # Scenario 4: an unparseable pyproject.toml counts as absent.
-        (root / "pyproject.toml").write_text(
-            "not [valid toml", encoding="utf-8"
-        )
-        with monkeypatch.context() as m:
-            patch_metadata_version(
-                m, copy, original_version, fake_returning("4.5.6")
-            )
-            assert copy.version() == "4.5.6"
-    finally:
-        if previous is None:
-            sys.modules.pop(COPY_MODULE_NAME, None)
-        else:
-            sys.modules[COPY_MODULE_NAME] = previous
+    pyproject.write_text("not [valid toml", encoding="utf-8")
+    with monkeypatch.context() as m:
+        patch_metadata_version(m, module, fake_returning_456)
+        assert call_version(module) == "4.5.6"

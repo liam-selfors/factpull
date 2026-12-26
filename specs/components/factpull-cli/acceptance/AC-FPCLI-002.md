@@ -10,7 +10,9 @@ Then it prints "factpull " followed by version() and returns 0
 
 When main([]) is called
 Then stdout's first line is "usage: factpull <verb> [args]", a later line is
-  "  build    Read sources, build the model, deploy and load it", and it returns 0
+  "  build          Read sources, build the model, deploy and load it" (build, then 10 spaces: the longest
+  verb, discrepancies, has 13 letters), another is
+  "  discrepancies  List open discrepancies with their evidence", and it returns 0
 
 When main(["frobnicate"], tool_root=root) is called
 Then stderr contains "factpull: unknown verb frobnicate" and "usage: factpull <verb> [args]",

@@ -53,7 +53,10 @@ It does not depend on `main`'s `tool_root`.
 
 - `--version` or `-V`: print `factpull <version()>`, return 0.
 - no arguments, `help`, `--help` or `-h`: print `usage: factpull <verb> [args]`
-  then one line per verb, `  <verb padded to 8> <description>`, return 0.
+  then one line per verb, `  <verb><spaces><description>`, with the verb
+  left-justified to the length of the longest verb in the table plus two
+  (so every description starts in one column, at least two spaces after its
+  verb, whatever verbs are added), return 0.
 - any other first argument: print `factpull: unknown verb <x>` and then
   the usage line to stderr, return 3.
 - a module that cannot be loaded: print
