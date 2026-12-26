@@ -1,11 +1,14 @@
-# hotdocs-criterion: sha256:3d75bb30ff327395a33ea3eb602c855e6f2257509559f68b516b7abbe86403ba
-import hashlib
+# hotdocs-criterion: sha256:77018df4735cdc701926e4b500b311aa097d637cb2b3eb634ea81c7eda1d6a00
 import importlib.util
 import inspect
 import sys
 from pathlib import Path
 
 import table_ingest
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def load_module(path, module_name):
@@ -16,62 +19,61 @@ def load_module(path, module_name):
     return module
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
 def _gen_dir():
     return next(p for p in Path(table_ingest.__file__).resolve().parents if p.name == "gen")
 
 
-def _load_dependency(slug):
-    module_name = slug.replace("-", "_")
-    base = _gen_dir() / slug
-    flat = base / (module_name + ".py")
-    path = flat if flat.is_file() else base / module_name / "__init__.py"
-    existing = sys.modules.get(module_name)
+def _fp_records():
+    base = _gen_dir() / "fp-records"
+    path = base / "fp_records.py"
+    if not path.is_file():
+        path = base / "fp_records" / "__init__.py"
+    existing = sys.modules.get("fp_records")
     if existing is not None and getattr(existing, "__file__", None):
-        if Path(existing.__file__).resolve() == path.resolve():
-            return existing
-    return load_module(str(path), module_name)
+        try:
+            if Path(existing.__file__).resolve() == path.resolve():
+                return existing
+        except OSError:
+            pass
+    return load_module(str(path), "fp_records")
 
 
 def _entity_types_for(tables, fp_records):
     result = []
     for profile in field(tables, "profiles"):
         name = field(profile, "name")
-        pk = list(field(profile, "primary_key"))
+        primary_key = list(field(profile, "primary_key"))
         fields = []
-        if not pk:
-            fields.append(fp_records.Field(name=name + "_key", type="bigint", nullable=False))
-        for col in field(profile, "columns"):
-            fields.append(fp_records.Field(name=field(col, "name"), type="string"))
+        if not primary_key:
+            fields.append(fp_records.Field(name=name + "_key", type="bigint"))
+        for column in field(profile, "columns"):
+            fields.append(fp_records.Field(name=field(column, "name"), type="string"))
         result.append(
             fp_records.EntityType(
                 name=name,
-                primary_key=pk if pk else [name + "_key"],
                 fields=fields,
+                primary_key=primary_key if primary_key else [name + "_key"],
             )
         )
     return result
 
 
-def test_ac_ting_002_table_batches_surrogate_key_and_lazy_provenance(tmp_path):
-    fp_records = _load_dependency("fp-records")
-    repo_root = str(tmp_path)
+def test_ac_ting_002_surrogate_key_rows_and_lazy_provenance(tmp_path):
+    repo_root = str(_gen_dir().parent)
+    fp_records = _fp_records()
 
     sources_dir = tmp_path / "sources"
     sources_dir.mkdir()
     csv_path = sources_dir / "events.csv"
-    data = "what,who\n\nopen,Ada\nclose,\n".encode("utf-8")
-    csv_path.write_bytes(data)
+    csv_path.write_bytes("what,who\n\nopen,Ada\nclose,\n".encode("utf-8"))
 
     source = fp_records.Source(
         source_id="sources/events.csv",
         kind="table",
-        path=str(csv_path),
-        content_hash=hashlib.sha256(data).hexdigest(),
+        path=str(csv_path.resolve()),
+        content_hash="0" * 64,
         media_type="text/csv",
+        meta={},
     )
 
     tables = table_ingest.read_tables([source], repo_root=repo_root)
@@ -96,15 +98,15 @@ def test_ac_ting_002_table_batches_surrogate_key_and_lazy_provenance(tmp_path):
     assert len(rows) == 3
     got = [
         (
-            field(p, "entity"),
-            field(p, "entity_key"),
-            field(p, "field"),
-            field(p, "source_id"),
-            field(p, "location"),
-            field(p, "quote"),
-            field(p, "confidence"),
+            field(r, "entity"),
+            field(r, "entity_key"),
+            field(r, "field"),
+            field(r, "source_id"),
+            field(r, "location"),
+            field(r, "quote"),
+            field(r, "confidence"),
         )
-        for p in rows
+        for r in rows
     ]
     assert got == [
         ("events", "1", "what", "sources/events.csv", "line 3, column what", "open", 1.0),

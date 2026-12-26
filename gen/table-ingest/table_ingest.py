@@ -1,34 +1,18 @@
-"""Table ingest: read table, tree and log sources into profiled tables and
-turn them into row batches with lazily made provenance."""
+"""Table ingest: read table, tree and log sources into profiled tables, and
+turn tables and entity types into row batches with lazy provenance."""
 
+import dataclasses
 import importlib.util
 import os
 import re
 import sys
-from dataclasses import dataclass, field
-from pathlib import Path
-
-_SURROGATE = re.compile(r"[\ud800-\udfff]")
-
-
-def _get(obj, key):
-    if isinstance(obj, dict):
-        return obj[key]
-    return getattr(obj, key)
-
-
-def _set(obj, key, value):
-    if isinstance(obj, dict):
-        obj[key] = value
-    else:
-        setattr(obj, key, value)
 
 
 def _tool_root():
-    for d in Path(__file__).resolve().parents:
-        if d.name == "gen":
-            return str(d.parent)
-    return None
+    d = os.path.dirname(os.path.abspath(__file__))
+    while os.path.basename(d) != "gen" and os.path.dirname(d) != d:
+        d = os.path.dirname(d)
+    return os.path.dirname(d)
 
 
 def _load(slug, repo_root):
@@ -36,10 +20,11 @@ def _load(slug, repo_root):
     directory = os.path.join(repo_root, "gen", slug)
     if not os.path.isdir(directory):
         directory = os.path.join(_tool_root(), "gen", slug)
-    path = os.path.realpath(os.path.join(directory, mod_name + ".py"))
+    path = os.path.join(directory, mod_name + ".py")
+    real = os.path.realpath(path)
     existing = sys.modules.get(mod_name)
-    existing_file = getattr(existing, "__file__", None)
-    if existing_file and os.path.realpath(existing_file) == path:
+    existing_file = getattr(existing, "__file__", None) if existing is not None else None
+    if existing_file and os.path.realpath(existing_file) == real:
         return existing
     spec = importlib.util.spec_from_file_location(mod_name, path)
     module = importlib.util.module_from_spec(spec)
@@ -48,27 +33,36 @@ def _load(slug, repo_root):
     return module
 
 
-def _read_errors(repo_root):
-    return (
-        _load("tabular-reader", repo_root).TableReadError,
-        _load("tree-reader", repo_root).TreeReadError,
-        _load("log-reader", repo_root).LogReadError,
-    )
+def _get(obj, name):
+    if isinstance(obj, dict):
+        return obj[name]
+    return getattr(obj, name)
 
 
-def __getattr__(name):
-    if name == "READ_ERRORS":
-        return _read_errors(".")
-    raise AttributeError(name)
+def _set(obj, name, value):
+    if isinstance(obj, dict):
+        obj[name] = value
+    else:
+        setattr(obj, name, value)
 
 
-@dataclass
+READ_ERRORS = (
+    _load("tabular-reader", ".").TableReadError,
+    _load("tree-reader", ".").TreeReadError,
+    _load("log-reader", ".").LogReadError,
+)
+
+
+@dataclasses.dataclass
 class TableSet:
     profiles: list
     inclusions: list
     tables: list
     where: list
-    replaced: list = field(default_factory=list)
+    replaced: list = dataclasses.field(default_factory=list)
+
+
+_SURROGATE = re.compile("[\ud800-\udfff]")
 
 
 def _clean(value):
@@ -77,40 +71,23 @@ def _clean(value):
     return value, 0
 
 
-def _clean_table(name, columns, rows, pointers):
-    name, n = _clean(name)
-    cleaned_columns = []
-    for col in columns:
-        v, k = _clean(col)
-        n += k
-        cleaned_columns.append(v)
-    first = None
-    for r, row in enumerate(rows):
-        for c, cell in enumerate(row):
-            v, k = _clean(cell)
-            if k:
-                n += k
-                row[c] = v
-                if first is None:
-                    first = (r, c)
-    for prow in pointers:
-        for c, p in enumerate(prow):
-            v, k = _clean(p)
-            if k:
-                n += k
-                prow[c] = v
-    return name, cleaned_columns, n, first
+def _clean_list(items):
+    total = 0
+    for k, value in enumerate(items):
+        new, n = _clean(value)
+        if n:
+            items[k] = new
+            total += n
+    return total
 
 
-def _text_where(lines, columns):
-    def where(r, c, cell):
-        return f"line {lines[r]}, column {columns[c]}", cell
-    return where
-
-
-def _excel_where(lines, columns, sheet):
-    def where(r, c, cell):
-        return f"row {lines[r]}, column {columns[c]} of sheet {sheet}", cell
+def _delimited_where(columns, lines, sheet):
+    if sheet is None:
+        def where(r, c, cell):
+            return f"line {lines[r]}, column {columns[c]}", cell
+    else:
+        def where(r, c, cell):
+            return f"row {lines[r]}, column {columns[c]} of sheet {sheet}", cell
     return where
 
 
@@ -121,176 +98,235 @@ def _tree_where(pointers):
     return where
 
 
-def _log_where(rows, columns, written):
+def _log_where(columns, rows, written):
     line_index = columns.index("log_line")
 
     def where(r, c, cell):
-        col = columns[c]
-        entry = written[r]
-        quote = entry[col] if col in entry else cell
-        return f"line {rows[r][line_index]}, field {col}", quote
+        name = columns[c]
+        w = written[r]
+        return f"line {rows[r][line_index]}, field {name}", (w[name] if name in w else cell)
     return where
 
 
-def _stem(path):
-    return os.path.splitext(os.path.basename(path))[0]
-
-
-def _read_table_source(path, repo_root):
-    reader = _load("tabular-reader", repo_root)
-    out = []
-    if os.path.splitext(path)[1].lower() == ".xlsx":
-        for sheet in reader.list_sheets(path):
-            t = reader.read_table(path, sheet)
-            name, cols, n, first = _clean_table(
-                _get(t, "name"), _get(t, "columns"), _get(t, "rows"), [])
-            rows = _get(t, "rows")
-            out.append((name, cols, rows,
-                        _excel_where(_get(t, "lines"), cols, sheet), n, first))
-    else:
-        t = reader.read_table(path)
-        name, cols, n, first = _clean_table(
-            _get(t, "name"), _get(t, "columns"), _get(t, "rows"), [])
-        rows = _get(t, "rows")
-        out.append((name, cols, rows,
-                    _text_where(_get(t, "lines"), cols), n, first))
-    return out, 0
-
-
-def _flat_entries(flat, first_where=None):
-    out = []
-    for j, ft in enumerate(flat):
-        rows = _get(ft, "rows")
-        pointers = _get(ft, "pointers")
-        name, cols, n, first = _clean_table(
-            _get(ft, "name"), _get(ft, "columns"), rows, pointers)
-        if j == 0 and first_where is not None:
-            where = first_where(rows, cols)
-        else:
-            where = _tree_where(pointers)
-        out.append((name, cols, rows, where, n, first))
-    return out
-
-
-def _read_tree_source(path, repo_root):
-    tree = _load("tree-reader", repo_root).read_tree(path)
-    flat = _load("tree-flattener", repo_root).flatten(tree, _stem(path))
-    return _flat_entries(flat), 0
-
-
-def _read_log_source(path, repo_root):
-    log = _load("log-reader", repo_root).read_log(path)
-    written = _get(log, "written")
-    n = 0
-    for entry in written:
-        for key, value in entry.items():
-            v, k = _clean(value)
+def _prepare(name, columns, rows, pointers, make_where, state):
+    name, n = _clean(name)
+    n += _clean_list(columns)
+    for prow in pointers:
+        n += _clean_list(prow)
+    where = make_where()
+    for r, row in enumerate(rows):
+        for c, cell in enumerate(row):
+            new, k = _clean(cell)
             if k:
+                row[c] = new
                 n += k
-                entry[key] = v
-    flat = _load("tree-flattener", repo_root).flatten(
-        _get(log, "records"), _stem(path))
-    entries = _flat_entries(
-        flat, lambda rows, cols: _log_where(rows, cols, written))
-    return entries, n
-
-
-_READERS = {
-    "table": _read_table_source,
-    "tree": _read_tree_source,
-    "log": _read_log_source,
-}
+                if state["first"] is None:
+                    state["first"] = where(r, c, new)[0]
+    state["count"] += n
+    return name, where
 
 
 def read_tables(sources, *, repo_root="."):
     result = TableSet(profiles=[], inclusions=[], tables=[], where=[], replaced=[])
     if not sources:
         return result
-    read = []  # (source_id, name, columns, rows, where)
+    tabular = _load("tabular-reader", repo_root)
+    tree_reader = _load("tree-reader", repo_root)
+    log_reader = _load("log-reader", repo_root)
+    flattener = _load("tree-flattener", repo_root)
+    profiler = _load("table-profiler", repo_root)
+
+    raw = []
     for source in sorted(sources, key=lambda s: _get(s, "source_id")):
         source_id = _get(source, "source_id")
-        entries, n = _READERS[_get(source, "kind")](_get(source, "path"), repo_root)
-        location = None
-        for name, cols, rows, where, k, first in entries:
-            n += k
-            if location is None and first is not None:
-                r, c = first
-                location = where(r, c, rows[r][c])[0]
-            read.append((source_id, name, cols, rows, where))
-        if n:
-            result.replaced.append(
-                [source_id, n, location if location is not None else "column names"])
+        kind = _get(source, "kind")
+        path = _get(source, "path")
+        stem = os.path.splitext(os.path.basename(path))[0]
+        state = {"count": 0, "first": None}
+        if kind == "table":
+            if os.path.splitext(path)[1].lower() == ".xlsx":
+                read = [(tabular.read_table(path, sheet, repo_root=repo_root), sheet)
+                        for sheet in tabular.list_sheets(path)]
+            else:
+                read = [(tabular.read_table(path, repo_root=repo_root), None)]
+            for table, sheet in read:
+                columns = _get(table, "columns")
+                rows = _get(table, "rows")
+                lines = _get(table, "lines")
+                name, where = _prepare(
+                    _get(table, "name"), columns, rows, [],
+                    lambda columns=columns, lines=lines, sheet=sheet: _delimited_where(columns, lines, sheet),
+                    state)
+                raw.append((source_id, name, columns, rows, where))
+        elif kind == "tree":
+            flats = flattener.flatten(tree_reader.read_tree(path, repo_root=repo_root), stem)
+            for flat in flats:
+                columns = _get(flat, "columns")
+                rows = _get(flat, "rows")
+                pointers = _get(flat, "pointers")
+                name, where = _prepare(
+                    _get(flat, "name"), columns, rows, pointers,
+                    lambda pointers=pointers: _tree_where(pointers), state)
+                raw.append((source_id, name, columns, rows, where))
+        else:
+            log = log_reader.read_log(path, repo_root=repo_root)
+            written = _get(log, "written")
+            for w in written:
+                for key in list(w):
+                    new, n = _clean(w[key])
+                    if n:
+                        w[key] = new
+                        state["count"] += n
+            flats = flattener.flatten(_get(log, "records"), stem)
+            for k, flat in enumerate(flats):
+                columns = _get(flat, "columns")
+                rows = _get(flat, "rows")
+                pointers = _get(flat, "pointers")
+                if k == 0:
+                    make = lambda columns=columns, rows=rows: _log_where(columns, rows, written)
+                else:
+                    make = lambda pointers=pointers: _tree_where(pointers)
+                name, where = _prepare(_get(flat, "name"), columns, rows, pointers, make, state)
+                raw.append((source_id, name, columns, rows, where))
+        if state["count"]:
+            location = state["first"] if state["first"] is not None else "column names"
+            result.replaced.append([source_id, state["count"], location])
 
-    profiler = _load("table-profiler", repo_root)
-    seen = set()
+    used = set()
     rows_by_table = {}
-    for source_id, name, cols, rows, where in read:
-        profile = profiler.profile_table(name, source_id, cols, rows)
+    for source_id, name, columns, rows, where in raw:
+        profile = profiler.profile_table(name, source_id, columns, rows)
         own = _get(profile, "name")
-        unique = own
+        new = own
         k = 2
-        while unique in seen:
-            unique = profiler.shorten_name(f"{own}_{k}")
+        while new in used:
+            new = profiler.shorten_name(f"{own}_{k}")
             k += 1
-        if unique != own:
-            _set(profile, "name", unique)
-        seen.add(unique)
-        rows_by_table[unique] = rows
+        _set(profile, "name", new)
+        used.add(new)
+        rows_by_table[new] = rows
         result.profiles.append(profile)
-        result.tables.append(
-            {"source_id": source_id, "entity": unique, "columns": cols, "rows": rows})
+        result.tables.append({"source_id": source_id, "entity": new, "columns": columns, "rows": rows})
         result.where.append(where)
     result.inclusions = profiler.find_relationships(result.profiles, rows_by_table)
     return result
 
 
-def _provenance(provenance_cls, entity, source_id, field_names, offset,
-                key_indices, table_rows, batch_rows, where):
-    for r, row in enumerate(table_rows):
-        batch_row = batch_rows[r]
-        key = "|".join(batch_row[i] for i in key_indices)
-        for c, cell in enumerate(row):
-            if cell is None:
-                continue
-            location, quote = where(r, c, cell)
-            yield provenance_cls(
-                entity=entity,
-                entity_key=key,
-                field=field_names[c + offset],
-                source_id=source_id,
-                location=location,
-                quote=quote,
-                confidence=1.0,
-            )
+def _provenance(row_cls, entity, columns, key_idx, keyrows, offset, source_id, where, marks):
+    for r, keyrow in enumerate(keyrows):
+        key = "|".join(keyrow[k] for k in key_idx)
+        for c in range(offset, len(keyrow)):
+            cell = keyrow[c]
+            if cell is not None:
+                location, quote = where(r, c - offset, cell)
+                yield row_cls(entity=entity, entity_key=key, field=columns[c], source_id=source_id,
+                              location=location + marks.get((r, c), ""), quote=quote, confidence=1.0)
 
 
-def table_batches(entity_types, tables, *, repo_root="."):
+def table_batches(entity_types, tables, *, corrections=(), outcomes=None, repo_root="."):
     loader = _load("record-loader", repo_root)
-    batches = []
+    specs = []
     for i, entity_type in enumerate(entity_types):
-        table = tables.tables[i]
-        profile = tables.profiles[i]
-        where = tables.where[i]
         fields = _get(entity_type, "fields")
         columns = [_get(f, "name") for f in fields]
-        types = [_get(f, "type") for f in fields]
-        entity = _get(entity_type, "name")
-        table_rows = table["rows"]
-        if _get(profile, "primary_key"):
-            rows = table_rows
+        index = {n: k for k, n in enumerate(columns)}
+        table = tables.tables[i]
+        keyed = bool(_get(tables.profiles[i], "primary_key"))
+        specs.append({
+            "name": _get(entity_type, "name"),
+            "columns": columns,
+            "types": [_get(f, "type") for f in fields],
+            "index": index,
+            "key_idx": [index[f] for f in _get(entity_type, "primary_key")],
+            "keyed": keyed,
+            "source_id": table["source_id"],
+            "source_rows": table["rows"],
+            "rows": table["rows"],
+            "where": tables.where[i],
+            "marks": {},
+        })
+
+    results = [None] * len(corrections)
+    groups = {}
+    by_name = {}
+    for i, spec in enumerate(specs):
+        by_name.setdefault(spec["name"], i)
+    key_maps = {}
+    for n, correction in enumerate(corrections):
+        target = correction["target"]
+        i = by_name.get(target["table"])
+        spec = specs[i] if i is not None else None
+        if spec is None or not spec["keyed"] or target["column"] not in spec["index"]:
+            results[n] = ("not_applied", "statement_gone")
+            continue
+        if i not in key_maps:
+            km = {}
+            for r, row in enumerate(spec["source_rows"]):
+                km.setdefault("|".join(row[k] for k in spec["key_idx"]), r)
+            key_maps[i] = km
+        r = key_maps[i].get(target["row_key"])
+        if r is None:
+            results[n] = ("not_applied", "statement_gone")
+            continue
+        groups.setdefault((i, r, spec["index"][target["column"]]), []).append(n)
+
+    if groups:
+        normalize = _load("fact-ledger", repo_root).normalize
+        canonical = _load("discrepancy-detector", repo_root).canonical
+
+        def canon(value):
+            return canonical(normalize(str(value)))
+
+        for (i, r, c), members in groups.items():
+            values = []
+            for n in members:
+                value = corrections[n]["value"]
+                if value not in values:
+                    values.append(value)
+            if len(values) > 1:
+                for n in members:
+                    results[n] = ("disputed", None)
+                continue
+            spec = specs[i]
+            current = canon(spec["source_rows"][r][c])
+            for n in members:
+                correction = corrections[n]
+                if current == canon(correction["target"]["stated_value"]):
+                    if spec["rows"] is spec["source_rows"]:
+                        spec["rows"] = list(spec["source_rows"])
+                    if spec["rows"][r] is spec["source_rows"][r]:
+                        spec["rows"][r] = list(spec["source_rows"][r])
+                    spec["rows"][r][c] = correction["value"]
+                    spec["marks"][(r, c)] = spec["marks"].get((r, c), "") + (
+                        f"; corrected {correction['correction_id']} by {correction['actor']}"
+                        f" at {correction['at']}")
+                    results[n] = ("applied", None)
+                elif current == canon(correction["value"]):
+                    results[n] = ("not_applied", "source_now_agrees")
+                else:
+                    results[n] = ("not_applied", f"source_now_states {current}")
+
+    if outcomes is not None:
+        for n, correction in enumerate(corrections):
+            status, reason = results[n]
+            outcomes.append({"correction_id": correction["correction_id"], "status": status, "reason": reason})
+
+    batches = []
+    for spec in specs:
+        if spec["keyed"]:
+            rows = spec["rows"]
+            keyrows = spec["source_rows"]
             offset = 0
         else:
-            rows = [[str(r + 1)] + row for r, row in enumerate(table_rows)]
+            rows = [[str(r + 1)] + row for r, row in enumerate(spec["source_rows"])]
+            keyrows = rows
             offset = 1
-        key_indices = [columns.index(k) for k in _get(entity_type, "primary_key")]
-        provenance = _provenance(
-            loader.ProvenanceRow, entity, table["source_id"], columns, offset,
-            key_indices, table_rows, rows, where)
         batches.append(loader.RowBatch(
-            entity=entity,
-            columns=columns,
-            types=types,
+            entity=spec["name"],
+            columns=spec["columns"],
+            types=spec["types"],
             rows=rows,
-            provenance=provenance,
+            provenance=_provenance(loader.ProvenanceRow, spec["name"], spec["columns"], spec["key_idx"],
+                                   keyrows, offset, spec["source_id"], spec["where"], spec["marks"]),
         ))
     return batches
