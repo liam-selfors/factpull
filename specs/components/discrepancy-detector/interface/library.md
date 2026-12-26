@@ -374,7 +374,8 @@ detected discrepancy:
   event; status `open`. Otherwise the status is that action. A saved
   fingerprint also matches when `canonical` of each of its `|` parts
   (a last part starting `after ` kept as is, last), the others' distinct
-  results sorted, joined by `|` gives the current one.
+  results sorted, joined by `|` gives the current one (so `1,000|1000|5000`
+  matches `1000|5000`; a value holding `|` still matches when unchanged).
 - otherwise: status `open`, no new event.
 
 An attribute claim's `value_conflict` is *reopened by a newer

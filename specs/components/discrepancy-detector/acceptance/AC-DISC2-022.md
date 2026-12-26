@@ -28,6 +28,18 @@ When the same is done with that fingerprint "10,000|1,000"
 Then V has status "resolved" and new_events holds no event for V's id
 When the same is done with that fingerprint "1,000|12,000"
 Then new_events holds one "reopened" event for V's id
+When the same is done with oa's value "1000", ob's value "5000" and that fingerprint "1,000|1000|5000", plus an
+  observation of oa's run (message_id "m1") with value "1,000"
+Then V has status "resolved" and new_events holds no event for V's id
+
+Given instead ob's value is "1000" and the two events have fingerprint "1,000|1000" (a conflict resolved only because
+  of the spelling)
+When detect is called with now "2026-12-20T11:00:00Z"
+Then no discrepancy has V's id, new_events holds no event for V's id, and the Alder claim's current_value is "1,000"
+
+Given instead oa's value is "a|b", ob's value is "c", and the two events have fingerprint "a|b|c"
+When detect is called with now "2026-12-20T11:00:00Z"
+Then V has status "resolved" and new_events holds no event for V's id
 
 Given those two events (fingerprint "1,000|10,000"), plus a run re for "e.eml" (hash "he", started_at
     "2026-12-20T10:30:00Z") with observation oe (message_id "m5"): attribute contract "Alder" attribute "value"
