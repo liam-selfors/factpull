@@ -10,6 +10,7 @@ detect(ledger, current: dict[str, str], *, now: str, contradictions: list = (), 
        closing_notes: dict | None = None, disputes: list = (), repo_root: str = ".") -> Detection
 VALUE_KINDS = ("value_conflict", "superseded", "low_support")
 discrepancy_id(kind: str, claim_key: str) -> str
+active_runs(runs: list[dict], current: dict[str, str]) -> set[str]
 canonical(text: str) -> str
 MONTHS: dict[str, int]
 KINDS = ("unstable", "value_conflict", "superseded", "low_support", "dropped", "contradiction", "cross_source",
@@ -17,10 +18,7 @@ KINDS = ("unstable", "value_conflict", "superseded", "low_support", "dropped", "
 ```
 
 `ledger` is a `fact-ledger` `Ledger`; `normalize` and `claim_key` are
-`fact-ledger`'s, reached through dependency loading with `repo_root`
-(from `<repo_root>/gen/fact-ledger/` when it exists, else from the tool
-root, the parent of the `gen` directory holding
-`discrepancy_detector.py`). An observation's `fact` is a dict in the `fp-records` `to_dict` form;
+`fact-ledger`'s, reached through dependency loading with `repo_root`. An observation's `fact` is a dict in the `fp-records` `to_dict` form;
 its `evidence` is `{"source_id", "location", "quote", "confidence"}`,
 of which the detector reads only `quote`, `confidence` and `location`'s
 `start` (a `location` or `start` that is absent or `null` counts as
@@ -50,7 +48,8 @@ same source with the latest `started_at` (ties: later in the ledger),
 leaving runs of `kind` `correction` out of that choice; a run of `kind`
 `correction` is active when its `content_hash` equals
 `current[run.source_id]`.
-An observation is active when its run is active. An observation's
+An observation is active when its run is active. `active_runs(runs,
+current)` is the set of `run_id`s of the active ones of `runs`. An observation's
 subject entity claim key is its `entity_key` when it has one (as
 `claim-matcher` adds), else `claim_key` of the entity fact
 `{"kind": "entity", "entity_type": <its entity_type>, "entity_name":

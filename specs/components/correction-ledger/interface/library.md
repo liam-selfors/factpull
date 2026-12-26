@@ -11,6 +11,7 @@ correction_id(target: dict, verb: str, value: str | None, actor: str) -> str
 in_force(records: list[dict]) -> list[dict]
 apply(ledger, current: dict[str, str], records: list[dict], *, repo_root: str = ".") -> Applied
 status_row(record: dict, status: str, reason: str | None) -> dict
+uncovered(ledger_dir: str, observations: list[dict], current: dict[str, str], *, repo_root: str = ".") -> list[dict]
 entity_type(*, name: str = "correction", repo_root: str = ".") -> EntityType
 batch(rows: list[dict], *, name: str = "correction", repo_root: str = ".") -> RowBatch
 FILE = "corrections.jsonl"
@@ -46,9 +47,12 @@ A record is `{"correction_id", "at", "action", "actor", "note", "verb",
 of `VERBS`, `value` the right value (a value as above; `None` for
 `not_a_fact`). `target` is one of:
 
-- a **statement** `{"kind": "statement", "source_id", "claim_id",
-  "message_id", "stated_value", "quote"}`, for a fact read from a
-  conversation or document (`message_id` may be `None`);
+- a **statement** `{"kind": "statement", "source_id", "message_id",
+  "quote", "stated_value", "entity_name", "attribute", "entity_type"}`,
+  for a fact read from a conversation or document: a property of a named
+  thing as one sentence states it (`message_id` may be `None`;
+  `entity_type` is `None` unless the person had to choose between two
+  things of different types that one reading found in that sentence);
 - a **cell** `{"kind": "cell", "source_id", "table", "row_key",
   "column", "stated_value"}`, for a table cell (`table` the per-type
   table's name, `row_key` the row's `entity_key`, `column` its field);
@@ -72,19 +76,23 @@ added ones last), `statuses` (one `status_row` per correction id, in
 order of first record), `notes` (claim key to the closing note of the
 correction that changed it) and `disputes` (see below), in that order. The input is not changed.
 
-An observation is *active* when its run's `content_hash` equals
-`current[<its run's source_id>]`. For each statement correction in force,
-its *matches* are the active observations whose run's `source_id`,
-`claim_id`, `message_id` and value equal the target's `source_id`,
-`claim_id`, `message_id` and `stated_value`.
+An observation is *active* when its run is in `discrepancy-detector`
+`active_runs(ledger.runs, current)`. An attribute observation *reads*
+a statement target when its run's `source_id`, its `message_id` and
+evidence `quote` equal the target's, `normalize` of its `entity_name`
+and `attribute` equal those of the target's, and, when the target's
+`entity_type` is not `None`, so does `normalize` of its `entity_type`;
+its claim ID and, otherwise, its entity type do not matter, so every
+pass's reading of the sentence is covered. For each statement correction
+in force, its *matches* are the active observations that read its target
+and whose value equals its `stated_value`.
 
 - Two or more corrections in force whose targets are equal and whose
   `verb` or `value` differ are *disputed*: none applies, each gets status
   `disputed`, and `disputes` gets one entry `{"claim_key", "source_id",
   "corrections"}`, in the form `discrepancy-detector` takes: the
-  `claim_key` of the target's first active observation with its
-  `source_id` and `claim_id` (else of its first observation in the
-  ledger), the target's `source_id`, and per correction, in order of first
+  `claim_key` of the target's first match (else of the first
+  observation in the ledger that reads it), the target's `source_id`, and per correction, in order of first
   record, `{"correction_id", "actor", "at", "note", "value"}`.
 - Otherwise, with matches, it is `applied`. For `source_wrong` and
   `misread` each match becomes a copy whose fact `value` is the
@@ -93,8 +101,9 @@ its *matches* are the active observations whose run's `source_id`,
   maps each match's `claim_key` to `source corrected: <id>`,
   `misread: <id>` or `not a fact: <id>`.
 - Without matches it is `not_applied`, with `reason`:
-  `source_now_agrees` when an active observation with that source,
-  `claim_id` and `message_id` now states the correction's `value`;
+  `source_now_agrees` when an active observation with the target's
+  source, `message_id`, name and attribute (and type, when given), as in
+  "reads" but with any quote, now states the correction's `value`;
   `source_now_states <value>` when one states another value (the first in
   ledger order); else `statement_gone`.
 
@@ -118,6 +127,27 @@ leaves them out of `statuses`. Withdrawn corrections get status
 with sort_keys=True>, "source_id", "stated_value": <the target's, or
 None>, "value", "status", "reason"}` from the correction's last
 `corrected` record.
+
+## Readings a correction does not cover
+
+A pass can read one sentence as another name or attribute, which a
+statement target does not cover. `uncovered(ledger_dir, observations,
+current)` finds them in a built model: `observations` are rows of the
+`observation` table as dicts by column name, and the current rows are
+those whose `run_id` is in `discrepancy-detector` `active_runs(<fact-ledger
+read(ledger_dir)>.runs, current)`. For each current row `c` with a
+`correction_id` that has a record in force in `read(ledger_dir)`
+(whose last `corrected` record is `r`), each current row `o` without a
+`correction_id`, of kind `attribute`, with `c`'s `claim_key`,
+`source_id`, `message_id` and `quote`, and whose value equals `c`'s
+`stated_value`, gives one dict, in order of `c` then `o` (each `o` once
+per correction id): `{"correction_id", "observation_id": <o's>,
+"source_id", "entity_type", "entity_name", "attribute", "value": <o's
+value as stated>, "message", "command"}`, with `command` `factpull
+correct --id <o's observation_id> <r's value> --<r's verb with _ as -> --note
+"<r's note>"` (no value for `not_a_fact`) and `message` `correction <id>
+doesn't cover another reading of the same sentence: <entity_type>
+"<entity_name>" <attribute> <value>. Run: <command>`.
 
 ## The correction table
 

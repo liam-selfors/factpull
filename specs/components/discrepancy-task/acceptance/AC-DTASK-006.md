@@ -18,8 +18,8 @@ Given a workspace w whose DuckDB file (created by the test, schema main) has:
 When main(["correct", "alder", "Value", "1000", "--source-wrong", "--note", "per invoice", "--workspace", w],
     now="2026-12-26T10:00:00Z") is called
 Then it returns 0, corrections.jsonl holds one record with actor default_actor(), verb "source_wrong", value "1000",
-  and target {"kind": "statement", "source_id": "b.eml", "claim_id": "c1", "message_id": "m2", "stated_value": "10,000",
-  "quote": "The Alder contract is 10,000."} (oa already says 1000)
+  and target {"kind": "statement", "source_id": "b.eml", "message_id": "m2", "quote": "The Alder contract is 10,000.",
+  "stated_value": "10,000", "entity_name": "Alder", "attribute": "value", "entity_type": None} (oa already says 1000)
 And stdout is 'Recorded source_wrong <its id>: b.eml "The Alder contract is 10,000." now reads 1000. The next build
   applies it.\n'
 When the same call is made again

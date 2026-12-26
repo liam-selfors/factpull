@@ -17,7 +17,10 @@ the tables it builds.
   that reason, and lists every correction and whether it still applies in
   the new `correction` table. `--withdraw` undoes one. Two people's
   different corrections of one statement stay open as a
-  `correction_conflict`.
+  `correction_conflict`. A correction covers every reading of the
+  sentence, and when Factpull read it another way too (another name or
+  attribute), the build and `factpull discrepancies` say so, with the
+  command that corrects that reading as well.
 - `factpull resolve` and `factpull correct` record your login name as the
   actor unless you give `--actor`.
 - Each claim has a durable name, `group_id` in the `claim` table: the

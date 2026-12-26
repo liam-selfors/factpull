@@ -227,8 +227,13 @@ stdout, one line each, in this order:
 - `Corrections: <a> applied, <n> not applied, <d> disputed`, only when
   step 5c added the correction table, counting its rows by status;
   followed, for each row that is `not_applied`, by a line `  <correction_id>
-  <source_id>: <reason>`, and for each `disputed` one by `  <correction_id>
-  <source_id>: disputed, see factpull discrepancies`
+  <source_id>: <reason>`, for each `disputed` one by `  <correction_id>
+  <source_id>: disputed, see factpull discrepancies`, and then, when
+  there is a conversation source, by `  <message>` for each dict of
+  `correction-ledger` `uncovered(<workspace>/.factpull/ledger, <the
+  ledger's "observation" batch rows as dicts by column>, <each
+  discovered source's source_id: content_hash>)`, so a correction that
+  covers only some readings of a sentence is never silent
 - `Model: <e> entities, <r> relationships -> <project_dir>`
 - `Emptied <n> table(s) to apply the new model: <name>, <name>`, from step 7r
 - `Emptied <n> table(s) whose rows may not fit the new model: <name>, <name>; they stay empty until a build succeeds`,

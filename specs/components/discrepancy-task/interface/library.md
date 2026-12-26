@@ -84,6 +84,20 @@ ordered by `kind` in the order `unstable`, `value_conflict`,
 `superseded`, `low_support`, `dropped`, `contradiction`,
 `cross_source`, then by `discrepancy_id`.
 
+After the rows, unless `--kind` names another kind, come the readings
+corrections do not cover: one item per dict of `correction-ledger`
+`uncovered(ledger_dir, <every observation row as a dict by column>,
+<current, as in "Statements">)` (without `state.json`, the
+`content_hash` of each source's latest `extraction_run` row), with
+`discrepancy_id` `<correction_id>/<observation_id>`, `kind`
+`uncovered_reading`, `status` `open`, `entity_type` and `entity_name`
+the dict's, `subject` its `attribute`, `observed_values` its `value`,
+`suggested_check` its `message`, one evidence item, its observation, and
+in JSON `claim_key` that observation's, `target_name` and
+`current_value` `None`, `source_ids` `[<its source_id>]`, `opened_at`
+`None`, `support` and `runs` 0. They are open whatever `--all` says,
+and are counted in the last line.
+
 A row's evidence is one item per `discrepancy_observation` row of its
 `discrepancy_id`, joined to its `observation` row, ordered by
 `observation_id`: `observation_id`, `source_id`, `message_id`,
@@ -173,14 +187,24 @@ source is wrong), --misread VALUE (Factpull misread it) or --not-a-fact
 `ask` is never called for `--cell`, whose verb is always `source_wrong`.
 
 **Statements.** The database is read as for `discrepancies`. An
-observation is *current* when its run is, among the `extraction_run`
-rows of its `source_id` and `pass_no`, the one with the latest
-`started_at`. The statements of `NAME ATTRIBUTE` are the current
+observation is *current* when its `run_id` is in `discrepancy-detector`
+`active_runs(<fact-ledger read(ledger_dir)>.runs, <current>)`, the rule
+the build uses, with `<current>` the JSON object in
+`<workspace>/.factpull/state.json` (the last build's source hashes); only
+without that file, when its run is, among the `extraction_run` rows of
+its `source_id` and `pass_no`, the one with the latest `started_at`. A
+source put back to an earlier version so shows that version's
+statements. The statements of `NAME ATTRIBUTE` are the current
 `attribute` observations whose `normalize(entity_name)` and
-`normalize(attribute)` equal those of NAME and ATTRIBUTE, grouped by
-(`source_id`, `claim_id`, `message_id`, value, `quote`) with a value
-written `canonical(normalize(value))`; a statement is shown by its first
-observation's id and its value as that observation states it. With a
+`normalize(attribute)` equal those of NAME and ATTRIBUTE. A statement is
+a group of current attribute observations with equal `source_id`,
+`message_id`, `quote`, value (written `canonical(normalize(value))`),
+`normalize(entity_name)` and `normalize(attribute)`, whatever their
+claim IDs and entity types, so every pass's reading of one sentence is
+one statement; only when one run holds two observations of a group with
+different `normalize(entity_type)`s (two things of different types in
+one sentence) is the group split by entity type. A statement is shown by
+its first observation's id and its value as that observation states it. With a
 VALUE, statements whose value equals `canonical(normalize(VALUE))`
 already state it and are left out (they need no correction), so `1,000`
 already states `1000`.
@@ -208,8 +232,10 @@ already states `1000`.
 the `observation` table prints `factpull: no observation <id>` and
 returns 1.
 
-A statement's target is `{"kind": "statement", "source_id", "claim_id",
-"message_id", "stated_value", "quote"}` from its observation.
+A statement's target is `{"kind": "statement", "source_id",
+"message_id", "quote", "stated_value", "entity_name", "attribute",
+"entity_type"}` from its first observation, with `entity_type` `None`
+unless its group was split by entity type.
 
 **Cells.** The cell is the `factpull_provenance` row whose `entity` is
 TABLE, `entity_key` KEY and `field` COLUMN; with none, `factpull: no cell

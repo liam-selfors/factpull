@@ -4,10 +4,11 @@ Covers: R-CORR-002
 Kind: generated-test
 
 ```gherkin
-Given the ledger and current of AC-CORR-002 with ob's value "10,000" instead
+Given the ledger and current of AC-CORR-002, without ob2, with ob's value "10,000" instead
 And a record C, in force: verb "source_wrong", value "1000", actor "person:liam", at "2026-12-26T10:00:00Z", note
-  "per invoice", target {"kind": "statement", "source_id": "b.eml", "claim_id": "c1", "message_id": "m2",
-  "stated_value": "10,000", "quote": "The Alder contract is 10,000."}, correction_id "x1"
+  "per invoice", target {"kind": "statement", "source_id": "b.eml", "message_id": "m2", "quote":
+  "The Alder contract is 10,000.", "stated_value": "10,000", "entity_name": "Alder", "attribute": "value",
+  "entity_type": None}, correction_id "x1"
 When apply(ledger, current, [C]) is called
 Then C is "applied", and its observations hold a copy of ob whose fact value is "1000" and stated_value "10,000"
 Given instead the target's stated_value "10000" (ob's value still "10,000")

@@ -23,9 +23,7 @@ the `fp-records` `to_dict` form and `message_id` a string or `None`.
 `now` is a UTC time `YYYY-MM-DDTHH:MM:SSZ`. `fact-ledger`,
 `claim-identity`, `claim-matcher`, `discrepancy-detector`,
 `ledger-modeler`, `party-resolver` and `cross-checker` are reached through
-dependency loading with `repo_root` (from `<repo_root>/gen/<slug>/` when
-it exists, else from the tool root, the parent of the `gen` directory
-holding `ledger_pipeline.py`).
+dependency loading with `repo_root`.
 
 `LEDGER_TABLES` is `ledger-modeler`'s `FIXED` followed by
 `party-resolver`'s `FIXED`, written out as a literal tuple equal to

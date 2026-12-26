@@ -4,8 +4,8 @@ Covers: R-CORR-001
 Kind: generated-test
 
 ```gherkin
-Given a target T = {"kind": "statement", "source_id": "b.eml", "claim_id": "c1", "message_id": "m2",
-  "stated_value": "10000", "quote": "The Alder contract is 10,000."}
+Given a target T = {"kind": "statement", "source_id": "b.eml", "message_id": "m2", "quote": "The Alder contract is 10,000.",
+  "stated_value": "10000", "entity_name": "Alder", "attribute": "value", "entity_type": None}
 Then correction_id(T, "source_wrong", "1000", "person:liam") is the first 16 hex characters of the SHA-256 of
   "correction|" + json.dumps([T, "source_wrong", "1000", "person:liam"], sort_keys=True, ensure_ascii=False)
 And it differs from correction_id(T, "source_wrong", "1000", "person:ann")
