@@ -118,7 +118,12 @@ one list (a list may have one ID). It returns a dict from every ID in
   `GROUP_FILE`, else the ID itself.
 - The lists are taken in order of their oldest member. A list's
   candidates are its members and their current names. Its name is the
-  oldest candidate that no earlier list has taken.
+  oldest candidate that no earlier list has taken. An earlier list's
+  oldest member is older than this list's, and it can always take a
+  candidate at least that old, so this list's oldest member is never
+  taken and a name is always found.
+- An ID in two lists raises `ValueError` (`claim <id> is in two
+  groups`), before anything is written.
 
 So two claims that join take the older one's name; when they part
 again, the part holding that ID keeps it, and the other part gets its

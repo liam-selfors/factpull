@@ -19,4 +19,11 @@ And the claim_veto batch has no rows
 
 When the same call is made again with now "2026-12-20T12:00:00Z"
 Then groups.jsonl is unchanged and the claim row's group_id is the same
+
+Given instead one source "m.eml" with two passes: pass 1 [[v1, "m1"]] and pass 2 [[v2, "m1"]], where v1 is attribute
+    decision "Power source" attribute "choice" value "battery" and v2 the same with attribute "value"
+  (claim identity joins them into one claim ID; their claim keys differ), and a new empty ledger directory e
+When record_and_detect is called on them with ledger_dir=e
+Then the claim rows for "attribute|decision|power source|choice" and "attribute|decision|power source|value" have
+  the same group_id
 ```

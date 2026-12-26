@@ -72,10 +72,13 @@ ensure_ascii=False)`.
    model=match_model, cache_dir=cache_dir, vetoes=vetoes)` with `vetoes`
    a new empty list, passing `call=call` only when `call` is not `None`.
    Then group names: `groups = claim-identity name_groups(<members>,
-   ledger_dir, now=now)`, where `<members>` has, for each distinct
-   `claim_key` of `matched`'s observations in order of first
-   observation, the distinct `claim_id`s of its observations in ledger
-   order (a key with none is left out); `matched` is replaced by a
+   ledger_dir, now=now)`, where `<members>` is the partition of the
+   `claim_id`s of `matched`'s observations into *connected* sets: two IDs
+   are in one set when some `claim_key` has observations of both,
+   directly or through other IDs (an ID whose observations carry two
+   keys joins both keys' IDs). Each set lists its IDs in ledger order of
+   first observation, and the sets come in that order of their first ID.
+   So one claim ID never has two group names; `matched` is replaced by a
    `fact-ledger` `Ledger` with the same `runs` and `events` and, per
    observation in order, a new dict holding every key of it plus
    `group_id` (`groups[<its claim_id>]`, or `None` when it has no

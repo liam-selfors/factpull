@@ -31,4 +31,7 @@ Then it raises RegistryError whose message ends "claim x is not registered"
 Given groups.jsonl whose last line is cut off, '{"at": "t2", "claim'
 When name_groups([["g"], ["h"], ["k"]], d, now="t7") is called
 Then that line is removed, the call returns {"g": "g", "h": "h", "k": "k"}, and nothing is printed
+
+When name_groups([["g", "h"], ["h"]], d, now="t8") is called
+Then it raises ValueError whose message is "claim h is in two groups", and groups.jsonl is unchanged
 ```
