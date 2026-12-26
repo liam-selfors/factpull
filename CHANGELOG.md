@@ -5,7 +5,20 @@ All notable changes to Factpull are listed here. Factpull follows
 alpha (`0.1.0aN`), any release may change commands, `factpull.toml` or
 the tables it builds.
 
-## Unreleased
+## 0.1.0a8 (2026-12-25)
+
+**Read this first when upgrading:**
+- **Cells can change although no source changed.** The per-type tables
+  (such as `project`) now show each fact's current value, the same as the
+  `claim` table: the newest statement by date, or a value you set with
+  `factpull resolve`. Before, they showed whichever value the extraction
+  happened to give first. The first build after upgrading shows the newer
+  value where it used to show the first one.
+- **Your resolutions now reach the per-type tables**, with provenance naming
+  your decision. Before, only the `claim` table had them.
+- **Different people's figures stay open.** When different people give
+  different values, the newest is shown but the conflict stays open; only
+  the same person's later figure counts as a change.
 
 ### Fixed
 - The current value of a fact is now the one stated most recently, by the
@@ -28,14 +41,7 @@ the tables it builds.
   value reopens it and says so ("You resolved this to 1000 on ... A newer
   statement on ... says 2500"). Your value stays current until you decide
   again.
-- The per-type tables (such as `project`) now show each fact's current
-  value, the same value as the `claim` table, including a value you set
-  with `factpull resolve`, whose provenance then names your resolution.
-  Before, they showed whichever value the extraction happened to give
-  first, and ignored resolutions. **Cells can therefore change on
-  upgrade although no source changed**: a rebuild shows the newest value
-  where it used to show the first one. Without a ledger, a cell shows the
-  value said last.
+- Without a ledger, a per-type table cell shows the value said last.
 - `factpull resolve ID --value V` on a `superseded` or `low_support` item
   now sets the value, as it already did on a `value_conflict`; before, it
   was recorded and then ignored. On items where a value can't apply
@@ -48,6 +54,15 @@ the tables it builds.
   report`, now include things the model described only by their details
   (a project's cost, say) without naming them on their own. When nothing
   matches, `history` lists the closest names.
+- `factpull --help` lines every description up in one column; before,
+  `discrepancies` ran into its description.
+
+### Added
+- The README says which sources need the `claude` command, exactly what
+  text is sent to the model and when, which value a table shows and when
+  it's flagged, how to load into PostgreSQL, and which settings in the
+  generated `factpull.toml` are not used yet. A docs check runs on every
+  pull request.
 
 ## 0.1.0a7 (2026-12-24)
 
