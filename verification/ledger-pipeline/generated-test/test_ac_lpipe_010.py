@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:9f04a612b9dee9397e38f1745034f91accde838bd8bbc973850f0c044d2e5ac7
+# hotdocs-criterion: sha256:001ece93bd27417969aeb5e0171d56af656aa646f7ea36bd10b9ead22e1544e5
 import hashlib
 import json
 import os
@@ -7,7 +7,6 @@ import ledger_pipeline
 
 
 KEY = "attribute|decision|case|thickness"
-ENTITY_KEY = "entity|decision|case"
 
 
 def field(value, name):
@@ -48,74 +47,83 @@ def extractions():
 
 def append_event(ledger_dir, event):
     os.makedirs(ledger_dir, exist_ok=True)
-    with open(os.path.join(ledger_dir, "audit.jsonl"), "a", encoding="utf-8") as fh:
-        fh.write(json.dumps(event, ensure_ascii=False, sort_keys=True) + "\n")
+    with open(os.path.join(ledger_dir, "audit.jsonl"), "a", encoding="utf-8") as f:
+        f.write(json.dumps(event, ensure_ascii=False, sort_keys=True) + "\n")
 
 
-def norm_current(current):
-    return {k: list(v) for k, v in dict(current).items()}
+def normalized_current(build):
+    cur = field(build, "current")
+    out = {}
+    for k, v in cur.items():
+        v = list(v)
+        res = v[1]
+        if res is not None:
+            res = dict(res)
+        out[k] = [v[0], res]
+    return out
 
 
-def build(ledger_dir, now, repo_root):
+def normalized_fact_claims(build):
+    return [list(x) for x in field(build, "fact_claims")]
+
+
+def build(ledger_dir, repo_root, now):
     return ledger_pipeline.record_and_detect(
-        extractions(), {"s": "h"}, ledger_dir=ledger_dir, model_name="m", now=now,
-        repo_root=repo_root,
+        extractions(), {"s": "h"}, ledger_dir=ledger_dir, model_name="m", now=now, repo_root=repo_root
     )
 
 
-def test_fact_claims_and_resolved_current(tmp_path):
-    repo_root = str(tmp_path / "repo")
-    os.makedirs(repo_root, exist_ok=True)
-    d = str(tmp_path / "ledger_d")
+def test_ac_lpipe_010(tmp_path):
+    repo_root = tmp_path / "root"
+    repo_root.mkdir()
+    repo_root = str(repo_root)
+
+    # Case 1: resolved value_conflict gives current value and resolution.
+    d = str(tmp_path / "d")
     append_event(d, {
-        "event_id": "e0", "at": "2026-12-09T10:00:00Z",
+        "event_id": "e0",
+        "at": "2026-12-09T10:00:00Z",
         "discrepancy_id": discrepancy_id("value_conflict", KEY),
-        "action": "resolved", "actor": "person:reviewer", "note": "checked",
-        "value": "2.5 cm", "fingerprint": "2 cm|3 cm",
+        "action": "resolved",
+        "actor": "person:reviewer",
+        "note": "checked",
+        "value": "2.5 cm",
+        "fingerprint": "2 cm|3 cm",
     })
-
-    result = build(d, "2026-12-09T11:00:00Z", repo_root)
-
-    fact_claims = [list(x) for x in field(result, "fact_claims")]
-    assert fact_claims == [[ENTITY_KEY, KEY], [KEY]]
-    assert norm_current(field(result, "current")) == {
+    b1 = build(d, repo_root, "2026-12-09T11:00:00Z")
+    assert normalized_fact_claims(b1) == [["entity|decision|case", KEY], [KEY]]
+    assert normalized_current(b1) == {
         KEY: ["2.5 cm", {"actor": "person:reviewer", "at": "2026-12-09T10:00:00Z", "note": "checked"}]
     }
 
-    # Third case: a later resolution made on the superseded item wins.
-    append_event(d, {
-        "event_id": "e1", "at": "2026-12-10T10:00:00Z",
-        "discrepancy_id": discrepancy_id("superseded", KEY),
-        "action": "resolved", "actor": "person:ann", "note": "invoice",
-        "value": "3 cm", "fingerprint": None,
-    })
-
-    result3 = build(d, "2026-12-10T11:00:00Z", repo_root)
-    current3 = norm_current(field(result3, "current"))
-    assert KEY in current3
-    assert current3[KEY] == [
-        "3 cm", {"actor": "person:ann", "at": "2026-12-10T10:00:00Z", "note": "invoice"}
-    ]
-
-
-def test_current_without_resolution_matches_claim_batch(tmp_path):
-    repo_root = str(tmp_path / "repo")
-    os.makedirs(repo_root, exist_ok=True)
-    e = str(tmp_path / "ledger_e")
-    os.makedirs(e, exist_ok=True)
-
-    result = build(e, "2026-12-09T11:00:00Z", repo_root)
-
-    claim_batches = [b for b in field(result, "batches") if field(b, "entity") == "claim"]
+    # Case 2: empty ledger directory, no resolution.
+    e = str(tmp_path / "e")
+    b2 = build(e, repo_root, "2026-12-09T11:00:00Z")
+    claim_batches = [b for b in field(b2, "batches") if field(b, "entity") == "claim"]
     assert len(claim_batches) == 1
     batch = claim_batches[0]
     columns = list(field(batch, "columns"))
-    key_i = columns.index("claim_key")
-    value_i = columns.index("current_value")
-    rows = [r for r in field(batch, "rows") if r[key_i] == KEY]
+    ki = columns.index("claim_key")
+    vi = columns.index("current_value")
+    rows = [r for r in field(batch, "rows") if r[ki] == KEY]
     assert len(rows) == 1
-    expected_value = rows[0][value_i]
+    expected_value = rows[0][vi]
+    cur2 = normalized_current(b2)
+    assert KEY in cur2
+    assert cur2[KEY] == [expected_value, None]
 
-    current = norm_current(field(result, "current"))
-    assert KEY in current
-    assert current[KEY] == [expected_value, None]
+    # Case 3: a later resolution on the superseded item wins.
+    append_event(d, {
+        "event_id": "e1",
+        "at": "2026-12-10T10:00:00Z",
+        "discrepancy_id": discrepancy_id("superseded", KEY),
+        "action": "resolved",
+        "actor": "person:ann",
+        "note": "invoice",
+        "value": "3 cm",
+        "fingerprint": None,
+    })
+    b3 = build(d, repo_root, "2026-12-10T11:00:00Z")
+    cur3 = normalized_current(b3)
+    assert KEY in cur3
+    assert cur3[KEY] == ["3 cm", {"actor": "person:ann", "at": "2026-12-10T10:00:00Z", "note": "invoice"}]

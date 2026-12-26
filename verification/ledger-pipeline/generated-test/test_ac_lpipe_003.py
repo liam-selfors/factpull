@@ -1,7 +1,7 @@
-# hotdocs-criterion: sha256:d610f3c3268ccf5117de403a38d2c28a7c8a04385eb7acfa08693d540200bdd0
+# hotdocs-criterion: sha256:e7ed8b9def1ddc5610c56636e27a78d7d4d65d40abf908c14acdb1444f93b6af
 import dataclasses
 import importlib.util
-import inspect
+import os
 import sys
 from pathlib import Path
 
@@ -20,16 +20,25 @@ def load_module(path, module_name):
     return module
 
 
-def tool_root():
-    gen = next(p for p in Path(ledger_pipeline.__file__).resolve().parents if p.name == "gen")
-    return gen.parent
+def tool_gen():
+    return next(p for p in Path(ledger_pipeline.__file__).resolve().parents if p.name == "gen")
 
 
-def get_module(path, module_name):
+def dep_path(slug):
+    base = tool_gen() / slug
+    module_name = slug.replace("-", "_")
+    flat = base / (module_name + ".py")
+    if flat.is_file():
+        return flat, module_name
+    return base / module_name / "__init__.py", module_name
+
+
+def get_dep(slug):
+    path, module_name = dep_path(slug)
     existing = sys.modules.get(module_name)
     if existing is not None:
-        f = getattr(existing, "__file__", None)
-        if f and Path(f).resolve() == Path(path).resolve():
+        existing_file = getattr(existing, "__file__", None)
+        if existing_file and os.path.realpath(existing_file) == os.path.realpath(str(path)):
             return existing
     return load_module(str(path), module_name)
 
@@ -45,26 +54,17 @@ def call_once(r, d):
     )
 
 
-def is_instance_of_class_in_file(obj, class_name, path):
-    target = Path(path).resolve()
-    for cls in type(obj).__mro__:
-        if cls.__name__ != class_name:
-            continue
-        try:
-            f = inspect.getfile(cls)
-        except TypeError:
-            continue
-        if Path(f).resolve() == target:
-            return True
-    return False
-
-
-def test_empty_build_falls_back_to_tool_root(tmp_path):
+def test_ac_lpipe_003(tmp_path):
     r = tmp_path / "r"
     d = tmp_path / "d"
     r.mkdir()
     d.mkdir()
     assert not (r / "gen").exists()
+
+    # Make the tool root's fp_records available under its module name, so the
+    # pipeline's dependency loading (which reuses a module for the same file)
+    # and this test share one copy of its classes.
+    fp_records = get_dep("fp-records")
 
     first = call_once(r, d)
 
@@ -75,11 +75,8 @@ def test_empty_build_falls_back_to_tool_root(tmp_path):
     assert field(first, "resolved") == 0
     assert field(first, "open_by_kind") == {}
 
-    fp_path = tool_root() / "gen" / "fp-records" / "fp_records.py"
-    assert fp_path.is_file()
     model = field(first, "model")
-    assert is_instance_of_class_in_file(model, "LogicalModel", fp_path)
-    fp_records = get_module(fp_path, "fp_records")
+    fp_records = get_dep("fp-records")
     assert isinstance(model, fp_records.LogicalModel)
 
     second = call_once(r, d)
@@ -90,15 +87,10 @@ def test_empty_build_falls_back_to_tool_root(tmp_path):
         if f.name != "open":
             assert getattr(changed, f.name) == getattr(first, f.name)
     assert field(changed, "open") == 1
-    assert (second != changed) is True
+    assert (first != changed) is True
 
-
-def test_ledger_tables_equals_fixed_tuples():
-    root = tool_root()
-    lm_path = root / "gen" / "ledger-modeler" / "ledger_modeler.py"
-    pr_path = root / "gen" / "party-resolver" / "party_resolver.py"
-    ledger_modeler = get_module(lm_path, "ledger_modeler")
-    party_resolver = get_module(pr_path, "party_resolver")
+    ledger_modeler = get_dep("ledger-modeler")
+    party_resolver = get_dep("party-resolver")
     expected = tuple(ledger_modeler.FIXED) + tuple(party_resolver.FIXED)
+    assert tuple(ledger_pipeline.LEDGER_TABLES) == expected
     assert ledger_pipeline.LEDGER_TABLES == expected
-    assert isinstance(ledger_pipeline.LEDGER_TABLES, tuple)

@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:eb114701e82c577c31704dbfa7f9ef2ce0ae33078db226a9c79b3ff657dffed8",
+  "spec_bundle_hash": "sha256:cfa9e6504a04351acb5925b679f0eb42cf41e49f78e0d5b4c4bbc174c14567d2",
   "spec_bundle_parts": {
-    "spec": "sha256:b8e862fb400ef2270b0d01b3b908b64eb8256d789f30522aa438f5ceb11cfbd8",
-    "dependency_code": "sha256:04be9857446ca455beb048538464d40a3fd2ad55333fb4569bf98e6d432a9022"
+    "spec": "sha256:a1ec44ada6210e195e7cf54131629a1fd2616ec7837d8015c6ccf218c6b494f5",
+    "dependency_code": "sha256:1f102663601db01a5df4ce2de009c8776316dc2079c79dad291d51d6352c547f"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-26T04:46:59Z",
+  "generated_at": "2026-12-26T09:56:41Z",
   "verification_run_id": "ledger-pipeline-attempt-1",
   "verification_report": {
     "component_id": "comp-ledger-pipeline",
@@ -112,6 +112,12 @@
         "covers": "R-LPIPE-007",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-LPIPE-013",
+        "covers": "R-LPIPE-007",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -125,14 +131,13 @@
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.9512195121951219,
+    "mutation_score": 0.975609756097561,
     "mutation_error": null,
     "mutation_threshold": 0.8,
     "mutation_mutants": 41,
-    "mutation_killed": 39,
+    "mutation_killed": 40,
     "mutation_survivors": [
-      "ledger_pipeline.py:288: latest is not None and _get(latest, 'value') == value -> latest is not None or _get(latest, 'value') == value",
-      "ledger_pipeline.py:285: _get(e, 'action') == 'resolved' and _get(e, 'discrepancy_id') in dids -> _get(e, 'action') == 'resolved' or _get(e, 'discrepancy_id') in dids"
+      "ledger_pipeline.py:325: _get(e, 'action') == 'resolved' and _get(e, 'discrepancy_id') in wanted -> _get(e, 'action') == 'resolved' or _get(e, 'discrepancy_id') in wanted"
     ],
     "assets": [
       {
@@ -229,7 +234,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 133
+        "line": 124
       }
     ],
     "digests": [
@@ -296,18 +301,19 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/ledger-pipeline/ledger_pipeline.py": "sha256:62efc1d4807d211e0475183ababbf2579cd468e8b19792a60f933da206a1c68f",
-    "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py": "sha256:8de4383c07f682939a18dc3fe8ce4fce57923564d9d3ac9e21290be5a2306838",
-    "verification/ledger-pipeline/generated-test/test_ac_lpipe_002.py": "sha256:03ad7878ee089d072052abaf1aa95a388b0d2ab6b81c4b2afffec5308bbeb5ad",
-    "verification/ledger-pipeline/generated-test/test_ac_lpipe_003.py": "sha256:e30b5b19945daacb1686f0765be7e09128dbdc2abb1230729570be848784e7c4",
-    "verification/ledger-pipeline/generated-test/test_ac_lpipe_004.py": "sha256:473dae13e931a8da4dbdf0ad5739abfc3011c8eb78101defd55c098428c17088",
-    "verification/ledger-pipeline/generated-test/test_ac_lpipe_005.py": "sha256:88f6b0527a51d2c242153f6a72b939b0a54146c14d959ec2a48cd85ac4ed859a",
-    "verification/ledger-pipeline/generated-test/test_ac_lpipe_006.py": "sha256:1ef28254d8bfd57e334715c6d6df16d5d30ca0a61bbe75cf4a40f4ebc6a8b771",
-    "verification/ledger-pipeline/generated-test/test_ac_lpipe_007.py": "sha256:e5ab9d3cb5bf82c630a210c729c2fe1ce10aad193fe37ebff66b758c7b20bdd3",
-    "verification/ledger-pipeline/generated-test/test_ac_lpipe_008.py": "sha256:9c2412bc7aa186fa4c50afda699419ec42a80005eaf7a9fa65ace950a27b3220",
-    "verification/ledger-pipeline/generated-test/test_ac_lpipe_009.py": "sha256:578549fb5e6e43d23a937c07217bf84e9a76972d3b277beb77b271c60b01cf12",
-    "verification/ledger-pipeline/generated-test/test_ac_lpipe_010.py": "sha256:818329a20401c537c0407f885118e8aa2553de7305067daee238c5ac83235096",
-    "verification/ledger-pipeline/generated-test/test_ac_lpipe_011.py": "sha256:804af18cf5bf79b08ccbc9310746d69cc2256a24e66a6ab7343884ff0c5849a4",
-    "verification/ledger-pipeline/generated-test/test_ac_lpipe_012.py": "sha256:cc128f5232bf64a450c649cb6e3678741dd42b0357724e3f59e75aaf9f38efc9"
+    "gen/ledger-pipeline/ledger_pipeline.py": "sha256:7c472a2fe28ea981c84423c305e640dcccaf893ef3c9dd9c013e74bc7765eb8f",
+    "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py": "sha256:1fd906ca7105dd3edcc2fece797c234112fed121825a14cf789aa288892b3367",
+    "verification/ledger-pipeline/generated-test/test_ac_lpipe_002.py": "sha256:1d819eca4164b10a695e5874246d01341e720cf9f4b4dbb395d37c63a1835f83",
+    "verification/ledger-pipeline/generated-test/test_ac_lpipe_003.py": "sha256:9d31f0637a01ffab4ce69df76cc5bec7f02e20d071f76d58c4ba7b965e261b1b",
+    "verification/ledger-pipeline/generated-test/test_ac_lpipe_004.py": "sha256:59c976fc405d47f67e9626c09abb2748fb0f1ddc7fc568314c7883676796bd40",
+    "verification/ledger-pipeline/generated-test/test_ac_lpipe_005.py": "sha256:f8af5f030b92d7c2f7adde3c60771ba2696465e25ed958a390e758e80d9c61c7",
+    "verification/ledger-pipeline/generated-test/test_ac_lpipe_006.py": "sha256:b4eb8316b98305173e02f905ea26b8f51ce501e0fc2fb100fdbdc4fd87a33b48",
+    "verification/ledger-pipeline/generated-test/test_ac_lpipe_007.py": "sha256:54b5ac4c4a67dc374af1b1a898bf16702e2bb6821ebeec1f0ef338bbb441e232",
+    "verification/ledger-pipeline/generated-test/test_ac_lpipe_008.py": "sha256:6c9e42e8de2b8fd3b5fdcfa41127c35f9c0063eefd3552c7f924e0a107ed8ea3",
+    "verification/ledger-pipeline/generated-test/test_ac_lpipe_009.py": "sha256:e6b9a6fd56df9839df62b91b8682e509c36c3cadf82ee038a77c1aea2390cd8a",
+    "verification/ledger-pipeline/generated-test/test_ac_lpipe_010.py": "sha256:369bd2061e1bfadc5c4b391ea2e8f8033bba24e0c0513581e3eca4f16fd1a2ec",
+    "verification/ledger-pipeline/generated-test/test_ac_lpipe_011.py": "sha256:bfd38759ab1fac1e700481ff888df1b92c80cd7d98dc3dd5527456d2dea90e1f",
+    "verification/ledger-pipeline/generated-test/test_ac_lpipe_012.py": "sha256:5378d2f1ee532f79f5bfd108ad7707604686ce21d1a2baccb4a5da2b3c91eabc",
+    "verification/ledger-pipeline/generated-test/test_ac_lpipe_013.py": "sha256:dc6cd42d1aadb5cd276e114ee4fb0aa48edbab8d889a8216189bedda244900d6"
   }
 }

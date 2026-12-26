@@ -1,10 +1,14 @@
-# hotdocs-criterion: sha256:d6c05d84724087478f17cf90a002226acd2bcc4a9b2687a214b45309d39cb5ab
+# hotdocs-criterion: sha256:f65ca25e611e43007e6969a86900f80b21a1dc0c65cc9ccdd123c05549218860
 import importlib.util
 import sys
 import types
 from pathlib import Path
 
 import ledger_pipeline
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def load_module(path, module_name):
@@ -15,8 +19,7 @@ def load_module(path, module_name):
     return module
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
+_MISSING = object()
 
 
 def _tool_root():
@@ -25,50 +28,61 @@ def _tool_root():
 
 
 def _claim_identity_path():
-    return _tool_root() / "gen" / "claim-identity" / "claim_identity.py"
+    return (_tool_root() / "gen" / "claim-identity" / "claim_identity.py").resolve()
 
 
-def test_existing_sys_modules_claim_identity_is_reused(tmp_path, monkeypatch):
+def test_existing_module_with_same_file_is_used(tmp_path, monkeypatch):
+    d = tmp_path / "d"
+    d.mkdir()
+    log = tmp_path / "assign_calls.log"
+    monkeypatch.chdir(d)
+
+    saved = sys.modules.get("claim_identity", _MISSING)
+    try:
+        module = load_module(str(_claim_identity_path()), "claim_identity")
+        original = module.assign
+
+        def wrapped(*args, **kwargs):
+            with open(str(log), "a", encoding="utf-8") as fh:
+                fh.write("assign\n")
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(module, "assign", wrapped)
+
+        ledger_pipeline.record_and_detect(
+            [], {}, ledger_dir=str(d / "led"), model_name=None, now="2026-12-09T11:00:00Z"
+        )
+
+        calls = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+        assert calls == ["assign"]
+        assert sys.modules["claim_identity"] is module
+    finally:
+        if saved is _MISSING:
+            sys.modules.pop("claim_identity", None)
+        else:
+            sys.modules["claim_identity"] = saved
+
+
+def test_stale_module_with_other_file_is_replaced(tmp_path, monkeypatch):
     d = tmp_path / "d"
     d.mkdir()
     monkeypatch.chdir(d)
 
-    # Record the original sys.modules entry (or its absence) so it is restored after the test.
-    monkeypatch.setitem(sys.modules, "claim_identity", types.ModuleType("claim_identity_placeholder"))
-    module = load_module(str(_claim_identity_path()), "claim_identity")
-    assert sys.modules["claim_identity"] is module
+    saved = sys.modules.get("claim_identity", _MISSING)
+    try:
+        stale = types.ModuleType("claim_identity")
+        stale.__file__ = "/no/such/claim_identity.py"
+        sys.modules["claim_identity"] = stale
 
-    calls = []
-    original_assign = module.assign
+        result = ledger_pipeline.record_and_detect(
+            [], {}, ledger_dir=str(d / "led"), model_name=None, now="2026-12-09T11:00:00Z"
+        )
 
-    def wrapped_assign(*args, **kwargs):
-        calls.append((args, kwargs))
-        return original_assign(*args, **kwargs)
-
-    monkeypatch.setattr(module, "assign", wrapped_assign)
-
-    ledger_pipeline.record_and_detect(
-        [], {}, ledger_dir=str(d / "led"), model_name=None, now="2026-12-09T11:00:00Z"
-    )
-
-    assert len(calls) == 1
-    assert sys.modules["claim_identity"] is module
-
-
-def test_stale_sys_modules_claim_identity_falls_back_to_tool_root(tmp_path, monkeypatch):
-    d = tmp_path / "d"
-    d.mkdir()
-    monkeypatch.chdir(d)
-
-    stale = types.ModuleType("claim_identity")
-    stale.__file__ = "/no/such/claim_identity.py"
-    assert not hasattr(stale, "assign")
-    monkeypatch.setitem(sys.modules, "claim_identity", stale)
-
-    build = ledger_pipeline.record_and_detect(
-        [], {}, ledger_dir=str(d / "led"), model_name=None, now="2026-12-09T11:00:00Z"
-    )
-
-    assert field(build, "open") == 0
-    loaded = sys.modules["claim_identity"]
-    assert Path(loaded.__file__).resolve() == _claim_identity_path().resolve()
+        assert field(result, "open") == 0
+        loaded = sys.modules["claim_identity"]
+        assert Path(loaded.__file__).resolve() == _claim_identity_path()
+    finally:
+        if saved is _MISSING:
+            sys.modules.pop("claim_identity", None)
+        else:
+            sys.modules["claim_identity"] = saved
