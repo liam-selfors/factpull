@@ -1,13 +1,5 @@
-# hotdocs-criterion: sha256:382b75765ae5108e434212078e2ffb93a61b0c7c70f45d5898e8d095c27c1299
-"""AC-DISC2-013: judged values suppress or keep value conflicts, and set current values.
-
-Covers: R-DISC2-005
-"""
-
-import dataclasses
-import hashlib
+# hotdocs-criterion: sha256:7c598c0650adb6a2c02af9efc7e2be1543e7214b07f090de48d20379ddbee93a
 import importlib.util
-import json
 import sys
 from pathlib import Path
 
@@ -26,62 +18,43 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-MATERIAL = "attribute|decision|case|material"
-COLOURS = "attribute|decision|case|colours"
-HEIGHT = "attribute|decision|case|height"
+def _fact_ledger():
+    gen = next(p for p in Path(discrepancy_detector.__file__).resolve().parents if p.name == "gen")
+    base = gen / "fact-ledger"
+    path = base / "fact_ledger.py" if (base / "fact_ledger.py").is_file() else base / "fact_ledger" / "__init__.py"
+    existing = sys.modules.get("fact_ledger")
+    if existing is not None and getattr(existing, "__file__", None):
+        try:
+            if Path(existing.__file__).resolve() == path.resolve():
+                return existing
+        except OSError:
+            pass
+    return load_module(str(path), "fact_ledger")
+
+
 STARTED = "2026-12-20T10:00:00Z"
 NOW = "2026-12-20T11:00:00Z"
 
-
-@dataclasses.dataclass(eq=True)
-class _LocalLedger:
-    runs: list
-    observations: list
-    events: list
+MAT = "attribute|decision|case|material"
+COL = "attribute|decision|case|colours"
+HEI = "attribute|decision|case|height"
 
 
-def _ledger_class():
-    """The real fact-ledger Ledger when it can be found, else a same-shaped stand-in."""
-    try:
-        parents = Path(discrepancy_detector.__file__).resolve().parents
-        gen = next((p for p in parents if p.name == "gen"), None)
-        if gen is None:
-            return _LocalLedger
-        base = gen / "fact-ledger"
-        flat = base / "fact_ledger.py"
-        path = flat if flat.is_file() else base / "fact_ledger" / "__init__.py"
-        if not path.is_file():
-            return _LocalLedger
-        existing = sys.modules.get("fact_ledger")
-        if existing is not None and getattr(existing, "__file__", None):
-            if Path(existing.__file__).resolve() == path.resolve():
-                return existing.Ledger
-        return load_module(str(path), "fact_ledger").Ledger
-    except Exception:
-        return _LocalLedger
-
-
-def _sha16(text):
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
-
-
-def _run(source_id, content_hash):
-    digest = "digest-" + source_id
-    rid = _sha16("|".join([source_id, content_hash, "m", "p", "1", digest]))
+def _run(run_id, source_id, content_hash):
     return {
-        "run_id": rid,
+        "run_id": run_id,
         "kind": "extract",
         "source_id": source_id,
         "content_hash": content_hash,
         "model": "m",
         "prompt_version": "p",
         "pass_no": 1,
-        "output_digest": digest,
+        "output_digest": "d-" + run_id,
         "started_at": STARTED,
     }
 
 
-def _observation(run, attribute, value, start):
+def _obs(fl, obs_id, run_id, source_id, attribute, value):
     fact = {
         "kind": "attribute",
         "entity_type": "decision",
@@ -93,42 +66,40 @@ def _observation(run, attribute, value, start):
         "target_name": None,
         "relation": None,
         "evidence": {
-            "source_id": run["source_id"],
-            "location": {"start": start, "end": start + 1},
+            "source_id": source_id,
+            "location": None,
             "quote": "q",
             "confidence": 0.9,
         },
     }
-    oid = _sha16(
-        run["run_id"] + "|" + json.dumps(fact, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    )
     return {
-        "observation_id": oid,
-        "run_id": run["run_id"],
-        "claim_key": "attribute|decision|case|" + attribute,
+        "observation_id": obs_id,
+        "run_id": run_id,
+        "claim_key": fl.claim_key(fact),
         "fact": fact,
         "message_id": None,
     }
 
 
 def _ledger():
-    r1 = _run("a", "ha")
-    r2 = _run("b", "hb")
+    fl = _fact_ledger()
+    runs = [_run("r1", "a", "ha"), _run("r2", "b", "hb")]
     observations = [
-        _observation(r1, "material", "mostly plastic", 0),
-        _observation(r2, "material", "plastic", 0),
-        _observation(r1, "colours", "1", 10),
-        _observation(r2, "colours", "yellow", 10),
-        _observation(r1, "height", "10 cm", 20),
-        _observation(r2, "height", "2.5 cm", 20),
+        _obs(fl, "o1", "r1", "a", "material", "mostly plastic"),
+        _obs(fl, "o2", "r2", "b", "material", "plastic"),
+        _obs(fl, "o3", "r1", "a", "colours", "1"),
+        _obs(fl, "o4", "r2", "b", "colours", "yellow"),
+        _obs(fl, "o5", "r1", "a", "height", "10 cm"),
+        _obs(fl, "o6", "r2", "b", "height", "2.5 cm"),
     ]
-    ledger_cls = _ledger_class()
-    return ledger_cls(runs=[r1, r2], observations=observations, events=[])
+    for o in observations:
+        assert o["claim_key"] in (MAT, COL, HEI)
+    return fl.Ledger(runs=runs, observations=observations, events=[])
 
 
 def _claim(detection, key):
     matches = [c for c in field(detection, "claims") if field(c, "claim_key") == key]
-    assert len(matches) == 1, matches
+    assert len(matches) == 1, key
     return matches[0]
 
 
@@ -136,37 +107,33 @@ def _value_conflicts(detection):
     return [d for d in field(detection, "discrepancies") if field(d, "kind") == "value_conflict"]
 
 
-def test_judgments_decide_value_conflicts_and_current_values(tmp_path):
+def test_ac_disc2_013_judgments_and_standing_values():
     ledger = _ledger()
     current = {"a": "ha", "b": "hb"}
-    repo_root = str(tmp_path)
-
     judgments = {
-        MATERIAL: {"verdict": "same", "value": "Plastic"},
-        COLOURS: {"verdict": "different", "value": None},
-        HEIGHT: {"verdict": "conflict", "value": None},
+        MAT: {"verdict": "same", "value": "Plastic"},
+        COL: {"verdict": "different", "value": None},
+        HEI: {"verdict": "conflict", "value": None},
     }
-    detection = discrepancy_detector.detect(
-        ledger, current, now=NOW, judgments=judgments, repo_root=repo_root
-    )
+    detection = discrepancy_detector.detect(ledger, current, now=NOW, judgments=judgments)
 
     conflicts = _value_conflicts(detection)
-    assert len(conflicts) == 1, conflicts
-    assert field(conflicts[0], "claim_key") == HEIGHT
+    assert len(conflicts) == 1
+    assert field(conflicts[0], "claim_key") == HEI
     assert list(field(conflicts[0], "values")) == ["10 cm", "2.5 cm"]
 
-    assert field(_claim(detection, MATERIAL), "current_value") == "plastic"
-    material_values = [
-        field(v, "value") for v in field(detection, "values") if field(v, "claim_key") == MATERIAL
-    ]
-    assert material_values == ["mostly plastic", "plastic"]
+    material = _claim(detection, MAT)
+    assert field(material, "current_value") == "plastic"
+    mat_values = [field(v, "value") for v in field(detection, "values") if field(v, "claim_key") == MAT]
+    assert mat_values == ["mostly plastic", "plastic"]
 
-    assert field(_claim(detection, COLOURS), "current_value") == "1"
+    colours = _claim(detection, COL)
+    assert field(colours, "current_value") == "1"
 
-    detection2 = discrepancy_detector.detect(
-        ledger, current, now=NOW, judgments=None, repo_root=repo_root
-    )
+    detection2 = discrepancy_detector.detect(ledger, current, now=NOW, judgments=None)
     conflicts2 = _value_conflicts(detection2)
-    assert len(conflicts2) == 3, conflicts2
-    assert sorted(field(d, "claim_key") for d in conflicts2) == sorted([MATERIAL, COLOURS, HEIGHT])
-    assert field(_claim(detection2, MATERIAL), "current_value") == "mostly plastic"
+    assert len(conflicts2) == 3
+    assert sorted(field(d, "claim_key") for d in conflicts2) == sorted([MAT, COL, HEI])
+
+    material2 = _claim(detection2, MAT)
+    assert field(material2, "current_value") == "mostly plastic"

@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:8cea09da49fd7cd8e8c50834d6091b204fa8492594973ff6e43d0d6c0d9b2bc8
+# hotdocs-criterion: sha256:3226d244b4703fcde204f7b30674f9ef6f2d415cd79ccf329e73f53cee505931
 import importlib.util
 import sys
 from pathlib import Path
@@ -24,69 +24,74 @@ def _fact_ledger():
     path = base / "fact_ledger.py" if (base / "fact_ledger.py").is_file() else base / "fact_ledger" / "__init__.py"
     existing = sys.modules.get("fact_ledger")
     if existing is not None and getattr(existing, "__file__", None):
-        if Path(existing.__file__).resolve() == path.resolve():
-            return existing
+        try:
+            if Path(existing.__file__).resolve() == path.resolve():
+                return existing
+        except OSError:
+            pass
     return load_module(str(path), "fact_ledger")
 
 
-def _entity(entity_type, name, quote="q"):
+def _run(run_id, content_hash, pass_no, started_at):
+    return {
+        "run_id": run_id,
+        "kind": "extract",
+        "source_id": "s",
+        "content_hash": content_hash,
+        "model": "m",
+        "prompt_version": "p",
+        "pass_no": pass_no,
+        "output_digest": "d-" + run_id,
+        "started_at": started_at,
+    }
+
+
+def _evidence(quote="q"):
+    return {"source_id": "s", "location": {"start": 0, "end": 1}, "quote": quote, "confidence": 0.9}
+
+
+def _entity(entity_type, entity_name, quote="q"):
     return {
         "kind": "entity",
         "entity_type": entity_type,
-        "entity_name": name,
+        "entity_name": entity_name,
         "attribute": None,
         "value": None,
         "value_type": None,
         "target_type": None,
         "target_name": None,
         "relation": None,
-        "evidence": {"source_id": "s", "location": None, "quote": quote, "confidence": 0.9},
+        "evidence": _evidence(quote),
     }
 
 
-def _attribute(entity_type, name, attribute, value, quote="q"):
+def _attribute(entity_type, entity_name, attribute, value, quote="q"):
     return {
         "kind": "attribute",
         "entity_type": entity_type,
-        "entity_name": name,
+        "entity_name": entity_name,
         "attribute": attribute,
         "value": value,
         "value_type": "string",
         "target_type": None,
         "target_name": None,
         "relation": None,
-        "evidence": {"source_id": "s", "location": None, "quote": quote, "confidence": 0.9},
+        "evidence": _evidence(quote),
     }
 
 
-def test_ac_disc2_008_dropped_claims_and_value_conflict():
+def test_ac_disc2_008_dropped_claims_and_tied_value_conflict():
     fl = _fact_ledger()
 
-    run_specs = [
-        ("p0", "h00", 1, "2026-12-09T08:00:00Z"),
-        ("p1", "h0", 1, "2026-12-09T09:00:00Z"),
-        ("p2", "h0", 2, "2026-12-09T09:00:01Z"),
-        ("c1", "h1", 1, "2026-12-09T10:00:00Z"),
-        ("c2", "h1", 2, "2026-12-09T10:00:01Z"),
+    runs = [
+        _run("p0", "h00", 1, "2026-12-09T08:00:00Z"),
+        _run("p1", "h0", 1, "2026-12-09T09:00:00Z"),
+        _run("p2", "h0", 2, "2026-12-09T09:00:01Z"),
+        _run("c1", "h1", 1, "2026-12-09T10:00:00Z"),
+        _run("c2", "h1", 2, "2026-12-09T10:00:01Z"),
     ]
-    runs = []
-    run_ids = {}
-    for name, content_hash, pass_no, started_at in run_specs:
-        rid = fl.run_id("s", content_hash, "m", "p", pass_no, "digest-" + name)
-        run_ids[name] = rid
-        runs.append({
-            "run_id": rid,
-            "kind": "extract",
-            "source_id": "s",
-            "content_hash": content_hash,
-            "model": "m",
-            "prompt_version": "p",
-            "pass_no": pass_no,
-            "output_digest": "digest-" + name,
-            "started_at": started_at,
-        })
 
-    obs_specs = [
+    specs = [
         ("k0", "p0", _entity("risk", "Ancient")),
         ("k1", "p1", _entity("risk", "Over budget", quote="point three")),
         ("k2", "p2", _entity("risk", "Over budget", quote="point three")),
@@ -101,18 +106,18 @@ def test_ac_disc2_008_dropped_claims_and_value_conflict():
         ("k11", "c2", _attribute("decision", "Case", "material", "plastic")),
     ]
     observations = []
-    obs_ids = {}
-    for name, run_name, fact in obs_specs:
-        rid = run_ids[run_name]
-        oid = fl.observation_id(rid, fact)
-        obs_ids[name] = oid
+    ids = {}
+    for name, run_id, fact in specs:
+        oid = fl.observation_id(run_id, fact)
+        ids[name] = oid
         observations.append({
             "observation_id": oid,
-            "run_id": rid,
+            "run_id": run_id,
             "claim_key": fl.claim_key(fact),
             "fact": fact,
             "message_id": None,
         })
+    assert len(set(ids.values())) == len(ids)
 
     ledger = fl.Ledger(runs=runs, observations=observations, events=[])
     current = {"s": "h1"}
@@ -120,8 +125,7 @@ def test_ac_disc2_008_dropped_claims_and_value_conflict():
     detection = discrepancy_detector.detect(ledger, current, now="2026-12-09T11:00:00Z")
 
     claims = list(field(detection, "claims"))
-    keys = [field(c, "claim_key") for c in claims]
-    assert keys == [
+    assert [field(c, "claim_key") for c in claims] == [
         "entity|decision|kept",
         "attribute|decision|case|material",
         "entity|risk|over budget",
@@ -141,11 +145,15 @@ def test_ac_disc2_008_dropped_claims_and_value_conflict():
         "runs": 2,
         "first_seen": "2026-12-09T09:00:00Z",
         "last_seen": "2026-12-09T09:00:01Z",
+        "entered": 0,
     }
-    for name, value in expected_third.items():
-        assert field(third, name) == value, name
-    if not isinstance(third, dict):
-        assert third == discrepancy_detector.Claim(**expected_third)
+    assert {k: field(third, k) for k in expected_third} == expected_third
+    if hasattr(discrepancy_detector, "Claim"):
+        assert third == discrepancy_detector.Claim(
+            claim_key="entity|risk|over budget", kind="entity", entity_type="risk",
+            entity_name="Over budget", subject=None, target_name=None, current_value="true",
+            support=0, runs=2, first_seen="2026-12-09T09:00:00Z", last_seen="2026-12-09T09:00:01Z",
+        )
 
     fourth = claims[3]
     assert field(fourth, "current_value") == "0.3"
@@ -163,10 +171,10 @@ def test_ac_disc2_008_dropped_claims_and_value_conflict():
 
     dropped = discrepancies[1]
     assert list(field(dropped, "values")) == ["true"]
-    assert list(field(dropped, "observation_ids")) == [obs_ids["k1"], obs_ids["k2"]]
+    assert list(field(dropped, "observation_ids")) == [ids["k1"], ids["k2"]]
     assert list(field(dropped, "source_ids")) == ["s"]
     assert field(dropped, "status") == "open"
     assert field(dropped, "suggested_check") == (
-        "Seen in every pass of the previous version of s but in none of the current one. "
+        'Seen in every pass of the previous version of s but in none of the current one. '
         'Check whether "point three" was removed or missed.'
     )

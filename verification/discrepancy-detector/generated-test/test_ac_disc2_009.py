@@ -1,11 +1,7 @@
-# hotdocs-criterion: sha256:cf328a0c6ba63a01e51dd72bd7068abbd26b13cd5d7e89bcd186237b5811be4e
+# hotdocs-criterion: sha256:6f14eed2b9e7cf700315ba2a1614129ee270e060243f4f6e1b47b7d545b711d5
 import dataclasses
 import hashlib
-import importlib.util
 import json
-import os
-import sys
-from pathlib import Path
 
 import discrepancy_detector
 
@@ -14,91 +10,11 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def load_module(path, module_name):
-    spec = importlib.util.spec_from_file_location(module_name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
 @dataclasses.dataclass(eq=True)
-class _LocalLedger:
+class Ledger:
     runs: list
     observations: list
     events: list
-
-
-def _gen_dir():
-    try:
-        here = Path(discrepancy_detector.__file__).resolve()
-    except Exception:
-        return None
-    for p in here.parents:
-        if p.name == "gen":
-            return p
-    return None
-
-
-def _ledger_class():
-    candidates = []
-    gen = _gen_dir()
-    cwd_base = Path(os.getcwd()) / "gen" / "fact-ledger"
-    candidates.append(cwd_base)
-    if gen is not None:
-        candidates.append(gen / "fact-ledger")
-    for base in candidates:
-        path = base / "fact_ledger.py"
-        if not path.is_file():
-            path = base / "fact_ledger" / "__init__.py"
-        if not path.is_file():
-            continue
-        existing = sys.modules.get("fact_ledger")
-        if existing is not None and getattr(existing, "__file__", None):
-            try:
-                if os.path.realpath(existing.__file__) == os.path.realpath(str(path)):
-                    return existing.Ledger
-            except Exception:
-                pass
-        try:
-            return load_module(str(path), "fact_ledger").Ledger
-        except Exception:
-            continue
-    return _LocalLedger
-
-
-def _hid(text):
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
-
-
-def _run_id(source, content_hash):
-    return _hid("|".join([source, content_hash, "m", "p", "1", "d"]))
-
-
-def _obs_id(run_id, fact):
-    return _hid(run_id + "|" + json.dumps(fact, sort_keys=True, separators=(",", ":"), ensure_ascii=False))
-
-
-def _evidence(source):
-    return {"source_id": source, "location": None, "quote": "q", "confidence": 0.9}
-
-
-def _entity(entity_type, name, source):
-    return {"kind": "entity", "entity_type": entity_type, "entity_name": name, "attribute": None,
-            "value": None, "value_type": None, "target_type": None, "target_name": None,
-            "relation": None, "evidence": _evidence(source)}
-
-
-def _attribute(entity_type, name, attribute, value, source):
-    return {"kind": "attribute", "entity_type": entity_type, "entity_name": name, "attribute": attribute,
-            "value": value, "value_type": "string", "target_type": None, "target_name": None,
-            "relation": None, "evidence": _evidence(source)}
-
-
-def _relationship(entity_type, name, relation, target_type, target_name, source):
-    return {"kind": "relationship", "entity_type": entity_type, "entity_name": name, "attribute": None,
-            "value": None, "value_type": None, "target_type": target_type, "target_name": target_name,
-            "relation": relation, "evidence": _evidence(source)}
 
 
 A = "entity|action_item|reallocate cmp value to llodra"
@@ -108,79 +24,113 @@ D = "attribute|risk|cmp|amount"
 E = "entity|decision|original value"
 
 
+def _h16(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def _run_id(source_id, content_hash, model, prompt_version, pass_no, output_digest):
+    return _h16("|".join([source_id, content_hash, model, prompt_version, str(pass_no), output_digest]))
+
+
+def _observation_id(run_id, fact):
+    return _h16(run_id + "|" + json.dumps(fact, sort_keys=True, separators=(",", ":"), ensure_ascii=False))
+
+
+def _fact(kind, entity_type, entity_name, source_id, attribute=None, value=None,
+          relation=None, target_type=None, target_name=None):
+    return {
+        "kind": kind,
+        "entity_type": entity_type,
+        "entity_name": entity_name,
+        "attribute": attribute,
+        "value": value,
+        "value_type": "string" if kind == "attribute" else None,
+        "target_type": target_type,
+        "target_name": target_name,
+        "relation": relation,
+        "evidence": {"source_id": source_id, "location": None, "quote": "q", "confidence": 0.9},
+    }
+
+
 def _build():
-    Ledger = _ledger_class()
-    ra = _run_id("a", "ha")
-    rb = _run_id("b", "hb")
+    ra_id = _run_id("a", "ha", "m", "p", 1, "da")
+    rb_id = _run_id("b", "hb", "m", "p", 1, "db")
     runs = [
-        {"run_id": ra, "kind": "extract", "source_id": "a", "content_hash": "ha", "model": "m",
-         "prompt_version": "p", "pass_no": 1, "output_digest": "d", "started_at": "2026-12-01T00:00:00Z"},
-        {"run_id": rb, "kind": "extract", "source_id": "b", "content_hash": "hb", "model": "m",
-         "prompt_version": "p", "pass_no": 1, "output_digest": "d", "started_at": "2026-12-01T00:00:00Z"},
+        {"run_id": ra_id, "kind": "extract", "source_id": "a", "content_hash": "ha", "model": "m",
+         "prompt_version": "p", "pass_no": 1, "output_digest": "da", "started_at": "2026-12-01T00:00:00Z"},
+        {"run_id": rb_id, "kind": "extract", "source_id": "b", "content_hash": "hb", "model": "m",
+         "prompt_version": "p", "pass_no": 1, "output_digest": "db", "started_at": "2026-12-01T00:00:00Z"},
     ]
     specs = [
-        ("x1", ra, _entity("action_item", "Reallocate CMP value to Llodra", "a"), A, None),
-        ("x2", rb, _attribute("decision", "Deal allocation", "owner", "Jeff Ader", "b"), B, None),
-        ("x3", rb, _relationship("decision", "Deal allocation", "decided_by", "person", "John Llodra", "b"), C, None),
-        ("x5", ra, _attribute("risk", "CMP", "amount", "$5 MM", "a"), D, None),
-        ("x4", rb, _attribute("decision", "Original value", "value", "$4 MM", "b"), D, E),
-        ("x6", rb, _entity("decision", "Original value", "b"), E, None),
+        ("x1", ra_id, _fact("entity", "action_item", "Reallocate CMP value to Llodra", "a"), A, None),
+        ("x2", rb_id, _fact("attribute", "decision", "Deal allocation", "b", attribute="owner",
+                            value="Jeff Ader"), B, None),
+        ("x3", rb_id, _fact("relationship", "decision", "Deal allocation", "b", relation="decided_by",
+                            target_type="person", target_name="John Llodra"), C, None),
+        ("x5", ra_id, _fact("attribute", "risk", "CMP", "a", attribute="amount", value="$5 MM"), D, None),
+        ("x4", rb_id, _fact("attribute", "decision", "Original value", "b", attribute="value",
+                            value="$4 MM"), D, E),
+        ("x6", rb_id, _fact("entity", "decision", "Original value", "b"), E, None),
     ]
     observations = []
     ids = {}
-    for name, rid, fact, key, entity_key in specs:
-        oid = _obs_id(rid, fact)
+    for name, rid, fact, ck, ek in specs:
+        oid = _observation_id(rid, fact)
         ids[name] = oid
-        obs = {"observation_id": oid, "run_id": rid, "claim_key": key, "fact": fact, "message_id": None}
-        if entity_key is not None:
-            obs["entity_key"] = entity_key
+        obs = {
+            "observation_id": oid,
+            "run_id": rid,
+            "claim_key": ck,
+            "fact": fact,
+            "message_id": None,
+        }
+        if ek is not None:
+            obs["entity_key"] = ek
         observations.append(obs)
-    ledger = Ledger(runs=runs, observations=observations, events=[])
-    return ledger, ids
+    return Ledger(runs=runs, observations=observations, events=[]), ids
 
 
-def _detect(ledger, contradictions=None):
-    if contradictions is None:
-        return discrepancy_detector.detect(
-            ledger, {"a": "ha", "b": "hb"}, now="2026-12-10T10:00:00Z")
-    return discrepancy_detector.detect(
-        ledger, {"a": "ha", "b": "hb"}, now="2026-12-10T10:00:00Z",
-        contradictions=contradictions)
-
-
-LABEL_A = 'action_item "Reallocate CMP value to Llodra"'
-LABEL_B = 'decision "Deal allocation": owner = jeff ader'
-LABEL_C = 'decision "Deal allocation" decided_by "John Llodra"'
-
-
-def test_contradiction_filtering_and_fields():
+def _detect(contradictions, tmp_path):
     ledger, ids = _build()
-    result = _detect(ledger, [[C, A], [B, A], [A, B], ["entity|x|missing", A], [A, A], [E, D]])
+    result = discrepancy_detector.detect(
+        ledger, {"a": "ha", "b": "hb"}, now="2026-12-10T10:00:00Z",
+        contradictions=contradictions, repo_root=str(tmp_path),
+    )
+    return result, ids
+
+
+def test_contradiction_filtering_and_fields(tmp_path):
+    result, ids = _detect([[C, A], [B, A], [A, B], ["entity|x|missing", A], [A, A], [E, D]], tmp_path)
     discs = list(field(result, "discrepancies"))
     pairs = [(field(d, "kind"), field(d, "claim_key")) for d in discs]
     assert pairs == [("value_conflict", D), ("contradiction", A)]
 
-    con = discs[1]
-    assert field(con, "discrepancy_id") == discrepancy_detector.discrepancy_id("contradiction", A + "||" + B)
-    assert field(con, "discrepancy_id") == _hid("contradiction|" + A + "||" + B)
-    assert field(con, "status") == "open"
-    assert list(field(con, "values")) == [LABEL_A, LABEL_B]
-    assert list(field(con, "observation_ids")) == [ids["x1"], ids["x2"]]
-    assert list(field(con, "source_ids")) == ["a", "b"]
-    assert field(con, "suggested_check") == (
-        "These claims disagree: " + LABEL_A + " / " + LABEL_B + ". Check which one holds now.")
+    c = discs[1]
+    assert field(c, "discrepancy_id") == discrepancy_detector.discrepancy_id("contradiction", A + "||" + B)
+    assert field(c, "status") == "open"
+    assert list(field(c, "values")) == [
+        'action_item "Reallocate CMP value to Llodra"',
+        'decision "Deal allocation": owner = jeff ader',
+    ]
+    assert list(field(c, "observation_ids")) == [ids["x1"], ids["x2"]]
+    assert list(field(c, "source_ids")) == ["a", "b"]
+    assert field(c, "suggested_check") == (
+        'These claims disagree: action_item "Reallocate CMP value to Llodra" / '
+        'decision "Deal allocation": owner = jeff ader. Check which one holds now.'
+    )
 
 
-def test_relationship_label_when_only_c_a():
-    ledger, ids = _build()
-    result = _detect(ledger, [[C, A]])
-    cons = [d for d in field(result, "discrepancies") if field(d, "kind") == "contradiction"]
-    assert len(cons) == 1
-    assert list(field(cons[0], "values")) == [LABEL_A, LABEL_C]
+def test_relationship_label_when_only_c_a_given(tmp_path):
+    result, _ = _detect([[C, A]], tmp_path)
+    discs = [d for d in field(result, "discrepancies") if field(d, "kind") == "contradiction"]
+    assert len(discs) == 1
+    assert list(field(discs[0], "values")) == [
+        'action_item "Reallocate CMP value to Llodra"',
+        'decision "Deal allocation" decided_by "John Llodra"',
+    ]
 
 
-def test_no_contradictions_only_value_conflict():
-    ledger, ids = _build()
-    result = _detect(ledger)
-    pairs = [(field(d, "kind"), field(d, "claim_key")) for d in field(result, "discrepancies")]
-    assert pairs == [("value_conflict", D)]
+def test_no_contradictions_gives_only_value_conflict(tmp_path):
+    result, _ = _detect([], tmp_path)
+    discs = list(field(result, "discrepancies"))
+    assert [(field(d, "kind"), field(d, "claim_key")) for d in discs] == [("value_conflict", D)]

@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:9e8a31a487d07c674613448ef0914e953b51d322ddbbd7d3d089b533248da9e3
+# hotdocs-criterion: sha256:6ea90cff48b2c867dc906e5fd2174d5f54b1a578fa13015f2b20a94272f7fbbb
 import importlib.util
 import sys
 from pathlib import Path
@@ -18,29 +18,29 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _tool_root():
-    gen = next(
+def _gen_dir():
+    return next(
         p for p in Path(discrepancy_detector.__file__).resolve().parents if p.name == "gen"
     )
-    return gen.parent
 
 
-def _fact_ledger():
-    root = _tool_root()
-    base = root / "gen" / "fact-ledger"
+def _load_fact_ledger():
+    gen = _gen_dir()
+    base = gen / "fact-ledger"
     flat = base / "fact_ledger.py"
     path = flat if flat.is_file() else base / "fact_ledger" / "__init__.py"
+    resolved = str(path.resolve())
     existing = sys.modules.get("fact_ledger")
     if existing is not None and getattr(existing, "__file__", None):
         try:
-            if Path(existing.__file__).resolve() == path.resolve():
+            if str(Path(existing.__file__).resolve()) == resolved:
                 return existing
-        except OSError:
+        except Exception:
             pass
     return load_module(str(path), "fact_ledger")
 
 
-def _fact(value, quote):
+def _fact(value):
     return {
         "kind": "attribute",
         "entity_type": "project",
@@ -53,20 +53,20 @@ def _fact(value, quote):
         "relation": None,
         "evidence": {
             "source_id": None,
-            "location": {"start": 0, "end": len(quote)},
-            "quote": quote,
+            "location": None,
+            "quote": "q",
             "confidence": 0.9,
         },
     }
 
 
-def test_ac_disc2_018_resolved_value_stands_without_detected_conflict():
-    fl = _fact_ledger()
-    root = str(_tool_root())
+def test_resolved_value_stands_without_detected_conflict():
+    fl = _load_fact_ledger()
+    repo_root = str(_gen_dir().parent)
 
     started = "2026-12-20T10:00:00Z"
-    r1_id = fl.run_id("a", "ha", "m", "p", 1, "da")
-    r2_id = fl.run_id("b", "hb", "m", "p", 1, "db")
+    r1_id = fl.run_id("a", "ha", "m", "p", 1, "d1")
+    r2_id = fl.run_id("b", "hb", "m", "p", 1, "d2")
     runs = [
         {
             "run_id": r1_id,
@@ -76,7 +76,7 @@ def test_ac_disc2_018_resolved_value_stands_without_detected_conflict():
             "model": "m",
             "prompt_version": "p",
             "pass_no": 1,
-            "output_digest": "da",
+            "output_digest": "d1",
             "started_at": started,
         },
         {
@@ -87,14 +87,14 @@ def test_ac_disc2_018_resolved_value_stands_without_detected_conflict():
             "model": "m",
             "prompt_version": "p",
             "pass_no": 1,
-            "output_digest": "db",
+            "output_digest": "d2",
             "started_at": started,
         },
     ]
 
-    f1 = _fact("1000", "q")
+    f1 = _fact("1000")
     f1["evidence"]["source_id"] = "a"
-    f2 = _fact("2000", "q")
+    f2 = _fact("2000")
     f2["evidence"]["source_id"] = "b"
     key = fl.claim_key(f1)
     assert key == fl.claim_key(f2)
@@ -138,12 +138,16 @@ def test_ac_disc2_018_resolved_value_stands_without_detected_conflict():
     }
 
     detection = discrepancy_detector.detect(
-        ledger, current, now="2026-12-20T13:00:00Z", said=said, repo_root=root
+        ledger,
+        current,
+        now="2026-12-20T13:00:00Z",
+        said=said,
+        repo_root=repo_root,
     )
 
     claims = [c for c in field(detection, "claims") if field(c, "claim_key") == key]
     assert len(claims) == 1
     assert field(claims[0], "current_value") == "1500"
 
-    for ev in field(detection, "new_events"):
-        assert field(ev, "discrepancy_id") != did
+    for event in field(detection, "new_events"):
+        assert field(event, "discrepancy_id") != did

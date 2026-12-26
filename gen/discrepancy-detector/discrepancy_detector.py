@@ -1,18 +1,18 @@
-"""Discrepancy Detector: finds where the facts in the ledger disagree."""
+"""Discrepancy detector: finds where the facts in the ledger disagree."""
 
-import datetime
+import datetime as _dt
 import functools
 import hashlib
 import importlib.util
 import os
 import re
 import sys
-from collections import Counter
 from dataclasses import dataclass
 from types import SimpleNamespace
 
 VALUE_KINDS = ("value_conflict", "superseded", "low_support")
-KINDS = ("unstable", "value_conflict", "superseded", "low_support", "dropped", "contradiction", "cross_source")
+KINDS = ("unstable", "value_conflict", "superseded", "low_support", "dropped", "contradiction", "cross_source",
+         "correction_conflict")
 
 MONTHS = {
     "january": 1, "february": 2, "march": 3, "april": 4, "may": 5, "june": 6,
@@ -20,6 +20,13 @@ MONTHS = {
     "jan": 1, "feb": 2, "mar": 3, "apr": 4, "jun": 6, "jul": 7, "aug": 8,
     "sep": 9, "sept": 9, "oct": 10, "nov": 11, "dec": 12,
 }
+
+_MULTIPLIERS = {"k", "m", "mm", "b", "bn", "mn"}
+_SUF = r"(?:st|nd|rd|th)?"
+_PREC = {"time": 16, "day": 10, "month": 7, "year": 4}
+_DATE = {"time": 10, "day": 10, "month": 7, "year": 4}
+_PHRASES = (("used", "to"), ("previously",), ("originally",), ("formerly",), ("no", "longer"), ("instead", "of"))
+_BAD_BETWEEN = ("now", "to", "is")
 
 
 @dataclass(eq=True)
@@ -41,8 +48,9 @@ class Claim:
     current_value: object
     support: int
     runs: int
-    first_seen: str
-    last_seen: str
+    first_seen: object
+    last_seen: object
+    entered: int = 0
 
 
 @dataclass(eq=True)
@@ -50,8 +58,8 @@ class ClaimValue:
     claim_key: str
     value: str
     observations: int
-    first_seen: str
-    last_seen: str
+    first_seen: object
+    last_seen: object
 
 
 @dataclass(eq=True)
@@ -67,34 +75,10 @@ class Discrepancy:
     opened_at: object
 
 
-# ---------------------------------------------------------------- loading
-
-def _tool_root():
-    d = os.path.dirname(os.path.abspath(__file__))
-    while os.path.basename(d) != "gen" and os.path.dirname(d) != d:
-        d = os.path.dirname(d)
-    return os.path.dirname(d)
-
-
-def _load_fact_ledger(repo_root):
-    base = os.path.join(repo_root, "gen", "fact-ledger")
-    if not os.path.isdir(base):
-        base = os.path.join(_tool_root(), "gen", "fact-ledger")
-    path = os.path.realpath(os.path.join(base, "fact_ledger.py"))
-    mod = sys.modules.get("fact_ledger")
-    if mod is not None and os.path.realpath(getattr(mod, "__file__", None) or "") == path:
-        return mod
-    spec = importlib.util.spec_from_file_location("fact_ledger", path)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules["fact_ledger"] = mod
-    spec.loader.exec_module(mod)
-    return mod
-
-
-def _get(o, k):
-    if isinstance(o, dict):
-        return o.get(k)
-    return getattr(o, k, None)
+def _get(obj, name, default=None):
+    if isinstance(obj, dict):
+        return obj.get(name, default)
+    return getattr(obj, name, default)
 
 
 def _sha16(text):
@@ -105,57 +89,76 @@ def discrepancy_id(kind, claim_key):
     return _sha16(kind + "|" + claim_key)
 
 
-# ---------------------------------------------------------------- canonical
+# ---------------------------------------------------------------- loading
 
-_MON = r"([^\W\d_]+)\.?"
-_DAY = r"([0-9]{1,2})(?:st|nd|rd|th)?"
-_YEAR = r"([0-9]{4})"
-_MULTIPLIERS = {"k", "m", "mm", "b", "bn", "mn"}
+def _tool_root():
+    p = os.path.dirname(os.path.abspath(__file__))
+    while True:
+        if os.path.basename(p) == "gen":
+            return os.path.dirname(p)
+        parent = os.path.dirname(p)
+        if parent == p:
+            return None
+        p = parent
 
+
+def _load_fact_ledger(repo_root):
+    d = os.path.join(repo_root, "gen", "fact-ledger")
+    if not os.path.isdir(d):
+        d = os.path.join(_tool_root(), "gen", "fact-ledger")
+    path = os.path.realpath(os.path.join(d, "fact_ledger.py"))
+    mod = sys.modules.get("fact_ledger")
+    if mod is not None and getattr(mod, "__file__", None) and os.path.realpath(mod.__file__) == path:
+        return mod
+    spec = importlib.util.spec_from_file_location("fact_ledger", path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["fact_ledger"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+# ---------------------------------------------------------------- canonical values
 
 def _ymd(y, m, d):
     try:
-        datetime.date(int(y), m, int(d))
+        return _dt.date(int(y), int(m), int(d)).isoformat()
     except ValueError:
         return None
-    return "%s-%02d-%02d" % (y, m, int(d))
 
 
 def canonical(text):
-    m = re.fullmatch(r"([0-9]{4})([-/])([0-9]{1,2})\2([0-9]{1,2})", text)
-    if m:
-        r = _ymd(m.group(1), int(m.group(3)), m.group(4))
-        if r:
-            return r
-    m = re.fullmatch(r"([0-9]{4})-([0-9]{1,2})", text)
-    if m and 1 <= int(m.group(2)) <= 12:
-        return "%s-%02d" % (m.group(1), int(m.group(2)))
-    for pat, mi, di, yi in (
-        (_MON + " " + _DAY + ",? " + _YEAR, 1, 2, 3),
-        (_DAY + " " + _MON + ",? " + _YEAR, 2, 1, 3),
-    ):
+    for pat in (r"(\d{4})-(\d{1,2})-(\d{1,2})", r"(\d{4})/(\d{1,2})/(\d{1,2})"):
         m = re.fullmatch(pat, text)
-        if m and m.group(mi) in MONTHS:
-            r = _ymd(m.group(yi), MONTHS[m.group(mi)], m.group(di))
+        if m:
+            r = _ymd(m[1], m[2], m[3])
             if r:
                 return r
-    m = re.fullmatch(_MON + ",? " + _YEAR, text)
-    if m and m.group(1) in MONTHS:
-        return "%s-%02d" % (m.group(2), MONTHS[m.group(1)])
-    m = re.fullmatch(r"(-?[0-9]+(?:\.[0-9]+)?) ?((?:[^\W\d_]|%)+)", text)
-    if m and m.group(2) not in _MULTIPLIERS:
-        return m.group(1) + " " + m.group(2)
+    m = re.fullmatch(r"(\d{4})-(\d{1,2})", text)
+    if m and _ymd(m[1], m[2], 1):
+        return f"{m[1]}-{int(m[2]):02d}"
+    m = re.fullmatch(r"([a-z]+)\.? (\d{1,2})" + _SUF + r",? (\d{4})", text)
+    if m and m[1] in MONTHS:
+        r = _ymd(m[3], MONTHS[m[1]], m[2])
+        if r:
+            return r
+    m = re.fullmatch(r"(\d{1,2})" + _SUF + r" ([a-z]+)\.?,? (\d{4})", text)
+    if m and m[2] in MONTHS:
+        r = _ymd(m[3], MONTHS[m[2]], m[1])
+        if r:
+            return r
+    m = re.fullmatch(r"([a-z]+)\.?,? (\d{4})", text)
+    if m and m[1] in MONTHS:
+        return f"{m[2]}-{MONTHS[m[1]]:02d}"
+    m = re.fullmatch(r"(-?\d+(?:\.\d+)?) ?((?:[^\W\d_]|%)+)", text)
+    if m and m[2] not in _MULTIPLIERS:
+        return f"{m[1]} {m[2]}"
     return text
 
 
 # ---------------------------------------------------------------- said times
 
-_PLEN = {"time": 16, "day": 10, "month": 7, "year": 4}
-_DLEN = {"time": 10, "day": 10, "month": 7, "year": 4}
-
-
 def _same(a, b):
-    n = min(_PLEN[a[1]], _PLEN[b[1]])
+    n = min(_PREC[a[1]], _PREC[b[1]])
     return a[0][:n] == b[0][:n]
 
 
@@ -163,515 +166,578 @@ def _later(a, b):
     return not _same(a, b) and a[0] > b[0]
 
 
-def _date(a):
-    return a[0][:_DLEN[a[1]]]
+def _date(t):
+    return t[0][:_DATE[t[1]]]
 
 
-_PHRASES = [p.split() for p in ("used to", "previously", "originally", "formerly", "no longer", "instead of")]
-
-
-def _word(t):
-    i, j = 0, len(t)
-    while i < j and not t[i].isalnum():
-        i += 1
-    while j > i and not t[j - 1].isalnum():
-        j -= 1
-    return t[i:j].casefold()
-
-
-def _gap_ok(w):
-    return not any(c.isdigit() for c in w) and w not in ("now", "to", "is")
-
-
-def _occurs(words, start, target):
-    acc = ""
-    for w in words[start:]:
-        acc += w.replace(",", "")
-        if acc == target:
-            return True
-        if not target.startswith(acc):
-            return False
-    return False
+def _words(quote):
+    out = []
+    for raw in quote.split():
+        w = re.sub(r"^[\W_]+|[\W_]+$", "", raw)
+        if w:
+            out.append(w.casefold())
+    return out
 
 
 def _marked_past(quote, value):
-    words = [_word(t) for t in quote.split()]
+    words = _words(quote)
     target = value.casefold().replace(" ", "").replace(",", "")
-    for i in range(len(words)):
-        for p in _PHRASES:
-            if words[i:i + len(p)] == p:
-                k = i + len(p)
-                for m in range(4):
-                    if _occurs(words, k + m, target):
+    n = len(words)
+    for i in range(n):
+        for ph in _PHRASES:
+            L = len(ph)
+            if tuple(words[i:i + L]) != ph:
+                continue
+            for j in range(i + L, i + L + 4):
+                between = words[i + L:j]
+                if any(any(ch.isdigit() for ch in w) or w in _BAD_BETWEEN for w in between):
+                    break
+                acc = ""
+                for k in range(j, n):
+                    acc += words[k].replace(",", "")
+                    if acc == target:
                         return True
-                    if not all(_gap_ok(w) for w in words[k + m:k + m + 1]):
+                    if len(acc) >= len(target):
                         break
     return False
 
 
-def _after(o, b):
-    if (o.st is None) != (b.st is None):
-        return o.st is not None
-    if o.st is not None and not _same(o.st, b.st):
-        return o.st[0] > b.st[0]
-    return o.start >= b.start
+def _better(a, b):
+    if (a.eff is None) != (b.eff is None):
+        return a.eff is not None
+    if a.eff is not None:
+        if _later(a.eff, b.eff):
+            return True
+        if _later(b.eff, a.eff):
+            return False
+    if a.start != b.start:
+        return a.start > b.start
+    return a.idx > b.idx
 
 
 def _said_last(lst):
-    best = lst[0]
-    for o in lst[1:]:
-        if _after(o, best):
+    best = None
+    for o in lst:
+        if best is None or _better(o, best):
             best = o
     return best
 
 
-def _pick(lst):
-    best = lst[0]
-    for x in lst[1:]:
-        if _later(x.st, best.st) or (_same(x.st, best.st) and (x.source, -x.start) <= (best.source, -best.start)):
-            best = x
-    return best
-
-
-def _cmp_entries(a, b):
-    if _later(a[1].st, b[1].st):
+def _cmp_latest(x, y):
+    if _later(x[1].eff, y[1].eff):
         return -1
-    if _later(b[1].st, a[1].st):
+    if _later(y[1].eff, x[1].eff):
         return 1
-    return (a[0] > b[0]) - (a[0] < b[0])
+    return -1 if x[0] < y[0] else 1
 
 
-def _most(cnt):
-    return min(cnt, key=lambda k: (-cnt[k], k))
-
-
-def _mp(r):
-    return (_get(r, "model"), _get(r, "prompt_version"))
+def _order_latest(pairs):
+    return sorted(pairs, key=functools.cmp_to_key(_cmp_latest))
 
 
 def _label(c):
-    s = '%s "%s"' % (c.entity_type, c.entity_name)
+    base = f'{c.entity_type} "{c.entity_name}"'
     if c.kind == "attribute":
-        s += ": %s = %s" % (c.subject, c.current_value)
-    elif c.kind == "relationship":
-        s += ' %s "%s"' % (c.subject, c.target_name)
-    return s
+        return f"{base}: {c.subject} = {c.current_value}"
+    if c.kind == "relationship":
+        return f'{base} {c.subject} "{c.target_name}"'
+    return base
+
+
+def _unstable(c):
+    return c.runs >= 2 and 0 < c.support < c.runs
 
 
 # ---------------------------------------------------------------- detect
 
-def detect(ledger, current, *, now, contradictions=(), cross_source=(), judgments=None,
-           said=None, names=None, repo_root="."):
+def detect(ledger, current, *, now, contradictions=(), cross_source=(), judgments=None, said=None,
+           names=None, closing_notes=None, disputes=(), repo_root="."):
     fl = _load_fact_ledger(repo_root)
     normalize = fl.normalize
     claim_key = fl.claim_key
-    judgments = judgments or {}
-    said = said or {}
-    names = names or {}
+    judgments = {} if judgments is None else judgments
+    said = {} if said is None else said
+    names = {} if names is None else names
+    closing_notes = {} if closing_notes is None else closing_notes
 
     runs = list(_get(ledger, "runs"))
     observations = list(_get(ledger, "observations"))
     events = list(_get(ledger, "events"))
-    run_by = {_get(r, "run_id"): r for r in runs}
+    run_by_id = {r["run_id"]: r for r in runs}
 
     # active runs
     latest = {}
     for r in runs:
-        s = _get(r, "source_id")
-        if s in current and _get(r, "content_hash") == current[s] and (
-                s not in latest or _get(r, "started_at") >= _get(latest[s], "started_at")):
-            latest[s] = r
-    active_runs = {}
-    run_src = {}
+        s = r["source_id"]
+        if r.get("kind") != "correction" and s in current and r["content_hash"] == current[s]:
+            if s not in latest or r["started_at"] >= latest[s]["started_at"]:
+                latest[s] = r
+    active = set()
+    passes = {}
     for r in runs:
-        s = _get(r, "source_id")
-        run_src[_get(r, "run_id")] = s
-        if s in latest and _get(r, "content_hash") == current[s] and _mp(r) == _mp(latest[s]):
-            active_runs.setdefault(s, []).append(_get(r, "run_id"))
-    active = {rid for rs in active_runs.values() for rid in rs}
+        s = r["source_id"]
+        if s not in current or r["content_hash"] != current[s]:
+            continue
+        if r.get("kind") == "correction":
+            active.add(r["run_id"])
+        elif (r["model"], r["prompt_version"]) == (latest[s]["model"], latest[s]["prompt_version"]):
+            active.add(r["run_id"])
+            passes.setdefault(s, []).append(r["run_id"])
+    active_sources = {run_by_id[rid]["source_id"] for rid in active}
 
-    now_plus = (datetime.datetime.strptime(now, "%Y-%m-%dT%H:%M:%SZ")
-                + datetime.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    now_plus = (_dt.datetime.strptime(now, "%Y-%m-%dT%H:%M:%SZ") + _dt.timedelta(days=1)).strftime(
+        "%Y-%m-%dT%H:%M:%SZ")
 
-    # observations
-    obs_all = []
-    for i, o in enumerate(observations):
-        f = _get(o, "fact")
-        x = SimpleNamespace()
-        x.i = i
-        x.id = _get(o, "observation_id")
-        x.run = _get(o, "run_id")
-        r = run_by[x.run]
-        x.source = _get(r, "source_id")
-        x.started = _get(r, "started_at")
-        x.active = x.run in active
-        x.ck = _get(o, "claim_key")
-        x.fact = f
-        x.kind = f.get("kind")
-        raw = "true"
-        x.value = "true"
-        if x.kind == "attribute":
-            v = f.get("value")
-            raw = ("true" if v else "false") if isinstance(v, bool) else str(v)
-            x.value = canonical(normalize(raw))
-        x.subj = _get(o, "entity_key") or claim_key(
-            {"kind": "entity", "entity_type": f.get("entity_type"), "entity_name": f.get("entity_name")})
-        x.tgt = None
-        if x.kind == "relationship":
-            x.tgt = _get(o, "target_key") or claim_key(
-                {"kind": "entity", "entity_type": f.get("target_type"), "entity_name": f.get("target_name")})
-        ev = f.get("evidence")
-        x.quote = ev.get("quote")
-        x.conf = ev.get("confidence")
-        x.start = (ev.get("location") or {}).get("start")
-        if x.start is None:
-            x.start = -1
-        x.st = None
-        x.impossible = None
-        x.speaker = None
-        entry = said.get(x.source, {}).get(_get(o, "message_id"))
+    def value_of(fact):
+        if fact.get("kind") == "attribute":
+            return canonical(normalize(str(fact.get("value"))))
+        return "true"
+
+    def entity_key(etype, ename):
+        return claim_key({"kind": "entity", "entity_type": etype, "entity_name": ename})
+
+    infos = []
+    for i, obs in enumerate(observations):
+        run = run_by_id[obs["run_id"]]
+        fact = obs["fact"]
+        src = run["source_id"]
+        ev = fact.get("evidence") or {}
+        loc = ev.get("location") or {}
+        start = loc.get("start")
+        value = value_of(fact)
+        quote = ev.get("quote") or ""
+        entry = said.get(src, {}).get(obs.get("message_id"))
+        raw = None
+        speaker = None
+        impossible = False
+        time = None
         if entry is not None:
-            t = entry[0]
+            time = entry[0]
             if len(entry) > 2 and isinstance(entry[2], str) and entry[2]:
-                x.speaker = entry[2]
-            if t > now_plus or t < "1990-01-01T00:00:00Z":
-                x.impossible = t
+                speaker = entry[2]
+            if entry[0] > now_plus or entry[0] < "1990-01-01T00:00:00Z":
+                impossible = True
             else:
-                x.st = (t, entry[1])
-        if x.kind == "attribute" and _marked_past(x.quote, raw):
-            x.st = None
-        obs_all.append(x)
+                raw = (entry[0], entry[1])
+        past = fact.get("kind") == "attribute" and _marked_past(quote, value)
+        tgt = None
+        if fact.get("kind") == "relationship":
+            tgt = obs.get("target_key") or entity_key(fact.get("target_type"), fact.get("target_name"))
+        infos.append(SimpleNamespace(
+            idx=i, obs=obs, id=obs["observation_id"], ck=obs["claim_key"], fact=fact,
+            run_id=obs["run_id"], source=src, started=run["started_at"], value=value,
+            subj=obs.get("entity_key") or entity_key(fact.get("entity_type"), fact.get("entity_name")),
+            tgt=tgt, raw=raw, eff=None if past else raw, speaker=speaker, impossible=impossible,
+            time=time, past=past, start=-1 if start is None else start, quote=quote,
+            conf=ev.get("confidence"), active=obs["run_id"] in active,
+        ))
 
-    act_by = {}
-    all_by = {}
-    for x in obs_all:
-        all_by.setdefault(x.ck, []).append(x)
-        if x.active:
-            act_by.setdefault(x.ck, []).append(x)
-    retired = {x.tgt for x in obs_all
-               if x.active and x.kind == "relationship" and normalize(x.fact.get("relation")) == "supersedes"}
+    by_key = {}
+    all_by_key = {}
+    for o in infos:
+        all_by_key.setdefault(o.ck, []).append(o)
+        if o.active:
+            by_key.setdefault(o.ck, []).append(o)
 
-    last_ev = {}
+    retired = set()
+    for k, lst in by_key.items():
+        f = lst[0].fact
+        if f.get("kind") == "relationship" and f.get("relation") == "supersedes":
+            retired.update(o.tgt for o in lst)
+
+    ev_by = {}
     for e in events:
-        last_ev[_get(e, "discrepancy_id")] = e
+        ev_by.setdefault(e["discrepancy_id"], []).append(e)
 
-    def latest_res(ids):
-        found = None
-        for e in events:
-            if _get(e, "discrepancy_id") in ids and _get(e, "action") == "resolved" and _get(e, "value") is not None:
-                found = e
-        return found
+    def last_action(did):
+        evs = ev_by.get(did)
+        return evs[-1]["action"] if evs else None
 
-    def newer(ck, res):
-        at = _get(res, "at")
-        prior = [x.st for x in all_by[ck] if x.started <= at and x.st is not None]
+    def latest_resolved(ids):
         best = None
-        for x in act_by[ck]:
-            if (x.started > at and x.st is not None and all(_later(x.st, p) for p in prior)
-                    and x.value != _get(res, "value")):
-                if best is None or not _later(best.st, x.st):
-                    best = x
+        for e in events:
+            if e["discrepancy_id"] in ids and e["action"] == "resolved" and e.get("value") is not None:
+                best = e
         return best
 
-    # claims
+    def newer(k, lst, res):
+        at = res["at"]
+        rv = res["value"]
+        before = [o.eff for o in all_by_key[k] if o.started <= at and o.eff is not None]
+        best = None
+        for o in lst:
+            if o.started > at and o.eff is not None and o.value != rv and all(_later(o.eff, b) for b in before):
+                if best is None or not _later(best.eff, o.eff):
+                    best = o
+        return best
+
+    def subject_of(f):
+        kind = f.get("kind")
+        if kind == "attribute":
+            return f.get("attribute")
+        if kind == "relationship":
+            return f.get("relation")
+        return None
+
     claims = []
-    info = {}
-    subj = {}
-    tgt = {}
-    for ck in act_by:
-        obs = act_by[ck]
-        x0 = obs[0]
-        f = x0.fact
-        subj[ck] = x0.subj
-        tgt[ck] = x0.tgt
-        sources = sorted({x.source for x in obs})
-        group = [r for s in sources for r in active_runs[s]]
+    cinfo = {}
+    for k, lst in by_key.items():
+        first = lst[0]
+        f = first.fact
+        kind = f.get("kind")
+        sources = sorted({o.source for o in lst})
+        group = [rid for s in sources for rid in passes.get(s, [])]
+        support = len({o.run_id for o in lst})
+        seen = [o.started for o in all_by_key[k]]
+        entered = sum(1 for o in lst if o.obs.get("entered_by") is not None)
+
+        use = [o for o in lst if o.subj not in retired] or lst
         by_run = {}
-        for x in obs:
-            if x.subj not in retired:
-                by_run.setdefault(x.run, []).append(x)
-        if not by_run:
-            for x in obs:
-                by_run.setdefault(x.run, []).append(x)
-        standing = {r: _said_last(lst).value for r, lst in by_run.items()}
-        svs = []
-        for s in sorted({run_src[r] for r in standing}):
-            cnt = Counter(standing[r] for r in active_runs[s] if r in standing)
-            v = _most(cnt)
-            t = None
-            for x in obs:
-                if x.source == s and x.value == v and x.st is not None and (t is None or _later(x.st, t)):
-                    t = x.st
-            svs.append(SimpleNamespace(s=s, v=v, n=cnt[v], t=t, distinct=len(cnt)))
-        dated = [sv for sv in svs if sv.t is not None]
+        for o in use:
+            by_run.setdefault(o.run_id, []).append(o)
+        standing = {rid: _said_last(ol).value for rid, ol in by_run.items()}
+
+        sv = {}
+        for s in sources:
+            if not passes.get(s):
+                continue
+            counts = {}
+            for rid, v in standing.items():
+                if run_by_id[rid]["source_id"] == s:
+                    counts[v] = counts.get(v, 0) + 1
+            if counts:
+                v = min(counts, key=lambda x: (-counts[x], x))
+                t = None
+                for o in lst:
+                    if o.source == s and o.value == v and o.eff is not None and (t is None or _later(o.eff, t)):
+                        t = o.eff
+                sv[s] = (v, t)
+
+        dated = {s: vt for s, vt in sv.items() if vt[1] is not None}
         newest = None
-        ties = []
+        tied = []
         if dated:
-            best = dated[0]
-            for sv in dated[1:]:
-                if _later(sv.t, best.t):
-                    best = sv
-            ties = [sv for sv in dated if _same(sv.t, best.t)]
-            tc = Counter()
-            for sv in ties:
-                tc[sv.v] += sv.n
-            newest = _most(tc)
+            lt = None
+            for s in sorted(dated):
+                if lt is None or _later(dated[s][1], lt):
+                    lt = dated[s][1]
+            tied = [s for s in sorted(dated) if _same(dated[s][1], lt)]
+            cnt = {}
+            for s in tied:
+                v = dated[s][0]
+                cnt[v] = cnt.get(v, 0) + sum(
+                    1 for rid, x in standing.items() if run_by_id[rid]["source_id"] == s and x == v)
+            newest = min(cnt, key=lambda x: (-cnt[x], x))
 
-        res = None
-        reop = None
-        if x0.kind == "attribute":
-            ids = {discrepancy_id(k, ck) for k in VALUE_KINDS}
-            base = {i for i in ids if _get(last_ev.get(i), "action") == "resolved"}
-            r1 = latest_res(base | {discrepancy_id("value_conflict", ck)})
-            if r1 is not None and newer(ck, r1) is not None:
-                res = r1
-            else:
-                res = latest_res(base)
-            if res is not None:
-                reop = newer(ck, res)
-
-        j = judgments.get(ck)
+        j = judgments.get(k)
         verdict = _get(j, "verdict")
+        rival = False
+        reopen = None
+        res = None
+        vc = False
+        if kind == "attribute":
+            per_src = {}
+            for rid, v in standing.items():
+                per_src.setdefault(run_by_id[rid]["source_id"], set()).add(v)
+            c_a = any(len(x) >= 2 for x in per_src.values())
+            c_b = bool(dated) and len({dated[s][0] for s in tied}) >= 2
+            c_c = bool(dated) and any(t is None and v != newest for v, t in sv.values())
+            nsp = {o.speaker for o in lst if o.eff is not None and o.value == newest and o.speaker is not None}
+            rival = bool(dated) and any(
+                o.eff is not None and o.subj not in retired and o.value != newest
+                and (o.speaker is None or o.speaker not in nsp) for o in lst)
+            c_e = not dated and len({v for v, t in sv.values()}) >= 2
+            exempt = verdict in ("same", "different")
+            vc_id = discrepancy_id("value_conflict", k)
+            r0_ids = {discrepancy_id(x, k) for x in VALUE_KINDS if last_action(discrepancy_id(x, k)) == "resolved"}
+            whole = latest_resolved(r0_ids | {vc_id})
+            if whole is not None and not exempt:
+                reopen = newer(k, lst, whole)
+            res = whole if reopen is not None else latest_resolved(r0_ids)
+            vc = not exempt and (c_a or c_b or c_c or rival or c_e or reopen is not None)
+
         if res is not None:
-            cv = _get(res, "value")
+            cv = res["value"]
         elif verdict == "same" and _get(j, "value") is not None:
             cv = canonical(normalize(_get(j, "value")))
         elif newest is not None:
             cv = newest
         else:
-            gc = Counter(standing[r] for r in group if r in standing)
-            cv = min({sv.v for sv in svs}, key=lambda k: (-gc[k], k))
+            cnt = {}
+            for v, t in sv.values():
+                cnt[v] = sum(1 for rid in group if standing.get(rid) == v)
+            cv = min(cnt, key=lambda x: (-cnt[x], x), default=None)
 
-        support = len({x.run for x in obs})
-        starts = [x.started for x in all_by[ck]]
-        claim = Claim(ck, x0.kind, f.get("entity_type"), f.get("entity_name"),
-                      {"attribute": f.get("attribute"), "relationship": f.get("relation")}.get(x0.kind),
-                      f.get("target_name"), cv, support, len(group), min(starts), max(starts))
+        claim = Claim(k, kind, f.get("entity_type"), f.get("entity_name"), subject_of(f), f.get("target_name"),
+                      cv, support, len(group), min(seen), max(seen), entered)
         claims.append(claim)
-        info[ck] = SimpleNamespace(obs=obs, svs=svs, dated=dated, newest=newest, ties=ties, res=res,
-                                   reop=reop, verdict=verdict, claim=claim,
-                                   unstable=len(group) >= 2 and 0 < support < len(group))
+        cinfo[k] = SimpleNamespace(claim=claim, obs=lst, subj=first.subj, tgt=first.tgt, newest=newest, sv=sv,
+                                   rival=rival, reopen=reopen, res=res, vc=vc)
 
     # dropped claims
-    prev_runs = {}
-    for s in active_runs:
-        pv = None
-        for r in runs:
-            if _get(r, "source_id") == s and _get(r, "content_hash") != current[s] and (
-                    pv is None or _get(r, "started_at") >= _get(pv, "started_at")):
-                pv = r
-        if pv is not None:
-            prev_runs[s] = [_get(r, "run_id") for r in runs
-                            if _get(r, "source_id") == s and _get(r, "content_hash") == _get(pv, "content_hash")
-                            and _mp(r) == _mp(pv)]
-    dropped_src = set()
-    for s, rs in prev_runs.items():
-        common = set.intersection(*[{x.ck for x in obs_all if x.run == r} for r in rs])
-        for k in common - set(act_by):
-            dropped_src.add((s, k))
-    drop_by = {}
-    for x in obs_all:
-        if x.run in prev_runs.get(x.source, ()) and (x.source, x.ck) in dropped_src:
-            drop_by.setdefault(x.ck, []).append(x)
-    for ck, pobs in drop_by.items():
-        x0 = pobs[0]
-        f = x0.fact
-        subj[ck] = x0.subj
-        tgt[ck] = x0.tgt
-        starts = [x.started for x in all_by[ck]]
-        claims.append(Claim(ck, x0.kind, f.get("entity_type"), f.get("entity_name"),
-                            {"attribute": f.get("attribute"), "relationship": f.get("relation")}.get(x0.kind),
-                            f.get("target_name"), _most(Counter(x.value for x in pobs)), 0,
-                            len(active_runs[x0.source]), min(starts), max(starts)))
+    dropped = {}
+    for s in current:
+        if s not in active_sources:
+            continue
+        older = [r for r in runs if r["source_id"] == s and r["content_hash"] != current[s]
+                 and r.get("kind") != "correction"]
+        if not older:
+            continue
+        named = None
+        for r in older:
+            if named is None or r["started_at"] >= named["started_at"]:
+                named = r
+        prev = {r["run_id"] for r in older if r["content_hash"] == named["content_hash"]
+                and r["model"] == named["model"] and r["prompt_version"] == named["prompt_version"]}
+        seen_by = {}
+        for o in infos:
+            if o.run_id in prev:
+                seen_by.setdefault(o.ck, []).append(o)
+        for key, ol in seen_by.items():
+            if key not in by_key and {o.run_id for o in ol} == prev:
+                dropped.setdefault(key, []).extend(ol)
 
-    claim_map = {c.claim_key: c for c in claims}
-    claim_index = {c.claim_key: i for i, c in enumerate(claims)}
+    dropped_order = sorted(dropped, key=lambda kk: min(o.idx for o in dropped[kk]))
+    for key in dropped_order:
+        ol = sorted(dropped[key], key=lambda o: o.idx)
+        dropped[key] = ol
+        first = ol[0]
+        f = first.fact
+        cnt = {}
+        for o in ol:
+            cnt[o.value] = cnt.get(o.value, 0) + 1
+        seen = [o.started for o in all_by_key[key]]
+        claim = Claim(key, f.get("kind"), f.get("entity_type"), f.get("entity_name"), subject_of(f),
+                      f.get("target_name"), min(cnt, key=lambda x: (-cnt[x], x)), 0,
+                      len(passes.get(first.source, [])), min(seen), max(seen), 0)
+        claims.append(claim)
+        cinfo[key] = SimpleNamespace(claim=claim, obs=[], subj=first.subj, tgt=first.tgt)
 
     # values
-    cv_map = {}
-    for x in obs_all:
-        if x.ck in claim_map:
-            e = cv_map.setdefault((x.ck, x.value), [0, x.started, x.started])
-            e[0] += 1
-            e[1] = min(e[1], x.started)
-            e[2] = max(e[2], x.started)
-    values = [ClaimValue(ck, v, n, a, b) for (ck, v), (n, a, b) in cv_map.items()]
-
-    def plabel(x):
-        return x.source if x.speaker is None else names.get(x.speaker, x.speaker)
+    keyset = set(cinfo)
+    cvals = {}
+    for o in infos:
+        if o.ck in keyset:
+            item = cvals.get((o.ck, o.value))
+            if item is None:
+                cvals[(o.ck, o.value)] = ClaimValue(o.ck, o.value, 1, o.started, o.started)
+            else:
+                item.observations += 1
+                item.first_seen = min(item.first_seen, o.started)
+                item.last_seen = max(item.last_seen, o.started)
 
     # discrepancies
-    detected = []
+    found = []
 
-    def add(kind, ck, vals, oobs, check, fp, did=None):
-        detected.append(SimpleNamespace(
-            did=did or discrepancy_id(kind, ck), kind=kind, ck=ck, values=vals,
-            oids=[x.id for x in oobs], sids=sorted({x.source for x in oobs}), check=check,
-            fp="|".join(vals) if fp is None else fp))
+    def add(kind, ck, vals, ids, srcs, check, fp=None, did=None):
+        found.append((did or discrepancy_id(kind, ck), kind, ck, vals, ids, srcs, check,
+                      "|".join(vals) if fp is None else fp))
 
-    for ck, d in info.items():
-        c = d.claim
-        obs = d.obs
-        x0 = obs[0]
-        q, s = x0.quote, x0.source
-        vals = sorted({x.value for x in obs})
-        if d.unstable and not (c.kind != "entity" and (
-                (subj[ck] in info and info[subj[ck]].unstable) or (tgt[ck] in info and info[tgt[ck]].unstable))):
-            add("unstable", ck, vals, obs,
-                'Seen in %d of %d passes. Re-read "%s" in %s and confirm or reject: %s "%s".'
-                % (c.support, c.runs, q, s, c.entity_type, c.entity_name), None)
-        conflict = False
-        newest = d.newest
-        if c.kind == "attribute":
-            newest_speakers = {x.speaker for x in obs if x.st is not None and x.value == newest}
-            rivals = [x for x in obs if x.st is not None and x.subj not in retired and x.value != newest
-                      and (x.speaker is None or x.speaker not in newest_speakers)]
-            undated = [sv for sv in d.svs if sv.t is None]
-            has_rival = bool(d.dated and rivals)
-            conflict = d.verdict not in ("same", "different") and (
-                any(sv.distinct >= 2 for sv in d.svs)
-                or (bool(d.dated) and (len({sv.v for sv in d.ties}) >= 2
-                                       or any(sv.v != newest for sv in undated) or has_rival))
-                or (not d.dated and len({sv.v for sv in d.svs}) >= 2)
-                or d.reop is not None)
-            if conflict:
-                fp = None
-                if d.reop is not None:
-                    fp = "|".join(vals) + "|after " + d.reop.id
-                    check = "You resolved this to %s on %s. A newer statement on %s says %s." % (
-                        _get(d.res, "value"), _get(d.res, "at")[:10], _date(d.reop.st), d.reop.value)
-                elif has_rival:
-                    filt = [x for x in obs if x.st is not None and x.subj not in retired]
-                    picks = [(v, _pick([x for x in filt if x.value == v])) for v in {x.value for x in filt}]
-                    picks.sort(key=functools.cmp_to_key(_cmp_entries))
-                    check = ("Different speakers give different values: %s. Showing the newest. It may have "
-                             "changed, one may be wrong, or they may be about different things."
-                             % " and ".join("%s (%s, %s)" % (v, o.source, _date(o.st)) for v, o in picks))
-                else:
-                    check = ("Values differ: %s. Check the quoted evidence and resolve to one value."
-                             % " / ".join(vals))
-                    for sv in undated:
-                        imp = [x.impossible for x in obs
-                               if x.source == sv.s and x.value == sv.v and x.impossible is not None]
-                        if imp:
-                            check += " (%s has an impossible date %s)" % (sv.s, min(imp))
-                        elif newest is not None and sv.v != newest:
-                            check += " (%s has no date)" % sv.s
-                add("value_conflict", ck, vals, obs, check, fp)
-        if c.kind == "relationship" and normalize(c.subject) == "supersedes":
-            add("superseded", ck, vals, obs,
-                '"%s" replaces "%s". Confirm the earlier decision no longer holds.'
-                % (c.entity_name, c.target_name), None)
-        elif c.kind == "attribute" and not conflict and len(vals) >= 2:
-            filt = [x for x in obs if x.st is not None and x.subj not in retired]
-            fvals = {x.value for x in filt}
-            if len(fvals) >= 2:
-                picks = {v: _pick([x for x in filt if x.value == v]) for v in fvals}
-                head = picks[newest]
-                others = sorted([(v, o) for v, o in picks.items() if v != newest],
-                                key=functools.cmp_to_key(_cmp_entries))
-                check = "%s gave %s on %s, after %s. Confirm the earlier value no longer holds." % (
-                    plabel(head), newest, _date(head.st),
-                    ", ".join("%s on %s" % (v, _date(o.st)) for v, o in others))
+    def echo(key):
+        return key in cinfo and cinfo[key].claim.kind == "entity" and _unstable(cinfo[key].claim)
+
+    def speaker_label(o):
+        return names.get(o.speaker, o.speaker) if o.speaker is not None else o.source
+
+    pos = {c.claim_key: n for n, c in enumerate(claims)}
+
+    for c in claims:
+        k = c.claim_key
+        if k in dropped:
+            continue
+        ci = cinfo[k]
+        lst = ci.obs
+        vals = sorted({o.value for o in lst})
+        ids = [o.id for o in lst]
+        srcs = sorted({o.source for o in lst})
+        q = lst[0].quote
+        s0 = lst[0].source
+        if _unstable(c) and not (c.kind != "entity" and (echo(ci.subj) or echo(ci.tgt))):
+            add("unstable", k, vals, ids, srcs,
+                f'Seen in {c.support} of {c.runs} passes. Re-read "{q}" in {s0} and confirm or reject: '
+                f'{c.entity_type} "{c.entity_name}".')
+        dated_obs = [o for o in lst if o.eff is not None and o.subj not in retired]
+        if ci.vc:
+            fp = None
+            if ci.reopen is not None:
+                fp = "|".join(vals) + "|after " + ci.reopen.id
+                check = (f"You resolved this to {ci.res['value']} on {ci.res['at'][:10]}. A newer statement on "
+                         f"{_date(ci.reopen.eff)} says {ci.reopen.value}.")
+            elif ci.rival:
+                best = {}
+                for o in dated_obs:
+                    b = best.get(o.value)
+                    if b is None or _later(o.eff, b.eff) or (_same(o.eff, b.eff) and o.source < b.source):
+                        best[o.value] = o
+                entries = " and ".join(f"{v} ({o.source}, {_date(o.eff)})"
+                                       for v, o in _order_latest(best.items()))
+                check = (f"Different speakers give different values: {entries}. Showing the newest. It may have "
+                         f"changed, one may be wrong, or they may be about different things.")
             else:
-                check = "%s was given as %s, after %s. Confirm the earlier value no longer holds." % (
-                    c.subject, c.current_value, " / ".join(v for v in vals if v != c.current_value))
-            add("superseded", ck, vals, obs, check, None)
-        if not d.unstable and len(obs) == 1 and x0.conf < 0.7:
-            add("low_support", ck, vals, obs,
-                'One weak sighting (confidence %s). Confirm "%s" in %s.' % (str(x0.conf), q, s), None)
+                check = (f"Values differ: {' / '.join(vals)}. Check the quoted evidence and resolve to one "
+                         f"value.")
+                for s in sorted(ci.sv):
+                    v, t = ci.sv[s]
+                    if t is not None:
+                        continue
+                    obs_sv = [o for o in lst if o.source == s and o.value == v]
+                    imp = [o.time for o in obs_sv if o.impossible]
+                    if imp:
+                        check += f" ({s} has an impossible date {min(imp)})"
+                    elif ci.newest is not None and v != ci.newest:
+                        if all(o.raw is not None and o.past for o in obs_sv):
+                            check += f" ({s} gives it as a past figure)"
+                        else:
+                            check += f" ({s} has no date)"
+            add("value_conflict", k, vals, ids, srcs, check, fp=fp)
+        if (c.kind == "relationship" and c.subject == "supersedes") or (
+                c.kind == "attribute" and not ci.vc and len(vals) >= 2):
+            if c.kind == "relationship":
+                check = f'"{c.entity_name}" replaces "{c.target_name}". Confirm the earlier decision no longer holds.'
+            else:
+                dvals = {o.value for o in dated_obs}
+                if len(dvals) >= 2 and ci.newest in dvals:
+                    last = {v: _said_last([o for o in dated_obs if o.value == v]) for v in dvals}
+                    top = last[ci.newest]
+                    others = _order_latest([(v, o) for v, o in last.items() if v != ci.newest])
+                    check = (f"{speaker_label(top)} gave {ci.newest} on {_date(top.eff)}, after "
+                             + ", ".join(f"{v} on {_date(o.eff)}" for v, o in others)
+                             + ". Confirm the earlier value no longer holds.")
+                else:
+                    others = [v for v in vals if v != c.current_value]
+                    check = (f"{c.subject} was given as {c.current_value}, after {' / '.join(others)}. "
+                             f"Confirm the earlier value no longer holds.")
+            add("superseded", k, vals, ids, srcs, check)
+        if not _unstable(c) and len(lst) == 1 and lst[0].conf < 0.7:
+            add("low_support", k, vals, ids, srcs,
+                f'One weak sighting (confidence {str(lst[0].conf)}). Confirm "{q}" in {s0}.')
 
-    for ck, pobs in drop_by.items():
-        x0 = pobs[0]
-        if x0.kind != "entity" and (x0.subj in drop_by or x0.tgt in drop_by):
+    def dropped_entity(key):
+        return key in dropped and cinfo[key].claim.kind == "entity"
+
+    for key in dropped_order:
+        di = cinfo[key]
+        if di.claim.kind != "entity" and (dropped_entity(di.subj) or dropped_entity(di.tgt)):
             continue
-        add("dropped", ck, sorted({x.value for x in pobs}), pobs,
-            'Seen in every pass of the previous version of %s but in none of the current one. '
-            'Check whether "%s" was removed or missed.' % (x0.source, x0.quote), None)
+        ol = dropped[key]
+        add("dropped", key, sorted({o.value for o in ol}), [o.id for o in ol], sorted({o.source for o in ol}),
+            f"Seen in every pass of the previous version of {ol[0].source} but in none of the current one. "
+            f'Check whether "{ol[0].quote}" was removed or missed.')
 
+    # contradictions
     seen_pairs = set()
-    kept = {}
+    groups = {}
     for n, pair in enumerate(contradictions):
-        a, b = pair[0], pair[1]
-        if a not in claim_map or b not in claim_map or a == b:
+        a, b = pair
+        if a not in cinfo or b not in cinfo or a == b:
             continue
-        sa, sb = subj[a], subj[b]
-        if (any(x.subj == sb for x in act_by.get(a, [])) or any(x.subj == sa for x in act_by.get(b, []))
-                or sa in retired or sb in retired):
+        A, B = cinfo[a], cinfo[b]
+        if any(o.subj == B.subj for o in A.obs) or any(o.subj == A.subj for o in B.obs):
             continue
-        p = frozenset((a, b))
-        if p in seen_pairs:
+        if A.subj in retired or B.subj in retired:
             continue
-        seen_pairs.add(p)
-        g = frozenset((sa, sb))
-        na = (claim_map[a].kind == "attribute") + (claim_map[b].kind == "attribute")
-        if g not in kept or na > kept[g][1]:
-            kept[g] = (n, na, a, b)
-    for n, na, a, b in sorted(kept.values()):
-        first, second = sorted((a, b), key=lambda k: claim_index[k])
-        la, lb = _label(claim_map[first]), _label(claim_map[second])
-        oobs = sorted(act_by.get(first, []) + act_by.get(second, []), key=lambda x: x.i)
-        add("contradiction", first, sorted([la, lb]), oobs,
-            "These claims disagree: %s / %s. Check which one holds now." % (la, lb), None,
+        un = frozenset((a, b))
+        if un in seen_pairs:
+            continue
+        seen_pairs.add(un)
+        g = frozenset((A.subj, B.subj))
+        na = (A.claim.kind == "attribute") + (B.claim.kind == "attribute")
+        if g not in groups or na > groups[g][2]:
+            groups[g] = (n, (a, b), na)
+    for n, (a, b), na in sorted(groups.values()):
+        first, second = sorted((a, b), key=pos.get)
+        F, S = cinfo[first], cinfo[second]
+        both = sorted(F.obs + S.obs, key=lambda o: o.idx)
+        lf, ls = _label(F.claim), _label(S.claim)
+        add("contradiction", first, sorted([lf, ls]), [o.id for o in both], sorted({o.source for o in both}),
+            f"These claims disagree: {lf} / {ls}. Check which one holds now.",
             did=discrepancy_id("contradiction", first + "||" + second))
 
-    attr_find = set()
-    for fd in cross_source:
-        ck = _get(fd, "claim_key")
-        if ck in claim_map and claim_map[ck].kind == "attribute":
-            attr_find.add((subj[ck], _get(fd, "source_id"), _get(fd, "entity"), _get(fd, "row")))
-    cross_ids = set()
-    for fd in cross_source:
-        ck = _get(fd, "claim_key")
-        if ck not in claim_map:
+    # cross-source findings
+    given = set()
+    for fnd in cross_source:
+        ck = fnd["claim_key"]
+        if ck not in cinfo:
             continue
-        src, ent, row = _get(fd, "source_id"), _get(fd, "entity"), _get(fd, "row")
-        if claim_map[ck].kind == "entity" and (subj[ck], src, ent, row) in attr_find:
+        ci = cinfo[ck]
+        if ci.claim.kind == "entity" and any(
+                g["claim_key"] in cinfo and cinfo[g["claim_key"]].claim.kind == "attribute"
+                and cinfo[g["claim_key"]].subj == ci.subj and g["source_id"] == fnd["source_id"]
+                and g["entity"] == fnd["entity"] and g["row"] == fnd["row"] for g in cross_source):
             continue
-        did = discrepancy_id("cross_source", ck + "||" + src + "#" + ent + ":" + str(row))
-        if did in cross_ids:
+        did = discrepancy_id("cross_source",
+                             ck + "||" + fnd["source_id"] + "#" + fnd["entity"] + ":" + str(fnd["row"]))
+        if did in given:
             continue
-        cross_ids.add(did)
-        label = _label(claim_map[ck])
-        column, value = _get(fd, "column"), _get(fd, "value")
-        oobs = act_by.get(ck, [])
-        add("cross_source", ck, sorted([label, "%s row %s: %s = %s" % (ent, row, column, value)]), oobs,
-            'The conversations say %s; %s row %s has %s = "%s". Check which is right and correct the other.'
-            % (label, src, row, column, value), None, did=did)
-        detected[-1].sids = sorted({x.source for x in oobs} | {src})
+        given.add(did)
+        label = _label(ci.claim)
+        row_text = f"{fnd['entity']} row {fnd['row']}: {fnd['column']} = {fnd['value']}"
+        add("cross_source", ck, sorted([label, row_text]), [o.id for o in ci.obs],
+            sorted({o.source for o in ci.obs} | {fnd["source_id"]}),
+            f'The conversations say {label}; {fnd["source_id"]} row {fnd["row"]} has {fnd["column"]} = '
+            f'"{fnd["value"]}". Check which is right and correct the other.',
+            did=did)
+
+    # correction disputes
+    for dsp in disputes:
+        ck = dsp["claim_key"]
+        src = dsp["source_id"]
+        corr = dsp["corrections"]
+        parts = []
+        for x in corr:
+            v = "not a fact" if x["value"] is None else x["value"]
+            note = "" if x["note"] is None else f" ({x['note']})"
+            parts.append(f"{x['actor']} corrected this to {v} on {x['at'][:10]}{note}")
+        obs = [o for o in by_key.get(ck, []) if o.source == src]
+        add("correction_conflict", ck,
+            sorted({"not a fact" if x["value"] is None else x["value"] for x in corr}),
+            [o.id for o in obs], [src],
+            "; ".join(parts) + ". Settle it: withdraw one with factpull correct --withdraw ID.",
+            did=discrepancy_id("correction_conflict", ck + "||" + "|".join(x["correction_id"] for x in corr)))
 
     # status and events
     new_events = []
 
-    def emit(did, action, fp, note=None):
-        new_events.append({
-            "event_id": _sha16(did + "|" + action + "|" + now), "at": now, "discrepancy_id": did,
-            "action": action, "actor": "rule:detector", "note": note, "value": None, "fingerprint": fp})
+    def make(did, action, fp, note=None):
+        e = {"event_id": _sha16(did + "|" + action + "|" + now), "at": now, "discrepancy_id": did,
+             "action": action, "actor": "rule:detector", "note": note, "value": None, "fingerprint": fp}
+        new_events.append(e)
+        return e
 
     discrepancies = []
-    for d in detected:
-        last = last_ev.get(d.did)
-        action = _get(last, "action")
-        status = "open"
-        if last is None:
-            emit(d.did, "accepted" if d.kind == "superseded" else "opened", d.fp)
-            status = "accepted" if d.kind == "superseded" else "open"
-        elif action == "closed":
-            emit(d.did, "reopened", d.fp)
-        elif action in ("resolved", "accepted"):
-            lf = _get(last, "fingerprint")
-            if lf is not None and lf != d.fp:
-                emit(d.did, "reopened", d.fp)
+    detected = set()
+    for did, kind, ck, vals, ids, srcs, check, fp in found:
+        detected.add(did)
+        evs = ev_by.get(did, [])
+        new = None
+        if not evs:
+            action = "accepted" if kind == "superseded" else "opened"
+            new = make(did, action, fp)
+            status = "accepted" if action == "accepted" else "open"
+        elif evs[-1]["action"] == "closed":
+            new = make(did, "reopened", fp)
+            status = "open"
+        elif evs[-1]["action"] in ("resolved", "accepted"):
+            last_fp = evs[-1].get("fingerprint")
+            if last_fp is not None and last_fp != fp:
+                new = make(did, "reopened", fp)
+                status = "open"
             else:
-                status = action
-        ats = [_get(e, "at") for e in events + new_events
-               if _get(e, "discrepancy_id") == d.did and _get(e, "action") in ("opened", "reopened")]
-        discrepancies.append(Discrepancy(d.did, d.kind, d.ck, status, d.values, d.oids, d.sids, d.check,
-                                         ats[-1] if ats else None))
+                status = evs[-1]["action"]
+        else:
+            status = "open"
+        opened_at = None
+        for e in evs + ([new] if new is not None else []):
+            if e["action"] in ("opened", "reopened"):
+                opened_at = e["at"]
+        discrepancies.append(Discrepancy(did, kind, ck, status, vals, ids, srcs, check, opened_at))
 
-    detected_ids = {d.did for d in detected}
-    for did, e in last_ev.items():
-        if _get(e, "action") in ("opened", "reopened") and did not in detected_ids:
-            emit(did, "closed", None, "no longer observed")
+    key_of = {}
+    for ck in all_by_key:
+        for kd in KINDS:
+            key_of.setdefault(discrepancy_id(kd, ck), ck)
+    for did, evs in ev_by.items():
+        if evs[-1]["action"] in ("opened", "reopened") and did not in detected:
+            make(did, "closed", None, closing_notes.get(key_of.get(did), "no longer observed"))
 
-    return Detection(claims, values, discrepancies, new_events)
+    return Detection(claims, list(cvals.values()), discrepancies, new_events)

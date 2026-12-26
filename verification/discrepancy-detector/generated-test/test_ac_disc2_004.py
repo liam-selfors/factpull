@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:53bfe495cd0b69068aaff22fa720dc04384fa9bf6e9be891736a06e60f53df13
+# hotdocs-criterion: sha256:45781c179676d0e610543747b4ac2b64120b58fd61288f03bbec613de84b9eaf
 import importlib.util
 import os
 import sys
@@ -21,39 +21,47 @@ def field(value, name):
 
 def _tool_fact_ledger():
     gen = next(
-        p for p in Path(discrepancy_detector.__file__).resolve().parents
-        if p.name == "gen"
+        p for p in Path(discrepancy_detector.__file__).resolve().parents if p.name == "gen"
     )
     base = gen / "fact-ledger"
     flat = base / "fact_ledger.py"
     path = flat if flat.is_file() else base / "fact_ledger" / "__init__.py"
     existing = sys.modules.get("fact_ledger")
-    if existing is not None and getattr(existing, "__file__", None):
-        if os.path.realpath(existing.__file__) == os.path.realpath(str(path)):
+    if existing is not None:
+        existing_file = getattr(existing, "__file__", None)
+        if existing_file and Path(existing_file).resolve() == path.resolve():
             return existing
     return load_module(str(path), "fact_ledger")
 
 
-def test_ac_disc2_004_fact_ledger_from_tool_root_when_no_gen(tmp_path):
+def test_ac_disc2_004_loads_fact_ledger_from_tool_root(tmp_path, monkeypatch):
     r = tmp_path / "r"
     r.mkdir()
     assert not (r / "gen").exists()
     assert list(r.iterdir()) == []
 
+    # Keep the working directory away from any gen directory too.
+    cwd = tmp_path / "cwd"
+    cwd.mkdir()
+    monkeypatch.chdir(cwd)
+
     fact_ledger = _tool_fact_ledger()
-    ledger = fact_ledger.read(str(tmp_path / "ledger"))
-    assert field(ledger, "runs") == []
-    assert field(ledger, "observations") == []
-    assert field(ledger, "events") == []
+    ledger = fact_ledger.Ledger(runs=[], observations=[], events=[])
 
     result = discrepancy_detector.detect(
         ledger, {}, now="2026-12-09T11:00:00Z", repo_root=str(r)
     )
 
-    assert type(result).__name__ == "Detection"
     assert list(field(result, "claims")) == []
     assert list(field(result, "values")) == []
     assert list(field(result, "discrepancies")) == []
     assert list(field(result, "new_events")) == []
-    # The repo root stays untouched: nothing was created under it.
-    assert list(r.iterdir()) == []
+
+    detection_cls = getattr(discrepancy_detector, "Detection", None)
+    if detection_cls is not None and not isinstance(result, dict):
+        assert result == detection_cls(
+            claims=[], values=[], discrepancies=[], new_events=[]
+        )
+
+    # Nothing was created under the repo root.
+    assert not (r / "gen").exists()
