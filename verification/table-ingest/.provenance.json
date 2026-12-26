@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:53bf0f966b9b1b67804237dc544784e85162664d5b77a24c737885d88f33644d",
+  "spec_bundle_hash": "sha256:7b7d38851104a030ff5b9366a688e6ea8dfe4b26f6dec9fffe99d07c9ae1aa81",
   "spec_bundle_parts": {
-    "spec": "sha256:ca1793f7951e5cb84c4703df11694bae7ea7a86a1cdba85c0e7c4ce0be27ba52",
-    "dependency_code": "sha256:767ceb7012d63a7a858a6b48a1e3f5463fad7f3133b2abec4967bdccb5fb1e35"
+    "spec": "sha256:79585db813579daa88de5e75c8b2856b19cd58b1d9ace0ce6b645494f928cdbf",
+    "dependency_code": "sha256:b6074add829a248aa6ae28d914400d3b4b272fcacc35619946a74076295303c9"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-26T05:08:29Z",
+  "generated_at": "2026-12-26T11:22:40Z",
   "verification_run_id": "table-ingest-attempt-1",
   "verification_report": {
     "component_id": "comp-table-ingest",
@@ -148,17 +148,17 @@
     "overall": "pass"
   },
   "license_scan": {
-    "component_id": "comp-table-ingest",
-    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
-    "evaluated": false,
-    "reason": "no-reference-corpus",
-    "similarity_score": null,
     "block_threshold": null,
     "blocked": false,
+    "cache_hit": true,
+    "component_id": "comp-table-ingest",
+    "evaluated": false,
+    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
     "matches": [],
-    "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "notified": false,
+    "reason": "no-reference-corpus",
+    "similarity_score": null
   },
   "secret_scan": {
     "scope": "full",
@@ -189,7 +189,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 133
+        "line": 124
       }
     ],
     "digests": [
