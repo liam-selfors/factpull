@@ -1,10 +1,12 @@
-# hotdocs-criterion: sha256:6721507a1409f24bc6c2dc7121f247666f842a101f054cd69fefd81401ac9f77
+# hotdocs-criterion: sha256:db60ca2fc4a4479af7dd86d56b8b2c7313330913198821e2f75245d12cef9dbe
 import hashlib
 import importlib.util
 import json
+import os
+import re
 import sys
-import types
 from pathlib import Path
+from types import SimpleNamespace
 
 import conversation_pipeline
 
@@ -21,86 +23,39 @@ def load_module(path, module_name):
     return module
 
 
-def tool_gen():
-    here = Path(conversation_pipeline.__file__).resolve()
-    for p in here.parents:
-        if p.name == "gen":
-            return p
-    return here.parent.parent
+def _gen_dir():
+    return next(p for p in Path(conversation_pipeline.__file__).resolve().parents if p.name == "gen")
 
 
-def dep(slug):
-    name = slug.replace("-", "_")
-    local = Path.cwd() / "gen" / slug
-    base = local if local.is_dir() else tool_gen() / slug
-    path = base / (name + ".py")
+def load_dep(slug):
+    module_name = slug.replace("-", "_")
+    base = _gen_dir() / slug
+    path = base / (module_name + ".py")
     if not path.is_file():
-        path = base / name / "__init__.py"
-    existing = sys.modules.get(name)
-    if existing is not None and getattr(existing, "__file__", None):
-        try:
-            if Path(existing.__file__).resolve() == path.resolve():
-                return existing
-        except OSError:
-            pass
-    return load_module(path, name)
-
-
-def minimal(schema):
-    if not isinstance(schema, dict):
-        return None
-    if "enum" in schema:
-        return schema["enum"][0]
-    t = schema.get("type")
-    if isinstance(t, list):
-        t = t[0]
-    if t == "object":
-        props = schema.get("properties", {})
-        return {k: minimal(props.get(k, {})) for k in schema.get("required", [])}
-    if t == "array":
-        return []
-    if t == "string":
-        return ""
-    if t in ("number", "integer"):
-        return 0
-    if t == "boolean":
-        return False
-    return None
-
-
-QUOTES = [("Project Alpha costs 2000 dollars", "2000"), ("Project Alpha costs 1000 dollars", "1000")]
-
-
-def stub(system, user, schema, model=None, cache_dir=None, **kwargs):
-    props = schema.get("properties", {}) if isinstance(schema, dict) else {}
-    if "facts" in props:
-        facts = []
-        for quote, value in QUOTES:
-            if quote in user:
-                facts.append({"kind": "attribute", "entity_type": "project", "entity_name": "Project Alpha",
-                              "attribute": "cost", "value": value, "value_type": "integer",
-                              "quote": quote, "confidence": 0.9})
-        return {"facts": facts}
-    if "links" in props:
-        return {"links": []}
-    return minimal(schema)
+        path = base / module_name / "__init__.py"
+    existing = sys.modules.get(module_name)
+    if existing is not None:
+        f = getattr(existing, "__file__", None)
+        if f and os.path.realpath(f) == os.path.realpath(str(path)):
+            return existing
+    return load_module(str(path), module_name)
 
 
 MBOX = (
-    "From alice@example.com Mon Mar  3 10:00:00 2025\n"
-    "From: Alice Smith <alice@example.com>\n"
+    "From ann@example.com Tue Mar 10 09:00:00 2026\n"
+    "From: Ann Lee <ann@example.com>\n"
     "To: bob@example.com\n"
-    "Subject: Alpha budget\n"
-    "Date: Mon, 03 Mar 2025 10:00:00 +0000\n"
+    "Subject: Alpha budget update\n"
+    "Date: Tue, 10 Mar 2026 09:00:00 +0000\n"
     "Message-ID: <m2@example.com>\n"
     "\n"
     "Project Alpha costs 2000 dollars.\n"
     "\n"
-    "From alice@example.com Wed Jan  8 10:00:00 2025\n"
-    "From: Alice Smith <alice@example.com>\n"
+    "From ann@example.com Sat Jan 10 09:00:00 2026\n"
+    "From: Ann Lee <ann@example.com>\n"
     "To: bob@example.com\n"
     "Subject: Alpha budget\n"
-    "Date: Wed, 08 Jan 2025 10:00:00 +0000\n"
+    "Date: Sat, 10 Jan 2026 09:00:00 +0000\n"
     "Message-ID: <m1@example.com>\n"
     "\n"
     "Project Alpha costs 1000 dollars.\n"
@@ -108,98 +63,132 @@ MBOX = (
 )
 
 
-def make_source(d):
-    src_dir = d / "sources"
-    src_dir.mkdir(parents=True, exist_ok=True)
-    path = src_dir / "box.mbox"
-    data = MBOX.encode("utf-8")
-    path.write_bytes(data)
-    return types.SimpleNamespace(source_id="sources/box.mbox", path=str(path), media_type="application/mbox",
-                                 content_hash=hashlib.sha256(data).hexdigest(), kind="text", meta={})
+def _default(schema):
+    if not isinstance(schema, dict):
+        return None
+    if "enum" in schema:
+        return schema["enum"][0]
+    t = schema.get("type")
+    if isinstance(t, list):
+        t = t[0] if t else None
+    if t == "object":
+        props = schema.get("properties", {})
+        return {k: _default(props.get(k, {})) for k in schema.get("required", [])}
+    if t == "array":
+        return []
+    if t == "string":
+        return ""
+    if t == "integer":
+        return int(schema.get("minimum", 0))
+    if t == "number":
+        return schema.get("minimum", 0)
+    if t == "boolean":
+        return False
+    return None
 
 
-def batch_named(batches, name):
-    found = [b for b in batches if field(b, "entity") == name]
-    assert found, "no batch " + repr(name)
-    return found[0]
+def stub(system, user, schema, *, model=None, cache_dir=None, **kwargs):
+    props = schema.get("properties", {}) if isinstance(schema, dict) else {}
+    if "facts" in props and isinstance(user, str) and user.startswith("Source: "):
+        text = user.split("\n\n", 1)[1] if "\n\n" in user else user
+        facts = []
+        matches = list(re.finditer(r"Project Alpha costs (\d+) dollars", text))
+        if matches:
+            facts.append({"kind": "entity", "entity_type": "project", "entity_name": "Project Alpha",
+                          "quote": "Project Alpha", "confidence": 0.9})
+        for m in matches:
+            facts.append({"kind": "attribute", "entity_type": "project", "entity_name": "Project Alpha",
+                          "attribute": "cost", "value": m.group(1), "value_type": "amount",
+                          "quote": m.group(0), "confidence": 0.9})
+        return {"facts": facts}
+    return _default(schema)
 
 
-def cost_cell(result):
-    b = batch_named(field(result, "batches"), "project")
-    cols = list(field(b, "columns"))
-    rows = list(field(b, "rows"))
-    prov = list(field(b, "provenance"))
+def _batch(batches, name):
+    for b in batches:
+        if field(b, "entity") == name:
+            return b
+    return None
+
+
+def _prov(batch):
+    return list(field(batch, "provenance"))
+
+
+def _project_cost(result):
+    batch = _batch(field(result, "batches"), "project")
+    assert batch is not None
+    columns = list(field(batch, "columns"))
+    rows = list(field(batch, "rows"))
     assert len(rows) == 1
     row = rows[0]
-    cost = row[cols.index("cost")]
-    key = row[cols.index("entity_key")]
-    p = [r for r in prov if field(r, "field") == "cost" and str(field(r, "entity_key")) == str(key)]
-    assert len(p) == 1
-    return cost, p[0]
+    key = row[columns.index("entity_key")]
+    prov = [p for p in _prov(batch)
+            if field(p, "field") == "cost" and str(field(p, "entity_key")) == str(key)]
+    assert len(prov) == 1
+    return row[columns.index("cost")], prov[0], batch
 
 
 def test_ac_cpipe_013(tmp_path):
     d = tmp_path
-    source = make_source(d)
+    (d / "sources").mkdir()
+    box = d / "sources" / "box.mbox"
+    box.write_bytes(MBOX.encode("utf-8"))
+    source = SimpleNamespace(source_id="sources/box.mbox", path=str(box), media_type="application/mbox",
+                             content_hash=hashlib.sha256(box.read_bytes()).hexdigest())
     led = d / "led"
 
-    result = conversation_pipeline.build_conversations([source], model="m", call=stub, passes=1,
-                                                       ledger_dir=str(led), now="2026-12-20T11:00:00Z")
-    cost, prov = cost_cell(result)
+    result = conversation_pipeline.build_conversations(
+        [source], model="m", call=stub, passes=1, ledger_dir=str(led), now="2026-12-20T11:00:00Z")
+
+    cost, prov, _ = _project_cost(result)
     assert cost == "2000"
     assert field(prov, "source_id") == "sources/box.mbox"
     assert field(prov, "quote") == "Project Alpha costs 2000 dollars"
 
-    conv_modeler = dep("conv-modeler")
-    detector = dep("discrepancy-detector")
-    fact_ledger = dep("fact-ledger")
+    conv_modeler = load_dep("conv-modeler")
+    detector = load_dep("discrepancy-detector")
+    fact_ledger = load_dep("fact-ledger")
 
     ledger = field(result, "ledger")
     assert ledger is not None
-    claim = batch_named(field(ledger, "batches"), "claim")
+    claim = _batch(field(ledger, "batches"), "claim")
+    assert claim is not None
     ccols = list(field(claim, "columns"))
-    typed = {field(b, "entity"): b for b in field(result, "batches")}
-    checked = 0
+    batches = field(result, "batches")
+    seen = 0
     for crow in field(claim, "rows"):
         c = dict(zip(ccols, crow))
         if c.get("kind") != "attribute":
             continue
-        tb = typed[conv_modeler.table_name(c["entity_type"])]
-        tcols = list(field(tb, "columns"))
-        matches = [r for r in field(tb, "rows")
-                   if r[tcols.index("name")] is not None
-                   and r[tcols.index("name")].casefold() == c["entity_name"].casefold()]
-        assert matches, c
-        cell = matches[0][tcols.index(conv_modeler.table_name(c["subject"]))]
-        got = None if cell is None else detector.canonical(fact_ledger.normalize(cell))
-        assert got == c["current_value"], (c, cell)
-        checked += 1
-    assert checked >= 1
+        seen += 1
+        typed = _batch(batches, conv_modeler.table_name(c["entity_type"]))
+        assert typed is not None
+        tcols = list(field(typed, "columns"))
+        matching = [r for r in field(typed, "rows")
+                    if r[tcols.index("name")].casefold() == c["entity_name"].casefold()]
+        assert matching
+        cell = matching[0][tcols.index(conv_modeler.table_name(c["subject"]))]
+        if c["current_value"] is None:
+            assert cell is None
+        else:
+            assert cell is not None
+            assert detector.canonical(fact_ledger.normalize(cell)) == c["current_value"]
+    assert seen >= 1
 
-    keys = []
-    for per in field(ledger, "fact_claims"):
-        for k in per:
-            if k is not None and k not in keys:
-                keys.append(k)
-    current = field(ledger, "current")
-    keys = [k for k in keys if k in current]
+    keys = [k for k in field(ledger, "current") if "cost" in k]
     assert len(keys) == 1
-    claim_key = keys[0]
-
     event = {"event_id": "e9", "at": "2026-12-20T12:00:00Z",
-             "discrepancy_id": detector.discrepancy_id("value_conflict", claim_key),
+             "discrepancy_id": detector.discrepancy_id("value_conflict", keys[0]),
              "action": "resolved", "actor": "person:liam", "note": "invoice", "value": "1500",
              "fingerprint": None}
-    audit = led / "audit.jsonl"
-    led.mkdir(parents=True, exist_ok=True)
-    existing = audit.read_text(encoding="utf-8") if audit.exists() else ""
-    prefix = "" if existing == "" or existing.endswith("\n") else "\n"
-    with open(audit, "a", encoding="utf-8") as f:
-        f.write(prefix + json.dumps(event, ensure_ascii=False, sort_keys=True) + "\n")
+    with open(led / "audit.jsonl", "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(event, ensure_ascii=False, sort_keys=True) + "\n")
 
-    result2 = conversation_pipeline.build_conversations([source], model="m", call=stub, passes=1,
-                                                        ledger_dir=str(led), now="2026-12-20T13:00:00Z")
-    cost2, prov2 = cost_cell(result2)
+    result2 = conversation_pipeline.build_conversations(
+        [source], model="m", call=stub, passes=1, ledger_dir=str(led), now="2026-12-20T13:00:00Z")
+
+    cost2, prov2, _ = _project_cost(result2)
     assert cost2 == "1500"
     assert field(prov2, "source_id") == "factpull resolve"
     assert field(prov2, "location") == "2026-12-20T12:00:00Z"

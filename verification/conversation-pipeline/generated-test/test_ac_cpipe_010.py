@@ -1,10 +1,7 @@
-# hotdocs-criterion: sha256:ceba6844308f7b8471d0578f172bd6b96db7e5b1183eae1d5c8e4d89b79e9b0f
+# hotdocs-criterion: sha256:18c596f8c5152022b3b7118258b8944fc4da293f0cb0bf190feaf601dc81ed3f
 import hashlib
-import importlib.util
-import json
-import sys
+import os
 import types
-from pathlib import Path
 
 import conversation_pipeline
 
@@ -16,57 +13,36 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def load_module(path, module_name):
-    spec = importlib.util.spec_from_file_location(module_name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-def _tool_module(slug):
-    gen = next(p for p in Path(conversation_pipeline.__file__).resolve().parents if p.name == "gen")
-    name = slug.replace("-", "_")
-    base = gen / slug
-    path = base / (name + ".py")
-    if not path.is_file():
-        path = base / name / "__init__.py"
-    return load_module(str(path), name)
-
-
 def _write_mbox(path):
     parts = []
     for n in range(1, 14):
         body = "Fred owns the launch plan." if n == 12 else "Note " + str(n) + "."
-        minute = str(n).rjust(2, "0")
         parts.append(
-            "From ada@x Mon Jan  1 09:" + minute + ":00 2024\n"
+            "From ada@x Thu Jan  1 00:00:00 2026\n"
             + "From: ada@x\n"
-            + "To: bo@x\n"
-            + "Subject: Plan\n"
-            + "Date: Mon, 01 Jan 2024 09:" + minute + ":00 +0000\n"
             + "Message-ID: <m" + str(n) + "@x>\n"
-            + "Content-Type: text/plain; charset=utf-8\n"
+            + "Subject: Plan\n"
             + "\n"
             + body + "\n"
             + "\n"
         )
-    path.write_text("".join(parts), encoding="utf-8")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("".join(parts))
 
 
-def test_ac_cpipe_010_reader_locations_kept_out_of_prompts(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    sources_dir = tmp_path / "sources"
-    sources_dir.mkdir()
-    mbox = sources_dir / "t.mbox"
-    _write_mbox(mbox)
+def test_ac_cpipe_010_reader_locations_kept_out_of_prompts(tmp_path):
+    os.makedirs(tmp_path / "sources")
+    mbox_path = tmp_path / "sources" / "t.mbox"
+    _write_mbox(str(mbox_path))
     ledger_dir = tmp_path / "l"
-    ledger_dir.mkdir()
+    os.makedirs(ledger_dir)
 
-    content_hash = hashlib.sha256(mbox.read_bytes()).hexdigest()
+    with open(mbox_path, "rb") as f:
+        content_hash = hashlib.sha256(f.read()).hexdigest()
+
     source = types.SimpleNamespace(
         source_id="sources/t.mbox",
-        path=str(mbox),
+        path=str(mbox_path.resolve()),
         media_type="application/mbox",
         content_hash=content_hash,
         kind="text",
@@ -75,46 +51,51 @@ def test_ac_cpipe_010_reader_locations_kept_out_of_prompts(tmp_path, monkeypatch
 
     prompts = []
 
-    def stub(system, user, schema, **kwargs):
-        prompts.append((system, user))
-        required = list((schema or {}).get("required", []))
-        if QUOTE in str(user) and required == ["facts"]:
+    def stub(*args, **kwargs):
+        texts = [a for a in args if isinstance(a, str)]
+        texts += [v for k, v in kwargs.items() if isinstance(v, str) and k not in ("model", "cache_dir")]
+        prompts.extend(texts)
+        schema = None
+        for a in args:
+            if isinstance(a, dict):
+                schema = a
+        if schema is None:
+            schema = kwargs.get("schema") or {}
+        if any(QUOTE in t for t in texts):
             return {"facts": [{"kind": "entity", "entity_type": "action_item",
                                "entity_name": "Launch plan", "quote": QUOTE,
                                "confidence": 0.9}]}
-        return {name: [] for name in required}
+        return {name: [] for name in schema.get("required", [])}
 
     result = conversation_pipeline.build_conversations(
         [source], model="m", call=stub, ledger_dir=str(ledger_dir))
 
-    assert prompts, "the stub model was never called"
-    for system, user in prompts:
-        assert "message 12" not in str(system)
-        assert "message 12" not in str(user)
+    assert prompts, "the stub call was never used"
+    assert any(QUOTE in p for p in prompts)
+    for p in prompts:
+        assert "message 12" not in p
 
     batches = list(field(result, "batches"))
-    found = False
-    fact_message_ids = []
-    for batch in batches:
-        for row in field(batch, "provenance"):
-            if field(row, "quote") == QUOTE and field(row, "location") == "message 12":
-                found = True
-        if field(batch, "entity") == "fact":
-            columns = list(field(batch, "columns"))
-            qi = columns.index("quote")
-            mi = columns.index("message_id")
-            for r in field(batch, "rows"):
-                if r[qi] == QUOTE:
-                    fact_message_ids.append(r[mi])
-    assert found, "no ProvenanceRow with the quote at location 'message 12'"
+    all_rows = []
+    fact_batches = []
+    for b in batches:
+        prov = list(field(b, "provenance"))
+        all_rows.extend(prov)
+        if field(b, "entity") == "fact":
+            fact_batches.append(b)
 
-    email_reader = _tool_module("email-reader")
-    conversations = email_reader.read_email(str(mbox), "sources/t.mbox")
-    expected = None
-    for conv in conversations:
-        for msg in field(conv, "messages"):
-            if field(msg, "location") == "message 12":
-                expected = field(msg, "message_id")
-    assert expected is not None
-    assert fact_message_ids, "no fact row holds the quote"
-    assert all(mid == expected for mid in fact_message_ids)
+    matching = [r for r in all_rows
+                if field(r, "quote") == QUOTE and field(r, "location") == "message 12"]
+    assert matching, "no provenance row with the quote at location message 12"
+
+    assert fact_batches, "no fact batch"
+    found = False
+    for b in fact_batches:
+        cols = list(field(b, "columns"))
+        qi = cols.index("quote")
+        mi = cols.index("message_id")
+        for row in field(b, "rows"):
+            if row[qi] == QUOTE:
+                found = True
+                assert row[mi] == "<m12@x>"
+    assert found, "the fact row was not found"

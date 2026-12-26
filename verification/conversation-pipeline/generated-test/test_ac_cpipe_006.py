@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:6440a470897ab9a1902e5ca78fa95120f13fe4acf7f9f39851c08ee4364feefd
+# hotdocs-criterion: sha256:50c7442acdfededf21b4e10376245705bf1d128d5cdfe505ef8430f0d43740d3
 import types
 
 import conversation_pipeline
@@ -14,13 +14,10 @@ VTT = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Ada Lovelace>The case materia
 def make_stub(calls):
     def stub(*args, **kwargs):
         calls.append((args, kwargs))
-        if len(args) > 2:
-            schema = args[2]
-        else:
-            schema = kwargs.get("schema")
+        schema = args[2] if len(args) > 2 else kwargs.get("schema")
         props = {}
         if isinstance(schema, dict):
-            props = schema.get("properties") or {}
+            props = schema.get("properties", {}) or {}
         if "groups" in props:
             return {"groups": []}
         if "pairs" in props:
@@ -34,27 +31,28 @@ def make_stub(calls):
     return stub
 
 
-def test_ac_cpipe_006(tmp_path):
-    src_dir = tmp_path / "src" / "sources"
-    src_dir.mkdir(parents=True)
+def test_ac_cpipe_006_ledger_parties_and_cross_source(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    src_dir = tmp_path / "src"
+    src_dir.mkdir()
     vtt_path = src_dir / "b.vtt"
     vtt_path.write_bytes(VTT.encode("utf-8"))
 
     d = tmp_path / "d"
     d.mkdir()
-    assert list(d.iterdir()) == []
 
     source = types.SimpleNamespace(source_id="sources/b.vtt", path=str(vtt_path),
                                    media_type="text/vtt", content_hash="h")
     table = {"source_id": "sources/spec.csv", "entity": "spec", "columns": ["item", "choice"],
              "rows": [["case material", "rubber"]]}
-
     calls = []
     stub = make_stub(calls)
 
     result = conversation_pipeline.build_conversations(
         [source], model="m", call=stub, ledger_dir=str(d / "led"),
         now="2026-12-12T10:00:00Z", tables=[table])
+
+    assert calls, "the stub call was never used"
 
     ledger = field(result, "ledger")
     assert ledger is not None
@@ -66,5 +64,3 @@ def test_ac_cpipe_006(tmp_path):
     names = [field(et, "name") for et in field(model, "entity_types")]
     assert "party" in names
     assert "party_member" in names
-
-    assert len(calls) >= 1
