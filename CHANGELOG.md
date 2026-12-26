@@ -5,7 +5,7 @@ All notable changes to Factpull are listed here. Factpull follows
 alpha (`0.1.0aN`), any release may change commands, `factpull.toml` or
 the tables it builds.
 
-## Unreleased
+## 0.1.0a8 (2026-12-25)
 
 **Read this first when upgrading:**
 - **Cells can change although no source changed.** The per-type tables
