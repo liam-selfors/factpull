@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:c24930ad6a2a38626b37d305a71dc6956629401f5ee46455e2f32cce4e4df223",
+  "spec_bundle_hash": "sha256:5ee1e470c1043d2240d567633eb849adb94bf5ad86f186d143ab04c5cb58293e",
   "spec_bundle_parts": {
-    "spec": "sha256:d0a9c45b23eae9d75f57f4846beca541fb48b441004dfeb5a148ef96a9024c40",
-    "dependency_code": "sha256:e1ff766d831bd79d9a8f3f4f3ebf86d6a60bd787e411ef0b068e3aedcd87e22d"
+    "spec": "sha256:2012dacce5ae14570d21a6166c955ea21b34bbcc0b76240978ef1c0a1e47afcf",
+    "dependency_code": "sha256:3e85f919e84c70cd329b447cb347b3b3c576433fdd9a543a57b8d04f07a9c856"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-24T06:12:21Z",
+  "generated_at": "2026-12-26T08:04:51Z",
   "verification_run_id": "eval-task-attempt-1",
   "verification_report": {
     "component_id": "comp-eval-task",
@@ -199,7 +199,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 132
+        "line": 133
       }
     ],
     "digests": [
