@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:24393dcee5e58dabdeca6fe75953d477201ec9cf0b895a9cc4d13a085f5c643f
+# hotdocs-criterion: sha256:aa2a703218d66f590a8cdf84cddeac163a85adc6e62f3bb01112861ba1e4bc2b
 import types
 
 import conversation_pipeline
@@ -8,11 +8,11 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def test_ac_cpipe_005_merged_claim_gives_one_value_conflict(tmp_path):
+def test_ac_cpipe_005_merged_claim_value_conflict(tmp_path):
     src_dir = tmp_path / "src"
-    (src_dir / "sources").mkdir(parents=True)
-    b_path = src_dir / "sources" / "b.vtt"
-    c_path = src_dir / "sources" / "c.vtt"
+    src_dir.mkdir()
+    b_path = src_dir / "b.vtt"
+    c_path = src_dir / "c.vtt"
     b_path.write_text(
         "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Ada>Price is $5.\n", encoding="utf-8"
     )
@@ -22,7 +22,6 @@ def test_ac_cpipe_005_merged_claim_gives_one_value_conflict(tmp_path):
 
     d = tmp_path / "d"
     d.mkdir()
-    assert list(d.iterdir()) == []
 
     sources = [
         types.SimpleNamespace(
@@ -39,7 +38,7 @@ def test_ac_cpipe_005_merged_claim_gives_one_value_conflict(tmp_path):
         calls.append(
             {"system": system, "prompt": prompt, "schema": schema, "model": model, "cache_dir": cache_dir}
         )
-        props = schema.get("properties", {}) if isinstance(schema, dict) else {}
+        props = (schema or {}).get("properties", {}) if isinstance(schema, dict) else {}
         if "groups" in props:
             return {"groups": [{"members": [1, 2], "confidence": 0.9}]}
         if "links" in props:
@@ -49,12 +48,34 @@ def test_ac_cpipe_005_merged_claim_gives_one_value_conflict(tmp_path):
         if "checks" in props:
             return {"checks": []}
         if "Price" in prompt:
-            return {"facts": [{"kind": "attribute", "entity_type": "decision", "entity_name": "Price",
-                               "attribute": "amount", "value": "$5", "value_type": "string",
-                               "quote": "$5", "confidence": 0.9}]}
-        return {"facts": [{"kind": "attribute", "entity_type": "decision", "entity_name": "Cost",
-                           "attribute": "amount", "value": "$6", "value_type": "string",
-                           "quote": "$6", "confidence": 0.9}]}
+            return {
+                "facts": [
+                    {
+                        "kind": "attribute",
+                        "entity_type": "decision",
+                        "entity_name": "Price",
+                        "attribute": "amount",
+                        "value": "$5",
+                        "value_type": "string",
+                        "quote": "$5",
+                        "confidence": 0.9,
+                    }
+                ]
+            }
+        return {
+            "facts": [
+                {
+                    "kind": "attribute",
+                    "entity_type": "decision",
+                    "entity_name": "Cost",
+                    "attribute": "amount",
+                    "value": "$6",
+                    "value_type": "string",
+                    "quote": "$6",
+                    "confidence": 0.9,
+                }
+            ]
+        }
 
     result = conversation_pipeline.build_conversations(
         sources,
@@ -66,7 +87,8 @@ def test_ac_cpipe_005_merged_claim_gives_one_value_conflict(tmp_path):
     )
 
     group_calls = [
-        c for c in calls
+        c
+        for c in calls
         if isinstance(c["schema"], dict) and "groups" in c["schema"].get("properties", {})
     ]
     assert len(group_calls) == 1

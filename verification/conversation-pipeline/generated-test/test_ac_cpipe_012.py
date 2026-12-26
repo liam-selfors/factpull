@@ -1,11 +1,49 @@
-# hotdocs-criterion: sha256:81dccab192046b5b24e02a1655ddfb296b7ec4e2bd0d6f99938ad1a8693a69ce
+# hotdocs-criterion: sha256:b9d9e8a4522912739c782067aa9bd025cd6f5b23695b6daa8030a34d653e7024
 import re
 import types
 
 import conversation_pipeline
 
 
-KEY = "attribute|project|project alpha|cost"
+CLAIM_KEY = "attribute|project|project alpha|cost"
+PATTERN = re.compile(r"Project Alpha costs (\d+) dollars")
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def stub(*args, **kwargs):
+    names = ["system", "prompt", "schema"]
+    vals = {}
+    for i, n in enumerate(names):
+        if i < len(args):
+            vals[n] = args[i]
+        elif n in kwargs:
+            vals[n] = kwargs[n]
+        else:
+            vals[n] = None
+    prompt = vals["prompt"] or ""
+    if not isinstance(prompt, str):
+        prompt = str(prompt)
+    schema = vals["schema"] or {}
+    required = list(schema.get("required", [])) if isinstance(schema, dict) else []
+    if "facts" in required:
+        facts = []
+        for m in PATTERN.finditer(prompt):
+            facts.append({
+                "kind": "attribute",
+                "entity_type": "project",
+                "entity_name": "Project Alpha",
+                "attribute": "cost",
+                "value": int(m.group(1)),
+                "value_type": "integer",
+                "quote": m.group(0),
+                "confidence": 0.9,
+            })
+        return {"facts": facts}
+    return {key: [] for key in required}
+
 
 MARCH = (
     "From a@x.org Mon Mar  4 10:00:00 2024\n"
@@ -41,88 +79,81 @@ JAN_BO = (
     "Project Alpha costs 1000 dollars.\n"
 )
 
-PATTERN = re.compile(r"Project Alpha costs (\d+) dollars")
+
+def make_source(tmp_path, sub, text):
+    src_dir = tmp_path / sub / "sources"
+    src_dir.mkdir(parents=True)
+    path = src_dir / "box.mbox"
+    path.write_bytes(text.encode("utf-8"))
+    return types.SimpleNamespace(
+        source_id="sources/box.mbox",
+        path=str(path),
+        media_type="application/mbox",
+        content_hash="h",
+    )
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-def stub(system, user, schema, *args, **kwargs):
-    required = list(schema.get("required", [])) if isinstance(schema, dict) else []
-    if "facts" in required:
-        facts = []
-        for m in PATTERN.finditer(user or ""):
-            facts.append({
-                "kind": "attribute",
-                "entity_type": "project",
-                "entity_name": "Project Alpha",
-                "attribute": "cost",
-                "value": int(m.group(1)),
-                "value_type": "integer",
-                "quote": m.group(0),
-                "confidence": 0.9,
-            })
-        return {"facts": facts}
-    return {key: [] for key in required}
-
-
-def batch_named(batches, name):
-    found = [b for b in batches if field(b, "entity") == name]
-    assert len(found) == 1, "expected one " + repr(name) + " batch, got " + repr(len(found))
+def find_batch(batches, entity):
+    found = [b for b in batches if field(b, "entity") == entity]
+    assert len(found) == 1, "expected exactly one " + repr(entity) + " batch"
     return found[0]
 
 
 def rows_as_dicts(batch):
     columns = list(field(batch, "columns"))
-    return [dict(zip(columns, row)) for row in field(batch, "rows")]
+    out = []
+    for row in field(batch, "rows"):
+        if isinstance(row, dict):
+            out.append(dict(row))
+        else:
+            out.append(dict(zip(columns, list(row))))
+    return out
 
 
-def run(tmp_path, name, text):
-    src_dir = tmp_path / ("src-" + name)
-    src_dir.mkdir()
-    mbox = src_dir / "box.mbox"
-    mbox.write_bytes(text.encode("utf-8"))
-    d = tmp_path / ("d-" + name)
+def claim_row(ledger):
+    batch = find_batch(field(ledger, "batches"), "claim")
+    rows = [r for r in rows_as_dicts(batch) if r.get("claim_key") == CLAIM_KEY]
+    assert len(rows) == 1, rows_as_dicts(batch)
+    return rows[0]
+
+
+def run(tmp_path, sub, text):
+    source = make_source(tmp_path, sub, text)
+    d = tmp_path / (sub + "-d")
     d.mkdir()
-    source = types.SimpleNamespace(
-        source_id="sources/box.mbox",
-        path=str(mbox),
-        media_type="application/mbox",
-        content_hash="h",
-    )
     result = conversation_pipeline.build_conversations(
-        [source], model="m", call=stub, passes=1,
-        ledger_dir=str(d / "led"), now="2026-12-20T11:00:00Z",
+        [source],
+        model="m",
+        call=stub,
+        passes=1,
+        ledger_dir=str(d / "led"),
+        now="2026-12-20T11:00:00Z",
     )
     ledger = field(result, "ledger")
     assert ledger is not None
-    batches = list(field(ledger, "batches"))
-    claims = rows_as_dicts(batch_named(batches, "claim"))
-    claim_rows = [r for r in claims if KEY in [v for v in r.values()]]
-    assert len(claim_rows) == 1, repr(claims)
-    discrepancies = rows_as_dicts(batch_named(batches, "discrepancy"))
-    return ledger, claim_rows[0], discrepancies
+    return ledger
 
 
-def test_newest_statement_is_current_and_same_sender_supersedes(tmp_path):
-    ledger, claim, discrepancies = run(tmp_path, "ada", MARCH + JAN_ADA)
-    assert claim["current_value"] == "2000"
+def test_same_speaker_newest_wins_regardless_of_file_order(tmp_path):
+    ledger = run(tmp_path, "one", MARCH + JAN_ADA)
+    assert claim_row(ledger)["current_value"] == "2000"
     assert field(ledger, "open") == 0
-    assert len(discrepancies) == 1, repr(discrepancies)
-    assert discrepancies[0]["kind"] == "superseded"
-    assert discrepancies[0]["suggested_check"] == (
+    disc = rows_as_dicts(find_batch(field(ledger, "batches"), "discrepancy"))
+    assert len(disc) == 1, disc
+    assert disc[0]["kind"] == "superseded"
+    assert disc[0]["suggested_check"] == (
         "Ada gave 2000 on 2024-03-04, after 1000 on 2024-01-15. "
         "Confirm the earlier value no longer holds."
     )
 
 
-def test_different_sender_later_value_stays_open_conflict(tmp_path):
-    ledger, claim, discrepancies = run(tmp_path, "bo", MARCH + JAN_BO)
-    assert claim["current_value"] == "2000"
+def test_different_speaker_later_value_stays_open_conflict(tmp_path):
+    ledger = run(tmp_path, "two", MARCH + JAN_BO)
+    assert claim_row(ledger)["current_value"] == "2000"
     assert field(ledger, "open") == 1
-    assert len(discrepancies) == 1, repr(discrepancies)
-    assert discrepancies[0]["kind"] == "value_conflict"
-    assert str(discrepancies[0]["suggested_check"]).startswith(
+    disc = rows_as_dicts(find_batch(field(ledger, "batches"), "discrepancy"))
+    assert len(disc) == 1, disc
+    assert disc[0]["kind"] == "value_conflict"
+    assert disc[0]["suggested_check"].startswith(
         "Different speakers give different values: 2000"
     )

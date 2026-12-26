@@ -1,10 +1,10 @@
-# hotdocs-criterion: sha256:661d6e1096b1dd897271e594c928542f6a64823ecec8acc26b2ad25dd585a87c
+# hotdocs-criterion: sha256:6721507a1409f24bc6c2dc7121f247666f842a101f054cd69fefd81401ac9f77
 import hashlib
 import importlib.util
 import json
 import sys
+import types
 from pathlib import Path
-from types import SimpleNamespace
 
 import conversation_pipeline
 
@@ -21,69 +21,29 @@ def load_module(path, module_name):
     return module
 
 
-def dep_path(slug):
-    module_name = slug.replace("-", "_")
-    candidates = []
+def tool_gen():
+    here = Path(conversation_pipeline.__file__).resolve()
+    for p in here.parents:
+        if p.name == "gen":
+            return p
+    return here.parent.parent
+
+
+def dep(slug):
+    name = slug.replace("-", "_")
     local = Path.cwd() / "gen" / slug
-    if local.is_dir():
-        candidates.append(local)
-    try:
-        here = Path(conversation_pipeline.__file__).resolve()
-        gen = None
-        for p in here.parents:
-            if p.name == "gen":
-                gen = p
-                break
-        if gen is not None:
-            candidates.append(gen / slug)
-    except Exception:
-        pass
-    for base in candidates:
-        flat = base / (module_name + ".py")
-        if flat.is_file():
-            return flat
-        pkg = base / module_name / "__init__.py"
-        if pkg.is_file():
-            return pkg
-    raise AssertionError("dependency not found: " + slug)
-
-
-def load_dep(slug):
-    module_name = slug.replace("-", "_")
-    path = dep_path(slug)
-    existing = sys.modules.get(module_name)
+    base = local if local.is_dir() else tool_gen() / slug
+    path = base / (name + ".py")
+    if not path.is_file():
+        path = base / name / "__init__.py"
+    existing = sys.modules.get(name)
     if existing is not None and getattr(existing, "__file__", None):
         try:
             if Path(existing.__file__).resolve() == path.resolve():
                 return existing
         except OSError:
             pass
-    return load_module(str(path), module_name)
-
-
-SOURCE_ID = "sources/box.mbox"
-Q_MARCH = "Project Alpha costs 2000 dollars"
-Q_JAN = "Project Alpha costs 1000 dollars"
-
-MBOX = (
-    "From ada@example.com Mon Mar  2 10:00:00 2026\n"
-    "From: Ada Lovelace <ada@example.com>\n"
-    "To: bo@example.com\n"
-    "Subject: Alpha update\n"
-    "Date: Mon, 02 Mar 2026 10:00:00 +0000\n"
-    "Message-ID: <m2@example.com>\n"
-    "\n"
-    "Project Alpha costs 2000 dollars.\n"
-    "\n"
-    "From ada@example.com Thu Jan  8 10:00:00 2026\n"
-    "From: Ada Lovelace <ada@example.com>\n"
-    "To: bo@example.com\n"
-    "Subject: Alpha budget\n"
-    "Date: Thu, 08 Jan 2026 10:00:00 +0000\n"
-    "Message-ID: <m1@example.com>\n"
-    "\n"
-    "Project Alpha costs 1000 dollars.\n"
-)
+    return load_module(path, name)
 
 
 def minimal(schema):
@@ -93,9 +53,8 @@ def minimal(schema):
         return schema["enum"][0]
     t = schema.get("type")
     if isinstance(t, list):
-        non_null = [x for x in t if x != "null"]
-        t = non_null[0] if non_null else (t[0] if t else None)
-    if t == "object" or "properties" in schema:
+        t = t[0]
+    if t == "object":
         props = schema.get("properties", {})
         return {k: minimal(props.get(k, {})) for k in schema.get("required", [])}
     if t == "array":
@@ -103,139 +62,146 @@ def minimal(schema):
     if t == "string":
         return ""
     if t in ("number", "integer"):
-        lo = schema.get("minimum", 0)
-        return lo if t == "number" else int(lo)
+        return 0
     if t == "boolean":
         return False
     return None
 
 
-def make_stub(fe):
-    def stub(system, user, schema, *args, **kwargs):
-        if schema == fe.SCHEMA:
-            facts = []
-            for quote, value in ((Q_MARCH, "2000"), (Q_JAN, "1000")):
-                if quote in user:
-                    if not facts:
-                        facts.append({"kind": "entity", "entity_type": "project",
-                                      "entity_name": "Alpha", "quote": quote,
-                                      "confidence": 0.9})
-                    facts.append({"kind": "attribute", "entity_type": "project",
-                                  "entity_name": "Alpha", "attribute": "cost",
-                                  "value": value, "value_type": "integer",
-                                  "quote": quote, "confidence": 0.9})
-            return {"facts": facts}
-        if schema == fe.LINK_SCHEMA:
-            return {"links": []}
-        return minimal(schema)
-    return stub
+QUOTES = [("Project Alpha costs 2000 dollars", "2000"), ("Project Alpha costs 1000 dollars", "1000")]
+
+
+def stub(system, user, schema, model=None, cache_dir=None, **kwargs):
+    props = schema.get("properties", {}) if isinstance(schema, dict) else {}
+    if "facts" in props:
+        facts = []
+        for quote, value in QUOTES:
+            if quote in user:
+                facts.append({"kind": "attribute", "entity_type": "project", "entity_name": "Project Alpha",
+                              "attribute": "cost", "value": value, "value_type": "integer",
+                              "quote": quote, "confidence": 0.9})
+        return {"facts": facts}
+    if "links" in props:
+        return {"links": []}
+    return minimal(schema)
+
+
+MBOX = (
+    "From alice@example.com Mon Mar  3 10:00:00 2025\n"
+    "From: Alice Smith <alice@example.com>\n"
+    "To: bob@example.com\n"
+    "Subject: Alpha budget\n"
+    "Date: Mon, 03 Mar 2025 10:00:00 +0000\n"
+    "Message-ID: <m2@example.com>\n"
+    "\n"
+    "Project Alpha costs 2000 dollars.\n"
+    "\n"
+    "From alice@example.com Wed Jan  8 10:00:00 2025\n"
+    "From: Alice Smith <alice@example.com>\n"
+    "To: bob@example.com\n"
+    "Subject: Alpha budget\n"
+    "Date: Wed, 08 Jan 2025 10:00:00 +0000\n"
+    "Message-ID: <m1@example.com>\n"
+    "\n"
+    "Project Alpha costs 1000 dollars.\n"
+    "\n"
+)
+
+
+def make_source(d):
+    src_dir = d / "sources"
+    src_dir.mkdir(parents=True, exist_ok=True)
+    path = src_dir / "box.mbox"
+    data = MBOX.encode("utf-8")
+    path.write_bytes(data)
+    return types.SimpleNamespace(source_id="sources/box.mbox", path=str(path), media_type="application/mbox",
+                                 content_hash=hashlib.sha256(data).hexdigest(), kind="text", meta={})
 
 
 def batch_named(batches, name):
-    for b in batches:
-        if field(b, "entity") == name:
-            return b
-    return None
+    found = [b for b in batches if field(b, "entity") == name]
+    assert found, "no batch " + repr(name)
+    return found[0]
 
 
-def cost_cell_and_prov(result):
-    batch = batch_named(field(result, "batches"), "project")
-    assert batch is not None
-    cols = list(field(batch, "columns"))
-    rows = list(field(batch, "rows"))
+def cost_cell(result):
+    b = batch_named(field(result, "batches"), "project")
+    cols = list(field(b, "columns"))
+    rows = list(field(b, "rows"))
+    prov = list(field(b, "provenance"))
     assert len(rows) == 1
     row = rows[0]
+    cost = row[cols.index("cost")]
     key = row[cols.index("entity_key")]
-    cell = row[cols.index("cost")]
-    provs = [p for p in list(field(batch, "provenance"))
-             if field(p, "entity") == "project" and str(field(p, "entity_key")) == str(key)
-             and field(p, "field") == "cost"]
-    assert len(provs) == 1
-    return cell, provs[0]
-
-
-def check_cells_agree(result):
-    cm = load_dep("conv-modeler")
-    dd = load_dep("discrepancy-detector")
-    fl = load_dep("fact-ledger")
-    ledger = field(result, "ledger")
-    assert ledger is not None
-    claim = batch_named(field(ledger, "batches"), "claim")
-    assert claim is not None
-    ccols = list(field(claim, "columns"))
-    batches = field(result, "batches")
-    checked = 0
-    for crow in field(claim, "rows"):
-        if crow[ccols.index("kind")] != "attribute":
-            continue
-        etype = crow[ccols.index("entity_type")]
-        ename = crow[ccols.index("entity_name")]
-        subject = crow[ccols.index("subject")]
-        cur = crow[ccols.index("current_value")]
-        typed = batch_named(batches, cm.table_name(etype))
-        assert typed is not None, etype
-        tcols = list(field(typed, "columns"))
-        matches = [r for r in field(typed, "rows")
-                   if r[tcols.index("name")] is not None
-                   and r[tcols.index("name")].casefold() == ename.casefold()]
-        assert matches, ename
-        cell = matches[0][tcols.index(cm.table_name(subject))]
-        if cur is None:
-            assert cell is None
-        else:
-            assert cell is not None
-            assert dd.canonical(fl.normalize(cell)) == cur
-        checked += 1
-    assert checked >= 1
+    p = [r for r in prov if field(r, "field") == "cost" and str(field(r, "entity_key")) == str(key)]
+    assert len(p) == 1
+    return cost, p[0]
 
 
 def test_ac_cpipe_013(tmp_path):
     d = tmp_path
-    (d / "sources").mkdir()
-    box = d / "sources" / "box.mbox"
-    box.write_bytes(MBOX.encode("utf-8"))
-    source = SimpleNamespace(source_id=SOURCE_ID, path=str(box), media_type="application/mbox",
-                             content_hash=hashlib.sha256(box.read_bytes()).hexdigest(), kind="text",
-                             meta={})
-    fe = load_dep("fact-extractor")
-    stub = make_stub(fe)
+    source = make_source(d)
+    led = d / "led"
 
-    result = conversation_pipeline.build_conversations(
-        [source], model="m", call=stub, passes=1, ledger_dir=str(d / "led"),
-        now="2026-12-20T11:00:00Z")
+    result = conversation_pipeline.build_conversations([source], model="m", call=stub, passes=1,
+                                                       ledger_dir=str(led), now="2026-12-20T11:00:00Z")
+    cost, prov = cost_cell(result)
+    assert cost == "2000"
+    assert field(prov, "source_id") == "sources/box.mbox"
+    assert field(prov, "quote") == "Project Alpha costs 2000 dollars"
 
-    cell, prov = cost_cell_and_prov(result)
-    assert cell == "2000"
-    assert field(prov, "source_id") == SOURCE_ID
-    assert field(prov, "quote") == Q_MARCH
-    check_cells_agree(result)
+    conv_modeler = dep("conv-modeler")
+    detector = dep("discrepancy-detector")
+    fact_ledger = dep("fact-ledger")
 
-    current = field(field(result, "ledger"), "current")
-    keys = [k for k, v in current.items() if v[0] == "2000"]
+    ledger = field(result, "ledger")
+    assert ledger is not None
+    claim = batch_named(field(ledger, "batches"), "claim")
+    ccols = list(field(claim, "columns"))
+    typed = {field(b, "entity"): b for b in field(result, "batches")}
+    checked = 0
+    for crow in field(claim, "rows"):
+        c = dict(zip(ccols, crow))
+        if c.get("kind") != "attribute":
+            continue
+        tb = typed[conv_modeler.table_name(c["entity_type"])]
+        tcols = list(field(tb, "columns"))
+        matches = [r for r in field(tb, "rows")
+                   if r[tcols.index("name")] is not None
+                   and r[tcols.index("name")].casefold() == c["entity_name"].casefold()]
+        assert matches, c
+        cell = matches[0][tcols.index(conv_modeler.table_name(c["subject"]))]
+        got = None if cell is None else detector.canonical(fact_ledger.normalize(cell))
+        assert got == c["current_value"], (c, cell)
+        checked += 1
+    assert checked >= 1
+
+    keys = []
+    for per in field(ledger, "fact_claims"):
+        for k in per:
+            if k is not None and k not in keys:
+                keys.append(k)
+    current = field(ledger, "current")
+    keys = [k for k in keys if k in current]
     assert len(keys) == 1
     claim_key = keys[0]
 
-    dd = load_dep("discrepancy-detector")
     event = {"event_id": "e9", "at": "2026-12-20T12:00:00Z",
-             "discrepancy_id": dd.discrepancy_id("value_conflict", claim_key),
-             "action": "resolved", "actor": "person:liam", "note": "invoice",
-             "value": "1500", "fingerprint": None}
-    audit = d / "led" / "audit.jsonl"
-    prefix = ""
-    if audit.exists():
-        text = audit.read_text(encoding="utf-8")
-        if text and not text.endswith("\n"):
-            prefix = "\n"
-    with open(audit, "a", encoding="utf-8") as fh:
-        fh.write(prefix + json.dumps(event) + "\n")
+             "discrepancy_id": detector.discrepancy_id("value_conflict", claim_key),
+             "action": "resolved", "actor": "person:liam", "note": "invoice", "value": "1500",
+             "fingerprint": None}
+    audit = led / "audit.jsonl"
+    led.mkdir(parents=True, exist_ok=True)
+    existing = audit.read_text(encoding="utf-8") if audit.exists() else ""
+    prefix = "" if existing == "" or existing.endswith("\n") else "\n"
+    with open(audit, "a", encoding="utf-8") as f:
+        f.write(prefix + json.dumps(event, ensure_ascii=False, sort_keys=True) + "\n")
 
-    result2 = conversation_pipeline.build_conversations(
-        [source], model="m", call=stub, passes=1, ledger_dir=str(d / "led"),
-        now="2026-12-20T13:00:00Z")
-
-    cell2, prov2 = cost_cell_and_prov(result2)
-    assert cell2 == "1500"
+    result2 = conversation_pipeline.build_conversations([source], model="m", call=stub, passes=1,
+                                                        ledger_dir=str(led), now="2026-12-20T13:00:00Z")
+    cost2, prov2 = cost_cell(result2)
+    assert cost2 == "1500"
     assert field(prov2, "source_id") == "factpull resolve"
     assert field(prov2, "location") == "2026-12-20T12:00:00Z"
     assert field(prov2, "quote") == "person:liam: invoice"
-    assert float(field(prov2, "confidence")) == 1.0
+    assert field(prov2, "confidence") == 1.0
