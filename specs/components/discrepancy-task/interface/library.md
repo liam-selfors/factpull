@@ -5,20 +5,23 @@ Implements: `specs/architecture/dependency-loading.md`
 One module file, `discrepancy_task.py`.
 
 ```
-main(argv: list[str], *, repo_root: str = ".", now: str | None = None) -> int
+main(argv: list[str], *, repo_root: str = ".", now: str | None = None, ask=None) -> int
+default_actor() -> str
 event_id(discrepancy_id: str, action: str, at: str) -> str
 STATUS_BY_ACTION = {"opened": "open", "reopened": "open", "resolved": "resolved", "accepted": "accepted", "closed": "closed"}
 ```
 
 `fp-config` (`find_workspace`, `load_config`, `ConfigError`) and
-`fact-ledger` (`read`, `append`, `LedgerError`) are reached through
+`fact-ledger` (`read`, `append`, `LedgerError`), `correction-ledger` (`read`,
+`append`, `correction_id`, `in_force`, `CorrectionError`) and
+`fact-ledger`'s `normalize`, and `discrepancy-detector`'s `canonical`, are reached through
 dependency loading with `repo_root`. The ledger directory is
 `<workspace>/.factpull/ledger`. `now` is the current UTC time written
 `YYYY-MM-DDTHH:MM:SSZ`; when `None`, it is taken from the clock.
 
 ## Arguments
 
-`argv[0]` is the verb, `discrepancies` or `resolve`.
+`argv[0]` is the verb, `discrepancies`, `resolve` or `correct` (see "Correct").
 
 - `["discrepancies"]` followed, in any order, by `--json`, `--all`,
   `--kind KIND` and `--workspace DIR`.
@@ -122,7 +125,7 @@ item's keys in the order above). Return 0.
 records `accepted` and `--reopen` records `reopened`, both with `value`
 `None`. The event is a dict with exactly the keys `event_id`, `at`
 (`now`), `discrepancy_id` (ID), `action`, `actor` (ACTOR, default
-`person:cli`), `note` (NOTE, default `None`), `value` and `fingerprint`:
+`default_actor()`), `note` (NOTE, default `None`), `value` and `fingerprint`:
 the `fingerprint` of the last ledger event for ID whose `fingerprint`
 is not `None`, else `"|".join(<the row's observed_values split at " / ">)`.
 `event_id(discrepancy_id, action, at)` is the first 16 lowercase hex
@@ -130,3 +133,105 @@ characters of the SHA-256 of `discrepancy_id + "|" + action + "|" + at`,
 as `discrepancy-detector` makes its own. The event is written with
 `fact-ledger` `append(ledger_dir, [], [], [event])`, and stdout is
 `Recorded <action> for <ID>. The next build applies it.\n`. Return 0.
+
+## Correct
+
+`default_actor()` is `person:` followed by `getpass.getuser()`, or
+`person:unknown` when that raises; it is the default `ACTOR` of `resolve`
+and `correct`, so a record says who decided.
+
+`argv[0]` `correct` takes, besides `--note NOTE` (required), `--actor
+ACTOR` and `--workspace DIR`, one of these forms:
+
+- `NAME ATTRIBUTE [VALUE]`: the statements of an attribute, by the
+  entity's name;
+- `--id OBSERVATION_ID [VALUE]`: one statement, by an `observation`
+  table id (for scripts and agents);
+- `--cell TABLE KEY COLUMN [VALUE]`: a table cell, by the per-type
+  table's name, the row's key and the column;
+- `--missing NAME ATTRIBUTE VALUE --type ENTITY_TYPE --source SOURCE
+  --quote QUOTE [--message MESSAGE_ID]`: a fact the source states that
+  was not extracted;
+- `--withdraw CORRECTION_ID`: undo a correction.
+
+and, except for `--missing` and `--withdraw`, at most one verb:
+`--source-wrong` (the source is wrong; VALUE required), `--misread`
+(Factpull misread the source; VALUE required; not for `--cell`) or
+`--not-a-fact` (no VALUE; not for `--cell`). Any other combination prints
+`factpull: usage: factpull correct (NAME ATTRIBUTE [VALUE] | --id OBSERVATION_ID [VALUE] | --cell TABLE KEY COLUMN [VALUE]) [--source-wrong | --misread | --not-a-fact] --note NOTE [--actor ACTOR] [--workspace DIR] | factpull correct --missing NAME ATTRIBUTE VALUE --type TYPE --source SOURCE --quote QUOTE [--message ID] --note NOTE | factpull correct --withdraw CORRECTION_ID --note NOTE\n`
+to stderr and returns 3.
+
+**Without a verb**, `ask` is called (when `None`: when `sys.stdin.isatty()`,
+a function that prints its question to stdout and returns a line read
+from stdin, stripped; else none) with the question `What is wrong with
+it?\n  1. The source is wrong\n  2. Factpull misread the source\n  3. It
+isn't a fact at all\nChoose 1, 2 or 3: `; `1`, `2` or `3` choose
+`source_wrong`, `misread` or `not_a_fact`; anything else, or no way to
+ask, prints `factpull: say what is wrong: --source-wrong VALUE (the
+source is wrong), --misread VALUE (Factpull misread it) or --not-a-fact
+(it isn't a fact at all)` to stderr and returns 3, recording nothing.
+`ask` is never called for `--cell`, whose verb is always `source_wrong`.
+
+**Statements.** The database is read as for `discrepancies`. An
+observation is *current* when its run is, among the `extraction_run`
+rows of its `source_id` and `pass_no`, the one with the latest
+`started_at`. The statements of `NAME ATTRIBUTE` are the current
+`attribute` observations whose `normalize(entity_name)` and
+`normalize(attribute)` equal those of NAME and ATTRIBUTE, grouped by
+(`source_id`, `claim_id`, `message_id`, value, `quote`) with a value
+written `canonical(normalize(value))`; a statement is shown by its first
+observation's id. With a VALUE, statements that already state it are left
+out (they need no correction).
+
+- **One statement:** it is the target.
+- **Several:** nothing is recorded; stdout lists one line per statement,
+  `<observation_id>  <source_id>  <sender of its message, or ->  <sent_at
+  of its message, or ->  "<quote>"  = <value>`, then `Name one: factpull
+  correct --id <first observation_id> ...`, and it returns 1.
+- **None:** stderr says `factpull: no statement of <ATTRIBUTE> for "<NAME>"`
+  and, when there are other entity names, `; closest: <names>` (difflib
+  `get_close_matches` of the name against the distinct entity names, n=5,
+  cutoff 0.6, joined by `, `); it returns 1. When every statement already
+  states VALUE it says `factpull: every statement of <ATTRIBUTE> for
+  "<NAME>" already says <VALUE>` and returns 1.
+
+`--id OBSERVATION_ID` targets that observation's statement; an id not in
+the `observation` table prints `factpull: no observation <id>` and
+returns 1.
+
+A statement's target is `{"kind": "statement", "source_id", "claim_id",
+"message_id", "stated_value", "quote"}` from its observation.
+
+**Cells.** The cell is the `factpull_provenance` row whose `entity` is
+TABLE, `entity_key` KEY and `field` COLUMN; with none, `factpull: no cell
+<COLUMN> in row <KEY> of <TABLE>` and 1. When TABLE's first column is
+named `<TABLE>_key` (the row number Factpull adds to a table without a
+key column), it prints `factpull: <TABLE> has no key column, so its rows
+have no lasting name; correct a table with a key column` and returns 1.
+Its target is `{"kind": "cell", "source_id", "table": TABLE, "row_key":
+KEY, "column": COLUMN, "stated_value": canonical(normalize(<its
+quote>))}`.
+
+**Missing.** The target is `{"kind": "missing", "source_id": SOURCE,
+"message_id": MESSAGE_ID or None, "quote": QUOTE, "entity_type": TYPE,
+"entity_name": NAME, "attribute": ATTRIBUTE}`.
+
+**Recording.** The record is `{"correction_id": correction_id(target,
+verb, value, actor), "at": now, "action": "corrected", "actor", "note",
+"verb", "target", "value"}` with `value` written
+`canonical(normalize(VALUE))` (`None` for `not_a_fact`). When that id is
+already in force, nothing is appended and stdout is `Already recorded:
+<id>.\n`. When the same actor has another correction in force with an
+equal target, a `withdrawn` record for it (same fields, `action`
+`withdrawn`, `at` now) is appended first, in the same `append`. stdout is
+`Recorded <verb> <id>: <source_id> "<quote or the cell's location>" now
+reads <value or "not a fact">. The next build applies it.\n`, and it
+returns 0.
+
+`--withdraw CORRECTION_ID`: when the id is in force, a `withdrawn` record
+(its last record's fields, `action` `withdrawn`, `at` now, `actor`, `note`
+the given ones) is appended and stdout is `Withdrew <id>. The next build
+uses the statement as stated.\n`; else `factpull: no correction <id> in
+force` to stderr and 1.
+
+A `CorrectionError` prints `factpull: <message>` to stderr and returns 1.

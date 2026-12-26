@@ -84,6 +84,32 @@ build shows that value, and its provenance names your decision. A rebuild can
 change cells even when no source changed, when the rules that choose them
 change between releases; the changelog says when.
 
+### Correcting what a source says
+
+When a source is wrong, say so; the source file isn't changed:
+
+```
+factpull correct "Project Alpha" cost 1800 --source-wrong --note "per invoice"
+factpull correct --cell contracts ALD-1 value 1000 --note "signed copy says 1,000"
+factpull correct --withdraw ID --note "the forecast was right"
+```
+
+`factpull correct NAME ATTRIBUTE VALUE` finds the statement by the entity's
+name. When several sources state it, it lists them (source, sender, date and
+quote) and asks you to name one with `--id`. Say what is wrong:
+`--source-wrong` (the source states the wrong value), `--misread` (the source
+is right and Factpull read it wrong) or `--not-a-fact`; without one it asks.
+`--missing` adds a fact a source states that wasn't extracted. Each
+correction records who made it (your login name, or `--actor`), when and
+why, and the next build applies it: the tables show the right value, the
+`observation` table keeps the value as stated beside it, provenance names the
+correction, and a conflict it settles closes with "source corrected". The
+`correction` table lists every correction and whether it still applies: when
+the source is later fixed, or now states something else, the build says so
+instead of applying it. When two people correct one statement differently,
+neither applies until one is withdrawn. Table cells can be corrected in
+tables that have a key column.
+
 Facts named differently (a "deadline" in one mail, a "due date" in another)
 are matched into one claim. Each claim keeps a durable name, `group_id` in
 the `claim` table, that stays the same across rebuilds, renamings and

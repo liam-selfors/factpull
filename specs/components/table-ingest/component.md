@@ -3,7 +3,7 @@ id: comp-table-ingest
 title: Table Ingest
 status: draft
 owners: [factpull]
-depends_on: [comp-fp-records, comp-tabular-reader, comp-tree-reader, comp-tree-flattener, comp-log-reader, comp-table-profiler, comp-record-loader]
+depends_on: [comp-fp-records, comp-tabular-reader, comp-tree-reader, comp-tree-flattener, comp-log-reader, comp-table-profiler, comp-record-loader, comp-fact-ledger, comp-discrepancy-detector]
 realizes: [P-READ-SOURCES, P-BUILD-MODEL]
 sealed: false
 ---

@@ -7,12 +7,13 @@ One module file, `discrepancy_detector.py`.
 ```
 detect(ledger, current: dict[str, str], *, now: str, contradictions: list = (), cross_source: list = (),
        judgments: dict | None = None, said: dict | None = None, names: dict | None = None,
-       repo_root: str = ".") -> Detection
+       closing_notes: dict | None = None, disputes: list = (), repo_root: str = ".") -> Detection
 VALUE_KINDS = ("value_conflict", "superseded", "low_support")
 discrepancy_id(kind: str, claim_key: str) -> str
 canonical(text: str) -> str
 MONTHS: dict[str, int]
-KINDS = ("unstable", "value_conflict", "superseded", "low_support", "dropped", "contradiction", "cross_source")
+KINDS = ("unstable", "value_conflict", "superseded", "low_support", "dropped", "contradiction", "cross_source",
+         "correction_conflict")
 ```
 
 `ledger` is a `fact-ledger` `Ledger`; `normalize` and `claim_key` are
@@ -32,7 +33,9 @@ workspace to its content hash. `now` is a UTC time `YYYY-MM-DDTHH:MM:SSZ`.
 - `Detection`: `claims`, `values`, `discrepancies`, `new_events` (lists).
 - `Claim`: `claim_key`, `kind`, `entity_type`, `entity_name`, `subject`
   (the attribute or relation, else `None`), `target_name`,
-  `current_value`, `support`, `runs`, `first_seen`, `last_seen`.
+  `current_value`, `support`, `runs`, `first_seen`, `last_seen`,
+  `entered` (the number of its active observations that a person entered,
+  those holding `entered_by`; default 0).
 - `ClaimValue`: `claim_key`, `value`, `observations`, `first_seen`,
   `last_seen`.
 - `Discrepancy`: `discrepancy_id`, `kind`, `claim_key`, `status`,
@@ -43,7 +46,10 @@ workspace to its content hash. `now` is a UTC time `YYYY-MM-DDTHH:MM:SSZ`.
 
 A run is active when `current[run.source_id] == run.content_hash` and
 its `(model, prompt_version)` equals that of the active-hash run of the
-same source with the latest `started_at` (ties: later in the ledger).
+same source with the latest `started_at` (ties: later in the ledger),
+leaving runs of `kind` `correction` out of that choice; a run of `kind`
+`correction` is active when its `content_hash` equals
+`current[run.source_id]`.
 An observation is active when its run is active. An observation's
 subject entity claim key is its `entity_key` when it has one (as
 `claim-matcher` adds), else `claim_key` of the entity fact
@@ -52,7 +58,11 @@ subject entity claim key is its `entity_key` when it has one (as
 is its `target_key` when it has one, else `claim_key` of the entity
 fact for its `target_type` and `target_name`. A claim's subject and
 target entities are those of its first active observation. A claim's group runs
-are the active runs of the source(s) of its active observations.
+are the active runs of the source(s) of its active observations, leaving
+out runs whose `kind` is `correction`: a fact a person entered is not a
+pass of the source, so it never makes another claim of that source look
+seen in fewer passes. Such a run still counts in the `support` of its own
+claim, and `entered` says how many of those a person entered.
 
 ## Said times
 
@@ -289,6 +299,22 @@ the claim's active observations' ids in ledger order, and `source_ids`
 the sorted distinct sources of those observations and the finding's
 `source_id`.
 
+After those, each entry of `disputes` gives one `correction_conflict`
+discrepancy: two people corrected one statement differently, and the
+later does not win. An entry is `{"claim_key", "source_id",
+"corrections"}`, `corrections` a list of `{"correction_id", "actor",
+"at", "note", "value"}` in order (`value` `None` for not a fact):
+`claim_key` its claim key, `discrepancy_id`
+`discrepancy_id("correction_conflict", claim_key + "||" + "|".join(<the
+correction ids>))`, `values` the sorted distinct values (`not a fact` for
+`None`), `observation_ids` the claim's active observations of that
+source in ledger order, `source_ids` `[source_id]`, and suggested check
+`<actor> corrected this to <value> on <date of at> (<note>); ...`, one
+part per correction in order joined by `; `, then `. Settle it: withdraw
+one with factpull correct --withdraw ID.`, with `not a fact` for a value
+of `None` and ` (<note>)` left out when the note is `None`. Its events
+follow the rules below like any other kind.
+
 `discrepancy_id(kind, claim_key)` is the first 16 hex characters of
 the SHA-256 of `kind + "|" + claim_key`. `values` are the distinct
 active values, sorted; `observation_ids` the active observations' ids in
@@ -302,8 +328,9 @@ first active observation's quote and `<s>` its source id:
   whose observations with that value include an impossibly dated one,
   by ` (<source> has an impossible date <time>)` with the earliest such
   observation's `time`, and else, for each other source of an undated
-  source value that differs from the newest value, by ` (<source> has
-  no date)`. When the claim has a rival statement and is not reopened
+  source value that differs from the newest value, by ` (<source> gives
+  it as a past figure)` when that source's observations with that value
+  are all dated and marked past, else by ` (<source> has no date)`. When the claim has a rival statement and is not reopened
   by a newer statement, it is instead
   `Different speakers give different values: <entries>. Showing the
   newest. It may have changed, one may be wrong, or they may be about
@@ -364,7 +391,9 @@ a `reopened` event as above; while its status is `open` the claim's
 `opened_at` is the `at` of its latest `opened` or `reopened` event (a
 new one included). A discrepancy id whose last event is `opened` or
 `reopened` and that is not detected now gets a `closed` event, note
-`no longer observed`. New events have `at` `now`, the current
+`no longer observed`, or, when `closing_notes` (`None` counts as `{}`)
+holds its `claim_key`, that note (such as `source corrected: <id>`): a
+correction made it go, and the record says so. New events have `at` `now`, the current
 fingerprint (for `closed`, `null`), `note` and `value` `null` unless
 stated, and `event_id` the first 16 hex characters of the SHA-256 of
 `discrepancy_id + "|" + action + "|" + now`; they are returned in the

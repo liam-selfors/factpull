@@ -22,7 +22,7 @@ When main(["resolve", "d1", "--value", "plastic", "--note", "meeting is final", 
 Then it returns 0 and stdout is "Recorded resolved for d1. The next build applies it.\n"
 And fact-ledger read(<w>/.factpull/ledger).events is exactly
   [{"event_id": event_id("d1", "resolved", "2026-12-20T12:00:00Z"), "at": "2026-12-20T12:00:00Z", "discrepancy_id": "d1",
-    "action": "resolved", "actor": "person:cli", "note": "meeting is final", "value": "plastic", "fingerprint": "plastic|rubber"}]
+    "action": "resolved", "actor": default_actor(), "note": "meeting is final", "value": "plastic", "fingerprint": "plastic|rubber"}]
 And event_id("d1", "resolved", "2026-12-20T12:00:00Z") is the first 16 hex characters of
   sha256("d1|resolved|2026-12-20T12:00:00Z")
 

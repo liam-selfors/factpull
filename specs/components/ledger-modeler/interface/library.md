@@ -59,18 +59,21 @@ fields `nullable` false unless marked `null`:
    `kind string`, `entity_type string`, `entity_name string`, `attribute
    string` null, `value string` null, `relation string` null,
    `target_type string` null, `target_name string` null, `quote string`,
-   `location string`, `confidence decimal(4,3)`, `claim_id string` null.
+   `location string`, `confidence decimal(4,3)`, `claim_id string` null,
+   `stated_value string` null, `correction_id string` null, `entered_by
+   string` null.
 3. `claim`: `claim_key string` (key), `kind string`, `entity_type
    string`, `entity_name string`, `subject string` null, `target_name
    string` null, `current_value string` null, `support bigint`, `runs
    bigint`, `first_seen timestamp_tz`, `last_seen timestamp_tz`,
-   `claim_id string` null, `group_id string` null.
+   `claim_id string` null, `group_id string` null, `entered bigint`.
 4. `claim_value`: `claim_key string`, `value string` (key: both),
    `observations bigint`, `first_seen timestamp_tz`, `last_seen
    timestamp_tz`.
 5. `discrepancy`: `discrepancy_id string` (key), `kind string`
    (`accepted_values` `["unstable", "value_conflict", "superseded",
-   "low_support", "dropped", "contradiction", "cross_source"]`), `claim_key string`, `status string`
+   "low_support", "dropped", "contradiction", "cross_source",
+   "correction_conflict"]`), `claim_key string`, `status string`
    (`accepted_values` `["open", "accepted", "resolved"]`),
    `observed_values string`, `source_ids string`, `suggested_check
    string`, `opened_at timestamp_tz` null.
@@ -113,14 +116,19 @@ All cells are text or `None`; numbers are written with `str`.
   the run's `model`.
 - `observation`: one row per ledger observation, in order. `source_id`,
   `quote` and `confidence` come from the fact's `evidence`; `location`
-  is `chars <start>-<end>` from `evidence.location`; `value` is `None`
+  is `chars <start>-<end>` from `evidence.location`, or `entered by <entered_by>` when it has no location; `value` is `None`
   when the fact's value is `None`, `true`/`false` for a boolean, else
-  `str(value)`; `claim_id` is the observation's `claim_id` (`None` when
-  it has none); the other fact fields are copied.
+  `str(value)`; `claim_id`, `stated_value` (written like `value`),
+  `correction_id` and `entered_by` are the observation's (`None` when it
+  has none): a corrected statement shows the value as stated beside the
+  corrected one, and a fact a person entered says who; the other fact
+  fields are copied.
 - `claim`: one row per detection claim, in order; `claim_id` and
   `group_id` are those of the first observation in ledger order with the
   claim's `claim_key` (`None` when there is none or it has no such
-  field). `group_id` is the claim's durable name.
+  field). `group_id` is the claim's durable name. `entered` is the
+  claim's `entered` (0 when it has none), so a support count that
+  includes facts a person entered says how many.
 - `claim_value`: for each detection claim in order, its rows. An
   `attribute` claim has one row per detection value with its
   `claim_key`, in order. An `entity` or `relationship` claim has one row

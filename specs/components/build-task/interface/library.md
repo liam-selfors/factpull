@@ -104,6 +104,19 @@ dependency is reached through dependency loading with `repo_root`. The
    the same company or person named in two tables is joined whether or
    not there is a conversation source; with a conversation source,
    `ledger-pipeline` resolves parties instead.
+5c. Corrections, only when `correction-ledger` `read(<workspace>/.factpull/ledger)`
+   holds a record: the cell corrections are those of `in_force` of
+   it whose target `kind` is `cell`; the correction rows are, in order of
+   each correction's first record, the pipeline `ledger`'s `corrections`
+   (when there is a conversation source), then, for each cell
+   correction's outcome from step 8, `status_row(<its last record>,
+   status, reason)`, then `status_row(<its last record>, "withdrawn",
+   None)` for each correction whose last record is `withdrawn` and that
+   none of those has. `correction-ledger` `entity_type(name=<"correction",
+   with "_2", "_3", ... appended while it is another entity's name>)` is
+   added to the model after every other entity type, and its `batch` of
+   the correction rows after every other batch. With no record nothing is
+   added, so a workspace nobody corrected gets no `correction` table.
 6. Project: `dmt-writer` `write_project(model, config.output.project_dir,
    config.output.target, <db path>, config.output.postgres_url)`. For
    `duckdb`, `<db path>` is the *next database*,
@@ -154,8 +167,11 @@ dependency is reached through dependency loading with `repo_root`. The
 8. Load: `record-loader` `load(target, <db path>, postgres_url, schema,
    batches)` with `schema` `main` for `duckdb` and `public` for
    `postgres`, and `batches`: `table-ingest` `table_batches(<the table
-   model's entity types>, <the table set>)`, one per table entity,
-   followed by the conversation pipeline's or the parties' batches.
+   model's entity types>, <the table set>, corrections=<the cell
+   corrections of step 5c>, outcomes=<a list>)`, one per table entity,
+   followed by the conversation pipeline's or the parties' batches, then
+   the correction batch of step 5c. (The outcomes are known once
+   `table_batches` returns, before `load` is called.)
 9. Test: `run_dmt(project_dir, ["test"])`.
 9a. Swap, for `duckdb`, once step 9 has run (whether or not the tests
    pass): `record-loader` `carry_audit(config.output.duckdb_path,
@@ -208,6 +224,11 @@ stdout, one line each, in this order:
   there is a conversation source, from the pipeline's `ledger`; when
   `<o>` is not 0, ` (<kind> <n>, ...)` from `open_by_kind`, in its key
   order, joined by `, `, follows `<o> open`
+- `Corrections: <a> applied, <n> not applied, <d> disputed`, only when
+  step 5c added the correction table, counting its rows by status;
+  followed, for each row that is `not_applied`, by a line `  <correction_id>
+  <source_id>: <reason>`, and for each `disputed` one by `  <correction_id>
+  <source_id>: disputed, see factpull discrepancies`
 - `Model: <e> entities, <r> relationships -> <project_dir>`
 - `Emptied <n> table(s) to apply the new model: <name>, <name>`, from step 7r
 - `Emptied <n> table(s) whose rows may not fit the new model: <name>, <name>; they stay empty until a build succeeds`,

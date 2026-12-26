@@ -6,7 +6,8 @@ One module file, `table_ingest.py`.
 
 ```
 read_tables(sources: list[Source], *, repo_root: str = ".") -> TableSet
-table_batches(entity_types: list[EntityType], tables: TableSet, *, repo_root: str = ".") -> list[RowBatch]
+table_batches(entity_types: list[EntityType], tables: TableSet, *, corrections: list[dict] = (),
+              outcomes: list | None = None, repo_root: str = ".") -> list[RowBatch]
 READ_ERRORS: tuple[type, ...]
 class TableSet
 ```
@@ -93,3 +94,31 @@ from `where`:
   `LogRead`'s `written` under the column's name when it has one, else
   the cell text (`30/Mar/2001:09:19:58 -0600` for a `time` cell
   `2001-03-30T09:19:58-06:00`); its other tables are tree tables.
+
+## Corrected cells
+
+`corrections` are `correction-ledger` records in force whose target's
+`kind` is `cell`. A cell is named by its table's entity name, its
+row's `entity_key` (above) and its field. Only entity types whose
+table's profile has a `primary_key` can be named; for others a
+correction is `not_applied` with reason `statement_gone`. A value is
+`canonical(normalize(str(cell)))` (`discrepancy-detector`, `fact-ledger`).
+
+For each named cell with corrections:
+
+- two or more corrections whose `value`s differ: none applies, and each
+  is `disputed`;
+- else, when the cell's value equals the target's `stated_value`, the
+  cell shows the correction's `value` instead (the table's rows are
+  copied before any change, so the source's rows are never changed),
+  its provenance row keeps its `quote` and has `location` `<location>;
+  corrected <correction_id> by <actor> at <at>`, and the correction is
+  `applied`;
+- else it is `not_applied`, reason `source_now_agrees` when the cell
+  equals the correction's `value`, else `source_now_states <value>`.
+
+A correction whose row key no longer names a row of its table, or whose
+table or field is gone, is `not_applied`, reason `statement_gone`:
+nothing else is changed in its place. When `outcomes` is a list, one
+`{"correction_id", "status", "reason"}` is appended per correction, in
+the order given (`reason` `None` when applied or disputed).

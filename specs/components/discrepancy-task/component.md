@@ -3,7 +3,7 @@ id: comp-discrepancy-task
 title: Discrepancy Task
 status: draft
 owners: [factpull]
-depends_on: [comp-fp-config, comp-fact-ledger]
+depends_on: [comp-fp-config, comp-fact-ledger, comp-correction-ledger, comp-discrepancy-detector]
 realizes: [P-PULL-FACTS]
 sealed: false
 ---

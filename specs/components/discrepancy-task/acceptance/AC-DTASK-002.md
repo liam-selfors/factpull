@@ -28,7 +28,7 @@ When main(["discrepancies", "--kind", "value_conflict", "--workspace", w]) is ca
 Then stdout's first line starts with "d1  value_conflict  open" and its last line is "1 discrepancy"
 
 Given fact-ledger append(<w>/.factpull/ledger, [], [], [{"event_id": "e1", "at": "2026-12-20T11:00:00Z",
-  "discrepancy_id": "d1", "action": "resolved", "actor": "person:cli", "note": None, "value": "plastic",
+  "discrepancy_id": "d1", "action": "resolved", "actor": default_actor(), "note": None, "value": "plastic",
   "fingerprint": "plastic|rubber"}])
 When main(["discrepancies", "--all", "--workspace", w]) is called
 Then the first lines of its three blocks start with "d2  unstable  open", "d1  value_conflict  resolved" and

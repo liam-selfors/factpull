@@ -3,7 +3,8 @@
 ```json
 {"model": LogicalModel, "batches": [RowBatch, ...], "runs_added": 4, "observations_added": 152,
  "open": 9, "accepted": 2, "resolved": 1, "open_by_kind": {"low_support": 2, "unstable": 6, "value_conflict": 1}, "parties": 41,
- "fact_claims": [["attribute|project|alpha|cost"]], "current": {"attribute|project|alpha|cost": ["2000", null]}}
+ "fact_claims": [["attribute|project|alpha|cost"]], "current": {"attribute|project|alpha|cost": ["2000", null]},
+ "corrections": []}
 ```
 
 `model` is the `ledger-modeler` model followed by the `party-resolver`
@@ -22,3 +23,7 @@ used from step 5 on, whose `discrepancy_id` is `discrepancy-detector`
 a `value_conflict`), when there is one and its `value` equals
 `current_value`; else `None`. So a value a person
 chose is known as theirs.
+
+`corrections` (default an empty list) is `applied.statuses` from step
+3b (empty without `correct`): one `correction-ledger` status row per correction of a statement or
+of a missing fact, so the build can show what each correction did.
