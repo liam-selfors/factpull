@@ -40,6 +40,7 @@ factpull query "show tables"
 factpull query "select * from factpull_provenance limit 5"   # where each value came from
 factpull discrepancies      # or --json for agents
 factpull resolve ID --value VALUE --note "why"
+factpull corrections export # every statement in a CSV sheet, to correct many at once
 factpull report             # decisions this week and open action items
 factpull review             # facts stated with low confidence, weakest first
 factpull history "NAME"     # every value an entity's facts have had, and where
@@ -122,6 +123,23 @@ edit above it moved its paragraph. A cell correction that its column can't hold,
 or one of the key column, isn't applied, and the build says why. If you had
 earlier set the same wrong value with `factpull resolve --value`, correcting its
 source reopens that decision.
+
+To correct many statements at once, use a sheet:
+
+```
+factpull corrections export --file review.csv     # --source or --claim ID for fewer rows
+factpull corrections apply review.csv
+```
+
+The sheet has one row per statement, with its source, sender, date, quote and
+value. Fill in `verb` (`source_wrong`, `misread` or `not_a_fact`), `right_value`
+and `note` for the ones that are wrong and leave the rest empty. `apply` checks
+every row before it records anything. It refuses the sheet, listing the lines,
+when a row can't be right, when a spreadsheet program has changed a value or a
+date can be read two ways, or when a statement is no longer in the last build
+(`--skip-stale` records the others). Applying a sheet twice changes nothing, and
+emptying or removing a row doesn't undo a correction. Save the sheet as CSV;
+Excel workbooks aren't read yet.
 
 Facts named differently (a "deadline" in one mail, a "due date" in another)
 are matched into one claim. Each claim keeps a durable name, `group_id` in

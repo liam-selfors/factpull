@@ -8,6 +8,11 @@ One module file, `discrepancy_task.py`.
 main(argv: list[str], *, repo_root: str = ".", now: str | None = None, ask=None) -> int
 default_actor() -> str
 event_id(discrepancy_id: str, action: str, at: str) -> str
+statements(workspace: str, *, repo_root: str = ".") -> list[dict]
+statement_id(target: dict, *, repo_root: str = ".") -> str
+same_value(a: str | None, b: str | None, *, repo_root: str = ".") -> bool
+record(ledger_dir: str, items: list[dict], *, actor: str, now: str, repo_root: str = ".") -> list[dict]
+class TaskError(Exception)
 STATUS_BY_ACTION = {"opened": "open", "reopened": "open", "resolved": "resolved", "accepted": "accepted", "closed": "closed"}
 ```
 
@@ -290,3 +295,37 @@ uses the statement as stated.\n`; else `factpull: no correction <id> in
 force` to stderr and 1.
 
 A `CorrectionError` prints `factpull: <message>` to stderr and returns 1.
+
+## Statements for other tasks
+
+`corrections-task` corrects many statements at once by the same rules,
+through these functions; `correct` uses the same ones.
+
+`statement_id(target)` names a statement target: `s:` followed by the
+first 16 lowercase hex characters of the SHA-256 of `"statement|" +
+json.dumps([source_id, message_id, <stated_value written
+canonical(normalize(...))>, normalize(entity_name),
+normalize(attribute), <normalize(entity_type), or None>],
+ensure_ascii=False)`. The prefix keeps a spreadsheet from reading it as a
+number. `same_value(a, b)` is whether both are `None`, or neither is and
+`canonical(normalize(a)) == canonical(normalize(b))`.
+
+`statements(workspace)` returns every statement of "Statements" above,
+for every name and attribute, one dict each, in order of first
+observation (the `observation` table's order, by `rowid`):
+`{"statement": <its target's statement_id>, "target", "claim_key": <the
+first observation's>, "claim": <the group_id of the claim row with that
+claim_key, else None>, "entity_type": <the first observation's>,
+"sender", "sent_at"}`, the last two as a listing shows them. Where
+`correct` would print an error about the workspace, the configuration or
+the database, it raises `TaskError(message)`, whose `code` attribute is
+the exit code.
+
+`record(ledger_dir, items, actor=actor, now=now)` records each item
+`{"target", "claim_key", "verb", "value", "note"}` in order as
+"Recording" states, an earlier item counting as in force for a later
+one, all their correction records in one `append` and then all their
+`reopened` events in one. It returns one dict per item:
+`{"correction_id", "already": <whether that id was in force>,
+"replaced": <the ids withdrawn for it>, "reopened": <the values of the
+decisions it reopened>}`. With nothing to record it writes nothing.

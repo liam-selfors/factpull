@@ -24,6 +24,11 @@ the tables it builds.
   sentence is quoted differently or its paragraph is renumbered, shows the
   value as you typed it, and reopens an earlier `resolve --value` that
   chose the value it corrects.
+- `factpull corrections export` and `factpull corrections apply`: correct
+  many statements at once in a CSV sheet. The whole sheet is checked
+  against the last build before anything is recorded, and it doesn't matter
+  what a spreadsheet program did to the columns that aren't yours to fill
+  in. Text from your sources is never exported as a formula.
 - `factpull resolve` and `factpull correct` record your login name as the
   actor unless you give `--actor`.
 - Each claim has a durable name, `group_id` in the `claim` table: the
