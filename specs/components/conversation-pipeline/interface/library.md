@@ -104,11 +104,13 @@ to the conversation model's, and its batches to the conversation
 batches. Then, the conversation model's batches are replaced by
 those of `conv-modeler` `model_conversations(<the same arguments>,
 current=<current>)`, where `<current>` has, for each (fact,
-message_id) pair given to it, in order, `[claim_key, *ledger.current[claim_key]]`
-when the pair's claim key (`ledger.fact_claims` of its source's pass-1
+message_id) pair given to it, in order, `[claim_key, *ledger.current[claim_key],
+<correction>]` when the pair's claim key (`ledger.fact_claims` of its source's pass-1
 extraction, at the pair's position in it) is a key of `ledger.current`,
-else `None`; the model and the ledger's batches are unchanged. So
-every typed table cell shows its claim's current value (D15).
+else `None`, with `<correction>` `ledger.fact_corrections` at the same
+place (`None` when it has none); the model and the ledger's batches
+are unchanged. So every typed table cell shows its claim's current
+value (D15), and its provenance names a correction that gave it.
 Otherwise `ledger` is `None`.
 
 `<said>` has, for each conversation of every source read, in order,

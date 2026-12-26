@@ -65,6 +65,10 @@ per-type tables (such as `project`) show one value:
 2. otherwise the newest statement, by the date of the message or meeting that
    made it. Within one file, the one said last counts.
 
+Values written differently but equal count as one: dates in any of the usual
+spellings, and numbers with or without thousands separators (`1,000` and
+`1000`). The per-type tables keep each source's own spelling.
+
 Statements without a date, with a date that can't be right (in the future, or
 before 1990), or worded as a past figure ("used to be 1000", "instead of 1000")
 never replace a dated value.

@@ -37,6 +37,12 @@ the tables it builds.
   and a name, say), or when one quote gave both with nothing in common.
   Each refusal is listed in the new `claim_veto` table, so you can see why
   two facts were not matched.
+- Numbers written with and without thousands separators (`1,000` and
+  `1000`, `$1,000` and `$1000`) now compare equal, so some conflicts close
+  by themselves on the next build. Tables and quotes keep each source's
+  spelling, and resolutions you made before still apply. The `claim` and
+  `claim_value` tables, which show values as compared, write such numbers
+  without the commas.
 
 ## 0.1.0a8 (2026-12-25)
 

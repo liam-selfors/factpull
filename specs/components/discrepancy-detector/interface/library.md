@@ -59,9 +59,8 @@ is its `target_key` when it has one, else `claim_key` of the entity
 fact for its `target_type` and `target_name`. A claim's subject and
 target entities are those of its first active observation. A claim's group runs
 are the active runs of the source(s) of its active observations, leaving
-out runs whose `kind` is `correction`: a fact a person entered is not a
-pass of the source, so it never makes another claim of that source look
-seen in fewer passes. Such a run still counts in the `support` of its own
+out runs whose `kind` is `correction` (a fact a person entered is not a
+pass of the source). Such a run still counts in the `support` of its own
 claim, and `entered` says how many of those a person entered.
 
 ## Said times
@@ -129,12 +128,9 @@ observations' runs. The
    `None`, among the events of the ids `discrepancy_id(kind,
    claim_key)` for each `kind` in `VALUE_KINDS` whose last event is
    `resolved`, or that is the claim's `value_conflict` while it is
-   detected because it is reopened by a newer statement (see "Status
-   and audit events"; its first event may then be `opened`, when the
-   resolution was made on another item). It holds whether or not that kind is detected for the claim
-   now (a person's value outlives a change of rule that no longer calls
-   it a conflict), and a value resolved on any of these items counts, so
-   when several carry one, the latest wins;
+   detected because it is reopened by a newer statement (its first
+   event may then be `opened`). It holds whether or not that kind is
+   detected for the claim now;
 2. otherwise, including after another reopening, when `judgments` holds
    the claim key with verdict `same` and a `value` that is not `None`,
    `canonical(normalize(value))`;
@@ -158,9 +154,7 @@ active observation of the claim gives the value of its observation said
 last instead. *Said last* is the observation with the latest said time
 (dated observations after undated ones); among those at the same time,
 or all undated, the one with the largest evidence `start`; ties going
-to the one later in the ledger. So within one source the last thing
-said counts, by its time before its place in the text (a mailbox is
-not always in date order), and what a replaced decision said does not.
+to the one later in the ledger.
 
 A claim's *source values*: for each source of its group runs, the
 standing value given by most of that source's active runs that give
@@ -175,9 +169,12 @@ smallest.
 
 ## Canonical values
 
-`canonical(text)` rewrites a whole value that is a date, or a number
-with a unit, into one spelling, so equal values written differently
-compare equal. `text` is already normalized (casefolded, single spaces).
+`canonical(text)` rewrites a whole value that is a date, a grouped
+number, or a number with a unit into one spelling, so equal values
+written differently compare equal; it is for comparison only, and shown
+values keep the source's spelling. `text` is already normalized. A
+*grouped number* matches `-?[1-9]\d{0,2}(,\d{3})+(\.\d+)?`; written
+*plainly*, its commas are removed.
 `MONTHS` maps `january` to `december` to 1 to 12, and also `jan`,
 `feb`, `mar`, `apr`, `jun`, `jul`, `aug`, `sep`, `sept`, `oct`, `nov`
 and `dec`. A month word may end with `.`; a day may end with `st`,
@@ -191,10 +188,13 @@ form the whole text matches gives the result:
    <year>` or `<day> <month>, <year>`: `YYYY-MM-DD`.
 4. `<month> <year>` or `<month>, <year>`: `YYYY-MM`.
 5. A number (digits, optionally a `-` before and a `.` and digits
-   after) followed, with or without one space, by a unit of letters or
-   `%` that is not a multiplier (`k`, `m`, `mm`, `b`, `bn`, `mn`, which
-   in business text can mean thousands, millions or billions and are
-   kept as written): `<number> <unit>`.
+   after, or a grouped number) followed, with or without one space, by
+   a unit of letters or `%` that is not a multiplier (`k`, `m`, `mm`,
+   `b`, `bn`, `mn`, which in business text can mean thousands, millions
+   or billions and are kept as written): `<number> <unit>`, the number
+   written plainly.
+6. A grouped number, optionally after one `$`, `€` or `£`: the sign,
+   then the number written plainly (`$1,000` gives `$1000`).
 
 Months and days are written with two digits. A date form whose month
 or day is not a real calendar date (`datetime.date` refuses it) is not
@@ -355,7 +355,7 @@ first active observation's quote and `<s>` its source id:
   the latest to the earliest (ties: smallest value first), each with
   the said time's date of its observation said last, the others joined
   by `, `; `<label>` is the label of the newest value's observation said
-  last. So the check says what was said, not that the thing changed.
+  last.
 - `low_support`: `One weak sighting (confidence <c>). Confirm "<q>" in <s>.`, with `<c>` the observation's confidence written with `str` (`0.6`).
 - `dropped`: `Seen in every pass of the previous version of <s> but in none of the current one. Check whether "<q>" was removed or missed.`
 - `contradiction`: `These claims disagree: <first's label> / <second's label>. Check which one holds now.`
@@ -371,7 +371,10 @@ detected discrepancy:
 - whose last event is `closed`: a new `reopened` event; status `open`.
 - whose last event is `resolved` or `accepted` with a fingerprint that
   is not `null` and differs from the current one: a new `reopened`
-  event; status `open`. Otherwise the status is that action.
+  event; status `open`. Otherwise the status is that action. A saved
+  fingerprint also matches when `canonical` of each of its `|` parts
+  (a last part starting `after ` kept as is, last), the others' distinct
+  results sorted, joined by `|` gives the current one.
 - otherwise: status `open`, no new event.
 
 An attribute claim's `value_conflict` is *reopened by a newer
@@ -381,11 +384,10 @@ run's `started_at` is later than the resolution's `at`, whose said time is later
 than the said time of every dated observation of the claim whose
 run's `started_at` is not later than that `at` (any said time counts
 when none of them is dated; an undated observation never reopens), and
-whose value differs from the resolution's `value`. It is then detected,
+whose value differs from `canonical(normalize(<the resolution's value>))`. It is then detected,
 with the fingerprint `"|".join(values) + "|after " + <that
 observation's observation_id>` (the latest such observation, ties: the
-one later in the ledger), so it differs from the resolved one and gets
-a `reopened` event as above; while its status is `open` the claim's
+one later in the ledger), so it gets a `reopened` event as above; while its status is `open` the claim's
 `current_value` stays the resolution's value.
 
 `opened_at` is the `at` of its latest `opened` or `reopened` event (a

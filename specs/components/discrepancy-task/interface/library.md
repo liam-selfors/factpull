@@ -180,8 +180,10 @@ rows of its `source_id` and `pass_no`, the one with the latest
 `normalize(attribute)` equal those of NAME and ATTRIBUTE, grouped by
 (`source_id`, `claim_id`, `message_id`, value, `quote`) with a value
 written `canonical(normalize(value))`; a statement is shown by its first
-observation's id. With a VALUE, statements that already state it are left
-out (they need no correction).
+observation's id and its value as that observation states it. With a
+VALUE, statements whose value equals `canonical(normalize(VALUE))`
+already state it and are left out (they need no correction), so `1,000`
+already states `1000`.
 
 - **One statement:** it is the target.
 - **Several:** nothing is recorded; stdout lists one line per statement,
@@ -189,9 +191,12 @@ out (they need no correction).
   <value>`, then `Name one: factpull correct --id <first observation_id>
   ...`, and it returns 1. `<sender>` and `<sent_at>` are those columns of
   the row of the `message` table whose `message_id` equals the
-  observation's `message_id` (matched on `message_id` alone, read as
-  text); each is `-` when the observation has no `message_id`, the
-  database has no `message` table, no row matches, or the value is null.
+  observation's `message_id` (matched on `message_id` alone); each is
+  `-` when the observation has no `message_id`, the database has no
+  `message` table, no row matches, or the value is null. A `sent_at`
+  read as a date and time is written in UTC as `YYYY-MM-DDTHH:MM:SSZ`
+  (one without a time zone counts as UTC), whatever the local time
+  zone; any other value as text.
 - **None:** stderr says `factpull: no statement of <ATTRIBUTE> for "<NAME>"`
   and, when there are other entity names, `; closest: <names>` (difflib
   `get_close_matches` of the name against the distinct entity names, n=5,
@@ -213,8 +218,8 @@ named `<TABLE>_key` (the row number Factpull adds to a table without a
 key column), it prints `factpull: <TABLE> has no key column, so its rows
 have no lasting name; correct a table with a key column` and returns 1.
 Its target is `{"kind": "cell", "source_id", "table": TABLE, "row_key":
-KEY, "column": COLUMN, "stated_value": canonical(normalize(<its
-quote>))}`.
+KEY, "column": COLUMN, "stated_value": <its quote>}`: the cell as the
+source states it.
 
 **Missing.** The target is `{"kind": "missing", "source_id": SOURCE,
 "message_id": MESSAGE_ID or None, "quote": QUOTE, "entity_type": TYPE,
@@ -228,8 +233,10 @@ already in force, nothing is appended and stdout is `Already recorded:
 <id>.\n`. When the same actor has another correction in force with an
 equal target, a `withdrawn` record for it (same fields, `action`
 `withdrawn`, `at` now) is appended first, in the same `append`. stdout is
-`Recorded <verb> <id>: <source_id> "<quote or the cell's location>" now
-reads <value or "not a fact">. The next build applies it.\n`, and it
+`Recorded <verb> <id>: <what> now reads <value or "not a fact">. The
+next build applies it.\n`, where `<what>` is `<source_id> "<quote>"` for
+a statement or a missing fact, and `<TABLE> <KEY> <COLUMN>
+(<stated_value>)` for a cell (`forecast ALD-1 value (10000)`), and it
 returns 0.
 
 `--withdraw CORRECTION_ID`: when the id is in force, a `withdrawn` record

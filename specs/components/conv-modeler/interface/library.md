@@ -123,8 +123,13 @@ value* is `str(value)` (booleans as `true`/`false`).
 - Without `current` (`None`), a cell holds the own value of its facts'
   fact said last, and its provenance comes from that fact.
 - With `current`, a list parallel to `facts` holding, per fact, `None`
-  or `[claim_key, current_value, resolution]` (as `conversation-pipeline`
-  gives it from `ledger-pipeline`): the cell's *claim* is the entry of
+  or `[claim_key, current_value, resolution]` or `[claim_key,
+  current_value, resolution, correction]` (as `conversation-pipeline`
+  gives it from `ledger-pipeline`; a missing `correction` counts as
+  `None`). A `correction` that is not `None` is `{"correction_id",
+  "actor", "at", "value"}`: a person corrected what the fact states, and
+  the fact's own value is then that `value` (`str`, `None` as `None`).
+  The cell's *claim* is the entry of
   its facts' fact said last. So a cell follows its claim, whatever
   names or spellings the claim joins.
   - When that entry is `None`, or its `current_value` is `None`, the
@@ -139,10 +144,15 @@ value* is `str(value)` (booleans as `true`/`false`).
     `None`) and `confidence` `1.0`, even when no fact states the value.
   - Otherwise, among all the facts (not only the cell's) whose entry
     names the same claim, the fact said last whose value, as the detector writes one
-    (`canonical(normalize(<own value>))`), equals `current_value` gives
-    the cell its own value (so its wording is kept) and its provenance.
-    When there is none, the cell holds `current_value`, with the
-    provenance of the cell's facts' fact said last.
+    (`canonical(normalize(<own value>))`), equals
+    `canonical(normalize(current_value))` gives the cell its own value
+    (so its wording is kept) and its provenance. When there is none, the
+    cell holds `current_value`, with the provenance of the cell's facts'
+    fact said last. When the fact that gives the provenance has a
+    `correction`, its row's `location` is followed by `; corrected
+    <correction_id> by <actor> at <at>`, and its `quote` stays the
+    source's (so the row shows what the source stated and who corrected
+    it).
 
 All typed table fields are `string`, so every value fits its column.
 
