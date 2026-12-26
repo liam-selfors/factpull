@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:eb18f350b6e610b91d3b59b4a626cabc17572f89876cdde2f5a05792bc67f65f",
+  "spec_bundle_hash": "sha256:79a59d2ea34eac15b1e3e6e096e6c53beeaf0b1010e31e63d1638a4d8816c56f",
   "spec_bundle_parts": {
-    "spec": "sha256:0667c33155212e47bbd396be5c1a13f4f6e3a28529aa2b396d8970ce0b7c7013",
-    "dependency_code": "sha256:464e0593ec3430a508ac2a4c990d3d919474bbc2c7a4cd71ce5215da512ac30e"
+    "spec": "sha256:3ec2a9751bae98111ded4a0399203514b94ad199c75908623e9822ddb1d4c3ee",
+    "dependency_code": "sha256:5f584cf92f7e386de95dc55475d120c8390458290275a5373eda97654b1dd927"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -50,7 +50,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-25T23:14:46Z",
+  "generated_at": "2026-12-26T00:49:28Z",
   "verification_run_id": "conversation-pipeline-attempt-2",
   "verification_report": {
     "component_id": "comp-conversation-pipeline",
@@ -211,17 +211,17 @@
     "overall": "pass"
   },
   "license_scan": {
+    "component_id": "comp-conversation-pipeline",
+    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
+    "evaluated": false,
+    "reason": "no-reference-corpus",
+    "similarity_score": null,
     "block_threshold": null,
     "blocked": false,
-    "cache_hit": true,
-    "component_id": "comp-conversation-pipeline",
-    "evaluated": false,
-    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
     "matches": [],
-    "notification_delivery_error": null,
     "notified": false,
-    "reason": "no-reference-corpus",
-    "similarity_score": null
+    "notification_delivery_error": null,
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -252,7 +252,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 130
+        "line": 128
       }
     ],
     "digests": [
