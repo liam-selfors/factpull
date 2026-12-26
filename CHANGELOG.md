@@ -8,6 +8,22 @@ the tables it builds.
 ## Unreleased
 
 ### Fixed
+- Claim matching no longer joins two different properties because they
+  came from one sentence, such as an action item's due date and its owner.
+  A join between differently named attributes is refused when one reading
+  gave a subject both, when their values are of different kinds (a date
+  and a name, say), or when one quote gave both with nothing in common.
+  Each refusal is listed in the new `claim_veto` table, so you can see why
+  two facts were not matched.
+
+### Added
+- Each claim has a durable name, `group_id` in the `claim` table: the
+  oldest of its claim IDs. It stays the same when the claim is named
+  differently, found in another source, or when one of its sources goes
+  away, and it comes back when a wrong join is undone. Existing workspaces
+  get their names on the next build, with no model call.
+
+### Fixed (from 0.1.0a8)
 - The current value of a fact is now the one stated most recently, by the
   date of the message that stated it, instead of the one most passes agreed
   on (D15). Before, adding an older email saying a project cost 1000 after
