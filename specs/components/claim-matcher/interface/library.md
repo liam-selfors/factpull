@@ -6,7 +6,10 @@ One module file, `claim_matcher.py`.
 
 ```
 canonicalize(ledger, current: dict[str, str], *, model: str | None, call=None, cache_dir: str | None = None,
-             repo_root: str = ".") -> Ledger
+             vetoes: list | None = None, repo_root: str = ".") -> Ledger
+value_kind(value, persons: set[str]) -> str
+VETO_RULES = ("cooccur", "kind", "quote")
+KIND_SHARE = 0.8
 find_contradictions(ledger, current: dict[str, str], *, model: str | None, call=None,
                     cache_dir: str | None = None, repo_root: str = ".") -> list[list[str]]
 judge_values(ledger, current: dict[str, str], *, model: str | None, call=None,
@@ -29,7 +32,8 @@ VERDICTS = ("same", "different", "conflict")
 `call` is used. Both are reached through dependency loading with
 `repo_root` (from `<repo_root>/gen/<slug>/` when it exists, else from
 the tool root, the parent of the `gen` directory holding
-`claim_matcher.py`). An observation's `fact` is in the `fp-records`
+`claim_matcher.py`). `canonical` is `discrepancy-detector`'s, reached
+the same way. An observation's `fact` is in the `fp-records`
 `to_dict` form; its `evidence` is `{"source_id", "location", "quote",
 "confidence"}` and `location` holds at least `start` and `end`. An
 observation's source is its run's `source_id` and its content hash its
@@ -93,9 +97,52 @@ A returned group is used when its `confidence >= MIN_CONFIDENCE`. Its
 members are its distinct numbers between 1 and the batch size, in the
 order given, without numbers already used by an earlier group of the
 same batch; a group left with fewer than two members is dropped. The
-member that comes first in candidate order gives the group's claim key;
-every observation whose canonical claim key is another member's gets
-that claim key instead. `LlmError` is not caught.
+member that comes first in candidate order is the group's *head* and
+gives its claim key. The other members are then taken in candidate
+order: each joins the group unless a veto (below) holds between it and
+the head or a member that already joined, in which case it stays its own
+claim and, when `vetoes` is a list, one dict is appended to it:
+`{"rule", "claim_key", "other_claim_key", "confidence"}`, with `rule`
+the first of `VETO_RULES` that holds (against the earliest such member
+in candidate order), `claim_key` that member's key, `other_claim_key`
+the vetoed member's key, and `confidence` the group's. Every observation
+whose canonical claim key is a joined member's gets the group's claim key
+instead. `LlmError` is not caught.
+
+### Vetoes
+
+The model can take two properties named differently for one; the data
+can show they are not. A veto applies only to two candidates whose
+*slots* (`normalize` of their facts' `attribute`) differ. Each candidate
+is read through its first observation, as in its line. The *facts seen*
+are the `attribute`-kind observations whose content hash equals
+`current[source]`, with their canonical subject entity keys from Step 1.
+
+- `cooccur`: some run has, for one subject entity key whose
+  `normalize(entity_type)` is that of either candidate, observations
+  among the facts seen with both slots. One reading gave both, so they
+  are different properties.
+- `kind`: both slots have a *kind* and the kinds differ. The kind of a
+  slot of an entity type is the `value_kind` that at least `KIND_SHARE`
+  of the non-`None` values of the facts seen with that
+  `normalize(entity_type)` and slot have; when none has that share, or
+  there is no value, the slot has no kind, and vetoes nothing.
+  `value_kind(value, persons)`: `boolean` for a `bool` or a text that
+  is `true` or `false` after `normalize`; else, with `t` the
+  `normalize(str(value))`: `date` when `canonical(t)` matches
+  `^\d{4}-\d{2}(-\d{2})?$`; `number` when `t` with `,` removed matches
+  `^[-+]?[$€£]?\d+(\.\d+)?( ?[a-z%]{1,12})?$`; `person` when `t` is in
+  `persons`; else `text`. `persons` holds `normalize(entity_name)` of
+  every ledger observation whose `normalize(entity_type)` is `person`,
+  and `normalize(target_name)` of every relationship whose
+  `normalize(target_type)` is `person`.
+- `quote`: the two evidence quotes are equal after `normalize`, and the
+  two values share no word (runs of `[a-z0-9]` in
+  `normalize(str(value))`). One sentence gave two different facts.
+
+So "deadline 1 April" in one mail and "due_date 3 April" in another can
+still join: neither reading has both, both are dates, and the quotes
+differ.
 
 `ALIGN_SCHEMA` is exactly:
 

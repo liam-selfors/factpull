@@ -5,9 +5,10 @@ Implements: `specs/architecture/dependency-loading.md`
 One module file, `ledger_modeler.py`.
 
 ```
-model_ledger(ledger, detection, *, reserved: list[str] = (), joins: list[dict] = (), repo_root: str = ".") -> tuple[LogicalModel, list[RowBatch]]
+model_ledger(ledger, detection, *, reserved: list[str] = (), joins: list[dict] = (), vetoes: list[dict] = (),
+             repo_root: str = ".") -> tuple[LogicalModel, list[RowBatch]]
 FIXED = ("extraction_run", "observation", "claim", "claim_value", "discrepancy",
-         "discrepancy_observation", "audit_event", "open_discrepancy", "claim_join")
+         "discrepancy_observation", "audit_event", "open_discrepancy", "claim_join", "claim_veto")
 ```
 
 `ledger` is read through its attributes `runs`, `observations` and
@@ -27,7 +28,9 @@ attributes as `discrepancy-detector` names them (a claim's `claim_key`,
 discrepancy's `discrepancy_id`, `kind`, `claim_key`, `status`, `values`,
 `observation_ids`, `source_ids`, `suggested_check`, `opened_at`).
 `joins` are `claim-identity` registry records (`observation_id`,
-`claim_id`, `claim_key`, `rule`, `matched`).
+`claim_id`, `claim_key`, `rule`, `matched`). `vetoes` are `claim-matcher`
+veto dicts (`rule`, `claim_key`, `other_claim_key`, `confidence`). An
+observation may also hold `group_id`.
 `LogicalModel`, `EntityType`, `Field` and `Relationship` are
 `fp-records`'; `RowBatch` is `record-loader`'s. Both are reached
 through dependency loading with `repo_root` (from
@@ -61,7 +64,7 @@ fields `nullable` false unless marked `null`:
    string`, `entity_name string`, `subject string` null, `target_name
    string` null, `current_value string` null, `support bigint`, `runs
    bigint`, `first_seen timestamp_tz`, `last_seen timestamp_tz`,
-   `claim_id string` null.
+   `claim_id string` null, `group_id string` null.
 4. `claim_value`: `claim_key string`, `value string` (key: both),
    `observations bigint`, `first_seen timestamp_tz`, `last_seen
    timestamp_tz`.
@@ -85,6 +88,9 @@ fields `nullable` false unless marked `null`:
 9. `claim_join`: `observation_id string` (key), `matched_observation_id
    string`, `claim_id string`, `claim_key string`, `wording string`,
    `matched_wording string`, `quote string`, `matched_quote string`.
+10. `claim_veto`: `claim_key string`, `other_claim_key string` (key:
+   both), `rule string` (`accepted_values` `["cooccur", "kind",
+   "quote"]`), `confidence double`.
 
 Every field without `accepted_values` has none. Relationships, in this
 order, none nullable, each named `<from table>_<from field>` and
@@ -111,9 +117,10 @@ All cells are text or `None`; numbers are written with `str`.
   when the fact's value is `None`, `true`/`false` for a boolean, else
   `str(value)`; `claim_id` is the observation's `claim_id` (`None` when
   it has none); the other fact fields are copied.
-- `claim`: one row per detection claim, in order; `claim_id` is that of
-  the first observation in ledger order with the claim's `claim_key`
-  (`None` when there is none or it has no `claim_id`).
+- `claim`: one row per detection claim, in order; `claim_id` and
+  `group_id` are those of the first observation in ledger order with the
+  claim's `claim_key` (`None` when there is none or it has no such
+  field). `group_id` is the claim's durable name.
 - `claim_value`: for each detection claim in order, its rows. An
   `attribute` claim has one row per detection value with its
   `claim_key`, in order. An `entity` or `relationship` claim has one row
@@ -124,6 +131,9 @@ All cells are text or `None`; numbers are written with `str`.
   group's size, `first_seen`/`last_seen` the earliest and latest
   `started_at` of its observations' runs. A claim without observations
   has none. So a claim joined from different wordings keeps each one.
+- `claim_veto`: one row per veto, in order, keeping the first of any
+  with the same `claim_key` and `other_claim_key`: two facts the model
+  grouped that the data kept apart, and the rule that did.
 - `claim_join`: one row per record of `joins` whose `rule` is `match`
   and whose `observation_id` and `matched` are both ledger
   observations, in order; `matched_observation_id` is `matched`;
