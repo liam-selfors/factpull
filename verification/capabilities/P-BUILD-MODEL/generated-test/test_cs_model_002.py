@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:e76396e860b1c060519ba1d266bbbfecdcd8d0d5718771e01116b3352c20720c
+# hotdocs-criterion: sha256:802146833c1804e59487b9c06ed560907c5d40b6d6f445e6550532427a0984da
 import os
 import sys
 from pathlib import Path
@@ -22,11 +22,18 @@ def _real_dmt():
 def test_cs_model_002_query_counts_built_rows(tmp_path, monkeypatch, capsys):
     dmt = _real_dmt()
     monkeypatch.setenv("FACTPULL_DMT", dmt)
-    root = _tool_root()
 
-    ws = tmp_path / "ws"
-    (ws / "sources").mkdir(parents=True)
-    db_path = str(ws / "factpull.duckdb")
+    workspace = tmp_path / "ws"
+    sources = workspace / "sources"
+    sources.mkdir(parents=True)
+    (sources / "customers.csv").write_text(
+        "customer_id,name,email\n"
+        "1,Alice,alice@example.com\n"
+        "2,Bob,bob@example.com\n"
+        "3,Carol,carol@example.com\n",
+        encoding="utf-8",
+    )
+    duckdb_path = str(workspace / "factpull.duckdb")
     toml = (
         "[sources]\n"
         "paths = [\"sources\"]\n"
@@ -36,29 +43,24 @@ def test_cs_model_002_query_counts_built_rows(tmp_path, monkeypatch, capsys):
         "\n"
         "[output]\n"
         "target = \"duckdb\"\n"
-        "duckdb_path = " + repr(db_path).replace("'", '"') + "\n"
+        "duckdb_path = " + '"' + duckdb_path.replace("\\", "\\\\").replace('"', '\\"') + '"' + "\n"
     )
-    # repr may produce single quotes; TOML basic strings need double quotes.
-    # A tmp path holds no double quote or backslash on macOS/Linux.
-    (ws / "factpull.toml").write_text(toml, encoding="utf-8")
-    (ws / "sources" / "customers.csv").write_text(
-        "customer_id,name,email\n"
-        "1,Ada,ada@example.com\n"
-        "2,Bob,bob@example.com\n"
-        "3,Cy,cy@example.com\n",
-        encoding="utf-8",
-    )
+    (workspace / "factpull.toml").write_text(toml, encoding="utf-8")
 
-    monkeypatch.chdir(ws)
+    monkeypatch.chdir(workspace)
+    repo_root = _tool_root()
 
-    code = build_task.main(["build"], repo_root=root)
+    code = build_task.main(["build", "--workspace", str(workspace)], repo_root=repo_root)
     built = capsys.readouterr()
-    assert code == 0, "build failed: stdout=" + built.out + " stderr=" + built.err
-    assert os.path.isfile(db_path)
+    assert code == 0, "build failed:\nstdout:\n" + built.out + "\nstderr:\n" + built.err
+    assert os.path.isfile(duckdb_path)
 
-    code = query_task.main(["query", "select count(*) from customers"], repo_root=root)
+    code = query_task.main(
+        ["query", "select count(*) from customers", "--workspace", str(workspace)],
+        repo_root=repo_root,
+    )
     out = capsys.readouterr()
-    assert code == 0, "query failed: stderr=" + out.err
-    lines = out.out.splitlines()
-    assert len(lines) >= 1
-    assert lines[-1] == "3", "query printed: " + repr(out.out)
+    assert code == 0, "query failed:\nstdout:\n" + out.out + "\nstderr:\n" + out.err
+    lines = [line for line in out.out.split("\n") if line != ""]
+    assert lines, "query printed nothing"
+    assert lines[-1] == "3"
