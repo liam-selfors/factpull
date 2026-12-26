@@ -98,8 +98,12 @@ from `where`:
 ## Corrected cells
 
 `corrections` are `correction-ledger` records in force whose target's
-`kind` is `cell`. A cell is named by its table's entity name, its
-row's `entity_key` (above) and its field. Only entity types whose
+`kind` is `cell`: dicts `{"correction_id", "at", "action", "actor",
+"note", "verb", "target", "value"}` whose `target` is `{"kind": "cell",
+"source_id", "table", "row_key", "column", "stated_value"}`. The target
+names a cell by `table` (the entity type's `name`), `row_key` (the row's
+`entity_key`, as in its provenance rows above) and `column` (a field
+name of that entity type). Only entity types whose
 table's profile has a `primary_key` can be named; for others a
 correction is `not_applied` with reason `statement_gone`. A value is
 `canonical(normalize(str(cell)))` (`discrepancy-detector`, `fact-ledger`).
