@@ -1,67 +1,78 @@
-# hotdocs-criterion: sha256:fb33dff59d3cec438c88314684d7070a5e40b91170a61abadd75d73e5db91662
-"""CS-READ-001: "factpull scan" lists each source with its source id and kind."""
+# hotdocs-criterion: sha256:bf66cddd3b7d00ff021e72281ffbdb75067ab09b40b86a0bfa7906eefb27d9c4
+"""CS-READ-001: "factpull scan" names each source's id and kind.
+
+Given a workspace whose sources folder holds customers.csv, orders.json,
+app.log and memo.md, when "factpull scan" runs in that workspace, then it
+exits 0 and prints one line per source naming its source id and its kind:
+table, tree, log and text respectively.
+"""
 
 import factpull_cli
-import scan_task  # noqa: F401  (component modules importable as documented)
-import source_discovery  # noqa: F401
 
 
-SOURCES = {
-    "customers.csv": "customer_id,name,email\n1,Ada,ada@example.com\n2,Bob,bob@example.com\n",
-    "orders.json": '{"orders": [{"order_id": 1, "customer_id": 1, "total": "9.50"}]}\n',
-    "app.log": (
-        "2001-03-30 09:14:02,120 INFO deal D-101 approved\n"
-        "2001-03-30 09:15:10,004 WARN deal D-102 pending\n"
-    ),
-    "memo.md": "# Memo\n\nAcme Corp hired Jane Doe as CFO.\n",
+EXPECTED = {
+    "sources/customers.csv": "table",
+    "sources/orders.json": "tree",
+    "sources/app.log": "log",
+    "sources/memo.md": "text",
 }
 
-EXPECTED = [
-    ("sources/customers.csv", "table"),
-    ("sources/orders.json", "tree"),
-    ("sources/app.log", "log"),
-    ("sources/memo.md", "text"),
-]
+
+def _make_workspace(root):
+    (root / "factpull.toml").write_text("", encoding="utf-8")
+    sources = root / "sources"
+    sources.mkdir()
+    (sources / "customers.csv").write_text(
+        "customer_id,name,email\n1,Ada,ada@example.com\n2,Bob,bob@example.com\n",
+        encoding="utf-8",
+    )
+    (sources / "orders.json").write_text(
+        '{"orders": [{"id": 1, "customer_id": 1, "total": "10.50"},'
+        ' {"id": 2, "customer_id": 2, "total": "7.25"}]}\n',
+        encoding="utf-8",
+    )
+    (sources / "app.log").write_text(
+        "2001-03-30 09:14:02,120 INFO deal D-101 approved\n"
+        "2001-03-30 09:15:10,004 WARN deal D-102 pending review\n",
+        encoding="utf-8",
+    )
+    (sources / "memo.md").write_text(
+        "# Memo\n\nAcme Corp hired Jane Doe as CFO.\n",
+        encoding="utf-8",
+    )
 
 
-def _make_workspace(tmp_path):
-    ws = tmp_path / "ws"
-    ws.mkdir()
-    (ws / "factpull.toml").write_text("", encoding="utf-8")
-    src = ws / "sources"
-    src.mkdir()
-    for name, text in SOURCES.items():
-        (src / name).write_text(text, encoding="utf-8")
-    return ws
-
-
-def test_cs_read_001_scan_lists_each_source_with_kind(tmp_path, monkeypatch, capsys):
-    ws = _make_workspace(tmp_path)
-    monkeypatch.chdir(ws)
+def test_scan_prints_source_id_and_kind_per_source(tmp_path, monkeypatch, capsys):
+    workspace = tmp_path / "acme"
+    workspace.mkdir()
+    _make_workspace(workspace)
+    monkeypatch.chdir(workspace)
 
     code = factpull_cli.main(["scan"])
     captured = capsys.readouterr()
 
-    assert code == 0, "exit code " + repr(code) + "; stderr: " + repr(captured.err)
+    assert code == 0, "stdout:\n" + captured.out + "\nstderr:\n" + captured.err
 
     lines = [line for line in captured.out.splitlines() if line.strip()]
-    token_lines = [line.split() for line in lines]
-
-    for source_id, kind in EXPECTED:
-        matching = [toks for toks in token_lines if source_id in toks]
+    for source_id, kind in EXPECTED.items():
+        matching = [line for line in lines if source_id in line.split()]
         assert len(matching) == 1, (
             "expected exactly one line naming " + repr(source_id)
-            + ", got " + repr(matching) + " in output " + repr(captured.out)
+            + ", got " + repr(matching) + " in output:\n" + captured.out
         )
-        assert kind in matching[0], (
-            "line for " + repr(source_id) + " does not name kind "
-            + repr(kind) + ": " + repr(matching[0])
+        tokens = matching[0].split()
+        assert kind in tokens, (
+            "line for " + repr(source_id) + " should name kind " + repr(kind)
+            + ": " + repr(matching[0])
+        )
+        other_kinds = {"table", "tree", "log", "text", "audio"} - {kind}
+        assert not (other_kinds & set(tokens)), (
+            "line for " + repr(source_id) + " names a wrong kind: "
+            + repr(matching[0])
         )
 
-    # One line per source: no other source ids are listed.
-    listed_ids = set()
-    for toks in token_lines:
-        for tok in toks:
-            if tok.startswith("sources/"):
-                listed_ids.add(tok)
-    assert listed_ids == {sid for sid, _ in EXPECTED}, repr(listed_ids)
+    source_lines = [
+        line for line in lines
+        if any(sid in line.split() for sid in EXPECTED)
+    ]
+    assert len(source_lines) == len(EXPECTED)

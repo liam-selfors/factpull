@@ -22,7 +22,7 @@
       ]
     }
   },
-  "content_hash": "sha256:ac4d5a2593a72617150f9cfcfb0ccc7c1c26a0e9e268d43bb7a897e924364fdc",
+  "content_hash": "sha256:92eb6472ad969e27a57b4e95f067f11208cffdcdbf0d6e02f1008f8555a3254f",
   "environment": {
     "lockfile_sha256": null,
     "versions": {
@@ -78,6 +78,7 @@
     "comp-conv-modeler",
     "comp-conv-records",
     "comp-conversation-pipeline",
+    "comp-correction-ledger",
     "comp-cross-checker",
     "comp-discrepancy-detector",
     "comp-discrepancy-task",
