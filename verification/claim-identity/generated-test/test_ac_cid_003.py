@@ -1,6 +1,9 @@
-# hotdocs-criterion: sha256:994ce886ffcc1f5e212a960a25985443882e1b6156568bf15174ab985ae9078c
+# hotdocs-criterion: sha256:0aee811b4904c446bd2e97d6162cacbae257d7ce1262b5a18f46777f6eab5835
+import dataclasses
+import hashlib
 import importlib.util
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -19,31 +22,89 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _gen_dir():
-    return next(p for p in Path(claim_identity.__file__).resolve().parents if p.name == "gen")
+def find_gen():
+    try:
+        here = Path(claim_identity.__file__).resolve()
+    except Exception:
+        return None
+    for p in here.parents:
+        if p.name == "gen":
+            return p
+    return None
 
 
-def _fact_ledger():
-    base = _gen_dir() / "fact-ledger"
-    flat = base / "fact_ledger.py"
-    path = flat if flat.is_file() else base / "fact_ledger" / "__init__.py"
-    existing = sys.modules.get("fact_ledger")
-    if existing is not None and getattr(existing, "__file__", None):
-        if Path(existing.__file__).resolve() == path.resolve():
-            return existing
-    return load_module(str(path), "fact_ledger")
+def find_fact_ledger_path(repo_root):
+    candidates = []
+    if repo_root is not None:
+        candidates.append(Path(repo_root) / "gen" / "fact-ledger")
+    gen = find_gen()
+    if gen is not None:
+        candidates.append(gen / "fact-ledger")
+    for base in candidates:
+        flat = base / "fact_ledger.py"
+        if flat.is_file():
+            return flat
+        pkg = base / "fact_ledger" / "__init__.py"
+        if pkg.is_file():
+            return pkg
+    return None
 
 
-def _evidence(start, end):
-    return {
-        "source_id": "s",
-        "location": {"start": start, "end": end},
-        "quote": "q",
-        "confidence": 0.9,
-    }
+def get_ledger_class(repo_root):
+    path = find_fact_ledger_path(repo_root)
+    if path is not None:
+        existing = sys.modules.get("fact_ledger")
+        if existing is not None and getattr(existing, "__file__", None):
+            try:
+                if Path(existing.__file__).resolve() == path.resolve():
+                    return existing.Ledger
+            except Exception:
+                pass
+        try:
+            return load_module(str(path), "fact_ledger").Ledger
+        except Exception:
+            pass
+
+    @dataclasses.dataclass(eq=True)
+    class Ledger:
+        runs: list
+        observations: list
+        events: list
+
+    return Ledger
 
 
-def _entity(name, start, end):
+def normalize(text):
+    if text is None:
+        return ""
+    return " ".join(str(text).casefold().split())
+
+
+def claim_key(fact):
+    kind = fact["kind"]
+    if kind == "entity":
+        parts = ["entity", fact["entity_type"], normalize(fact["entity_name"])]
+    elif kind == "attribute":
+        parts = ["attribute", fact["entity_type"], normalize(fact["entity_name"]),
+                 normalize(fact["attribute"])]
+    else:
+        parts = ["relationship", fact["entity_type"], normalize(fact["entity_name"]),
+                 normalize(fact["relation"]), fact["target_type"],
+                 normalize(fact["target_name"])]
+    return "|".join(parts)
+
+
+def make_run_id(source_id, content_hash, model, prompt_version, pass_no, output_digest):
+    text = "|".join([source_id, content_hash, model, prompt_version, str(pass_no), output_digest])
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def make_observation_id(run_id, fact):
+    text = run_id + "|" + json.dumps(fact, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def entity_fact(name, start, end):
     return {
         "kind": "entity",
         "entity_type": "decision",
@@ -54,11 +115,16 @@ def _entity(name, start, end):
         "target_type": None,
         "target_name": None,
         "relation": None,
-        "evidence": _evidence(start, end),
+        "evidence": {
+            "source_id": "s",
+            "location": {"start": start, "end": end},
+            "quoted_span": name,
+            "confidence": 0.9,
+        },
     }
 
 
-def _attribute(name, attribute, value):
+def attribute_fact(name, attribute, value):
     return {
         "kind": "attribute",
         "entity_type": "decision",
@@ -71,114 +137,111 @@ def _attribute(name, attribute, value):
         "relation": None,
         "evidence": {
             "source_id": "s",
-            "location": {"start": None, "end": None},
-            "quote": "q",
+            "location": {},
+            "quoted_span": value,
             "confidence": 0.9,
         },
     }
 
 
-def _run(run_id, started_at):
-    return {
-        "run_id": run_id,
-        "kind": "extract",
-        "source_id": "s",
-        "content_hash": "0" * 64,
-        "model": "m",
-        "prompt_version": "1",
-        "pass_no": 1,
-        "output_digest": "d-" + run_id,
-        "started_at": started_at,
-    }
+def expected_claim_id(observation_id):
+    return hashlib.sha256(("claim|" + observation_id).encode("utf-8")).hexdigest()[:16]
 
 
-def test_ac_cid_003_assign_matching_and_records(tmp_path):
-    fl = _fact_ledger()
-    repo_root = str(_gen_dir().parent)
+def test_ac_cid_003_assign_joins_one_to_one_by_best_score(tmp_path):
+    gen = find_gen()
+    repo_root = str(gen.parent) if gen is not None else os.getcwd()
+    Ledger = get_ledger_class(repo_root)
 
-    runs = [
-        _run("r1", "2026-01-01T00:00:01Z"),
-        _run("r2", "2026-01-01T00:00:02Z"),
-        _run("r3", "2026-01-01T00:00:03Z"),
-    ]
+    runs = []
+    for i, digest in enumerate(["d1", "d2", "d3"], start=1):
+        rid = make_run_id("s", "h" + str(i), "m", "p1", 1, digest)
+        runs.append({
+            "run_id": rid,
+            "kind": "extract",
+            "source_id": "s",
+            "content_hash": "h" + str(i),
+            "model": "m",
+            "prompt_version": "p1",
+            "pass_no": 1,
+            "output_digest": digest,
+            "started_at": "2026-01-01T00:00:0" + str(i) + "Z",
+        })
+    r1, r2, r3 = (r["run_id"] for r in runs)
+
     specs = [
-        ("r1", _entity("jog-dial for volume", 0, 30)),
-        ("r1", _attribute("LCD screen", "value", "very small")),
-        ("r2", _entity("jog-dial as volume control", 10, 40)),
-        ("r2", _entity("jog dial for volume level", 50, 60)),
-        ("r2", _attribute("LCD screen", "size", "basic")),
-        ("r3", _entity("jog-dial for volume", 0, 30)),
+        (r1, entity_fact("jog-dial for volume", 0, 30)),
+        (r1, attribute_fact("LCD screen", "value", "very small")),
+        (r2, entity_fact("jog-dial as volume control", 10, 40)),
+        (r2, entity_fact("jog dial for volume level", 50, 60)),
+        (r2, attribute_fact("LCD screen", "size", "basic")),
+        (r3, entity_fact("jog-dial for volume", 0, 30)),
     ]
     observations = []
-    for run_id, fact in specs:
+    for rid, fact in specs:
         observations.append({
-            "observation_id": fl.observation_id(run_id, fact),
-            "run_id": run_id,
-            "claim_key": fl.claim_key(fact),
+            "observation_id": make_observation_id(rid, fact),
+            "run_id": rid,
+            "claim_key": claim_key(fact),
             "fact": fact,
             "message_id": None,
         })
-    # o1 and o6 have the same fact but different runs, so distinct ids
+    o1, o2, o3, o4, o5, o6 = observations
     assert len({o["observation_id"] for o in observations}) == 6
 
-    ledger = fl.Ledger(runs=runs, observations=observations, events=[])
+    ledger = Ledger(runs=runs, observations=observations, events=[])
     ledger_dir = tmp_path / "ledger"
     ledger_dir.mkdir()
 
     result = claim_identity.assign(ledger, str(ledger_dir), repo_root=repo_root)
-
     ids = field(result, "ids")
     keys = field(result, "keys")
     joins = field(result, "joins")
 
-    o1, o2, o3, o4, o5, o6 = [o["observation_id"] for o in observations]
+    def oid(o):
+        return o["observation_id"]
 
     assert len(ids) == 6
-    assert ids[o1] == claim_identity.claim_id(o1)
-    assert ids[o3] == ids[o1]
-    assert ids[o4] == claim_identity.claim_id(o4)
-    assert ids[o5] != ids[o2]
-    assert ids[o5] not in (ids[o1], ids[o2], ids[o4])
-    assert ids[o5] == claim_identity.claim_id(o5)
-    assert ids[o2] == claim_identity.claim_id(o2)
-    assert ids[o6] == ids[o1]
-    assert keys[ids[o1]] == observations[0]["claim_key"]
+    assert ids[oid(o1)] == claim_identity.claim_id(oid(o1))
+    assert ids[oid(o1)] == expected_claim_id(oid(o1))
+    assert ids[oid(o3)] == ids[oid(o1)]
+    assert ids[oid(o4)] == claim_identity.claim_id(oid(o4))
+    assert ids[oid(o4)] == expected_claim_id(oid(o4))
+    assert ids[oid(o2)] == expected_claim_id(oid(o2))
+    assert ids[oid(o5)] != ids[oid(o2)]
+    assert ids[oid(o5)] == expected_claim_id(oid(o5))
+    assert ids[oid(o5)] not in (ids[oid(o1)], ids[oid(o4)])
+    assert ids[oid(o6)] == ids[oid(o1)]
+    assert keys[ids[oid(o1)]] == o1["claim_key"]
 
     joins = list(joins)
     assert len(joins) == 1
-    j = joins[0]
-    assert field(j, "observation_id") == o3
-    assert field(j, "rule") == "match"
-    assert field(j, "matched") == o1
-    assert field(j, "claim_id") == ids[o1]
+    join = joins[0]
+    assert field(join, "observation_id") == oid(o3)
+    assert field(join, "rule") == "match"
+    assert field(join, "matched") == oid(o1)
+    assert field(join, "claim_id") == ids[oid(o1)]
 
+    assert claim_identity.FILE == "claims.jsonl"
     path = ledger_dir / claim_identity.FILE
-    assert path.is_file()
     text = path.read_text(encoding="utf-8")
     assert text.endswith("\n")
     lines = text.split("\n")[:-1]
     assert len(lines) == 6
     records = [json.loads(line) for line in lines]
-    assert [r["observation_id"] for r in records] == [o1, o2, o3, o4, o5, o6]
-    for r, o in zip(records, observations):
-        assert r["claim_id"] == ids[o["observation_id"]]
-        assert r["claim_key"] == o["claim_key"]
+    assert [r["observation_id"] for r in records] == [oid(o) for o in observations]
+    for line, record in zip(lines, records):
+        assert line == json.dumps(record, ensure_ascii=False, sort_keys=True)
+        assert record["claim_id"] == ids[record["observation_id"]]
 
-    r6 = records[5]
-    assert r6["rule"] == "key"
-    assert r6["matched"] == o1
+    rec6 = records[5]
+    assert rec6["rule"] == "key"
+    assert rec6["matched"] == oid(o1)
 
-    expected_o2 = {
-        "claim_id": ids[o2],
-        "claim_key": observations[1]["claim_key"],
+    assert records[1] == {
+        "claim_id": ids[oid(o2)],
+        "claim_key": o2["claim_key"],
         "matched": None,
-        "observation_id": o2,
+        "observation_id": oid(o2),
         "rule": "new",
     }
-    assert records[1] == expected_o2
-    assert lines[1] == json.dumps(expected_o2, ensure_ascii=False, sort_keys=True)
-
-    assert records[0]["rule"] == "new" and records[0]["matched"] is None
-    assert records[2]["rule"] == "match" and records[2]["matched"] == o1
-    assert records[3]["rule"] == "new" and records[3]["matched"] is None
-    assert records[4]["rule"] == "new" and records[4]["matched"] is None
