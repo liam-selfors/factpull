@@ -1,22 +1,22 @@
-# hotdocs-criterion: sha256:6f827bae03fccead5f2c5f9c27f9bcac63b63f73d8a14bc405a7f4919a76d9b7
+# hotdocs-criterion: sha256:edaa6edd018f4972ac3832fa6d40ca973278783b62adefab9e8d46987c5164ec
 import json
-import os
+from pathlib import Path
 
 import pytest
 
 import claim_identity
 
 
-def _record_line(record):
+def record_line(record):
     return json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n"
 
 
-def _make_ledger_dir(tmp_path, name="ledger"):
-    d = tmp_path / name
-    d.mkdir()
+def make_ledger_dir(base, name):
+    d = Path(base) / name
+    d.mkdir(parents=True)
     lines = []
     for i, cid in enumerate(["g", "h", "k"]):
-        lines.append(_record_line({
+        lines.append(record_line({
             "observation_id": "obs" + str(i),
             "claim_id": cid,
             "claim_key": "entity|company|" + cid,
@@ -27,95 +27,96 @@ def _make_ledger_dir(tmp_path, name="ledger"):
     return d
 
 
-def _groups_path(d):
-    return d / "groups.jsonl"
+def group_path(d):
+    return Path(d) / "groups.jsonl"
 
 
-def _read_group_records(d):
-    text = _groups_path(d).read_text(encoding="utf-8")
+def read_groups(d):
+    return group_path(d).read_text(encoding="utf-8")
+
+
+def parse_lines(text):
     return [json.loads(line) for line in text.splitlines() if line.strip()]
 
 
-def _write_groups(d, records):
-    _groups_path(d).write_text(
-        "".join(_record_line(r) for r in records), encoding="utf-8"
-    )
+def call(members, d, now):
+    result = claim_identity.name_groups(members, str(d), now=now)
+    return dict(result)
 
 
-def test_join_and_undo_sequence(tmp_path):
-    d = _make_ledger_dir(tmp_path)
-    ds = str(d)
+def test_ac_cid_006_main_sequence(tmp_path):
+    d = make_ledger_dir(tmp_path, "main")
 
-    result = claim_identity.name_groups([["g"], ["h"], ["k"]], ds, now="t1")
-    assert result == {"g": "g", "h": "h", "k": "k"}
-    assert not _groups_path(d).exists()
+    # t1: no joins, no file.
+    assert call([["g"], ["h"], ["k"]], d, "t1") == {"g": "g", "h": "h", "k": "k"}
+    assert not group_path(d).exists()
 
-    result = claim_identity.name_groups([["h", "g"], ["k"]], ds, now="t2")
-    assert result == {"h": "g", "g": "g", "k": "k"}
-    assert _read_group_records(d) == [{"at": "t2", "claim_id": "h", "group": "g"}]
-    text = _groups_path(d).read_text(encoding="utf-8")
-    assert len(text.splitlines()) == 1
+    # t2: h joins g; the older ID names the joined claim.
+    assert call([["h", "g"], ["k"]], d, "t2") == {"h": "g", "g": "g", "k": "k"}
+    after_t2 = read_groups(d)
+    assert parse_lines(after_t2) == [{"at": "t2", "claim_id": "h", "group": "g"}]
+    assert after_t2 == record_line({"at": "t2", "claim_id": "h", "group": "g"})
 
-    result = claim_identity.name_groups([["g"], ["h"], ["k"]], ds, now="t3")
-    assert result == {"g": "g", "h": "h", "k": "k"}
-    assert _read_group_records(d) == [
-        {"at": "t2", "claim_id": "h", "group": "g"},
-        {"at": "t3", "claim_id": "h", "group": "h"},
-    ]
+    # t3: the join is undone.
+    assert call([["g"], ["h"], ["k"]], d, "t3") == {"g": "g", "h": "h", "k": "k"}
+    after_t3 = read_groups(d)
+    assert after_t3.startswith(after_t2)
+    added = after_t3[len(after_t2):]
+    assert parse_lines(added) == [{"at": "t3", "claim_id": "h", "group": "h"}]
+    assert added == record_line({"at": "t3", "claim_id": "h", "group": "h"})
 
-
-def test_name_kept_when_its_id_no_longer_observed(tmp_path):
-    d = _make_ledger_dir(tmp_path)
-    _write_groups(d, [{"at": "t2", "claim_id": "h", "group": "g"}])
-    before = _groups_path(d).read_bytes()
-
-    result = claim_identity.name_groups([["h"], ["k"]], str(d), now="t4")
-    assert result == {"h": "g", "k": "k"}
-    assert _groups_path(d).read_bytes() == before
-
-
-def test_part_older_keeps_name_other_takes_own(tmp_path):
-    d = _make_ledger_dir(tmp_path)
-    _write_groups(d, [
-        {"at": "t2", "claim_id": "h", "group": "g"},
-        {"at": "t2", "claim_id": "k", "group": "g"},
-    ])
-    before = _read_group_records(d)
-
-    result = claim_identity.name_groups([["k"], ["h"]], str(d), now="t5")
-    assert result == {"h": "g", "k": "k"}
-    assert _read_group_records(d) == before + [
-        {"at": "t5", "claim_id": "k", "group": "k"}
-    ]
-
-
-def test_unregistered_id_raises(tmp_path):
-    d = _make_ledger_dir(tmp_path)
+    # t6: unregistered ID.
     with pytest.raises(claim_identity.RegistryError) as excinfo:
-        claim_identity.name_groups([["x"]], str(d), now="t6")
+        call([["x"]], d, "t6")
     assert str(excinfo.value).endswith("claim x is not registered")
+    assert read_groups(d) == after_t3
+
+    # t8: an ID in two groups, nothing written.
+    with pytest.raises(ValueError) as excinfo:
+        call([["g", "h"], ["h"]], d, "t8")
+    assert str(excinfo.value) == "claim h is in two groups"
+    assert read_groups(d) == after_t3
 
 
-def test_cut_off_last_line_removed(tmp_path, capsys):
-    d = _make_ledger_dir(tmp_path)
-    _groups_path(d).write_text('{"at": "t2", "claim', encoding="utf-8")
+def test_ac_cid_006_name_kept_when_id_not_observed(tmp_path):
+    d = make_ledger_dir(tmp_path, "unobserved")
+    content = record_line({"at": "t2", "claim_id": "h", "group": "g"})
+    group_path(d).write_text(content, encoding="utf-8")
+
+    assert call([["h"], ["k"]], d, "t4") == {"h": "g", "k": "k"}
+    assert read_groups(d) == content
+
+
+def test_ac_cid_006_part_keeps_older_name(tmp_path):
+    d = make_ledger_dir(tmp_path, "parted")
+    content = (
+        record_line({"at": "t2", "claim_id": "h", "group": "g"})
+        + record_line({"at": "t2", "claim_id": "k", "group": "g"})
+    )
+    group_path(d).write_text(content, encoding="utf-8")
+
+    assert call([["k"], ["h"]], d, "t5") == {"h": "g", "k": "k"}
+    after = read_groups(d)
+    assert after.startswith(content)
+    added = after[len(content):]
+    assert parse_lines(added) == [{"at": "t5", "claim_id": "k", "group": "k"}]
+    assert added == record_line({"at": "t5", "claim_id": "k", "group": "k"})
+
+
+def test_ac_cid_006_cut_off_last_line_removed(tmp_path, capsys):
+    d = make_ledger_dir(tmp_path, "cutoff")
+    group_path(d).write_text('{"at": "t2", "claim', encoding="utf-8")
     capsys.readouterr()
 
-    result = claim_identity.name_groups([["g"], ["h"], ["k"]], str(d), now="t7")
-    assert result == {"g": "g", "h": "h", "k": "k"}
+    assert call([["g"], ["h"], ["k"]], d, "t7") == {"g": "g", "h": "h", "k": "k"}
+    if group_path(d).exists():
+        assert read_groups(d) == ""
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err == ""
-    if _groups_path(d).exists():
-        assert _groups_path(d).read_text(encoding="utf-8") == ""
-
-
-def test_id_in_two_groups_raises_and_writes_nothing(tmp_path):
-    d = _make_ledger_dir(tmp_path)
-    _write_groups(d, [{"at": "t2", "claim_id": "h", "group": "g"}])
-    before = _groups_path(d).read_bytes()
 
     with pytest.raises(ValueError) as excinfo:
-        claim_identity.name_groups([["g", "h"], ["h"]], str(d), now="t8")
+        call([["g", "h"], ["h"]], d, "t8")
     assert str(excinfo.value) == "claim h is in two groups"
-    assert _groups_path(d).read_bytes() == before
+    if group_path(d).exists():
+        assert read_groups(d) == ""

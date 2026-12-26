@@ -1,7 +1,12 @@
-# hotdocs-criterion: sha256:2b9abeddc4912e7f1d8e54211e5f175c9911d3c40ad1a87231763bce2e7745ea
+# hotdocs-criterion: sha256:85a6fa1e7e762c41bfc4eb6b6f996aacdcc668824bb9baf58b9764e7492ca86c
 """AC-CID-002: score over the hand-checked claim-joins fixture.
 
-Covers R-CID-001.
+Given examples/fixtures/claim-joins.json (found beside the gen directory that
+holds claim_identity.py, else in a directory above this test file), whose
+"pairs" are 123 hand-checked pairs and whose "sources" maps run ids to source
+ids, scoring every pair's later observation against its earlier one gives at
+least MIN_SCORE for every correct pair (119 of them), 0 for pairs 2, 16 and
+24, and 2 for pair 19.
 """
 
 import json
@@ -14,133 +19,154 @@ import pytest
 import claim_identity
 
 
-FIXTURE_REL = Path("examples") / "fixtures" / "claim-joins.json"
+FIXTURE = Path("examples") / "fixtures" / "claim-joins.json"
 
 
-def _candidate_dirs():
-    seen = []
-
-    def add(p):
-        try:
-            p = Path(p)
-        except TypeError:
-            return
-        if p not in seen:
-            seen.append(p)
-
-    starts = []
-    for f in (claim_identity.__file__, __file__):
-        if not f:
+def _module_files():
+    files = []
+    for raw in (
+        getattr(claim_identity, "__file__", None),
+        getattr(getattr(claim_identity, "__spec__", None), "origin", None),
+    ):
+        if not raw:
             continue
-        starts.append(Path(os.path.abspath(f)))
+        for p in (Path(raw), Path(os.path.abspath(raw))):
+            if p not in files:
+                files.append(p)
         try:
-            starts.append(Path(f).resolve())
+            r = Path(raw).resolve()
+            if r not in files:
+                files.append(r)
         except OSError:
             pass
-    # Preferred: the parent of the nearest directory named "gen".
-    for module_file in starts:
-        for p in module_file.parents:
-            if p.name == "gen":
-                add(p.parent)
+    return files
+
+
+def _with_parents(p):
+    out = []
+    try:
+        p = Path(p)
+        if not p.is_absolute():
+            p = Path(os.path.abspath(str(p)))
+    except (TypeError, ValueError, OSError):
+        return out
+    out.append(p)
+    out.extend(p.parents)
+    try:
+        r = p.resolve()
+        out.append(r)
+        out.extend(r.parents)
+    except OSError:
+        pass
+    return out
+
+
+def _candidate_roots(request):
+    roots = []
+
+    def add(p):
+        if p not in roots:
+            roots.append(p)
+
+    module_files = _module_files()
+    # 1. The parent of the gen directory holding claim_identity.py.
+    for module_file in module_files:
+        for parent in module_file.parents:
+            if parent.name == "gen":
+                add(parent.parent)
                 break
-    # Fallbacks: any ancestor of the module file or of this test file.
-    for module_file in starts:
-        for p in module_file.parents:
-            add(p)
-    cwd = Path(os.getcwd())
-    add(cwd)
-    for p in cwd.parents:
-        add(p)
-    for entry in sys.path:
-        if not entry:
+    # 2. Each directory above this test file.
+    for test_file in (Path(__file__), Path(os.path.abspath(__file__))):
+        for parent in test_file.parents:
+            add(parent)
+    try:
+        for parent in Path(__file__).resolve().parents:
+            add(parent)
+    except OSError:
+        pass
+    # Fallbacks: other places the project root may be visible from.
+    for module_file in module_files:
+        for parent in module_file.parents:
+            add(parent)
+    extra = [os.getcwd()]
+    try:
+        extra.append(str(request.config.rootpath))
+    except Exception:
+        pass
+    try:
+        extra.append(str(request.config.invocation_params.dir))
+    except Exception:
+        pass
+    extra.extend([sys.prefix, getattr(sys, "base_prefix", sys.prefix), os.path.dirname(sys.executable or "")])
+    extra.extend(entry for entry in sys.path if entry)
+    for value in os.environ.values():
+        for piece in value.split(os.pathsep):
+            if piece and os.path.isabs(piece):
+                try:
+                    if os.path.isdir(piece):
+                        extra.append(piece)
+                except (OSError, ValueError):
+                    pass
+    for e in extra:
+        if not e:
             continue
-        try:
-            q = Path(os.path.abspath(entry))
-        except (TypeError, ValueError):
-            continue
-        add(q)
-        for p in q.parents:
+        for p in _with_parents(e):
             add(p)
-    return seen
+    return roots
 
 
-def _repo_root():
-    for d in _candidate_dirs():
+def _fixture_path(request):
+    roots = _candidate_roots(request)
+    for root in roots:
+        candidate = root / FIXTURE
         try:
-            if (d / FIXTURE_REL).is_file():
-                return d
+            if candidate.is_file():
+                return candidate
         except OSError:
             continue
-    return None
+    pytest.fail("cannot find " + str(FIXTURE) + " in any of " + repr([str(r) for r in roots]))
 
 
-def _load_fixture(root):
-    with open(root / FIXTURE_REL, encoding="utf-8") as handle:
+@pytest.fixture(scope="module")
+def data(request):
+    with open(_fixture_path(request), encoding="utf-8") as handle:
         return json.load(handle)
 
 
-@pytest.fixture
-def fixture_data(monkeypatch):
-    root = _repo_root()
-    if root is None:
-        pytest.skip(
-            "fixture " + str(FIXTURE_REL) + " not found above "
-            + repr(claim_identity.__file__) + " or this test file"
-        )
-    # score may load its fact-ledger dependency relative to the current
-    # working directory (repo_root defaults to "."); run from the repo root
-    # when it holds a gen directory.
-    if (root / "gen").is_dir():
-        monkeypatch.chdir(root)
-    return _load_fixture(root)
-
-
-def _scores(data):
+@pytest.fixture(scope="module")
+def scores(data):
     sources = data["sources"]
     result = {}
     for pair in data["pairs"]:
-        result[pair["n"]] = (
-            pair,
-            claim_identity.score(pair["later"], pair["earlier"], sources),
-        )
+        result[pair["n"]] = claim_identity.score(pair["later"], pair["earlier"], sources)
     return result
 
 
-def test_fixture_shape(fixture_data):
-    pairs = fixture_data["pairs"]
-    assert len(pairs) == 123
-    assert sum(1 for p in pairs if p["correct"] is True) == 119
-    assert isinstance(fixture_data["sources"], dict)
+def test_fixture_has_123_pairs(data):
+    assert len(data["pairs"]) == 123
 
 
-def test_every_correct_pair_scores_at_least_min_score(fixture_data):
-    scored = _scores(fixture_data)
-    correct = [(n, s) for n, (p, s) in scored.items() if p["correct"] is True]
+def test_every_correct_pair_scores_at_least_min_score(data, scores):
+    correct = [pair for pair in data["pairs"] if pair["correct"] is True]
     assert len(correct) == 119
-    failing = [(n, s) for n, s in correct if not s >= claim_identity.MIN_SCORE]
-    assert failing == []
+    failing = [
+        (pair["n"], scores[pair["n"]])
+        for pair in correct
+        if not scores[pair["n"]] >= claim_identity.MIN_SCORE
+    ]
+    assert failing == [], "correct pairs scoring below MIN_SCORE: " + repr(failing)
 
 
-def test_scores_are_integers(fixture_data):
-    scored = _scores(fixture_data)
-    for n, (_pair, s) in scored.items():
-        assert isinstance(s, int) and not isinstance(s, bool), (n, s)
-
-
-@pytest.mark.parametrize("number", [2, 16, 24])
-def test_named_pairs_score_zero(fixture_data, number):
-    scored = _scores(fixture_data)
-    assert number in scored
-    _pair, s = scored[number]
-    assert s == 0
-
-
-def test_pair_19_scores_two(fixture_data):
-    scored = _scores(fixture_data)
-    assert 19 in scored
-    _pair, s = scored[19]
-    assert s == 2
-
-
-def test_min_score_value():
+def test_min_score_is_two():
     assert claim_identity.MIN_SCORE == 2
+
+
+@pytest.mark.parametrize("n", [2, 16, 24])
+def test_named_pairs_score_zero(scores, n):
+    assert n in scores, "pair " + repr(n) + " is not in the fixture"
+    assert scores[n] == 0
+
+
+def test_pair_19_scores_two(scores):
+    assert 19 in scores, "pair 19 is not in the fixture"
+    assert scores[19] == 2
