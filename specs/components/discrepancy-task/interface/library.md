@@ -185,9 +185,13 @@ out (they need no correction).
 
 - **One statement:** it is the target.
 - **Several:** nothing is recorded; stdout lists one line per statement,
-  `<observation_id>  <source_id>  <sender of its message, or ->  <sent_at
-  of its message, or ->  "<quote>"  = <value>`, then `Name one: factpull
-  correct --id <first observation_id> ...`, and it returns 1.
+  `<observation_id>  <source_id>  <sender>  <sent_at>  "<quote>"  =
+  <value>`, then `Name one: factpull correct --id <first observation_id>
+  ...`, and it returns 1. `<sender>` and `<sent_at>` are those columns of
+  the row of the `message` table whose `message_id` equals the
+  observation's `message_id` (matched on `message_id` alone, read as
+  text); each is `-` when the observation has no `message_id`, the
+  database has no `message` table, no row matches, or the value is null.
 - **None:** stderr says `factpull: no statement of <ATTRIBUTE> for "<NAME>"`
   and, when there are other entity names, `; closest: <names>` (difflib
   `get_close_matches` of the name against the distinct entity names, n=5,

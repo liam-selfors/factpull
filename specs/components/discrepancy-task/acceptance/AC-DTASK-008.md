@@ -24,7 +24,17 @@ When each of these is called with "--note", "x", "--workspace", w, it returns 3 
   ["correct", "--id", "ob", "--source-wrong"] (no VALUE); ["correct", "--id", "ob", "5", "--not-a-fact"] (a VALUE);
   ["correct", "--id", "ob", "5", "6", "--source-wrong"]; ["correct", "Alder"];
   ["correct", "--missing", "Alder", "x", "1", "--type", "contract", "--source", "a.eml"] (no --quote);
-  ["correct", "--missing", "Alder", "x", "1", "--type", "contract", "--source", "a.eml", "--quote", "q", "--misread"]
+  ["correct", "--missing", "Alder", "x", "1", "--type", "contract", "--source", "a.eml", "--quote", "q", "--misread"];
+  ["correct", "--id", "ob", "5", "--source-wrong", "--misread"] (two verbs);
+  ["correct", "--id", "ob", "--cell", "t", "k", "c", "5", "--source-wrong"] (two targets)
+And main(["correct", "--id", "ob", "5", "--source-wrong", "--workspace", w]) (no --note) returns 3 with the usage line
+  and records nothing
+
+When main(["correct", "Brook", "value", "7", "--source-wrong", "--note", "x", "--workspace", w]) is called
+Then it returns 1, records nothing, and stderr is 'factpull: every statement of value for "Brook" already says 7\n'
+When main(["correct", "--id", "nope", "5", "--source-wrong", "--note", "x", "--workspace", w]) is called
+Then it returns 1, records nothing, and stderr is "factpull: no observation nope\n"
+And default_actor() equals "person:" + getpass.getuser()
 
 Given ob corrected by person:liam (as in AC-DTASK-006)
 When main(["correct", "--id", "ob", "1500", "--source-wrong", "--actor", "person:mia", "--note", "y", "--workspace", w])
