@@ -1,6 +1,4 @@
-# hotdocs-criterion: sha256:4096aa014c53d95f3dbcd06c48ac791aeacc1bfad4cd521788c671b637aaa7b4
-"""AC-LPIPE-006: record_and_detect runs party resolution and the cross-source check."""
-
+# hotdocs-criterion: sha256:81e39101bdcef17a3c8361c04d0a1b6bce1d10294f0a482c1a149112ded3f01e
 import ledger_pipeline
 
 
@@ -32,113 +30,105 @@ def make_fact():
 
 
 def make_inputs():
-    extraction = {
-        "source_id": "a",
-        "pass_no": 1,
-        "prompt_version": "p",
-        "facts": [[make_fact(), None]],
-    }
-    participants = [
-        {"participant_id": "ann@x.com", "display_name": "Ann Lee", "email": "ann@x.com", "handle": None}
-    ]
-    entities = [
-        {"entity_key": "1", "entity_type": "person", "name": "Jeff Ader", "participant_id": None}
-    ]
+    extraction = {"source_id": "a", "pass_no": 1, "prompt_version": "p", "facts": [[make_fact(), None]]}
+    participants = [{"participant_id": "ann@x.com", "display_name": "Ann Lee", "email": "ann@x.com", "handle": None}]
+    entities = [{"entity_key": "1", "entity_type": "person", "name": "Jeff Ader", "participant_id": None}]
     tables = [
         {"source_id": "sources/people.csv", "entity": "people", "columns": ["name"], "rows": [["Ader, Jeff"]]},
-        {
-            "source_id": "sources/spec.csv",
-            "entity": "spec",
-            "columns": ["item", "choice"],
-            "rows": [["case material", "rubber"]],
-        },
+        {"source_id": "sources/spec.csv", "entity": "spec", "columns": ["item", "choice"],
+         "rows": [["case material", "rubber"]]},
     ]
     return extraction, participants, entities, tables
 
 
-def make_stub():
-    calls = []
+def schema_of(args, kwargs):
+    if "schema" in kwargs and isinstance(kwargs["schema"], dict):
+        return kwargs["schema"]
+    if len(args) >= 3 and isinstance(args[2], dict):
+        return args[2]
+    for a in list(args) + list(kwargs.values()):
+        if isinstance(a, dict) and "properties" in a:
+            return a
+    return {}
 
+
+def make_stub(log):
     def stub(*args, **kwargs):
-        prompt = args[0] if len(args) > 0 else kwargs.get("prompt")
-        lines = args[1] if len(args) > 1 else kwargs.get("lines", kwargs.get("text"))
-        schema = args[2] if len(args) > 2 else kwargs.get("schema")
-        calls.append({"prompt": prompt, "lines": lines, "schema": schema, "kwargs": dict(kwargs)})
-        props = (schema or {}).get("properties", {})
+        log.append((args, kwargs))
+        props = schema_of(args, kwargs).get("properties", {})
+        if "checks" in props:
+            return {"checks": [{"n": 1, "verdict": "disagrees", "column": "choice", "confidence": 0.9}]}
         if "groups" in props:
             return {"groups": []}
         if "pairs" in props:
             return {"pairs": []}
-        if "checks" in props:
-            return {"checks": [{"n": 1, "verdict": "disagrees", "column": "choice", "confidence": 0.9}]}
-        if "judgments" in props:
-            return {"judgments": []}
-        return {}
-
-    return stub, calls
+        return {k: [] for k in props}
+    return stub
 
 
-def is_checks(c):
-    schema = c["schema"] or {}
-    return "checks" in schema.get("properties", {})
+def check_calls(log):
+    return [(a, k) for a, k in log if "checks" in schema_of(a, k).get("properties", {})]
 
 
-def run(d, with_tables):
-    d.mkdir(parents=True, exist_ok=True)
+def prompt_text(args, kwargs):
+    parts = [a for a in args if isinstance(a, str)]
+    parts += [v for v in kwargs.values() if isinstance(v, str)]
+    return "\n".join(parts)
+
+
+def batch_named(result, name):
+    for b in field(result, "batches"):
+        if field(b, "entity") == name:
+            return b
+    raise AssertionError("no batch " + repr(name))
+
+
+def run(d, with_tables, log):
     extraction, participants, entities, tables = make_inputs()
-    stub, calls = make_stub()
     kwargs = dict(
-        ledger_dir=str(d / "led"),
-        model_name="m",
-        now="2026-12-12T10:00:00Z",
-        match_model="m",
-        call=stub,
-        cache_dir=str(d / "llm"),
-        participants=participants,
-        entities=entities,
+        ledger_dir=str(d / "led"), model_name="m", now="2026-12-12T10:00:00Z",
+        match_model="m", call=make_stub(log), cache_dir=str(d / "llm"),
+        participants=participants, entities=entities,
     )
     if with_tables:
         kwargs["tables"] = tables
-    result = ledger_pipeline.record_and_detect([extraction], {"a": "ha"}, **kwargs)
-    return result, calls
+    return ledger_pipeline.record_and_detect([extraction], {"a": "ha"}, **kwargs)
 
 
-def batch_for(result, entity):
-    found = [b for b in field(result, "batches") if field(b, "entity") == entity]
-    assert len(found) == 1, entity
-    return found[0]
-
-
-def test_cross_source_with_tables_and_parties_without(tmp_path):
-    result, calls = run(tmp_path / "first", True)
+def test_ac_lpipe_006(tmp_path):
+    d = tmp_path / "first"
+    d.mkdir()
+    log = []
+    result = run(d, True, log)
 
     assert field(result, "parties") == 2
     assert field(result, "open") == 1
     assert dict(field(result, "open_by_kind")) == {"cross_source": 1}
 
-    checks = [c for c in calls if is_checks(c)]
+    checks = check_calls(log)
     assert len(checks) == 1
-    text = str(checks[0]["prompt"]) + "\n" + str(checks[0]["lines"])
-    assert '(said: "plastic")' in text
+    assert '(said: "plastic")' in prompt_text(*checks[0])
 
     model = field(result, "model")
-    names = [field(et, "name") for et in field(model, "entity_types")]
+    names = [field(e, "name") for e in field(model, "entity_types")]
     assert names[-2:] == ["party", "party_member"]
 
-    disc = batch_for(result, "discrepancy")
-    cols = list(field(disc, "columns"))
-    rows = list(field(disc, "rows"))
+    batch = batch_named(result, "discrepancy")
+    columns = list(field(batch, "columns"))
+    rows = list(field(batch, "rows"))
     assert len(rows) == 1
-    assert rows[0][cols.index("kind")] == "cross_source"
-    assert rows[0][cols.index("claim_key")] == CLAIM_KEY
+    row = rows[0]
+    assert row[columns.index("kind")] == "cross_source"
+    assert row[columns.index("claim_key")] == CLAIM_KEY
 
-    # Fresh directory, no tables.
-    result2, calls2 = run(tmp_path / "second", False)
+    d2 = tmp_path / "second"
+    d2.mkdir()
+    log2 = []
+    result2 = run(d2, False, log2)
     assert field(result2, "parties") == 2
+    party_batch = batch_named(result2, "party")
+    pcols = list(field(party_batch, "columns"))
+    party_names = sorted(r[pcols.index("name")] for r in field(party_batch, "rows"))
+    assert party_names == ["Ann Lee", "Jeff Ader"]
     assert field(result2, "open") == 0
-    assert not [c for c in calls2 if is_checks(c)]
-
-    party = batch_for(result2, "party")
-    pcols = list(field(party, "columns"))
-    prow_names = sorted(r[pcols.index("name")] for r in field(party, "rows"))
-    assert prow_names == ["Ann Lee", "Jeff Ader"]
+    assert check_calls(log2) == []

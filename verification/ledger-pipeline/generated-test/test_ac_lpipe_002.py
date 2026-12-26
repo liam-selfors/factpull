@@ -1,7 +1,7 @@
-# hotdocs-criterion: sha256:b85107cf56c95621fa542629d80e859e057de34a043fd9076655175e769160d6
+# hotdocs-criterion: sha256:504db25c98be47ad06c4308d6de4de679eaed7b729601048d1b609e681dc4812
 import hashlib
 import json
-import os
+from pathlib import Path
 
 import ledger_pipeline
 
@@ -15,7 +15,7 @@ def _evidence():
 
 
 def _fact(**kw):
-    fact = {
+    base = {
         "kind": None,
         "entity_type": None,
         "entity_name": None,
@@ -27,29 +27,33 @@ def _fact(**kw):
         "relation": None,
         "evidence": _evidence(),
     }
-    fact.update(kw)
-    return fact
+    base.update(kw)
+    return base
 
 
 def _discrepancy_id(kind, claim_key):
     return hashlib.sha256((kind + "|" + claim_key).encode("utf-8")).hexdigest()[:16]
 
 
-def test_ac_lpipe_002(tmp_path):
-    sup = _fact(kind="relationship", entity_type="decision", entity_name="Remove LCD",
-                relation="supersedes", target_type="decision", target_name="Basic LCD")
-    t2 = _fact(kind="attribute", entity_type="decision", entity_name="Case",
-               attribute="thickness", value="2 cm")
-    t3 = _fact(kind="attribute", entity_type="decision", entity_name="Case",
-               attribute="thickness", value="3 cm")
+def test_ac_lpipe_002_record_and_detect_counts(tmp_path):
+    sup = _fact(
+        kind="relationship",
+        entity_type="decision",
+        entity_name="Remove LCD",
+        relation="supersedes",
+        target_type="decision",
+        target_name="Basic LCD",
+    )
+    t2 = _fact(kind="attribute", entity_type="decision", entity_name="Case", attribute="thickness", value="2 cm")
+    t3 = _fact(kind="attribute", entity_type="decision", entity_name="Case", attribute="thickness", value="3 cm")
 
     x1 = {"source_id": "s", "pass_no": 1, "prompt_version": "p", "facts": [[sup, None], [t2, None]]}
     x2 = {"source_id": "s", "pass_no": 2, "prompt_version": "p", "facts": [[sup, None], [t3, None]]}
 
-    key = "attribute|decision|case|thickness"
     d = tmp_path / "ledger"
     d.mkdir()
-    e0 = {
+    key = "attribute|decision|case|thickness"
+    event = {
         "event_id": "e0",
         "at": "2026-12-09T10:00:00Z",
         "discrepancy_id": _discrepancy_id("value_conflict", key),
@@ -59,8 +63,9 @@ def test_ac_lpipe_002(tmp_path):
         "value": "3 cm",
         "fingerprint": "2 cm|3 cm",
     }
-    with open(d / "audit.jsonl", "w", encoding="utf-8") as fh:
-        fh.write(json.dumps(e0, ensure_ascii=False, sort_keys=True) + "\n")
+    (d / "audit.jsonl").write_text(
+        json.dumps(event, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8"
+    )
 
     build = ledger_pipeline.record_and_detect(
         [x1, x2], {"s": "h"}, ledger_dir=str(d), model_name="m", now="2026-12-09T11:00:00Z"
@@ -83,8 +88,10 @@ def test_ac_lpipe_002(tmp_path):
     assert len(rows) == 1
     assert rows[0][vi] == "3 cm"
 
-    with open(os.path.join(str(d), "audit.jsonl"), encoding="utf-8") as fh:
-        events = [json.loads(line) for line in fh if line.strip()]
+    lines = [
+        ln for ln in Path(d / "audit.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()
+    ]
+    events = [json.loads(ln) for ln in lines]
     assert len(events) == 2
     assert events[0]["event_id"] == "e0"
     assert events[1]["action"] == "accepted"

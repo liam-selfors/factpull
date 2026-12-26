@@ -1,14 +1,11 @@
-# hotdocs-criterion: sha256:496c53c6eeaebc6ec16a79a367b0e46c7243ad9ea85eeca5dda81d319a8c62cf
+# hotdocs-criterion: sha256:a1753c28574ab8d10794fe66c1fef147fcefd67d6a1268d2afd32b03571c15e0
 import dataclasses
 import importlib.util
+import os
 import sys
 from pathlib import Path
 
 import ledger_pipeline
-
-
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def load_module(path, module_name):
@@ -19,42 +16,50 @@ def load_module(path, module_name):
     return module
 
 
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
 def tool_root():
     gen = next(p for p in Path(ledger_pipeline.__file__).resolve().parents if p.name == "gen")
     return gen.parent
 
 
-def dependency(slug):
+def tool_module(slug):
     module_name = slug.replace("-", "_")
     base = tool_root() / "gen" / slug
-    path = base / (module_name + ".py")
-    if not path.is_file():
-        path = base / module_name / "__init__.py"
+    flat = base / (module_name + ".py")
+    path = flat if flat.is_file() else base / module_name / "__init__.py"
+    path = path.resolve()
     existing = sys.modules.get(module_name)
-    existing_file = getattr(existing, "__file__", None) if existing is not None else None
-    if existing_file is not None and Path(existing_file).resolve() == path.resolve():
-        return existing, path
+    if existing is not None:
+        existing_file = getattr(existing, "__file__", None)
+        if existing_file and Path(existing_file).resolve() == path:
+            return existing, path
     return load_module(str(path), module_name), path
 
 
-def test_ac_lpipe_003(tmp_path):
+def call_it(r, d):
+    return ledger_pipeline.record_and_detect(
+        [],
+        {},
+        ledger_dir=str(d / "led"),
+        model_name=None,
+        now="2026-12-09T11:00:00Z",
+        repo_root=str(r),
+    )
+
+
+def test_ac_lpipe_003_falls_back_to_tool_root(tmp_path):
     r = tmp_path / "r"
     d = tmp_path / "d"
     r.mkdir()
     d.mkdir()
     assert not (r / "gen").exists()
+    assert os.listdir(r) == []
+    assert os.listdir(d) == []
 
-    def build():
-        return ledger_pipeline.record_and_detect(
-            [],
-            {},
-            ledger_dir=str(d / "led"),
-            model_name=None,
-            now="2026-12-09T11:00:00Z",
-            repo_root=str(r),
-        )
-
-    first = build()
+    first = call_it(r, d)
 
     assert field(first, "runs_added") == 0
     assert field(first, "observations_added") == 0
@@ -64,17 +69,24 @@ def test_ac_lpipe_003(tmp_path):
     assert field(first, "open_by_kind") == {}
 
     model = field(first, "model")
-    fp_records, fp_path = dependency("fp-records")
-    assert type(model).__name__ == "LogicalModel"
-    assert isinstance(model, fp_records.LogicalModel)
+    fp_records, fp_path = tool_module("fp-records")
+    cls = fp_records.LogicalModel
+    if isinstance(model, cls):
+        assert True
+    else:
+        # The class must still be the LogicalModel defined in the tool root's file.
+        model_cls = type(model)
+        assert model_cls.__name__ == "LogicalModel"
+        mod = sys.modules.get(model_cls.__module__)
+        assert mod is not None and getattr(mod, "__file__", None)
+        assert Path(mod.__file__).resolve() == fp_path
 
-    second = build()
+    second = call_it(r, d)
     assert (second == first) is True
-    other = dataclasses.replace(first, open=1)
-    assert (second != other) is True
+    changed = dataclasses.replace(first, open=1)
+    assert (second != changed) is True
 
-    ledger_modeler, _ = dependency("ledger-modeler")
-    party_resolver, _ = dependency("party-resolver")
+    ledger_modeler, _ = tool_module("ledger-modeler")
+    party_resolver, _ = tool_module("party-resolver")
     expected = tuple(ledger_modeler.FIXED) + tuple(party_resolver.FIXED)
-    assert tuple(ledger_pipeline.LEDGER_TABLES) == expected
-    assert isinstance(ledger_pipeline.LEDGER_TABLES, tuple)
+    assert ledger_pipeline.LEDGER_TABLES == expected

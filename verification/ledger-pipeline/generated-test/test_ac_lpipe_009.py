@@ -1,12 +1,12 @@
-# hotdocs-criterion: sha256:19b4a9d4b52cf4659f96c947c401e80ae0c062a8df1e5b0317f518c5d9e5a385
+# hotdocs-criterion: sha256:5c44cb16fb5b8ba1c03fe74869d06c294728d86acd9c14a4135a64d129bc9627
 import ledger_pipeline
+
+
+KEY = "attribute|project|alpha|cost"
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-KEY = "attribute|project|alpha|cost"
 
 
 def make_fact(value, source_id):
@@ -38,11 +38,13 @@ def extractions():
     ]
 
 
-PARTICIPANTS = [
-    {"participant_id": "ann@a.org", "display_name": "Ann Lee", "email": "ann@a.org", "handle": None},
-    {"participant_id": "ann@b.org", "display_name": "Ann Lee", "email": "ann@b.org", "handle": None},
-    {"participant_id": "bo@a.org", "display_name": "Bo", "email": "bo@a.org", "handle": None},
-]
+def participants():
+    return [
+        {"participant_id": "ann@a.org", "display_name": "Ann Lee", "email": "ann@a.org", "handle": None},
+        {"participant_id": "ann@b.org", "display_name": "Ann Lee", "email": "ann@b.org", "handle": None},
+        {"participant_id": "bo@a.org", "display_name": "Bo", "email": "bo@a.org", "handle": None},
+    ]
+
 
 CURRENT = {"march.eml": "h1", "january.eml": "h2"}
 
@@ -52,7 +54,7 @@ def run(ledger_dir, said):
         ledger_dir=str(ledger_dir),
         model_name="m",
         now="2026-12-20T11:00:00Z",
-        participants=PARTICIPANTS,
+        participants=participants(),
     )
     if said is not None:
         kwargs["said"] = said
@@ -60,11 +62,11 @@ def run(ledger_dir, said):
 
 
 def batch_rows(build, entity):
-    for b in field(build, "batches"):
-        if field(b, "entity") == entity:
-            cols = list(field(b, "columns"))
-            return [dict(zip(cols, r)) for r in field(b, "rows")]
-    raise AssertionError("no batch for " + entity)
+    for batch in field(build, "batches"):
+        if field(batch, "entity") == entity:
+            columns = list(field(batch, "columns"))
+            return [dict(zip(columns, row)) for row in field(batch, "rows")]
+    raise AssertionError("no batch for " + repr(entity))
 
 
 def claim_row(build):
@@ -73,35 +75,38 @@ def claim_row(build):
     return rows[0]
 
 
-def test_ac_lpipe_009(tmp_path):
-    d1 = tmp_path / "d1"
-    d1.mkdir()
+def test_ac_lpipe_009_speaker_replaced_by_party(tmp_path):
+    # Ann writes from two addresses joined into one party.
     said = {
         "march.eml": {"m1": ["2024-03-04T10:00:00Z", "time", "ann@a.org"]},
         "january.eml": {"j1": ["2024-01-15T09:00:00Z", "time", "ann@b.org"]},
     }
+    d1 = tmp_path / "ledger1"
+    d1.mkdir()
     build = run(d1, said)
     assert claim_row(build)["current_value"] == "2000"
     assert field(build, "open") == 0
     assert field(build, "accepted") == 1
-    sup = [r for r in batch_rows(build, "discrepancy") if r["kind"] == "superseded"]
-    assert len(sup) == 1, sup
-    assert sup[0]["suggested_check"].startswith(
+    superseded = [r for r in batch_rows(build, "discrepancy") if r["kind"] == "superseded"]
+    assert len(superseded) == 1, superseded
+    assert superseded[0]["suggested_check"].startswith(
         "Ann Lee gave 2000 on 2024-03-04, after 1000 on 2024-01-15"
-    ), sup[0]["suggested_check"]
+    ), superseded[0]["suggested_check"]
 
-    d2 = tmp_path / "d2"
-    d2.mkdir()
+    # A different speaker for j1: a rival statement, so a value conflict.
     said2 = {
         "march.eml": {"m1": ["2024-03-04T10:00:00Z", "time", "ann@a.org"]},
         "january.eml": {"j1": ["2024-01-15T09:00:00Z", "time", "bo@a.org"]},
     }
+    d2 = tmp_path / "ledger2"
+    d2.mkdir()
     build2 = run(d2, said2)
     assert claim_row(build2)["current_value"] == "2000"
     assert field(build2, "open") == 1
     assert dict(field(build2, "open_by_kind")) == {"value_conflict": 1}
 
-    d3 = tmp_path / "d3"
+    # Without said: undated, two source values, ties to the smallest.
+    d3 = tmp_path / "ledger3"
     d3.mkdir()
     build3 = run(d3, None)
     assert claim_row(build3)["current_value"] == "1000"
