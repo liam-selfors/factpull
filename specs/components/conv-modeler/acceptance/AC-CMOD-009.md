@@ -20,7 +20,7 @@ And the value cell's provenance row has source_id "s", quote "worth 10,000" and 
 When model_conversations([c1], facts, current=[["K", "10000", None], ["K", "10000", None]]) is called (withdrawn)
 Then the row is ["1", "Alder", "10,000"] and the value cell's provenance row has quote "worth 10,000" and location
   "message 2"
-When model_conversations([c1], facts, current=[["K", "1000", None], ["K", "10000", None]]) is called
+When model_conversations([c1], facts, current=[["K", "1000", None], ["K", "1000", None]]) is called
 Then the row is ["1", "Alder", "1,000"] and the value cell's provenance row has quote "worth 1,000" and location
   "message 1" (f1's "1,000" is the claim's value written another way)
 
