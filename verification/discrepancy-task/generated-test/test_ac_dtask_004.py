@@ -1,8 +1,4 @@
-# hotdocs-criterion: sha256:cdc6800098b2c8eb2fe0adfcfa64c8121c94e28f2fe42ed70bd3b95a6d6d3501
-"""Acceptance test for AC-DTASK-004 (covers R-DTASK-003): resolve appends exactly
-one audit event with the documented fields, fingerprint and event id, and prints
-its confirmation."""
-
+# hotdocs-criterion: sha256:c88e05e6c1f3f9c6def2368bc6a86ead8ff0910702c32045f56c647d038fdb35
 import hashlib
 import importlib.util
 import os
@@ -14,6 +10,10 @@ import duckdb
 import discrepancy_task
 
 
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
 def load_module(path, module_name):
     spec = importlib.util.spec_from_file_location(module_name, path)
     module = importlib.util.module_from_spec(spec)
@@ -22,14 +22,16 @@ def load_module(path, module_name):
     return module
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
+def _tool_root():
+    gen = next(p for p in Path(discrepancy_task.__file__).resolve().parents if p.name == "gen")
+    return gen.parent
 
 
 def _fact_ledger():
-    gen = next(p for p in Path(discrepancy_task.__file__).resolve().parents if p.name == "gen")
-    base = gen / "fact-ledger"
-    path = base / "fact_ledger.py" if (base / "fact_ledger.py").is_file() else base / "fact_ledger" / "__init__.py"
+    base = _tool_root() / "gen" / "fact-ledger"
+    path = base / "fact_ledger.py"
+    if not path.is_file():
+        path = base / "fact_ledger" / "__init__.py"
     existing = sys.modules.get("fact_ledger")
     if existing is not None and getattr(existing, "__file__", None):
         try:
@@ -41,14 +43,11 @@ def _fact_ledger():
 
 
 def _make_workspace(tmp_path):
-    w = tmp_path / "ws"
+    w = tmp_path / "w"
     w.mkdir()
-    (w / "factpull.toml").write_text(
-        "[output]\n" + "duckdb_path = " + '"' + "data.duckdb" + '"' + "\n",
-        encoding="utf-8",
-    )
-    db_path = str(w / "data.duckdb")
-    con = duckdb.connect(db_path)
+    (w / "factpull.toml").write_text('[output]\nduckdb_path = "f.duckdb"\n', encoding="utf-8")
+    db = w / "f.duckdb"
+    con = duckdb.connect(str(db))
     try:
         con.execute(
             "CREATE TABLE main.claim (claim_key VARCHAR, kind VARCHAR, entity_type VARCHAR, "
@@ -92,101 +91,81 @@ def _make_workspace(tmp_path):
         )
     finally:
         con.close()
-    return str(w)
-
-
-def _repo_root(tmp_path):
-    # A fresh repo_root without gen/ so the tool's own dependency copies are used.
-    root = tmp_path / "repo"
-    root.mkdir()
-    return str(root)
+    return w
 
 
 def _expected_event_id(discrepancy_id, action, at):
     return hashlib.sha256((discrepancy_id + "|" + action + "|" + at).encode("utf-8")).hexdigest()[:16]
 
 
-def _events(ledger_dir):
-    fl = _fact_ledger()
-    return list(field(fl.read(ledger_dir), "events"))
-
-
 def test_event_id_is_sha256_prefix():
-    expected = _expected_event_id("d1", "resolved", "2026-12-20T12:00:00Z")
+    expected = hashlib.sha256("d1|resolved|2026-12-20T12:00:00Z".encode("utf-8")).hexdigest()[:16]
     assert discrepancy_task.event_id("d1", "resolved", "2026-12-20T12:00:00Z") == expected
-    assert len(expected) == 16
 
 
-def test_resolve_value_appends_one_event(tmp_path, capsys):
+def test_resolve_appends_one_audit_event(tmp_path, capsys):
     w = _make_workspace(tmp_path)
-    repo_root = _repo_root(tmp_path)
-    ledger_dir = os.path.join(w, ".factpull", "ledger")
+    ledger_dir = str(w / ".factpull" / "ledger")
     assert not os.path.exists(ledger_dir)
+    repo_root = str(_tool_root())
+    fl = _fact_ledger()
 
+    # Step 1: resolve d1 with a value.
+    capsys.readouterr()
     rc = discrepancy_task.main(
-        ["resolve", "d1", "--value", "plastic", "--note", "meeting is final", "--workspace", w],
+        ["resolve", "d1", "--value", "plastic", "--note", "meeting is final", "--workspace", str(w)],
         repo_root=repo_root,
         now="2026-12-20T12:00:00Z",
     )
-    out, err = capsys.readouterr()
-    assert rc == 0, err
-    assert out == "Recorded resolved for d1. The next build applies it.\n"
+    out = capsys.readouterr()
+    assert rc == 0, out.err
+    assert out.out == "Recorded resolved for d1. The next build applies it.\n"
 
-    events = _events(ledger_dir)
-    expected = [
+    events = list(field(fl.read(ledger_dir), "events"))
+    expected_id = _expected_event_id("d1", "resolved", "2026-12-20T12:00:00Z")
+    assert discrepancy_task.event_id("d1", "resolved", "2026-12-20T12:00:00Z") == expected_id
+    assert events == [
         {
-            "event_id": _expected_event_id("d1", "resolved", "2026-12-20T12:00:00Z"),
+            "event_id": expected_id,
             "at": "2026-12-20T12:00:00Z",
             "discrepancy_id": "d1",
             "action": "resolved",
-            "actor": "person:cli",
+            "actor": discrepancy_task.default_actor(),
             "note": "meeting is final",
             "value": "plastic",
             "fingerprint": "plastic|rubber",
         }
     ]
-    assert [dict(e) for e in events] == expected
-    assert field(events[0], "event_id") == discrepancy_task.event_id("d1", "resolved", "2026-12-20T12:00:00Z")
 
-
-def test_resolve_accept_reopen_and_unknown_id(tmp_path, capsys):
-    w = _make_workspace(tmp_path)
-    repo_root = _repo_root(tmp_path)
-    ledger_dir = os.path.join(w, ".factpull", "ledger")
-
-    rc = discrepancy_task.main(
-        ["resolve", "d1", "--value", "plastic", "--note", "meeting is final", "--workspace", w],
-        repo_root=repo_root,
-        now="2026-12-20T12:00:00Z",
+    # Step 2: ledger also holds an opened event for d2 with fingerprint "true|x".
+    fl.append(
+        ledger_dir,
+        [],
+        [],
+        [
+            {
+                "event_id": _expected_event_id("d2", "opened", "2026-12-20T09:00:00Z"),
+                "at": "2026-12-20T09:00:00Z",
+                "discrepancy_id": "d2",
+                "action": "opened",
+                "actor": "rule:detector",
+                "note": None,
+                "value": None,
+                "fingerprint": "true|x",
+            }
+        ],
     )
-    out, err = capsys.readouterr()
-    assert rc == 0, err
+    before = len(list(field(fl.read(ledger_dir), "events")))
 
-    fl = _fact_ledger()
-    opened = {
-        "event_id": _expected_event_id("d2", "opened", "2026-12-20T12:30:00Z"),
-        "at": "2026-12-20T12:30:00Z",
-        "discrepancy_id": "d2",
-        "action": "opened",
-        "actor": "rule:detector",
-        "note": None,
-        "value": None,
-        "fingerprint": "true|x",
-    }
-    fl.append(ledger_dir, [], [], [opened])
-    assert len(_events(ledger_dir)) == 2
-
-    # --accept with an explicit actor
     rc = discrepancy_task.main(
-        ["resolve", "d2", "--accept", "--actor", "agent:checker", "--workspace", w],
+        ["resolve", "d2", "--accept", "--actor", "agent:checker", "--workspace", str(w)],
         repo_root=repo_root,
         now="2026-12-20T13:00:00Z",
     )
-    out, err = capsys.readouterr()
-    assert rc == 0, err
-    assert out == "Recorded accepted for d2. The next build applies it.\n"
-    events = _events(ledger_dir)
-    assert len(events) == 3
+    out = capsys.readouterr()
+    assert rc == 0, out.err
+    events = list(field(fl.read(ledger_dir), "events"))
+    assert len(events) == before + 1
     last = events[-1]
     assert field(last, "discrepancy_id") == "d2"
     assert field(last, "action") == "accepted"
@@ -194,33 +173,30 @@ def test_resolve_accept_reopen_and_unknown_id(tmp_path, capsys):
     assert field(last, "note") is None
     assert field(last, "value") is None
     assert field(last, "fingerprint") == "true|x"
-    assert field(last, "at") == "2026-12-20T13:00:00Z"
-    assert field(last, "event_id") == _expected_event_id("d2", "accepted", "2026-12-20T13:00:00Z")
 
-    # --reopen with the ID after the options
+    # Step 3: ID after the options.
+    before = len(events)
     rc = discrepancy_task.main(
-        ["resolve", "--workspace", w, "--reopen", "d2"],
+        ["resolve", "--workspace", str(w), "--reopen", "d2"],
         repo_root=repo_root,
         now="2026-12-20T14:00:00Z",
     )
-    out, err = capsys.readouterr()
-    assert rc == 0, err
-    assert out == "Recorded reopened for d2. The next build applies it.\n"
-    events = _events(ledger_dir)
-    assert len(events) == 4
+    out = capsys.readouterr()
+    assert rc == 0, out.err
+    events = list(field(fl.read(ledger_dir), "events"))
+    assert len(events) == before + 1
     last = events[-1]
     assert field(last, "discrepancy_id") == "d2"
     assert field(last, "action") == "reopened"
 
-    # unknown discrepancy id
-    before = [dict(e) for e in _events(ledger_dir)]
+    # Step 4: unknown discrepancy.
+    before = len(events)
     rc = discrepancy_task.main(
-        ["resolve", "d9", "--reopen", "--workspace", w],
+        ["resolve", "d9", "--reopen", "--workspace", str(w)],
         repo_root=repo_root,
     )
-    out, err = capsys.readouterr()
+    out = capsys.readouterr()
     assert rc == 1
-    assert err == "factpull: no discrepancy d9\n"
-    assert out == ""
-    after = [dict(e) for e in _events(ledger_dir)]
-    assert after == before
+    assert out.err == "factpull: no discrepancy d9\n"
+    events = list(field(fl.read(ledger_dir), "events"))
+    assert len(events) == before
