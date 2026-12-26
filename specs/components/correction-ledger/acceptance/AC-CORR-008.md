@@ -25,7 +25,7 @@ Given instead D's value "1000"
 When apply(ledger, current, [C, D]) is called
 Then ob has value "1,000" and correction_id "x1", both statuses are "applied", and disputes is []
 
-Given instead the first C and D, and a ledger with no observations
+Given instead the first C and D, with D's target entity_type None, and a ledger with no observations
 When apply is called
 Then both statuses are "disputed" and disputes is []
 ```
