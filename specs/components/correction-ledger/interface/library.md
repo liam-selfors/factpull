@@ -25,7 +25,10 @@ class Applied
 `canonical` is `discrepancy-detector`'s; `EntityType` and `Field` are
 `fp-records`', `RowBatch` is `record-loader`'s; all reached through
 dependency loading with `repo_root`. A *value* is written
-`canonical(normalize(str(v)))` (booleans as `true`/`false`).
+`canonical(normalize(str(v)))` (booleans as `true`/`false`); every
+comparison of values below, a target's `stated_value` and a
+correction's `value` included, compares both sides written so (`10,000`
+equals `10000`).
 
 ## Records
 
