@@ -8,12 +8,17 @@ Given a Ledger (fact-ledger) with runs ra (source "a.eml", content_hash "ha") an
   and observations (claim_key from fact-ledger claim_key, quote as given, confidence 0.9):
     oa (ra, message_id "m1", claim_id "c0"): attribute contract "Alder" attribute "value" value "1000", quote "Alder is 1,000.";
     ob (rb, message_id "m2", claim_id "c1"): the same with value "10000", quote "The Alder contract is 10,000."
+    oc (rb, message_id "m2", claim_id "c2"): attribute contract "Alder" attribute "deposit" value "10000", quote
+      "The Alder contract is 10,000.";
+    od (rb, message_id "m3", claim_id "c1"): attribute contract "Alder" attribute "value" value "10000", quote
+      "Still 10,000 as far as I know."
   and current {"a.eml": "ha", "b.eml": "hb"}
 And a record C, in force: verb "source_wrong", value "1000", actor "person:liam", at "2026-12-26T10:00:00Z", note
   "per invoice", target {"kind": "statement", "source_id": "b.eml", "claim_id": "c1", "message_id": "m2",
   "stated_value": "10000", "quote": "The Alder contract is 10,000."}, correction_id "x1"
 When apply(ledger, current, [C]) is called
-Then its observations are oa and a copy of ob whose fact value is "1000", stated_value "10000" and correction_id "x1"
+Then its observations are oa, a copy of ob whose fact value is "1000", stated_value "10000" and correction_id "x1", and
+  oc and od unchanged (only the named statement changes: oc is another claim, od another message)
 And its statuses are [status_row(C, "applied", None)] and its notes are {"attribute|contract|alder|value": "source corrected: x1"}
 
 Given instead ob's value "1000" (the file was fixed)
@@ -25,9 +30,12 @@ Then the reason is "statement_gone"
 Given instead C followed by a "withdrawn" record for x1
 Then ob is unchanged and C's status is "withdrawn"
 
-Given C and a second record D in force with the same target, actor "person:bo", value "1200", correction_id "x2"
-Then neither applies, ob is unchanged, both statuses are "disputed", and disputes is [{"claim_key":
-  "attribute|contract|alder|value", "source_id": "b.eml", "corrections": [{"correction_id": "x1", "actor": "person:liam",
+Given C and a second record D in force with the same target (its keys in another order), actor "person:bo",
+  value "1200", correction_id "x2", and an earlier observation o0 (ra, message_id "m0", claim_id "c1") of contract
+  "Alder" attribute "price" first in the ledger
+Then neither applies, ob is unchanged, both statuses are "disputed", and disputes is one entry (one group, though the
+  targets' keys came in different orders) [{"claim_key": "attribute|contract|alder|value" (from b.eml's observation,
+  not o0's), "source_id": "b.eml", "corrections": [{"correction_id": "x1", "actor": "person:liam",
   "at": "2026-12-26T10:00:00Z", "note": "per invoice", "value": "1000"}, {"correction_id": "x2", "actor": "person:bo",
   "at": <D's at>, "note": <D's note>, "value": "1200"}]}]
 

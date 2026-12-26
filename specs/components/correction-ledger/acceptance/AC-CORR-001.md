@@ -9,6 +9,8 @@ Given a target T = {"kind": "statement", "source_id": "b.eml", "claim_id": "c1",
 Then correction_id(T, "source_wrong", "1000", "person:liam") is the first 16 hex characters of the SHA-256 of
   "correction|" + json.dumps([T, "source_wrong", "1000", "person:liam"], sort_keys=True, ensure_ascii=False)
 And it differs from correction_id(T, "source_wrong", "1000", "person:ann")
+And it equals correction_id(T2, "source_wrong", "1000", "person:liam") for T2 a dict with T's keys and values inserted
+  in reverse order (a target built in another key order is the same correction)
 
 Given an empty directory d
 When read(d) is called
@@ -24,4 +26,10 @@ Then in_force(read(d)) is [R2]
 Given corrections.jsonl with a second line "[1, 2]"
 When read(d) is called
 Then it raises CorrectionError whose message names corrections.jsonl and line 2
+Given instead a second line '{"correction_id": "x9"}' (an object without the other fields)
+Then read(d) raises CorrectionError whose message names line 2
+
+Given an empty directory e and R3 = R1 but with the quote "Café Alder is 10,000." in its target
+When append(e, [R3]) is called
+Then the file's text contains "Café" with "é" as is, and no "\\u00e9"
 ```
