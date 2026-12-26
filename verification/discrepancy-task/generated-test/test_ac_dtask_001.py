@@ -1,6 +1,5 @@
-# hotdocs-criterion: sha256:991da624478aef9702aca163923e1e2027057a631e9b7a6d030789996ac89230
+# hotdocs-criterion: sha256:b7ceb2543d2bfd40bbd71a24f0bddd93ae7c880c9636c9c7fa26eac8ecd3f799
 import importlib.util
-import json
 import os
 import sys
 from pathlib import Path
@@ -10,13 +9,18 @@ import pytest
 import discrepancy_task
 
 
-DISCREPANCIES_USAGE = (
+DISC_USAGE = (
     "factpull: usage: factpull discrepancies [--json] [--all] [--kind KIND] [--workspace DIR]\n"
 )
 RESOLVE_USAGE = (
-    "factpull: usage: factpull resolve ID (--value VALUE | --accept | --reopen) "
-    "[--note NOTE] [--actor ACTOR] [--workspace DIR]\n"
+    "factpull: usage: factpull resolve ID (--value VALUE | --accept | --reopen)"
+    " [--note NOTE] [--actor ACTOR] [--workspace DIR]\n"
 )
+NOW = "2026-01-01T00:00:00Z"
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def load_module(path, module_name):
@@ -33,19 +37,27 @@ def _gen_dir():
     )
 
 
+def _tool_root():
+    return str(_gen_dir().parent)
+
+
 def _fp_config():
     base = _gen_dir() / "fp-config"
-    path = base / "fp_config.py"
-    if not path.is_file():
-        path = base / "fp_config" / "__init__.py"
+    flat = base / "fp_config.py"
+    path = flat if flat.is_file() else base / "fp_config" / "__init__.py"
     existing = sys.modules.get("fp_config")
-    if existing is not None and getattr(existing, "__file__", None):
-        try:
-            if Path(existing.__file__).resolve() == path.resolve():
-                return existing
-        except OSError:
-            pass
+    if existing is not None:
+        existing_file = getattr(existing, "__file__", None)
+        if existing_file and Path(existing_file).resolve() == path.resolve():
+            return existing
     return load_module(str(path), "fp_config")
+
+
+def _run(capsys, argv):
+    capsys.readouterr()
+    code = discrepancy_task.main(argv, repo_root=_tool_root(), now=NOW)
+    out, err = capsys.readouterr()
+    return code, out, err
 
 
 @pytest.mark.parametrize(
@@ -57,20 +69,14 @@ def _fp_config():
         ["discrepancies", "--bogus"],
     ],
 )
-def test_discrepancies_usage_errors(args, tmp_path, capsys):
-    e = tmp_path / "e"
+def test_discrepancies_usage_errors(tmp_path, capsys, args):
+    e = tmp_path / "empty"
     e.mkdir()
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    capsys.readouterr()
-    code = discrepancy_task.main(
-        args + ["--workspace", str(e)], repo_root=str(repo_root)
-    )
-    out, err = capsys.readouterr()
+    code, out, err = _run(capsys, args + ["--workspace", str(e)])
     assert code == 3
     assert out == ""
-    assert err == DISCREPANCIES_USAGE
-    assert list(e.iterdir()) == []
+    assert err == DISC_USAGE
+    assert os.listdir(str(e)) == []
 
 
 @pytest.mark.parametrize(
@@ -84,20 +90,14 @@ def test_discrepancies_usage_errors(args, tmp_path, capsys):
         ["resolve", "d1", "--accept", "x"],
     ],
 )
-def test_resolve_usage_errors(args, tmp_path, capsys):
-    e = tmp_path / "e"
+def test_resolve_usage_errors(tmp_path, capsys, args):
+    e = tmp_path / "empty"
     e.mkdir()
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    capsys.readouterr()
-    code = discrepancy_task.main(
-        args + ["--workspace", str(e)], repo_root=str(repo_root)
-    )
-    out, err = capsys.readouterr()
+    code, out, err = _run(capsys, args + ["--workspace", str(e)])
     assert code == 3
     assert out == ""
     assert err == RESOLVE_USAGE
-    assert list(e.iterdir()) == []
+    assert os.listdir(str(e)) == []
 
 
 def test_no_database(tmp_path, capsys):
@@ -105,49 +105,42 @@ def test_no_database(tmp_path, capsys):
     ws = tmp_path / "ws"
     ws.mkdir()
     (ws / "factpull.toml").write_text(fp_config.default_config_text(), encoding="utf-8")
-    ws_abs = os.path.abspath(str(ws))
-    expected_path = os.path.join(ws_abs, "factpull.duckdb")
-    assert not os.path.exists(expected_path)
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    capsys.readouterr()
-    code = discrepancy_task.main(
-        ["discrepancies", "--workspace", ws_abs], repo_root=str(repo_root)
-    )
-    out, err = capsys.readouterr()
+    config = fp_config.load_config(str(ws))
+    duckdb_path = field(field(config, "output"), "duckdb_path")
+    assert not os.path.exists(duckdb_path)
+
+    code, out, err = _run(capsys, ["discrepancies", "--workspace", str(ws)])
     assert code == 1
     assert out == ""
-    assert err == (
-        "factpull: no database at " + expected_path + "; run factpull build first\n"
-    )
+    assert err == "factpull: no database at " + duckdb_path + "; run factpull build first\n"
 
 
 def test_no_discrepancy_table(tmp_path, capsys):
-    duckdb = pytest.importorskip("duckdb")
+    import duckdb
+
     ws = tmp_path / "ws"
     ws.mkdir()
-    ws_abs = os.path.abspath(str(ws))
-    db_path = os.path.join(os.path.abspath(str(tmp_path)), "data", "only_t.duckdb")
+    db_path = str(tmp_path / "data" / "other.duckdb")
     os.makedirs(os.path.dirname(db_path))
     con = duckdb.connect(db_path)
     try:
         con.execute("CREATE TABLE main.t (x INTEGER)")
     finally:
         con.close()
-    (ws / "factpull.toml").write_text(
-        "[output]\nduckdb_path = " + json.dumps(db_path) + "\n", encoding="utf-8"
-    )
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    capsys.readouterr()
-    code = discrepancy_task.main(
-        ["discrepancies", "--workspace", ws_abs], repo_root=str(repo_root)
-    )
-    out, err = capsys.readouterr()
+
+    toml = "[output]\n" + "duckdb_path = " + repr(db_path) + "\n"
+    (ws / "factpull.toml").write_text(toml, encoding="utf-8")
+
+    fp_config = _fp_config()
+    config = fp_config.load_config(str(ws))
+    configured = field(field(config, "output"), "duckdb_path")
+    assert configured == db_path
+
+    code, out, err = _run(capsys, ["discrepancies", "--workspace", str(ws)])
     assert code == 1
     assert out == ""
     assert err == (
         "factpull: no discrepancies in "
-        + db_path
+        + configured
         + "; build with conversation or document sources first\n"
     )
