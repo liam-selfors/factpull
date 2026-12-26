@@ -119,7 +119,7 @@ Every filled-in row is checked before anything is recorded. It has a
    `^-?\d(\.\d+)?E[+-]\d+$` (`1.23E+15`);
 7. a numeric date, which can be read two ways:
    `right_value <value> is a date that can be read two ways; write it as
-   2026-01-05`, when it matches `^\d{1,2}[/-]\d{1,2}[/-](\d{2}|\d{4})$`
+   2026-01-05`, when it matches `^\d{1,2}[/-]\d{1,2}[/-]\d\d(\d\d)?$`
    or `^\d{1,2}\.\d{1,2}\.\d{4}$`;
 8. an earlier filled-in row without a problem has the same `statement`
    and another verb or a value that is not `same_value`: `differs from
