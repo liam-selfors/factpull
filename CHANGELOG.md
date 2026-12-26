@@ -5,6 +5,50 @@ All notable changes to Factpull are listed here. Factpull follows
 alpha (`0.1.0aN`), any release may change commands, `factpull.toml` or
 the tables it builds.
 
+## Unreleased
+
+### Fixed
+- The current value of a fact is now the one stated most recently, by the
+  date of the message that stated it, instead of the one most passes agreed
+  on (D15). Before, adding an older email saying a project cost 1000 after
+  a newer one saying 2000 made 1000 current and opened a conflict. Now
+  2000 stays current, and when the same person sent both, the change from
+  1000 to 2000 is accepted as a change. When different people give
+  different values, the newest is shown but the conflict stays open: a
+  later statement by someone else doesn't mean the first was wrong. A
+  person writing from two addresses that Factpull joins counts as one. A
+  mailbox whose messages aren't in date order is read by date too.
+  Known limit: Factpull doesn't yet record what a figure covers, so two
+  people's "revenue" for a company and for one product can be one fact.
+  It shows as an open conflict, not a change.
+- A value with no date, a date that can't be right (in the future, or
+  before 1990), or wording such as "used to be 1000" or "instead of 1000"
+  no longer replaces a dated value. It is flagged for review instead.
+- When you have resolved a conflict, a newer statement with a different
+  value reopens it and says so ("You resolved this to 1000 on ... A newer
+  statement on ... says 2500"). Your value stays current until you decide
+  again.
+- The per-type tables (such as `project`) now show each fact's current
+  value, the same value as the `claim` table, including a value you set
+  with `factpull resolve`, whose provenance then names your resolution.
+  Before, they showed whichever value the extraction happened to give
+  first, and ignored resolutions. **Cells can therefore change on
+  upgrade although no source changed**: a rebuild shows the newest value
+  where it used to show the first one. Without a ledger, a cell shows the
+  value said last.
+- `factpull resolve ID --value V` on a `superseded` or `low_support` item
+  now sets the value, as it already did on a `value_conflict`; before, it
+  was recorded and then ignored. On items where a value can't apply
+  (`unstable`, `dropped`, `contradiction`, `cross_source`, or anything
+  about an entity or a relationship) it now refuses and says what to use
+  instead.
+- A change is now described as what was said: "Ann gave 2000 on
+  2026-03-02, after 1000 on 2026-01-05", instead of "cost changed to 2000".
+- `factpull history`, and the decisions and action items in `factpull
+  report`, now include things the model described only by their details
+  (a project's cost, say) without naming them on their own. When nothing
+  matches, `history` lists the closest names.
+
 ## 0.1.0a7 (2026-12-24)
 
 ### Added

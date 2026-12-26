@@ -6,7 +6,8 @@ One module file, `conv_modeler.py`.
 
 ```
 model_conversations(conversations: list, facts: list[tuple[Fact, str | None]], *,
-                    reserved: list[str] = (), repo_root: str = ".") -> tuple[LogicalModel, list[RowBatch]]
+                    reserved: list[str] = (), current: list | None = None,
+                    repo_root: str = ".") -> tuple[LogicalModel, list[RowBatch]]
 table_name(text: str) -> str
 FIXED = ("conversation", "participant", "conversation_participant", "message", "fact", "entity", "entity_link")
 ```
@@ -19,7 +20,8 @@ their attributes only (`conversation_id`, `source_id`, `medium`, `title`,
 `reply_to`, `location`, `text`). Each fact comes with the `message_id` its
 quote lies in, or `None`. `Fact`, `LogicalModel`, `EntityType`, `Field`,
 `Relationship` and `fact_id` are `fp-records`'; `RowBatch` and
-`ProvenanceRow` are `record-loader`'s. Both are reached through
+`ProvenanceRow` are `record-loader`'s; `canonical` is
+`discrepancy-detector`'s and `normalize` is `fact-ledger`'s. All are reached through
 dependency loading with `repo_root` (from `<repo_root>/gen/<slug>/` when
 it exists, else from the tool root, the parent of the `gen` directory
 holding `conv_modeler.py`).
@@ -105,14 +107,52 @@ All cells are text or `None`. Numbers are written with `str` (`1.5`,
   field per distinct attribute of that type's facts,
   in order of first appearance, named `table_name(attribute)` (with `_2`,
   … when it would repeat a field name). One row per entity of that type,
-  in key order; an attribute cell holds the first such fact's value.
+  in key order; an attribute cell holds a value chosen as "Cells"
+  states.
+
+## Cells
+
+A cell's facts are the facts of its row's entity with its attribute. A
+fact's said time is its message's `sent_at`, else that message's
+conversation's `started_at`, else none. The fact *said last* among
+some facts is the one with the latest said time (facts with one come
+after those without), then the largest evidence location `start`
+(`None` counting as `-1`), then the one later in `facts`. Its *own
+value* is `str(value)` (booleans as `true`/`false`).
+
+- Without `current` (`None`), a cell holds the own value of its facts'
+  fact said last, and its provenance comes from that fact.
+- With `current`, a list parallel to `facts` holding, per fact, `None`
+  or `[claim_key, current_value, resolution]` (as `conversation-pipeline`
+  gives it from `ledger-pipeline`): the cell's *claim* is the entry of
+  its facts' fact said last. So a cell follows its claim, whatever
+  names or spellings the claim joins.
+  - When that entry is `None`, or its `current_value` is `None`, the
+    cell is `None`, and it has a provenance row with `source_id` `""`,
+    `location` `""`, `confidence` `0.0` and `quote` `no current value
+    for claim <claim_key>` (`no claim` when the entry is `None`). An
+    older value is never shown instead.
+  - When `resolution` is not `None` (a person resolved it to this
+    value), the cell holds `current_value` as given, and its provenance
+    row has `source_id` `factpull resolve`, `location` the resolution's
+    `at`, `quote` `<actor>: <note>` (`<actor>` alone when the note is
+    `None`) and `confidence` `1.0`, even when no fact states the value.
+  - Otherwise, among all the facts (not only the cell's) whose entry
+    names the same claim, the fact said last whose value, as the detector writes one
+    (`canonical(normalize(<own value>))`), equals `current_value` gives
+    the cell its own value (so its wording is kept) and its provenance.
+    When there is none, the cell holds `current_value`, with the
+    provenance of the cell's facts' fact said last.
+
+All typed table fields are `string`, so every value fits its column.
 
 ## Provenance
 
-One `ProvenanceRow` per non-`None` attribute cell and per `name` cell of
-a typed table: `entity` the table, `entity_key` the key as text, `field`
-the field, `source_id`, `quote` and `confidence` from the evidence of the
-fact that gave the value (for `name`, the entity's first fact), and
+One `ProvenanceRow` per non-`None` attribute cell, per `None` cell that
+"Cells" gives a row, and per `name` cell of a typed table: `entity` the
+table, `entity_key` the key as text, `field` the field; unless "Cells"
+states them, `source_id`, `quote` and `confidence` from the evidence of
+the fact that gave the value (for `name`, the entity's first fact), and
 `location` the message's `location` when the fact's message is known,
 else `chars <start>-<end>`.
 

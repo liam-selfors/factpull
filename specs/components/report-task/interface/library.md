@@ -63,7 +63,8 @@ code given:
   `extraction_run` and `discrepancy`: `no claims in <path>; build with
   conversation or document sources first`, 1;
 - `history` when no entity matches (see "History"): `no entity
-  named <NAME>`, 1;
+  named <NAME>`, followed, when there are close names, by `; closest:
+  <names joined by ", ">`, 1;
 - a `duckdb` error or a `LedgerError`: `str()` of it with each run of
   whitespace holding a newline replaced by one space, stripped, 1.
 
@@ -99,6 +100,18 @@ one counts as having no rows.
   `message` row whose `message_id` is its own; when that is `NULL` or
   there is no such row, the `started_at` of that message's
   `conversation` row; else it has none.
+- **Named entities.** One per distinct pair of `normalize(entity_type)`
+  and `normalize(entity_name)` among the current claims, in order of
+  the pair's first current claim. It is the first current claim of
+  `kind` `entity` with that pair when there is one. Otherwise it is an
+  *implied* entity: the extraction gave only attributes or
+  relationships of it. An implied entity's `claim_key` is `entity|<the
+  pair's normalized type>|<the pair's normalized name>`, its
+  `entity_type` and `entity_name` are its first current claim's, its
+  observations are the current observations of all its current claims,
+  and its `first_seen` is the earliest of theirs. A named entity's
+  claims are the current claims of `kind` `attribute` or
+  `relationship` naming the same entity. Its date and date source are those of its entity claim, or, for an implied entity, are found the same way from its observations and `first_seen`; an implied entity's evidence is one item per observation of its, ordered as evidence is, and it has no other wordings.
 - **Date.** A claim's date is the UTC date, as `YYYY-MM-DD`, of the
   earliest said time of its current observations, with date source
   `said`; when none has one, the UTC date of the claim's `first_seen`,
@@ -113,8 +126,8 @@ one counts as having no rows.
 
 ## Report
 
-- **Decisions.** The current claims of `kind` `entity` and
-  `normalize(entity_type)` `decision`, except retired ones, whose date
+- **Decisions.** The named entities with `normalize(entity_type)`
+  `decision`, except retired ones, whose date
   is from `since` to `until`. A decision is retired when a current
   claim of `kind` `relationship`, `normalize(entity_type)` `decision`
   and subject `supersedes` has a `normalize(target_name)` equal to its
@@ -127,7 +140,7 @@ one counts as having no rows.
     claim order, keeping the first of those whose `normalize`d names
     are equal.
   - Ordered by date, then `normalize(entity_name)`, then `claim_key`.
-- **Open action items.** The current claims of `kind` `entity` and
+- **Open action items.** The named entities with
   `normalize(entity_type)` `action_item` whose date is not after
   `until` and that are not done.
   - `status`: the `current_value` of the first current claim, in claim
@@ -242,10 +255,14 @@ in the order above). Return 0.
 
 ## History
 
-The entities are the current claims of `kind` `entity` whose
-`normalize(entity_name)` equals `normalize(NAME)` and, with `--type`,
-whose `normalize(entity_type)` equals `normalize(TYPE)`, in claim
-order. For each one:
+The entities are the named entities whose `normalize(entity_name)`
+equals `normalize(NAME)` and, with `--type`, whose
+`normalize(entity_type)` equals `normalize(TYPE)`, in their order. When
+there are none, the close names are `difflib.get_close_matches(
+normalize(NAME), <the distinct normalize(entity_name)s of the named
+entities, with --type only those of that type, sorted>, n=5,
+cutoff=0.6)`, each written as the `entity_name` of the first named
+entity with that normalized name. For each entity:
 
 - `date` and `date_source` as in "Current claims".
 - `replaced_by`: the `entity_name`s of the current claims of `kind`

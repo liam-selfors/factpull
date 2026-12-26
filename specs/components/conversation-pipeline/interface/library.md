@@ -23,6 +23,9 @@ prompt_version(repo_root: str = ".") -> str
 `interface/data/ConvBuild.md`, in that order. A source is read through
 its attributes `source_id`, `path` and `media_type`, and, when
 `ledger_dir` is given, `content_hash`.
+`now` is a UTC time `YYYY-MM-DDTHH:MM:SSZ`; when it is `None`, the
+current UTC time, read once from the clock and written that way, is
+used wherever `now` is passed on.
 `is_conversation_source` is true when its `media_type` is a key of
 `MEDIA_TYPES`. Every dependency is reached through dependency loading
 with `repo_root` (from `<repo_root>/gen/<slug>/` when it exists, else
@@ -93,11 +96,27 @@ model_name=model, now=now, reserved=<reserved followed by the
 conversation model's entity type names>, match_model=model,
 cache_dir=cache_dir, participants=<one dict per row of the
 conversation model's "participant" batch, keyed by its columns>,
-entities=<likewise for its "entity" batch>, tables=tables)` follows, passing `call=call` only when `call` is
+entities=<likewise for its "entity" batch>, tables=tables, said=<said>)` follows, passing `call=call` only when `call` is
 not `None`; `ledger` is its
 `LedgerBuild`, its model's entity types and relationships are appended
 to the conversation model's, and its batches to the conversation
-batches. Otherwise `ledger` is `None`.
+batches. Then, the conversation model's batches are replaced by
+those of `conv-modeler` `model_conversations(<the same arguments>,
+current=<current>)`, where `<current>` has, for each (fact,
+message_id) pair given to it, in order, `[claim_key, *ledger.current[claim_key]]`
+when the pair's claim key (`ledger.fact_claims` of its source's pass-1
+extraction, at the pair's position in it) is a key of `ledger.current`,
+else `None`; the model and the ledger's batches are unchanged. So
+every typed table cell shows its claim's current value (D15).
+Otherwise `ledger` is `None`.
+
+`<said>` has, for each conversation of every source read, in order,
+`said[<its source_id>][<message_id>] = [<the message's sent_at, else
+the conversation's started_at>, "time", <the message's sender>]` for
+each of its messages for which one of those is not `None`; a source
+with no such message has no entry. `ledger-pipeline` turns each sender
+into its party, so a later value is a change only when the same person
+gave the earlier one.
 
 `prompt_version(repo_root)` is the first 12 lowercase hex characters of
 the SHA-256 of `fact-extractor`'s `SYSTEM_PROMPT + "\n" + LINK_PROMPT +

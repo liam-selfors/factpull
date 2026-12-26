@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:bedde22ae0e20881bb0f7886eb9afaa586608eb37d179790107cdb8a8ba66fbe
+# hotdocs-criterion: sha256:be6ad43adccf2edcf303f37a6126d81e1daa5a33f89eb2650e192d9f1f2b32e0
 import json
 import os
 
@@ -8,15 +8,24 @@ import pytest
 import report_task
 
 
+NOW = "2026-12-24T12:00:00Z"
 USAGE = "factpull: usage: factpull history NAME [--type TYPE] [--json] [--workspace DIR]\n"
 
 
-def _build_db(path):
-    con = duckdb.connect(path)
+def _build_workspace(tmp_path):
+    w = tmp_path / "ws"
+    w.mkdir()
+    (w / "factpull.toml").write_text(
+        "[output]\n" + "duckdb_path = " + repr("facts.duckdb") + "\n",
+        encoding="utf-8",
+    )
+    db_path = str(w / "facts.duckdb")
+    con = duckdb.connect(db_path)
     try:
         con.execute(
-            "CREATE TABLE main.extraction_run (run_id VARCHAR, source_id VARCHAR, content_hash VARCHAR, "
-            "model_name VARCHAR, prompt_version VARCHAR, started_at TIMESTAMPTZ)"
+            "CREATE TABLE main.extraction_run (run_id VARCHAR, source_id VARCHAR, "
+            "content_hash VARCHAR, model_name VARCHAR, prompt_version VARCHAR, "
+            "started_at TIMESTAMPTZ)"
         )
         for row in [
             ("r0", "a.vtt", "h0", "m", "p1", "2026-12-10 10:00:00+00"),
@@ -29,7 +38,8 @@ def _build_db(path):
             )
 
         con.execute(
-            "CREATE TABLE main.message (message_id VARCHAR, conversation_id VARCHAR, sent_at TIMESTAMPTZ)"
+            "CREATE TABLE main.message (message_id VARCHAR, conversation_id VARCHAR, "
+            "sent_at TIMESTAMPTZ)"
         )
         for row in [
             ("a.vtt#1", "c1", "2026-12-09 10:00:00+00"),
@@ -37,13 +47,17 @@ def _build_db(path):
             ("b.docx#4", "c2", None),
         ]:
             con.execute(
-                "INSERT INTO main.message VALUES (?, ?, CAST(? AS TIMESTAMPTZ))", list(row)
+                "INSERT INTO main.message VALUES (?, ?, CAST(? AS TIMESTAMPTZ))",
+                list(row),
             )
 
-        con.execute("CREATE TABLE main.conversation (conversation_id VARCHAR, started_at TIMESTAMPTZ)")
+        con.execute(
+            "CREATE TABLE main.conversation (conversation_id VARCHAR, started_at TIMESTAMPTZ)"
+        )
         for row in [("c1", "2026-12-09 09:00:00+00"), ("c2", None)]:
             con.execute(
-                "INSERT INTO main.conversation VALUES (?, CAST(? AS TIMESTAMPTZ))", list(row)
+                "INSERT INTO main.conversation VALUES (?, CAST(? AS TIMESTAMPTZ))",
+                list(row),
             )
 
         con.execute(
@@ -65,9 +79,9 @@ def _build_db(path):
             )
 
         con.execute(
-            "CREATE TABLE main.observation (observation_id VARCHAR, run_id VARCHAR, claim_key VARCHAR, "
-            "source_id VARCHAR, message_id VARCHAR, location VARCHAR, value VARCHAR, "
-            "target_name VARCHAR, quote VARCHAR, confidence DECIMAL(4,3))"
+            "CREATE TABLE main.observation (observation_id VARCHAR, run_id VARCHAR, "
+            "claim_key VARCHAR, source_id VARCHAR, message_id VARCHAR, location VARCHAR, "
+            "value VARCHAR, target_name VARCHAR, quote VARCHAR, confidence DECIMAL(4,3))"
         )
         for row in [
             ("o1", "r0", "ka", "a.vtt", "a.vtt#1", "chars 0-4", "blue", None, "blue", "0.9"),
@@ -86,8 +100,8 @@ def _build_db(path):
             )
 
         con.execute(
-            "CREATE TABLE main.discrepancy (discrepancy_id VARCHAR, kind VARCHAR, claim_key VARCHAR, "
-            "status VARCHAR)"
+            "CREATE TABLE main.discrepancy (discrepancy_id VARCHAR, kind VARCHAR, "
+            "claim_key VARCHAR, status VARCHAR)"
         )
         con.execute(
             "INSERT INTO main.discrepancy VALUES (?, ?, ?, ?)",
@@ -96,70 +110,59 @@ def _build_db(path):
     finally:
         con.close()
 
-
-@pytest.fixture
-def setup(tmp_path):
-    w = tmp_path / "ws"
-    w.mkdir()
-    (w / "factpull.toml").write_text(
-        "[output]\nduckdb_path = " + json.dumps("facts.duckdb") + "\n", encoding="utf-8"
-    )
-    _build_db(str(w / "facts.duckdb"))
-    assert not os.path.exists(str(w / ".factpull" / "ledger"))
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    return str(w), str(repo_root)
+    assert not os.path.exists(os.path.join(str(w), ".factpull", "ledger"))
+    return str(w)
 
 
-def test_history_json(setup, capsys):
-    w, repo_root = setup
-    capsys.readouterr()
-    rc = report_task.main(
-        ["history", "--json", "--workspace", w, "Plastic case"], repo_root=repo_root
-    )
+def test_ac_report_006_history(tmp_path, capsys):
+    w = _build_workspace(tmp_path)
+
+    rc = report_task.main(["history", "--json", "--workspace", w, "Plastic case"], now=NOW)
     out, err = capsys.readouterr()
     assert rc == 0, err
     data = json.loads(out)
 
     assert data[0]["claims"][0]["timeline"] == [
-        {"value": "blue", "source_id": "a.vtt", "message_id": "a.vtt#1", "location": "chars 0-4",
-         "quote": "blue", "said": "2026-12-09T10:00:00Z", "current": False},
-        {"value": "yellow", "source_id": "a.vtt", "message_id": "a.vtt#2", "location": "chars 0-6",
-         "quote": "yellow", "said": "2026-12-16T09:00:00Z", "current": True},
-        {"value": "green", "source_id": "b.docx", "message_id": "b.docx#4", "location": "chars 9-14",
-         "quote": "green", "said": None, "current": True},
+        {"value": "blue", "source_id": "a.vtt", "message_id": "a.vtt#1",
+         "location": "chars 0-4", "quote": "blue",
+         "said": "2026-12-09T10:00:00Z", "current": False},
+        {"value": "yellow", "source_id": "a.vtt", "message_id": "a.vtt#2",
+         "location": "chars 0-6", "quote": "yellow",
+         "said": "2026-12-16T09:00:00Z", "current": True},
+        {"value": "green", "source_id": "b.docx", "message_id": "b.docx#4",
+         "location": "chars 9-14", "quote": "green",
+         "said": None, "current": True},
     ]
 
-    item = data[0]
-    assert list(item.keys()) == [
-        "claim_key", "entity_type", "name", "date", "date_source", "replaced_by",
-        "open_discrepancies", "claims",
+    first = data[0]
+    assert list(first.keys()) == [
+        "claim_key", "entity_type", "name", "date", "date_source",
+        "replaced_by", "open_discrepancies", "claims",
     ]
-    assert item["claim_key"] == "kd"
-    assert item["name"] == "Plastic case"
-    assert item["date"] == "2026-12-16"
-    assert item["date_source"] == "said"
-    assert item["replaced_by"] == ["Metal case"]
-    assert item["open_discrepancies"] == ["x1"]
+    assert first["claim_key"] == "kd"
+    assert first["name"] == "Plastic case"
+    assert first["date"] == "2026-12-16"
+    assert first["date_source"] == "said"
+    assert first["replaced_by"] == ["Metal case"]
+    assert first["open_discrepancies"] == ["x1"]
 
     assert out == json.dumps(data, ensure_ascii=False, indent=2) + "\n"
 
 
 @pytest.mark.parametrize(
-    "argv_head, name",
+    "argv_head, message",
     [
-        (["history", "Plastic case", "--type", "risk"], "Plastic case"),
-        (["history", "Nobody"], "Nobody"),
+        (["history", "Plastic case", "--type", "risk"], "factpull: no entity named Plastic case\n"),
+        (["history", "Nobody"], "factpull: no entity named Nobody\n"),
     ],
 )
-def test_history_no_entity(setup, capsys, argv_head, name):
-    w, repo_root = setup
-    capsys.readouterr()
-    rc = report_task.main(argv_head + ["--workspace", w], repo_root=repo_root)
+def test_ac_report_006_no_entity(tmp_path, capsys, argv_head, message):
+    w = _build_workspace(tmp_path)
+    rc = report_task.main(argv_head + ["--workspace", w], now=NOW)
     out, err = capsys.readouterr()
     assert rc == 1
     assert out == ""
-    assert err == "factpull: no entity named " + name + "\n"
+    assert err == message
 
 
 @pytest.mark.parametrize(
@@ -170,10 +173,9 @@ def test_history_no_entity(setup, capsys, argv_head, name):
         ["history", "a", "--type"],
     ],
 )
-def test_history_usage(setup, capsys, argv_head):
-    w, repo_root = setup
-    capsys.readouterr()
-    rc = report_task.main(argv_head + ["--workspace", w], repo_root=repo_root)
+def test_ac_report_006_usage(tmp_path, capsys, argv_head):
+    w = _build_workspace(tmp_path)
+    rc = report_task.main(argv_head + ["--workspace", w], now=NOW)
     out, err = capsys.readouterr()
     assert rc == 3
     assert out == ""

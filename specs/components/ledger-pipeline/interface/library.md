@@ -8,7 +8,7 @@ One module file, `ledger_pipeline.py`.
 record_and_detect(extractions: list[dict], current: dict[str, str], *, ledger_dir: str, model_name: str | None,
                   now: str, reserved: list[str] = (), match_model: str | None = None, call=None,
                   cache_dir: str | None = None, participants: list[dict] = (), entities: list[dict] = (),
-                  tables: list[dict] = (), repo_root: str = ".") -> LedgerBuild
+                  tables: list[dict] = (), said: dict | None = None, repo_root: str = ".") -> LedgerBuild
 output_digest(facts: list) -> str
 LEDGER_TABLES: tuple[str, ...]
 ```
@@ -29,6 +29,17 @@ holding `ledger_pipeline.py`).
 `LEDGER_TABLES` is `ledger-modeler`'s `FIXED` followed by
 `party-resolver`'s `FIXED`, written out as a literal tuple equal to
 them, so callers can keep their own table names clear of the ledger's.
+`said` maps source ids to message ids to `[time, precision]` or
+`[time, precision, speaker]`, as `discrepancy-detector` states, with
+`speaker` a participant id (a message's sender) or `None`. Every
+`detect` call is given `<said by party>`: `said` with each entry's
+third element, when it has one, replaced by the `party_id` of the
+party in `party.parties` that has a `participant` member whose
+`member_ref` equals it, else `None`. So the same person writing from
+two addresses that party resolution joins is one speaker, and a
+document's or recording's own participant is none. Every `detect`
+call is also given `names=<{party_id: name} for each party in
+party.parties>`, so checks name people as party resolution does.
 `participants`, `entities` and `tables` are passed to `party-resolver`
 and `cross-checker` in the forms they state.
 
@@ -64,20 +75,22 @@ ensure_ascii=False)`.
    cache_dir=cache_dir)` and `judgments = claim-matcher
    judge_values(matched, current, model=match_model,
    cache_dir=cache_dir)` (again passing `call` only when given); then
-   `detection = discrepancy-detector detect(matched, current, now=now,
-   contradictions=pairs, judgments=judgments)`. The ledger files keep the
-   observations as recorded; matching is redone on every build.
-4a. `party = party-resolver resolve_parties(participants, entities,
+   `party = party-resolver resolve_parties(participants, entities,
    tables, model=match_model, cache_dir=cache_dir,
-   reserved=<reserved followed by ledger-modeler's FIXED>)`; then
-   `findings = cross-checker find_cross_source(detection.claims, tables,
+   reserved=<reserved followed by ledger-modeler's FIXED>)` (passing
+   `call` only when given); then `detection = discrepancy-detector
+   detect(matched, current, now=now, contradictions=pairs,
+   judgments=judgments, said=<said by party>, names=<names>)`. The ledger files keep the
+   observations as recorded; matching is redone on every build.
+4a. `findings = cross-checker find_cross_source(detection.claims, tables,
    party.parties, model=match_model, cache_dir=cache_dir,
    quotes=<for each claim key of matched observations whose run's
    content_hash equals current[source], the evidence quote of the first
-   such observation in ledger order>)` (both passing
+   such observation in ledger order>)` (passing
    `call` only when given). When `findings` is not empty, `detection`
    is replaced by `detect(matched, current, now=now,
-   contradictions=pairs, cross_source=findings, judgments=judgments)`.
+   contradictions=pairs, cross_source=findings, judgments=judgments,
+   said=<said by party>, names=<names>)`.
 5. `append(ledger_dir, [], [], detection.new_events)`; the ledger used
    from here on is `matched` with `detection.new_events` added to the
    end of its events.

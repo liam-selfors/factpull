@@ -1,6 +1,6 @@
-# hotdocs-criterion: sha256:12626c9f9595bf7a3612d023343f6316104038caf72e4c8ed10d25ba610345ba
+# hotdocs-criterion: sha256:d8224523bdcf71f1998573c782f952c273fd7d5608f109baa633702f2a529e38
 import hashlib
-import json
+import os
 import types
 
 import conversation_pipeline
@@ -12,13 +12,13 @@ def field(value, name):
 
 def test_ac_cpipe_008_audio_source_read_from_transcript_cache(tmp_path):
     data = b"ogg"
-    sources_dir = tmp_path / "sources"
-    sources_dir.mkdir()
-    audio_path = sources_dir / "m.ogg"
+    src_dir = tmp_path / "work" / "sources"
+    src_dir.mkdir(parents=True)
+    audio_path = src_dir / "m.ogg"
     audio_path.write_bytes(data)
 
-    cache_dir = tmp_path / "cache"
-    transcripts = cache_dir / "transcripts"
+    c = tmp_path / "cache"
+    transcripts = c / "transcripts"
     transcripts.mkdir(parents=True)
     digest = hashlib.sha256(data).hexdigest()
     (transcripts / (digest + "-small.json")).write_text(
@@ -29,11 +29,10 @@ def test_ac_cpipe_008_audio_source_read_from_transcript_cache(tmp_path):
         source_id="sources/m.ogg", path=str(audio_path), media_type="audio/ogg"
     )
 
-    log_path = tmp_path / "calls.log"
+    calls = []
 
     def stub(system, user, schema, **kwargs):
-        with open(log_path, "a", encoding="utf-8") as fh:
-            fh.write(json.dumps({"user": user}) + "\n")
+        calls.append({"system": system, "user": user, "schema": schema, "kwargs": kwargs})
         return {
             "facts": [
                 {
@@ -47,30 +46,26 @@ def test_ac_cpipe_008_audio_source_read_from_transcript_cache(tmp_path):
         }
 
     result = conversation_pipeline.build_conversations(
-        [source], model="m", cache_dir=str(cache_dir), call=stub
+        [source], model="m", cache_dir=str(c), call=stub
     )
 
     assert conversation_pipeline.is_conversation_source(source) is True
     for media_type in ("audio/wav", "audio/mpeg", "audio/mp4", "audio/flac", "audio/webm"):
         other = types.SimpleNamespace(
-            source_id="sources/x", path=str(audio_path), media_type=media_type
+            source_id="sources/x", path=os.path.join(str(tmp_path), "x"), media_type=media_type
         )
-        assert conversation_pipeline.is_conversation_source(other) is True
+        assert conversation_pipeline.is_conversation_source(other) is True, media_type
 
     assert list(field(result, "skipped")) == []
     assert field(result, "conversations") == 1
     assert field(result, "messages") == 1
     assert field(result, "facts") == 1
 
-    assert log_path.exists()
-    lines = [line for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    assert len(lines) == 1
-    user_prompt = json.loads(lines[0])["user"]
-    assert "[00:00:00.000] speaker: Fred owns the plan." in user_prompt
+    assert len(calls) == 1
+    assert "[00:00:00.000] speaker: Fred owns the plan." in calls[0]["user"]
 
-    message_batches = [
-        b for b in field(result, "batches") if field(b, "entity") == "message"
-    ]
+    batches = field(result, "batches")
+    message_batches = [b for b in batches if field(b, "entity") == "message"]
     assert len(message_batches) == 1
     batch = message_batches[0]
     columns = list(field(batch, "columns"))

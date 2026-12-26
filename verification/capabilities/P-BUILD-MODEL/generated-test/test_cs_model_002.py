@@ -1,9 +1,7 @@
-# hotdocs-criterion: sha256:e1e5bc75fdb61cd135a696bafc4645a1156f4073857b761868167b77d1a8a13c
+# hotdocs-criterion: sha256:e76396e860b1c060519ba1d266bbbfecdcd8d0d5718771e01116b3352c20720c
 import os
 import sys
 from pathlib import Path
-
-import pytest
 
 import build_task
 import query_task
@@ -16,18 +14,18 @@ def _tool_root():
 
 def _real_dmt():
     path = os.path.join(os.path.dirname(sys.executable), "dmt")
-    if not os.path.isfile(path):
-        pytest.fail("real dmt command not found at " + path)
+    assert os.path.isfile(path), "real dmt command not found at " + path
+    assert os.access(path, os.X_OK), "real dmt command is not executable: " + path
     return path
 
 
 def test_cs_model_002_query_counts_built_rows(tmp_path, monkeypatch, capsys):
     dmt = _real_dmt()
     monkeypatch.setenv("FACTPULL_DMT", dmt)
+    root = _tool_root()
 
     ws = tmp_path / "ws"
-    sources = ws / "sources"
-    sources.mkdir(parents=True)
+    (ws / "sources").mkdir(parents=True)
     db_path = str(ws / "factpull.duckdb")
     toml = (
         "[sources]\n"
@@ -38,31 +36,29 @@ def test_cs_model_002_query_counts_built_rows(tmp_path, monkeypatch, capsys):
         "\n"
         "[output]\n"
         "target = \"duckdb\"\n"
-        "duckdb_path = " + repr(db_path) + "\n"
+        "duckdb_path = " + repr(db_path).replace("'", '"') + "\n"
     )
+    # repr may produce single quotes; TOML basic strings need double quotes.
+    # A tmp path holds no double quote or backslash on macOS/Linux.
     (ws / "factpull.toml").write_text(toml, encoding="utf-8")
-    (sources / "customers.csv").write_text(
+    (ws / "sources" / "customers.csv").write_text(
         "customer_id,name,email\n"
-        "1,Ann,ann@example.com\n"
+        "1,Ada,ada@example.com\n"
         "2,Bob,bob@example.com\n"
         "3,Cy,cy@example.com\n",
         encoding="utf-8",
     )
 
     monkeypatch.chdir(ws)
-    root = _tool_root()
 
-    code = build_task.main(["build", "--workspace", str(ws)], repo_root=root)
+    code = build_task.main(["build"], repo_root=root)
     built = capsys.readouterr()
-    assert int(code or 0) == 0, "build failed:\n" + built.out + "\n" + built.err
+    assert code == 0, "build failed: stdout=" + built.out + " stderr=" + built.err
     assert os.path.isfile(db_path)
 
-    code = query_task.main(
-        ["query", "select count(*) from customers", "--workspace", str(ws)],
-        repo_root=root,
-    )
+    code = query_task.main(["query", "select count(*) from customers"], repo_root=root)
     out = capsys.readouterr()
-    assert int(code or 0) == 0, out.err
-    lines = [line for line in out.out.split("\n") if line != ""]
-    assert lines, "query printed nothing"
-    assert lines[-1].strip() == "3", out.out
+    assert code == 0, "query failed: stderr=" + out.err
+    lines = out.out.splitlines()
+    assert len(lines) >= 1
+    assert lines[-1] == "3", "query printed: " + repr(out.out)

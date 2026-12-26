@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:868a5beb511a6606919f029f4d0b8cee480506d5f7018b11043e89a4fd388812
+# hotdocs-criterion: sha256:b85107cf56c95621fa542629d80e859e057de34a043fd9076655175e769160d6
 import hashlib
 import json
 import os
@@ -15,7 +15,7 @@ def _evidence():
 
 
 def _fact(**kw):
-    base = {
+    fact = {
         "kind": None,
         "entity_type": None,
         "entity_name": None,
@@ -27,20 +27,15 @@ def _fact(**kw):
         "relation": None,
         "evidence": _evidence(),
     }
-    base.update(kw)
-    return base
+    fact.update(kw)
+    return fact
 
 
 def _discrepancy_id(kind, claim_key):
     return hashlib.sha256((kind + "|" + claim_key).encode("utf-8")).hexdigest()[:16]
 
 
-def test_ac_lpipe_002_counts_with_resolved_and_accepted(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    ledger_dir = tmp_path / "ledger"
-    ledger_dir.mkdir()
-
+def test_ac_lpipe_002(tmp_path):
     sup = _fact(kind="relationship", entity_type="decision", entity_name="Remove LCD",
                 relation="supersedes", target_type="decision", target_name="Basic LCD")
     t2 = _fact(kind="attribute", entity_type="decision", entity_name="Case",
@@ -52,6 +47,8 @@ def test_ac_lpipe_002_counts_with_resolved_and_accepted(tmp_path):
     x2 = {"source_id": "s", "pass_no": 2, "prompt_version": "p", "facts": [[sup, None], [t3, None]]}
 
     key = "attribute|decision|case|thickness"
+    d = tmp_path / "ledger"
+    d.mkdir()
     e0 = {
         "event_id": "e0",
         "at": "2026-12-09T10:00:00Z",
@@ -62,13 +59,11 @@ def test_ac_lpipe_002_counts_with_resolved_and_accepted(tmp_path):
         "value": "3 cm",
         "fingerprint": "2 cm|3 cm",
     }
-    with open(os.path.join(str(ledger_dir), "audit.jsonl"), "w", encoding="utf-8") as fh:
+    with open(d / "audit.jsonl", "w", encoding="utf-8") as fh:
         fh.write(json.dumps(e0, ensure_ascii=False, sort_keys=True) + "\n")
 
     build = ledger_pipeline.record_and_detect(
-        [x1, x2], {"s": "h"},
-        ledger_dir=str(ledger_dir), model_name="m", now="2026-12-09T11:00:00Z",
-        repo_root=str(repo_root),
+        [x1, x2], {"s": "h"}, ledger_dir=str(d), model_name="m", now="2026-12-09T11:00:00Z"
     )
 
     assert field(build, "runs_added") == 2
@@ -88,7 +83,7 @@ def test_ac_lpipe_002_counts_with_resolved_and_accepted(tmp_path):
     assert len(rows) == 1
     assert rows[0][vi] == "3 cm"
 
-    with open(os.path.join(str(ledger_dir), "audit.jsonl"), encoding="utf-8") as fh:
+    with open(os.path.join(str(d), "audit.jsonl"), encoding="utf-8") as fh:
         events = [json.loads(line) for line in fh if line.strip()]
     assert len(events) == 2
     assert events[0]["event_id"] == "e0"

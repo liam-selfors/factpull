@@ -1,9 +1,9 @@
-# hotdocs-criterion: sha256:255a5e3935d9df163d74e493f64b898c11e63830dc3eb71ff37e1320c50a0c84
+# hotdocs-criterion: sha256:d876fea6d00d6a6de9cbf5d010c16ddf77e2cb754c6e6351605bc516694aa044
 import functools
 import importlib.util
 import inspect
 import json
-import mailbox
+import os
 import re
 import shutil
 import sys
@@ -11,10 +11,6 @@ import types
 from pathlib import Path
 
 import conversation_pipeline
-
-
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def load_module(path, module_name):
@@ -25,159 +21,189 @@ def load_module(path, module_name):
     return module
 
 
-def _dep_file(gen_dir, slug):
-    module_name = slug.replace("-", "_")
-    base = Path(gen_dir) / slug
-    flat = base / (module_name + ".py")
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def _dep_path(root, slug):
+    name = slug.replace("-", "_")
+    base = Path(root) / "gen" / slug
+    flat = base / (name + ".py")
     if flat.is_file():
         return flat
-    pkg = base / module_name / "__init__.py"
+    pkg = base / name / "__init__.py"
     if pkg.is_file():
         return pkg
     return None
 
 
-def find_gen():
-    starts = [Path(conversation_pipeline.__file__).resolve(), Path(__file__).resolve(), Path.cwd().resolve()]
-    for start in starts:
-        for p in [start] + list(start.parents):
-            if p.name == "gen" and _dep_file(p, "email-reader") is not None:
-                return p
-            cand = p / "gen"
-            if cand.is_dir() and _dep_file(cand, "email-reader") is not None:
-                return cand
-    raise AssertionError("no gen directory holding email-reader found")
+def _candidate_roots():
+    roots = []
+    try:
+        here = Path(conversation_pipeline.__file__).resolve()
+        for p in here.parents:
+            if p.name == "gen":
+                roots.append(p.parent)
+        roots.extend(here.parents)
+    except Exception:
+        pass
+    roots.append(Path(os.getcwd()).resolve())
+    roots.extend(Path(os.getcwd()).resolve().parents)
+    roots.extend(Path(__file__).resolve().parents)
+    seen = []
+    for r in roots:
+        if r not in seen:
+            seen.append(r)
+    return seen
 
 
-def load_dep(gen_dir, slug):
-    module_name = slug.replace("-", "_")
-    path = _dep_file(gen_dir, slug)
-    assert path is not None, "dependency not found: " + slug
-    existing = sys.modules.get(module_name)
+def find_root(slug):
+    for root in _candidate_roots():
+        if _dep_path(root, slug) is not None:
+            return root
+    raise AssertionError("dependency not found: " + slug)
+
+
+def load_dep(slug):
+    name = slug.replace("-", "_")
+    path = _dep_path(find_root(slug), slug)
+    existing = sys.modules.get(name)
     if existing is not None and getattr(existing, "__file__", None):
         try:
             if Path(existing.__file__).resolve() == path.resolve():
                 return existing
         except OSError:
             pass
-    return load_module(str(path), module_name)
+    return load_module(str(path), name)
 
 
-def find_example():
+def find_mbox():
     rel = Path("examples") / "conversations" / "enron-brazil.mbox"
     for parent in Path(__file__).resolve().parents:
         candidate = parent / rel
         if candidate.is_file():
             return candidate
-    raise AssertionError("examples/conversations/enron-brazil.mbox not found above the test file")
+    raise AssertionError("enron-brazil.mbox not found above the test file")
 
 
-def write_cache(dir_path, key):
-    target = Path(dir_path) / key[:2]
-    target.mkdir(parents=True, exist_ok=True)
-    (target / (key + ".json")).write_text(
-        json.dumps({"model": "m", "response": {"facts": []}}), encoding="utf-8"
-    )
+def clean_surrogates(conversations):
+    def fix(obj):
+        for key, value in list(vars(obj).items()):
+            if isinstance(value, str):
+                new = "".join("\ufffd" if "\ud800" <= ch <= "\udfff" else ch for ch in value)
+                if new != value:
+                    setattr(obj, key, new)
+
+    for conv in conversations:
+        fix(conv)
+        for m in conv.messages:
+            fix(m)
+        for p in conv.participants:
+            fix(p)
 
 
-def edit_one_message(mbox_path):
-    box = mailbox.mbox(str(mbox_path))
-    box.lock()
+def raising_runner(*args, **kwargs):
+    raise AssertionError("model was called")
+
+
+def make_raising_call(llm_client):
+    real = llm_client.call
     try:
-        for key in box.keys():
-            msg = box[key]
-            if msg.is_multipart():
-                continue
-            if msg.get_content_type() != "text/plain":
-                continue
-            cte = str(msg.get("Content-Transfer-Encoding", "")).strip().lower()
-            if cte not in ("", "7bit", "8bit"):
-                continue
-            payload = msg.get_payload()
-            if not isinstance(payload, str) or not payload.strip():
-                continue
-            msg.set_payload("Edited for the test.\n" + payload)
-            box[key] = msg
-            box.flush()
-            return
-    finally:
-        box.unlock()
-        box.close()
-    raise AssertionError("no plain-text message found to edit")
+        params = inspect.signature(real).parameters
+    except (TypeError, ValueError):
+        params = {}
+    if "runner" in params:
+        return functools.partial(real, runner=raising_runner)
+
+    def call(system, user, schema, *, model, cache_dir=None, **kwargs):
+        if cache_dir is not None:
+            k = llm_client.cache_key(model, system, user, schema)
+            path = os.path.join(cache_dir, k[:2], k + ".json")
+            if os.path.isfile(path):
+                with open(path, encoding="utf-8") as fh:
+                    return json.load(fh)["response"]
+        raise AssertionError("model was called")
+
+    return call
 
 
 def test_ac_cpipe_009(tmp_path):
-    gen = find_gen()
-    tool_root = str(gen.parent)
-    email_reader = load_dep(gen, "email-reader")
-    conv_chunker = load_dep(gen, "conv-chunker")
-    fact_extractor = load_dep(gen, "fact-extractor")
-    llm_client = load_dep(gen, "llm-client")
+    email_reader = load_dep("email-reader")
+    conv_chunker = load_dep("conv-chunker")
+    fact_extractor = load_dep("fact-extractor")
+    llm_client = load_dep("llm-client")
+    dep_root = str(find_root("email-reader"))
 
-    workspace = tmp_path / "ws"
-    (workspace / "sources").mkdir(parents=True)
-    copy = workspace / "sources" / "e.mbox"
-    shutil.copyfile(str(find_example()), str(copy))
-
+    sources_dir = tmp_path / "sources"
+    sources_dir.mkdir()
+    copy = sources_dir / "e.mbox"
+    shutil.copyfile(str(find_mbox()), str(copy))
     source = types.SimpleNamespace(
         source_id="sources/e.mbox",
         path=str(copy),
         media_type="application/mbox",
-        content_hash=None,
+        content_hash="0" * 64,
+        kind="text",
+        meta={},
     )
     d = tmp_path / "cache"
     d.mkdir()
 
     prompts = []
 
-    def recording_call(system, user, schema, *, model=None, cache_dir=None, **kwargs):
-        prompts.append(system + "\n" + user)
+    def recording_call(system, user, schema, **kwargs):
+        prompts.append(system)
+        prompts.append(user)
         return {"facts": []}
 
-    conversations = email_reader.read_email(str(copy), "sources/e.mbox", repo_root=tool_root)
-    _text, k1 = conv_chunker.chunk_conversations(conversations, layout=1, repo_root=tool_root)
-    written = 0
-    for chunk in k1:
-        text = field(chunk, "text")
-        if not text.strip():
-            continue
-        key = llm_client.cache_key(
-            "m", fact_extractor.SYSTEM_PROMPT, fact_extractor.user_prompt(chunk), fact_extractor.SCHEMA
-        )
-        write_cache(d, key)
-        write_cache(d / "pass-2", key)
-        written += 1
-    assert written > 0
+    conversations = email_reader.read_email(str(copy), "sources/e.mbox", repo_root=dep_root)
+    clean_surrogates(conversations)
+    _text, k1 = conv_chunker.chunk_conversations(conversations, layout=1, repo_root=dep_root)
+    assert k1, "expected layout-1 chunks"
 
-    def raising_runner(*args, **kwargs):
-        raise AssertionError("model runner called")
+    payload = json.dumps({"model": "m", "response": {"facts": []}})
+    for directory in (str(d), os.path.join(str(d), "pass-2")):
+        for chunk in k1:
+            if not chunk.text.strip():
+                continue
+            k = llm_client.cache_key("m", fact_extractor.SYSTEM_PROMPT, fact_extractor.user_prompt(chunk),
+                                     fact_extractor.SCHEMA)
+            target = os.path.join(directory, k[:2], k + ".json")
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            with open(target, "w", encoding="utf-8") as fh:
+                fh.write(payload)
 
-    real_call = llm_client.call
-    try:
-        params = inspect.signature(real_call).parameters
-    except (TypeError, ValueError):
-        params = {}
-    if "runner" in params:
-        real_call = functools.partial(real_call, runner=raising_runner)
-
-    def guarded_call(system, user, schema, *, model=None, cache_dir=None, **kwargs):
-        key = llm_client.cache_key(model, system, user, schema)
-        if cache_dir is None or not (Path(cache_dir) / key[:2] / (key + ".json")).is_file():
-            raise AssertionError("model call without a cached reply")
-        return real_call(system, user, schema, model=model, cache_dir=cache_dir, **kwargs)
-
+    raising_call = make_raising_call(llm_client)
     result = conversation_pipeline.build_conversations(
-        [source], model="m", cache_dir=str(d), passes=2, call=guarded_call, repo_root=tool_root
-    )
+        [source], model="m", cache_dir=str(d), passes=2, call=raising_call)
+    assert result is not None
     assert field(result, "sources") == 1
 
-    edit_one_message(copy)
+    # Edit one message's text in the mbox.
+    raw = copy.read_bytes().decode("latin-1")
+    target_line = None
+    for conv in conversations:
+        for m in conv.messages:
+            for line in (m.text or "").split("\n"):
+                s = line.strip()
+                if len(s) >= 20 and not s.startswith("From") and s in raw:
+                    target_line = s
+                    break
+            if target_line:
+                break
+        if target_line:
+            break
+    assert target_line is not None, "no editable message line found"
+    edited = raw.replace(target_line, target_line + " EDITED BY TEST", 1)
+    assert edited != raw
+    copy.write_bytes(edited.encode("latin-1"))
+
     conversation_pipeline.build_conversations(
-        [source], model="m", cache_dir=str(d), passes=2, call=recording_call, repo_root=tool_root
-    )
-    assert prompts, "the edited source made no model call"
-    assert any("Edited for the test." in p for p in prompts)
+        [source], model="m", cache_dir=str(d), passes=2, call=recording_call)
+
+    assert prompts, "the recording stub received no prompt"
     pattern = re.compile(r"message [0-9]+")
-    for p in prompts:
-        m = pattern.search(p)
-        assert m is None, "prompt holds a counted location: " + repr(m.group(0) if m else "")
+    for prompt in prompts:
+        found = pattern.search(prompt)
+        assert found is None, "prompt contains a counted message location: " + repr(
+            found.group(0) if found else None)

@@ -1,10 +1,10 @@
 {
-  "spec_bundle_hash": "sha256:8510f3fecce59c6554bf790dfeecd38f229f2496f49e06b2f3ad847b613decd9",
+  "spec_bundle_hash": "sha256:b78114354de28b79838c368a8c90215161e89c719a126183de40e4679d8885eb",
   "spec_bundle_parts": {
-    "spec": "sha256:05761b55c0bc37c88e0100198874695467d008deda06db0437f3f5e0187a6d8d",
-    "dependency_code": "sha256:f16160b32b9eb342172f096b459d24316f950be378beb6690787b0f147a552ec"
+    "spec": "sha256:5ddfe3bb811aa8cb9663ee0e4c082f10b68a78922f211db6958480773122e6b4",
+    "dependency_code": "sha256:078c16665ecf9ee17954b58f89ae220a3238a96f96fae177ea57bf887f54c57e"
   },
-  "model_pin": "claude-cli:claude-opus-5-5",
+  "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
   "retry_feedback": null,
   "generation": {
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 10,
+  "attempts": 1,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T03:02:08Z",
-  "verification_run_id": "conv-modeler-attempt-10",
+  "generated_at": "2026-12-25T22:43:31Z",
+  "verification_run_id": "conv-modeler-attempt-1",
   "verification_report": {
     "component_id": "comp-conv-modeler",
     "criteria": [
@@ -82,24 +82,32 @@
         "covers": "R-CMOD-002",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-CMOD-008",
+        "covers": "R-CMOD-005",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
       "R-CMOD-001": "pass",
       "R-CMOD-002": "pass",
       "R-CMOD-003": "pass",
-      "R-CMOD-004": "pass"
+      "R-CMOD-004": "pass",
+      "R-CMOD-005": "pass"
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.979381443298969,
+    "mutation_score": 0.9666666666666667,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 97,
-    "mutation_killed": 95,
+    "mutation_mutants": 90,
+    "mutation_killed": 87,
     "mutation_survivors": [
-      "conv_modeler.py:26: existing is not None and os.path.realpath(getattr(existing, '__file__', None) or '') == path -> existing is not None or os.path.realpath(getattr(existing, '__file__', None) or '') == path",
-      "conv_modeler.py:159: n != pid and n != entry['email'] -> n != pid or n != entry['email']"
+      "conv_modeler.py:258: s is None -> s is not None",
+      "conv_modeler.py:262: t is not None -> t is None",
+      "conv_modeler.py:190: n != pid and n != p['email'] -> n != pid or n != p['email']"
     ],
     "assets": [
       {
@@ -155,17 +163,17 @@
     "overall": "pass"
   },
   "license_scan": {
-    "component_id": "comp-conv-modeler",
-    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
-    "evaluated": false,
-    "reason": "no-reference-corpus",
-    "similarity_score": null,
     "block_threshold": null,
     "blocked": false,
+    "cache_hit": true,
+    "component_id": "comp-conv-modeler",
+    "evaluated": false,
+    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
     "matches": [],
-    "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "notified": false,
+    "reason": "no-reference-corpus",
+    "similarity_score": null
   },
   "secret_scan": {
     "scope": "full",
@@ -196,7 +204,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 133
+        "line": 127
       }
     ],
     "digests": [
@@ -263,13 +271,14 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/conv-modeler/conv_modeler.py": "sha256:edd047f3924c571d0df3a4947d7eac2f23a0b7ddb9ceda4709211f9636585397",
-    "verification/conv-modeler/generated-test/test_ac_cmod_001.py": "sha256:631c12b2f4fd23794d5b1430fd861ea60764d3a804c346ecf305eb00cba8b648",
-    "verification/conv-modeler/generated-test/test_ac_cmod_002.py": "sha256:545113d0b69ef7609f251f70903a10293784df2649e90231eea074bfd25cbcec",
-    "verification/conv-modeler/generated-test/test_ac_cmod_003.py": "sha256:cf0fe2598032ccdb0dc99fb1b5bd29d154f4936790626504ee72df9698d08707",
-    "verification/conv-modeler/generated-test/test_ac_cmod_004.py": "sha256:980125819cff0d066db5649884b180bfc7872d2326d6965b2134dbc65c757929",
-    "verification/conv-modeler/generated-test/test_ac_cmod_005.py": "sha256:e080976d71440cb2f548ca689ff3ddf45f322ee9271d50d1d1cc354be4d1b22f",
-    "verification/conv-modeler/generated-test/test_ac_cmod_006.py": "sha256:0a5c4d127e2f0fa012092d25dd7de19408cda46c8512b75667fe5aaded1bc1e1",
-    "verification/conv-modeler/generated-test/test_ac_cmod_007.py": "sha256:1f2cd0d965d6d239d3980fcd68c3842b267a6cec56f7881250d013768e5f3f70"
+    "gen/conv-modeler/conv_modeler.py": "sha256:b718f3a65f3f0f191decc2926e98b760330ad293b8193634fd71be149be58504",
+    "verification/conv-modeler/generated-test/test_ac_cmod_001.py": "sha256:0fcf5ddb6977dc4efbb7429528e4d0496f8e3cc92ab21f01d019fc1ed201ca0c",
+    "verification/conv-modeler/generated-test/test_ac_cmod_002.py": "sha256:fe4b44cc911648b25dbee26e929acb98648a597da8f587485dc6cf94f6909efd",
+    "verification/conv-modeler/generated-test/test_ac_cmod_003.py": "sha256:5ae89f41513bc3ea5f555dba1b8035282e1f3f1f3f5100e6408e6417b6401195",
+    "verification/conv-modeler/generated-test/test_ac_cmod_004.py": "sha256:88a5b6989ba4449ae8d3d9bf7822fc8fffaba77771f4bb3262e931fa8a38dc47",
+    "verification/conv-modeler/generated-test/test_ac_cmod_005.py": "sha256:fea673f120979b4b31eda60c64efe9b1b97827d72486ddad7c8cfe3454a74cd7",
+    "verification/conv-modeler/generated-test/test_ac_cmod_006.py": "sha256:4df0b2c697d072fea12c7e31b3efd81dc1a89d455de29c72fdcecf0315e4d2be",
+    "verification/conv-modeler/generated-test/test_ac_cmod_007.py": "sha256:355f990b0dfc9680cbdadb56d9f65bdf638ed181e23bd340da7d303175916de9",
+    "verification/conv-modeler/generated-test/test_ac_cmod_008.py": "sha256:d4fa5caf40ef97d9b9c6cc15a4aac18f5b73a933528b46b35ead891783ef929f"
   }
 }
