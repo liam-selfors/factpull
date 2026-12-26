@@ -17,7 +17,8 @@ Given instead project "Café Alpha" for o1 and o2, and claims.jsonl holding only
   its final "\n"
 When assign(ledger, d) is called
 Then that line is removed and o1 is registered again: claims.jsonl then holds two lines, o1's record and o2's,
-  each exactly json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n" (so "é" is written as is, not escaped)
+  each exactly json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n", so the file's text contains
+  "entity|project|café alpha" with "é" as is, and no "\\u00e9"
 
 Given two attribute observations x and y of project "Alpha", attribute "cost", value "10", in different runs of
     source "s", with claim keys "k1" and "k2", and sources {x's run: "s", y's run: "s"}
