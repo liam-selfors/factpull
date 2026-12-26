@@ -7,15 +7,62 @@ the tables it builds.
 
 ## Unreleased
 
+**Read this first when upgrading:**
+- **Cells can change although no source changed.** The per-type tables
+  (such as `project`) now show each fact's current value, the same as the
+  `claim` table: the newest statement by date, or a value you set with
+  `factpull resolve`. Before, they showed whichever value the extraction
+  happened to give first. The first build after upgrading shows the newer
+  value where it used to show the first one.
+- **Your resolutions now reach the per-type tables**, with provenance naming
+  your decision. Before, only the `claim` table had them.
+- **Different people's figures stay open.** When different people give
+  different values, the newest is shown but the conflict stays open; only
+  the same person's later figure counts as a change.
+
 ### Fixed
+- The current value of a fact is now the one stated most recently, by the
+  date of the message that stated it, instead of the one most passes agreed
+  on (D15). Before, adding an older email saying a project cost 1000 after
+  a newer one saying 2000 made 1000 current and opened a conflict. Now
+  2000 stays current, and when the same person sent both, the change from
+  1000 to 2000 is accepted as a change. When different people give
+  different values, the newest is shown but the conflict stays open: a
+  later statement by someone else doesn't mean the first was wrong. A
+  person writing from two addresses that Factpull joins counts as one. A
+  mailbox whose messages aren't in date order is read by date too.
+  Known limit: Factpull doesn't yet record what a figure covers, so two
+  people's "revenue" for a company and for one product can be one fact.
+  It shows as an open conflict, not a change.
+- A value with no date, a date that can't be right (in the future, or
+  before 1990), or wording such as "used to be 1000" or "instead of 1000"
+  no longer replaces a dated value. It is flagged for review instead.
+- When you have resolved a conflict, a newer statement with a different
+  value reopens it and says so ("You resolved this to 1000 on ... A newer
+  statement on ... says 2500"). Your value stays current until you decide
+  again.
+- Without a ledger, a per-type table cell shows the value said last.
+- `factpull resolve ID --value V` on a `superseded` or `low_support` item
+  now sets the value, as it already did on a `value_conflict`; before, it
+  was recorded and then ignored. On items where a value can't apply
+  (`unstable`, `dropped`, `contradiction`, `cross_source`, or anything
+  about an entity or a relationship) it now refuses and says what to use
+  instead.
+- A change is now described as what was said: "Ann gave 2000 on
+  2026-03-02, after 1000 on 2026-01-05", instead of "cost changed to 2000".
+- `factpull history`, and the decisions and action items in `factpull
+  report`, now include things the model described only by their details
+  (a project's cost, say) without naming them on their own. When nothing
+  matches, `history` lists the closest names.
 - `factpull --help` lines every description up in one column; before,
   `discrepancies` ran into its description.
 
 ### Added
 - The README says which sources need the `claude` command, exactly what
-  text is sent to the model and when, how to load into PostgreSQL, and
-  which settings in the generated `factpull.toml` are not used yet. A docs
-  check runs on every pull request.
+  text is sent to the model and when, which value a table shows and when
+  it's flagged, how to load into PostgreSQL, and which settings in the
+  generated `factpull.toml` are not used yet. A docs check runs on every
+  pull request.
 
 ## 0.1.0a7 (2026-12-24)
 

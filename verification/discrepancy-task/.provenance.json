@@ -1,10 +1,10 @@
 {
-  "spec_bundle_hash": "sha256:58d8c65e124857babb3f4504e7eb24f5bb694229bc2e8efc9f878a098313ad7c",
+  "spec_bundle_hash": "sha256:088168cfaf664d0063de213393034bc56bc5099ac74267efc00c57108a9403ff",
   "spec_bundle_parts": {
-    "spec": "sha256:251f2186f910d935d48b882fc5a636433cfac6bf018e9320c7dd853dbb143ac1",
+    "spec": "sha256:3f83e26a350e2cdf3ea4e5fb49ab4e1fdfba5ea0372d87caf84a6349566b4787",
     "dependency_code": "sha256:b66980616fdfb54e4d26865764575efa054b3d6f6f9238eabe51a79eb1380b33"
   },
-  "model_pin": "claude-cli:claude-opus-5-5",
+  "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
   "retry_feedback": null,
   "generation": {
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 4,
+  "attempts": 1,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T03:06:36Z",
-  "verification_run_id": "discrepancy-task-attempt-4",
+  "generated_at": "2026-12-25T22:42:15Z",
+  "verification_run_id": "discrepancy-task-attempt-1",
   "verification_report": {
     "component_id": "comp-discrepancy-task",
     "criteria": [
@@ -64,31 +64,38 @@
         "covers": "R-DTASK-003",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-DTASK-005",
+        "covers": "R-DTASK-004",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
       "R-DTASK-001": "pass",
       "R-DTASK-002": "pass",
-      "R-DTASK-003": "pass"
+      "R-DTASK-003": "pass",
+      "R-DTASK-004": "pass"
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.8529411764705882,
+    "mutation_score": 0.8717948717948718,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 68,
-    "mutation_killed": 58,
+    "mutation_mutants": 78,
+    "mutation_killed": 68,
     "mutation_survivors": [
-      "discrepancy_task.py:74: existing is not None and os.path.realpath(getattr(existing, '__file__', None) or '') == os.path.realpath(path) -> existing is not None or os.path.realpath(getattr(existing, '__file__', None) or '') == os.path.realpath(path)",
-      "discrepancy_task.py:74: existing is not None -> existing is None",
-      "discrepancy_task.py:74: os.path.realpath(getattr(existing, '__file__', None) or '') == os.path.realpath(path) -> os.path.realpath(getattr(existing, '__file__', None) or '') != os.path.realpath(path)",
-      "discrepancy_task.py:287: _get(event, 'discrepancy_id') == ident and _get(event, 'fingerprint') is not None -> _get(event, 'discrepancy_id') == ident or _get(event, 'fingerprint') is not None",
-      "discrepancy_task.py:75: getattr(existing, '__file__', None) or '' -> getattr(existing, '__file__', None) and ''",
-      "discrepancy_task.py:105: True -> False",
-      "discrepancy_task.py:258: True -> False",
-      "discrepancy_task.py:274: True -> False",
-      "discrepancy_task.py:100: i + 1 -> i - 1",
-      "discrepancy_task.py:227: False -> True"
+      "discrepancy_task.py:66: mod is not None and os.path.realpath(getattr(mod, '__file__', None) or '') == os.path.realpath(path) -> mod is not None or os.path.realpath(getattr(mod, '__file__', None) or '') == os.path.realpath(path)",
+      "discrepancy_task.py:66: mod is not None -> mod is None",
+      "discrepancy_task.py:66: os.path.realpath(getattr(mod, '__file__', None) or '') == os.path.realpath(path) -> os.path.realpath(getattr(mod, '__file__', None) or '') != os.path.realpath(path)",
+      "discrepancy_task.py:270: claim is not None and claim.get('kind') == 'attribute' -> claim is not None or claim.get('kind') == 'attribute'",
+      "discrepancy_task.py:297: _get(ev, 'discrepancy_id') == did and _get(ev, 'fingerprint') is not None -> _get(ev, 'discrepancy_id') == did or _get(ev, 'fingerprint') is not None",
+      "discrepancy_task.py:66: getattr(mod, '__file__', None) or '' -> getattr(mod, '__file__', None) and ''",
+      "discrepancy_task.py:111: True -> False",
+      "discrepancy_task.py:106: i + 1 -> i - 1",
+      "discrepancy_task.py:160: True -> False",
+      "discrepancy_task.py:237: False -> True"
     ],
     "assets": [
       {
@@ -185,7 +192,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 133
+        "line": 127
       }
     ],
     "digests": [
@@ -252,10 +259,11 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/discrepancy-task/discrepancy_task.py": "sha256:bfef0c89af11a1c9a3e8c6bf0442095209c6085d8f903103a57f5ae726c7c62a",
-    "verification/discrepancy-task/generated-test/test_ac_dtask_001.py": "sha256:99d52d4686a750291e5f459b28be7abca29aa415d9215ce0a8dada2309107843",
-    "verification/discrepancy-task/generated-test/test_ac_dtask_002.py": "sha256:f510bf9b0d8fdcc3b282c6baa31071aca64cf1c818734c0a98cb1d8d0dfd37f2",
-    "verification/discrepancy-task/generated-test/test_ac_dtask_003.py": "sha256:10ef3cf2345c5b29bee198e84364c4e89373b4940b5716551126e4adca0df941",
-    "verification/discrepancy-task/generated-test/test_ac_dtask_004.py": "sha256:40f91e016e7e8413e54dc569318e0f0d710a89c536fa268f2d599ba82439c92d"
+    "gen/discrepancy-task/discrepancy_task.py": "sha256:035e9a91ad141d1198967a5e8a28870b194f87020ea8e6624574e37c61901d4d",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_001.py": "sha256:d1fb13d45a8015bf83bbbfbe44af0d5c49010c6e9f386ed54b594dc49fc68153",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_002.py": "sha256:b15d39d48a395b54c0fa5476b2374c8fcf67aa973357ef1a1a3c7af11566b232",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_003.py": "sha256:28ab3affee9367af3897faba15b9171b369a874b2e0c708a963c2f44f0a8191b",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_004.py": "sha256:a8915ebb252c77162e201c1f0c4b248fd911cf1b4d983832ada78bc5822d3100",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_005.py": "sha256:6ea888d4f8138024e0dd87a7db6349dd3afeb9c23a9f62044fbbd04bbdb44371"
   }
 }

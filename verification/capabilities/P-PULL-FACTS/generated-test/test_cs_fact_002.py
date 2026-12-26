@@ -1,8 +1,7 @@
-# hotdocs-criterion: sha256:4ee166a6ada6627fe0cfc7783f82f8f3586ba8c531a0784ce34260b7370ae2ce
+# hotdocs-criterion: sha256:eccbf2cd49d4d700bbe995b190f388c73ebfd708b0cf8414b1b3197bcb2941da
 """CS-FACT-002: a fact whose quoted span does not occur in its chunk is
-rejected with reason "span_not_found" and never reaches the facts file."""
+rejected with reason "span_not_found" and is not kept among the facts."""
 
-import dataclasses
 import json
 
 import fact_extractor
@@ -11,14 +10,6 @@ import fp_records
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-def _as_dict(obj):
-    if isinstance(obj, dict):
-        return obj
-    if dataclasses.is_dataclass(obj):
-        return dataclasses.asdict(obj)
-    return fp_records.to_dict(obj)
 
 
 TEXT = "Acme Corp hired Jane Doe as CFO on 3 March 2025."
@@ -42,14 +33,12 @@ BAD_ITEM = {
 
 
 def test_fact_with_missing_span_is_rejected_span_not_found(tmp_path):
-    assert BAD_ITEM["quote"] not in TEXT
-    assert GOOD_ITEM["quote"] in TEXT
+    log_path = tmp_path / "calls.log"
 
-    calls = []
-
-    def stub_call(system, prompt, schema, *, model, cache_dir=None):
-        calls.append({"system": system, "prompt": prompt, "model": model})
-        return {"facts": [json.loads(json.dumps(GOOD_ITEM)), json.loads(json.dumps(BAD_ITEM))]}
+    def stub_call(system, prompt, schema, *, model, cache_dir=None, **kwargs):
+        with open(log_path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"model": model, "prompt": prompt}) + "\n")
+        return {"facts": [dict(GOOD_ITEM), dict(BAD_ITEM)]}
 
     chunk = fp_records.Chunk(
         source_id=SOURCE_ID, index=0, start=0, end=len(TEXT), text=TEXT, page=None
@@ -64,30 +53,35 @@ def test_fact_with_missing_span_is_rejected_span_not_found(tmp_path):
         repo_root=str(tmp_path),
     )
 
-    assert len(calls) == 1, "the model stub was expected to be called once"
+    # The stub model was actually consulted.
+    assert log_path.is_file()
+    calls = [line for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    assert len(calls) == 1
 
     facts = list(field(result, "facts"))
     rejected = list(field(result, "rejected"))
 
-    # Write the kept facts to a facts file and read them back.
-    facts_path = tmp_path / "facts.jsonl"
-    rebuilt = [fp_records.fact_from_dict(_as_dict(f)) for f in facts]
-    fp_records.write_facts(rebuilt, str(facts_path))
-    written = fp_records.read_facts(str(facts_path))
+    # The fact whose span is missing is not among the kept facts.
+    kept_names = [field(f, "entity_name") for f in facts]
+    kept_quotes = [field(field(f, "evidence"), "quote") for f in facts]
+    assert "Globex Industries" not in kept_names
+    assert BAD_ITEM["quote"] not in kept_quotes
 
-    quotes = [field(field(f, "evidence"), "quote") for f in written]
-    names = [field(f, "entity_name") for f in written]
-    assert BAD_ITEM["quote"] not in quotes
-    assert BAD_ITEM["entity_name"] not in names
-    # The good fact is still kept, so the rejection is specific to the bad span.
-    assert GOOD_ITEM["quote"] in quotes
-    assert len(written) == 1
+    # The good fact is kept (sanity check that extraction works at all).
+    assert "Acme Corp" in kept_names
 
-    span_rejections = [r for r in rejected if field(r, "reason") == "span_not_found"]
-    assert len(span_rejections) == 1
-    rej = span_rejections[0]
+    # The report lists the bad fact as rejected with reason span_not_found.
+    matching = [
+        r for r in rejected
+        if field(r, "reason") == "span_not_found"
+        and field(field(r, "item"), "quote") == BAD_ITEM["quote"]
+    ]
+    assert len(matching) == 1
+    rej = matching[0]
     assert field(rej, "source_id") == SOURCE_ID
     assert field(rej, "chunk_index") == 0
-    assert field(rej, "item") == BAD_ITEM
-    # Nothing else was rejected.
-    assert len(rejected) == 1
+    assert dict(field(rej, "item")) == BAD_ITEM
+
+    # The good fact is not reported as rejected.
+    for r in rejected:
+        assert field(field(r, "item"), "quote") != GOOD_ITEM["quote"]

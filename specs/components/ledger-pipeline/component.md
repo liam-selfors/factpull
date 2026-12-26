@@ -55,3 +55,5 @@ None.
 - Claim quotes passed to the cross-check (2026-12-13).
 - Passes `claim-matcher` value judgments to the detector (2026-12-20).
 - Gives each observation its durable claim ID and the key of its ID's first claim before matching, D9 (2026-12-23).
+- Passes the said times of messages to the detector, D15 (2026-12-24).
+- Reports each fact's claim and each attribute claim's current value and resolution (D15, 2026-12-24).

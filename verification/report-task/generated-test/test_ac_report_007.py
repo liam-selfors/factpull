@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:2d5ece6e2af209dc84572412c8f749157cf1d4cf25b641c07a7b9bf5bd76b0c4
+# hotdocs-criterion: sha256:41dbb7ae12d2783601f000ecc5c83594c54b4f1a83d1ee49b1745be088a6452f
 import json
 from pathlib import Path
 
@@ -7,19 +7,26 @@ import duckdb
 import report_task
 
 
-NOW = "2026-12-23T00:00:00Z"
+NOW = "2026-12-24T00:00:00Z"
 
 
-def build_workspace(tmp_path):
+def _repo_root():
+    for p in Path(report_task.__file__).resolve().parents:
+        if p.name == "gen":
+            return str(p.parent)
+    return "."
+
+
+def _make_workspace(tmp_path):
     w = tmp_path / "w"
     w.mkdir()
     (w / "factpull.toml").write_text(
-        "[output]\n" + "duckdb_path = " + json.dumps("facts.duckdb") + "\n",
+        "[output]\n" + "duckdb_path = " + json.dumps("fact.duckdb") + "\n",
         encoding="utf-8",
     )
     (w / ".factpull" / "ledger").mkdir(parents=True)
-    db_path = w / "facts.duckdb"
-    con = duckdb.connect(str(db_path))
+    db_path = str(w / "fact.duckdb")
+    con = duckdb.connect(db_path)
     try:
         con.execute(
             "CREATE TABLE main.extraction_run (run_id VARCHAR, source_id VARCHAR, "
@@ -65,10 +72,10 @@ def build_workspace(tmp_path):
         )
     finally:
         con.close()
-    return w, db_path
+    return str(w), db_path
 
 
-def decision_lines(out):
+def _decision_lines(out):
     lines = out.splitlines(keepends=True)
     start = None
     for i, line in enumerate(lines):
@@ -85,45 +92,52 @@ def decision_lines(out):
 
 
 def test_ac_report_007(tmp_path, capsys):
-    w, db_path = build_workspace(tmp_path)
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
+    w, db_path = _make_workspace(tmp_path)
+    repo_root = _repo_root()
 
-    argv = ["report", "--since", "2026-12-18", "--until", "2026-12-18", "--workspace", str(w)]
-
-    capsys.readouterr()
-    rc = report_task.main(list(argv), repo_root=str(repo_root), now=NOW)
+    rc = report_task.main(
+        ["report", "--since", "2026-12-18", "--until", "2026-12-18", "--workspace", w],
+        repo_root=repo_root,
+        now=NOW,
+    )
     captured = capsys.readouterr()
     assert rc == 0, captured.err
-    assert decision_lines(captured.out) == (
-        '- 2026-12-18 (first read)  Use nohup or tmux\n'
+    assert _decision_lines(captured.out) == (
+        "- 2026-12-18 (first read)  Use nohup or tmux\n"
         '    "use nohup" a.vtt [chars 0-9]\n'
         '    also worded as: "run it in screen", "use tmux"\n'
     )
 
-    json_argv = ["report", "--json", "--since", "2026-12-18", "--until", "2026-12-18",
-                 "--workspace", str(w)]
-    rc = report_task.main(json_argv, repo_root=str(repo_root), now=NOW)
+    rc = report_task.main(
+        ["report", "--json", "--since", "2026-12-18", "--until", "2026-12-18", "--workspace", w],
+        repo_root=repo_root,
+        now=NOW,
+    )
     captured = capsys.readouterr()
     assert rc == 0, captured.err
     report = json.loads(captured.out)
-    assert len(report["decisions"]) == 1
-    decision = report["decisions"][0]
+    decisions = report["decisions"]
+    assert len(decisions) == 1
+    decision = decisions[0]
     assert decision["also_worded_as"] == ["run it in screen", "use tmux"]
     assert list(decision.keys())[-1] == "also_worded_as"
 
-    con = duckdb.connect(str(db_path))
+    con = duckdb.connect(db_path)
     try:
         con.execute("DROP TABLE main.claim_value")
     finally:
         con.close()
 
-    rc = report_task.main(list(argv), repo_root=str(repo_root), now=NOW)
+    rc = report_task.main(
+        ["report", "--since", "2026-12-18", "--until", "2026-12-18", "--workspace", w],
+        repo_root=repo_root,
+        now=NOW,
+    )
     captured = capsys.readouterr()
     assert rc == 0, captured.err
-    lines = decision_lines(captured.out)
+    lines = _decision_lines(captured.out)
     assert "also worded as" not in lines
     assert lines == (
-        '- 2026-12-18 (first read)  Use nohup or tmux\n'
+        "- 2026-12-18 (first read)  Use nohup or tmux\n"
         '    "use nohup" a.vtt [chars 0-9]\n'
     )

@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:d15212001dab6aa47bb8b65a93a529d009abfd8e543bd196c34bda7c32fb1fdc",
+  "spec_bundle_hash": "sha256:fd1878b01a0448803d23c8d0632299cf90172b340211b2294b28170482069bb3",
   "spec_bundle_parts": {
-    "spec": "sha256:e82347d8635f1c1e95c74cd8225af9ac88dc10bc43af6733114c244cede493df",
+    "spec": "sha256:2ff95d2f3aff5872690bc54027b065b5981134f18e725b3a645e4a7d38a2d4fd",
     "dependency_code": "sha256:b66980616fdfb54e4d26865764575efa054b3d6f6f9238eabe51a79eb1380b33"
   },
   "model_pin": "claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T15:11:48Z",
+  "generated_at": "2026-12-24T09:02:33Z",
   "verification_run_id": "report-task-attempt-1",
   "verification_report": {
     "component_id": "comp-report-task",
@@ -82,32 +82,36 @@
         "covers": "R-REPORT-002",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-REPORT-008",
+        "covers": "R-REPORT-005",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
       "R-REPORT-001": "pass",
       "R-REPORT-002": "pass",
       "R-REPORT-003": "pass",
-      "R-REPORT-004": "pass"
+      "R-REPORT-004": "pass",
+      "R-REPORT-005": "pass"
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.9328859060402684,
+    "mutation_score": 0.951048951048951,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 149,
-    "mutation_killed": 139,
+    "mutation_mutants": 143,
+    "mutation_killed": 136,
     "mutation_survivors": [
-      "report_task.py:50: os.path.realpath(existing_file) == real -> os.path.realpath(existing_file) != real",
-      "report_task.py:361: c['kind'] == 'relationship' and c['nt'] == 'decision' and (c['ns'] == 'supersedes') -> c['kind'] == 'relationship' or c['nt'] == 'decision' or c['ns'] == 'supersedes'",
-      "report_task.py:567: seen[key]['current'] or o['current'] -> seen[key]['current'] and o['current']",
-      "report_task.py:93: True -> False",
-      "report_task.py:684: True -> False",
-      "report_task.py:88: i + 1 -> i - 1",
-      "report_task.py:351: False -> True",
-      "report_task.py:559: o['said'] or _dt.datetime.min -> o['said'] and _dt.datetime.min",
-      "report_task.py:329: o['said'] is None -> o['said'] is not None",
-      "report_task.py:329: o['said'] or _dt.datetime.min -> o['said'] and _dt.datetime.min"
+      "report_task.py:55: os.path.realpath(existing_file) == path -> os.path.realpath(existing_file) != path",
+      "report_task.py:98: True -> False",
+      "report_task.py:270: True -> False",
+      "report_task.py:413: c['kind'] == 'relationship' and c['pair'][0] == 'decision' and (c['nsubject'] == 'supersedes') -> c['kind'] == 'relationship' or c['pair'][0] == 'decision' or c['nsubject'] == 'supersedes'",
+      "report_task.py:589: seen[key]['current'] or obs['current'] -> seen[key]['current'] and obs['current']",
+      "report_task.py:93: i + 1 -> i - 1",
+      "report_task.py:257: False -> True"
     ],
     "assets": [
       {
@@ -204,7 +208,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 132
+        "line": 130
       }
     ],
     "digests": [
@@ -271,13 +275,14 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/report-task/report_task.py": "sha256:2c9c8c6ae6244c595647b3c0421c1f8038330f1920b5e2bf4c1922dae989a861",
-    "verification/report-task/generated-test/test_ac_report_001.py": "sha256:e3db8eabd74c934035de86c2e763b91b01bbc520db2a860bb9ad54023a476b9f",
-    "verification/report-task/generated-test/test_ac_report_002.py": "sha256:de373446bec43bef28801118212ac7b5f413f21dd372a5e03e6d2a6216200923",
-    "verification/report-task/generated-test/test_ac_report_003.py": "sha256:b162526d8ef839ecbd9cda6ab47f6d3e27281ab41a259ec59fedae738e40122e",
-    "verification/report-task/generated-test/test_ac_report_004.py": "sha256:c700123038cab33e08cd3d33767c2329ba3e78177a068839d10c7138907d713f",
-    "verification/report-task/generated-test/test_ac_report_005.py": "sha256:9f18da6e42160c8d778e3f68eeb1ec703531457b66556ff8e7a4b9d70d56d99b",
-    "verification/report-task/generated-test/test_ac_report_006.py": "sha256:d5531bc242ba7869ada488b8e1c44650bf224214329492676869133f16872348",
-    "verification/report-task/generated-test/test_ac_report_007.py": "sha256:c13566c28137e2d55ba9bcaa453e69379a94161a90068b16069d0cd5235513bf"
+    "gen/report-task/report_task.py": "sha256:5bd5c0048ca1ed110f3b60eca3792fe1c864ccb9a9847df5ff5a46280f81c2eb",
+    "verification/report-task/generated-test/test_ac_report_001.py": "sha256:80177d47c4b93d6a8568ba9240badf183a07d96b303ad501dc759516810659df",
+    "verification/report-task/generated-test/test_ac_report_002.py": "sha256:821a5e55e6e0a76e95135c86c10eef100e383e4e77057f7968ab72727123336b",
+    "verification/report-task/generated-test/test_ac_report_003.py": "sha256:79da8418a182d709df7572f1f2eaeea0ac850ebda0ae8580d6b97a42a7be4946",
+    "verification/report-task/generated-test/test_ac_report_004.py": "sha256:1317c817ddb69eec8d57038eb554183fb6742e2a3da54ead843d1c16aaaf4eea",
+    "verification/report-task/generated-test/test_ac_report_005.py": "sha256:ddf82d639ec91271764980dfe7df196af8d17fb9f3d68e79821b68349ebc55d1",
+    "verification/report-task/generated-test/test_ac_report_006.py": "sha256:39db5c56a65617af56f026be2a436bf3f040a07afb4d20952c4298d8a5b56412",
+    "verification/report-task/generated-test/test_ac_report_007.py": "sha256:e3e7f2a9aee93ea129eeae380a933008e57f54f6ca8406cb4b980988646084b1",
+    "verification/report-task/generated-test/test_ac_report_008.py": "sha256:ac16371bd1117681466becc502cddadad4506f5af63dc9bc8659e673ab1df2b3"
   }
 }

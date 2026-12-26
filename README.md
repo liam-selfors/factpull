@@ -59,8 +59,9 @@ Sources can be CSV and Excel tables; JSON, JSON Lines and XML files; log files; 
 When sources say different things about one fact, the `claim` table and the
 per-type tables (such as `project`) show one value:
 
-1. a value someone set with `factpull resolve ID --value VALUE`, while no newer
-   statement contradicts it;
+1. a value someone set with `factpull resolve ID --value VALUE` (a newer
+   statement that disagrees reopens it, but the value stays until someone
+   decides again);
 2. otherwise the newest statement, by the date of the message or meeting that
    made it. Within one file, the one said last counts.
 

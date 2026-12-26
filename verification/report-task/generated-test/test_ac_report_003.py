@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:632d54896b8c0c74a405858b597a767216f89f808fc89db2feb1c6c1781082cc
+# hotdocs-criterion: sha256:f686bc458b9eb8ef7237bcec1f3f4fc359f7ab744ba0e033a153c2aab18b8c18
 import json
 import os
 
@@ -7,44 +7,47 @@ import duckdb
 import report_task
 
 
-def _build_db(db_path):
+def _build_workspace(tmp_path):
+    w = tmp_path / "ws"
+    w.mkdir()
+    (w / "factpull.toml").write_text(
+        "[output]\n" + "duckdb_path = " + json.dumps("facts.duckdb") + "\n",
+        encoding="utf-8",
+    )
+    db_path = str(w / "facts.duckdb")
     con = duckdb.connect(db_path)
     try:
         con.execute(
-            "CREATE TABLE main.extraction_run (run_id VARCHAR, source_id VARCHAR, content_hash VARCHAR, "
-            "model_name VARCHAR, prompt_version VARCHAR, started_at TIMESTAMPTZ)"
+            "CREATE TABLE main.extraction_run (run_id VARCHAR, source_id VARCHAR, "
+            "content_hash VARCHAR, model_name VARCHAR, prompt_version VARCHAR, "
+            "started_at TIMESTAMPTZ)"
         )
         con.execute(
-            "INSERT INTO main.extraction_run VALUES (?, ?, ?, ?, ?, CAST(? AS TIMESTAMPTZ))",
-            ["r1", "a.vtt", "h1", "m", "p", "2026-12-18 10:00:00+00"],
+            "INSERT INTO main.extraction_run VALUES "
+            "('r1', 'a.vtt', 'h1', 'm', 'p', TIMESTAMPTZ '2026-12-18 10:00:00+00')"
         )
-
         con.execute(
-            "CREATE TABLE main.message (message_id VARCHAR, conversation_id VARCHAR, sent_at TIMESTAMPTZ)"
+            "CREATE TABLE main.message (message_id VARCHAR, conversation_id VARCHAR, "
+            "sent_at TIMESTAMPTZ)"
         )
-        for mid, cid, sent in [
-            ("m2", "c1", "2026-12-16 09:05:00+00"),
-            ("m3", "c1", "2026-12-16 09:10:00+00"),
-            ("m5", "c1", None),
-            ("m6", "c1", "2026-12-17 09:00:00+00"),
-        ]:
-            con.execute(
-                "INSERT INTO main.message VALUES (?, ?, CAST(? AS TIMESTAMPTZ))",
-                [mid, cid, sent],
-            )
-
+        con.execute(
+            "INSERT INTO main.message VALUES "
+            "('m2', 'c1', TIMESTAMPTZ '2026-12-16 09:05:00+00'), "
+            "('m3', 'c1', TIMESTAMPTZ '2026-12-16 09:10:00+00'), "
+            "('m5', 'c1', NULL), "
+            "('m6', 'c1', TIMESTAMPTZ '2026-12-17 09:00:00+00')"
+        )
         con.execute(
             "CREATE TABLE main.conversation (conversation_id VARCHAR, started_at TIMESTAMPTZ)"
         )
         con.execute(
-            "INSERT INTO main.conversation VALUES (?, CAST(? AS TIMESTAMPTZ))",
-            ["c1", "2026-12-01 08:00:00+00"],
+            "INSERT INTO main.conversation VALUES "
+            "('c1', TIMESTAMPTZ '2026-12-01 08:00:00+00')"
         )
-
         con.execute(
             "CREATE TABLE main.claim (claim_key VARCHAR, kind VARCHAR, entity_type VARCHAR, "
-            "entity_name VARCHAR, subject VARCHAR, target_name VARCHAR, current_value VARCHAR, "
-            "support BIGINT, first_seen TIMESTAMPTZ)"
+            "entity_name VARCHAR, subject VARCHAR, target_name VARCHAR, "
+            "current_value VARCHAR, support BIGINT, first_seen TIMESTAMPTZ)"
         )
         claims = [
             ("ki1", "entity", "action_item", "Send the quote", None, None, "true", 1),
@@ -60,13 +63,14 @@ def _build_db(db_path):
         ]
         for row in claims:
             con.execute(
-                "INSERT INTO main.claim VALUES (?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS TIMESTAMPTZ))",
-                list(row) + ["2026-12-18 10:00:00+00"],
+                "INSERT INTO main.claim VALUES (?, ?, ?, ?, ?, ?, ?, ?, "
+                "TIMESTAMPTZ '2026-12-18 10:00:00+00')",
+                list(row),
             )
-
         con.execute(
-            "CREATE TABLE main.observation (observation_id VARCHAR, run_id VARCHAR, claim_key VARCHAR, "
-            "source_id VARCHAR, message_id VARCHAR, location VARCHAR, quote VARCHAR, confidence DECIMAL(4,3))"
+            "CREATE TABLE main.observation (observation_id VARCHAR, run_id VARCHAR, "
+            "claim_key VARCHAR, source_id VARCHAR, message_id VARCHAR, location VARCHAR, "
+            "quote VARCHAR, confidence DECIMAL(4,3))"
         )
         observations = [
             ("o09", "r1", "ki1", "a.vtt", "m2", "chars 0-5", "quote", "0.9"),
@@ -85,56 +89,60 @@ def _build_db(db_path):
                 "INSERT INTO main.observation VALUES (?, ?, ?, ?, ?, ?, ?, CAST(? AS DECIMAL(4,3)))",
                 list(row),
             )
-
         con.execute(
-            "CREATE TABLE main.discrepancy (discrepancy_id VARCHAR, kind VARCHAR, claim_key VARCHAR, status VARCHAR)"
+            "CREATE TABLE main.discrepancy (discrepancy_id VARCHAR, kind VARCHAR, "
+            "claim_key VARCHAR, status VARCHAR)"
         )
         con.execute(
-            "INSERT INTO main.discrepancy VALUES (?, ?, ?, ?)",
-            ["x2", "unstable", "kow", "open"],
+            "INSERT INTO main.discrepancy VALUES ('x2', 'unstable', 'kow', 'open')"
         )
     finally:
         con.close()
-
-
-def _workspace(tmp_path):
-    w = tmp_path / "w"
-    w.mkdir()
-    (w / "factpull.toml").write_text(
-        "[output]\nduckdb_path = " + repr("f.duckdb") + "\n", encoding="utf-8"
-    )
-    _build_db(str(w / "f.duckdb"))
     assert not os.path.exists(os.path.join(str(w), ".factpull", "ledger"))
     return str(w)
 
 
-def test_ac_report_003(tmp_path, capsys):
-    w = _workspace(tmp_path)
+def _repo_root(tmp_path):
+    rr = tmp_path / "repo_root"
+    rr.mkdir()
+    return str(rr)
 
-    # Default window ending at now
-    rc = report_task.main(["report", "--workspace", w], now="2026-12-21T12:00:00Z")
+
+def test_ac_report_003_text_report(tmp_path, capsys):
+    w = _build_workspace(tmp_path)
+    rr = _repo_root(tmp_path)
+    capsys.readouterr()
+    rc = report_task.main(
+        ["report", "--workspace", w], repo_root=rr, now="2026-12-21T12:00:00Z"
+    )
     out, err = capsys.readouterr()
     assert rc == 0
     assert err == ""
     expected = (
-        'Decisions and open action items, 2026-12-15 to 2026-12-21\n\nDecisions (0)\n- none\n\n'
-        'Open action items (3, 1 overdue)\n'
+        "Decisions and open action items, 2026-12-15 to 2026-12-21\n\nDecisions (0)\n- none\n\n"
+        "Open action items (3, 1 overdue)\n"
         '- Send the quote  owner: Sam  due: 2026-12-18  OVERDUE  NEW\n    "quote" a.vtt [message m2]\n'
         '- Print labels  owner: Ana  due: 2027-01-05  status: blocked  NEW\n    "labels" a.vtt [message m6]\n'
-        '    open discrepancies: x2\n'
+        "    open discrepancies: x2\n"
         '- Book the room  owner: -  due: -\n    "room" a.vtt [message m5]\n'
     )
     assert out == expected
 
-    # JSON with only --until
-    rc = report_task.main(["report", "--json", "--until", "2026-12-16", "--workspace", w])
+
+def test_ac_report_003_json_report_until(tmp_path, capsys):
+    w = _build_workspace(tmp_path)
+    rr = _repo_root(tmp_path)
+    capsys.readouterr()
+    rc = report_task.main(
+        ["report", "--json", "--until", "2026-12-16", "--workspace", w], repo_root=rr
+    )
     out, err = capsys.readouterr()
     assert rc == 0
     assert err == ""
     data = json.loads(out)
     assert data["since"] == "2026-12-10"
     items = data["action_items"]
-    assert [it["name"] for it in items] == ["Send the quote", "Book the room"]
+    assert [item["name"] for item in items] == ["Send the quote", "Book the room"]
     expected_first = {
         "claim_key": "ki1",
         "name": "Send the quote",
@@ -160,17 +168,22 @@ def test_ac_report_003(tmp_path, capsys):
     }
     first = items[0]
     assert list(first.keys()) == list(expected_first.keys())
-    assert list(first["evidence"][0].keys()) == list(expected_first["evidence"][0].keys())
     assert first == expected_first
+    assert list(first["evidence"][0].keys()) == list(expected_first["evidence"][0].keys())
 
-    # Window before every item
+
+def test_ac_report_003_empty_window(tmp_path, capsys):
+    w = _build_workspace(tmp_path)
+    rr = _repo_root(tmp_path)
+    capsys.readouterr()
     rc = report_task.main(
-        ["report", "--since", "2026-11-01", "--until", "2026-11-07", "--workspace", w]
+        ["report", "--since", "2026-11-01", "--until", "2026-11-07", "--workspace", w],
+        repo_root=rr,
     )
     out, err = capsys.readouterr()
     assert rc == 0
     assert err == ""
     assert out == (
-        'Decisions and open action items, 2026-11-01 to 2026-11-07\n\nDecisions (0)\n- none\n\n'
-        'Open action items (0)\n- none\n'
+        "Decisions and open action items, 2026-11-01 to 2026-11-07\n\nDecisions (0)\n- none\n\n"
+        "Open action items (0)\n- none\n"
     )
