@@ -171,7 +171,8 @@ ACTOR` and `--workspace DIR`, one of these forms:
 and, except for `--missing` and `--withdraw`, at most one verb:
 `--source-wrong` (the source is wrong; VALUE required), `--misread`
 (Factpull misread the source; VALUE required; not for `--cell`) or
-`--not-a-fact` (no VALUE; not for `--cell`). Any other combination prints
+`--not-a-fact` (no VALUE; not for `--cell`). A VALUE or NOTE that is
+empty or only whitespace counts as missing. Any other combination prints
 `factpull: usage: factpull correct (NAME ATTRIBUTE [VALUE] | --id OBSERVATION_ID [VALUE] | --cell TABLE KEY COLUMN [VALUE]) [--source-wrong | --misread | --not-a-fact] --note NOTE [--actor ACTOR] [--workspace DIR] | factpull correct --missing NAME ATTRIBUTE VALUE --type TYPE --source SOURCE --quote QUOTE [--message ID] --note NOTE | factpull correct --withdraw CORRECTION_ID --note NOTE\n`
 to stderr and returns 3.
 
@@ -187,7 +188,9 @@ source is wrong), --misread VALUE (Factpull misread it) or --not-a-fact
 `ask` is never called for `--cell`, whose verb is always `source_wrong`.
 
 **Statements.** The database is read as for `discrepancies`. An
-observation is *current* when its `run_id` is in `discrepancy-detector`
+observation's *stated value* is its `stated_value` when the table has
+that column and it is not null (a correction applied to it, and `value`
+is the corrected one), else its `value`. An observation is *current* when its `run_id` is in `discrepancy-detector`
 `active_runs(<fact-ledger read(ledger_dir)>.runs, <current>)`, the rule
 the build uses, with `<current>` the JSON object in
 `<workspace>/.factpull/state.json` (the last build's source hashes); only
@@ -198,21 +201,21 @@ statements. The statements of `NAME ATTRIBUTE` are the current
 `attribute` observations whose `normalize(entity_name)` and
 `normalize(attribute)` equal those of NAME and ATTRIBUTE. A statement is
 a group of current attribute observations with equal `source_id`,
-`message_id`, `quote`, value (written `canonical(normalize(value))`),
+`message_id`, stated value (written `canonical(normalize(<it>))`),
 `normalize(entity_name)` and `normalize(attribute)`, whatever their
-claim IDs and entity types, so every pass's reading of one sentence is
-one statement; only when one run holds two observations of a group with
+quotes, claim IDs and entity types, so every pass's reading of one
+message is one statement, as a correction covers them all; only when one run holds two observations of a group with
 different `normalize(entity_type)`s (two things of different types in
 one sentence) is the group split by entity type. A statement is shown by
-its first observation's id and its value as that observation states it. With a
-VALUE, statements whose value equals `canonical(normalize(VALUE))`
+its first observation's id and that observation's stated value. With a
+VALUE, statements whose stated value equals `canonical(normalize(VALUE))`
 already state it and are left out (they need no correction), so `1,000`
 already states `1000`.
 
 - **One statement:** it is the target.
 - **Several:** nothing is recorded; stdout lists one line per statement,
   `<observation_id>  <source_id>  <sender>  <sent_at>  "<quote>"  =
-  <value>`, then `Name one: factpull correct --id <first observation_id>
+  <stated value>`, then `Name one: factpull correct --id <first observation_id>
   ...`, and it returns 1. `<sender>` and `<sent_at>` are those columns of
   the row of the `message` table whose `message_id` equals the
   observation's `message_id` (matched on `message_id` alone); each is
@@ -234,7 +237,8 @@ returns 1.
 
 A statement's target is `{"kind": "statement", "source_id",
 "message_id", "quote", "stated_value", "entity_name", "attribute",
-"entity_type"}` from its first observation, with `entity_type` `None`
+"entity_type"}` from its first observation, `stated_value` being that
+observation's stated value, with `entity_type` `None`
 unless its group was split by entity type.
 
 **Cells.** The cell is the `factpull_provenance` row whose `entity` is
@@ -253,17 +257,31 @@ source states it.
 
 **Recording.** The record is `{"correction_id": correction_id(target,
 verb, value, actor), "at": now, "action": "corrected", "actor", "note",
-"verb", "target", "value"}` with `value` written
-`canonical(normalize(VALUE))` (`None` for `not_a_fact`). When that id is
+"verb", "target", "value"}` with `value` VALUE as typed, without
+surrounding whitespace (`None` for `not_a_fact`), so the tables show the
+person's own spelling. When that id is
 already in force, nothing is appended and stdout is `Already recorded:
 <id>.\n`. When the same actor has another correction in force with an
-equal target, a `withdrawn` record for it (same fields, `action`
+equal target (for statements, targets that `correction-ledger` takes as
+about one statement by themselves), a `withdrawn` record for it (same fields, `action`
 `withdrawn`, `at` now) is appended first, in the same `append`. stdout is
 `Recorded <verb> <id>: <what> now reads <value or "not a fact">. The
 next build applies it.\n`, where `<what>` is `<source_id> "<quote>"` for
 a statement or a missing fact, and `<TABLE> <KEY> <COLUMN>
 (<stated_value>)` for a cell (`forecast ALD-1 value (10000)`), and it
 returns 0.
+
+A value a person chose with `resolve --value` beats every statement, so
+a correction of the statement that gave it would change nothing. When
+`source_wrong`, `misread` or `not_a_fact` is recorded for a statement,
+each discrepancy id `discrepancy_id(kind, <the claim_key of the
+statement's first observation>)`, for `kind` in `VALUE_KINDS`, whose last
+ledger event is `resolved` with a `value` equal to the stated value (both
+written `canonical(normalize(...))`) also gets a `reopened` event, as
+`resolve --reopen` records it, with the same `at` and `actor` and note
+`corrected: <correction id>`, and stdout then has the line `The decision
+that the value is <the event's value> no longer counts.\n`. A
+correction to the same value reopens nothing.
 
 `--withdraw CORRECTION_ID`: when the id is in force, a `withdrawn` record
 (its last record's fields, `action` `withdrawn`, `at` now, `actor`, `note`

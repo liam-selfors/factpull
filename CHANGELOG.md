@@ -20,7 +20,10 @@ the tables it builds.
   `correction_conflict`. A correction covers every reading of the
   sentence, and when Factpull read it another way too (another name or
   attribute), the build and `factpull discrepancies` say so, with the
-  command that corrects that reading as well.
+  command that corrects that reading as well. It keeps applying when the
+  sentence is quoted differently or its paragraph is renumbered, shows the
+  value as you typed it, and reopens an earlier `resolve --value` that
+  chose the value it corrects.
 - `factpull resolve` and `factpull correct` record your login name as the
   actor unless you give `--actor`.
 - Each claim has a durable name, `group_id` in the `claim` table: the

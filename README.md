@@ -116,6 +116,13 @@ instead of applying it. When two people correct one statement differently,
 neither applies until one is withdrawn. Table cells can be corrected in
 tables that have a key column.
 
+A value you type is shown as you typed it, and a correction still applies when
+the source is read again and its sentence is quoted another way, or when an
+edit above it moved its paragraph. A cell correction that its column can't hold,
+or one of the key column, isn't applied, and the build says why. If you had
+earlier set the same wrong value with `factpull resolve --value`, correcting its
+source reopens that decision.
+
 Facts named differently (a "deadline" in one mail, a "due date" in another)
 are matched into one claim. Each claim keeps a durable name, `group_id` in
 the `claim` table, that stays the same across rebuilds, renamings and

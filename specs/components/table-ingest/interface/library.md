@@ -110,10 +110,21 @@ correction is `not_applied` with reason `statement_gone`. A value is
 
 For each named cell with corrections:
 
-- two or more corrections whose `value`s differ: none applies, and each
-  is `disputed`;
+- two or more corrections whose `value`s, written as values, differ:
+  none applies, and each is `disputed`;
+- else, when `column` is one of the entity type's `primary_key` fields:
+  `not_applied`, reason `key_column`, since rows are named by it;
+- else, when the correction's value does not fit the field's type:
+  `not_applied`, reason `does not fit <type>`, so one correction can't
+  make every load fail. What the cell would show is, for a field of type
+  `string` or `string(n)`, the value as the person wrote it, which fits
+  with at most `n` characters; for any other type, the first that fits of
+  the value written as above (`1,000` as `1000`) and as the person wrote
+  it, where one fits when `record-loader` `convert(<it>, <type>)` raises
+  no `LoadError` and, for `integer` and `bigint`, the number is within 32
+  and 64 signed bits;
 - else, when the cell's value equals the target's `stated_value`, the
-  cell shows the correction's `value` instead (the table's rows are
+  cell shows that (the table's rows are
   copied before any change, so the source's rows are never changed),
   its provenance row keeps its `quote` and has `location` `<location>;
   corrected <correction_id> by <actor> at <at>`, and the correction is

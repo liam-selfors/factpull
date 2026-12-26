@@ -226,7 +226,7 @@ stdout, one line each, in this order:
   order, joined by `, `, follows `<o> open`
 - `Corrections: <a> applied, <n> not applied, <d> disputed`, only when
   step 5c added the correction table, counting its rows by status;
-  followed, for each row that is `not_applied`, by a line `  <correction_id>
+  followed, for each row with a `reason`, by a line `  <correction_id>
   <source_id>: <reason>`, for each `disputed` one by `  <correction_id>
   <source_id>: disputed, see factpull discrepancies`, and then, when
   there is a conversation source, by `  <message>` for each dict of
@@ -291,8 +291,9 @@ bad argument: <x>; usage: factpull build [--workspace DIR] [--force]
 1. A model call that fails (`llm-client` `LlmError`) prints
 `factpull: model call failed (<category>): <message>` to stderr and
 returns 1. A ledger that cannot be read (an exception
-whose class, or one of its base classes, is named `LedgerError` or
-`RegistryError`, raised by `conversation-pipeline`) prints `factpull:
+whose class, or one of its base classes, is named `LedgerError`,
+`RegistryError` or `CorrectionError`, raised by `conversation-pipeline`
+or by `correction-ledger` `read` in step 5c) prints `factpull:
 <message>` to stderr and returns 3, before any dmt command.
 
 ## Test fixtures

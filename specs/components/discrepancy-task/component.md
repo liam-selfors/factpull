@@ -12,7 +12,7 @@ sealed: false
 
 ## Purpose
 
-The `discrepancies` and `resolve` verbs: list the discrepancies of the last build with their claims, values, suggested checks and quoted evidence, as text for a person or JSON for an agent, and record a decision about one (a resolved value, an acceptance or a reopening) as an audit event in the fact ledger.
+The `discrepancies`, `resolve` and `correct` verbs: list the discrepancies of the last build with their claims, values, suggested checks and quoted evidence, as text for a person or JSON for an agent, and record a decision about one (a resolved value, an acceptance or a reopening) as an audit event in the fact ledger, or a correction of what a source states in the correction ledger.
 
 ## Scope
 
@@ -50,3 +50,4 @@ None.
 
 - Initial draft (2026-12-20).
 - `resolve` takes its ID before or after the options (2026-12-20).
+- `correct` finds a statement by its value as stated, keeps the value as typed, and reopens a decision that rested on the statement, D22 (2026-12-26).

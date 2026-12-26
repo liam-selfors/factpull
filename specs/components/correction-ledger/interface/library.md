@@ -44,8 +44,8 @@ write, then flushes and `os.fsync`s.
 A record is `{"correction_id", "at", "action", "actor", "note", "verb",
 "target", "value"}`: `action` `corrected` or `withdrawn`, `actor`
 `person:<name>` or `agent:<name>`, `note` the reason (text), `verb` one
-of `VERBS`, `value` the right value (a value as above; `None` for
-`not_a_fact`). `target` is one of:
+of `VERBS`, `value` the right value as the person wrote it (`Jane Smith`,
+`1,000`; `None` for `not_a_fact`). `target` is one of:
 
 - a **statement** `{"kind": "statement", "source_id", "message_id",
   "quote", "stated_value", "entity_name", "attribute", "entity_type"}`,
@@ -84,22 +84,38 @@ and `attribute` equal those of the target's, and, when the target's
 `entity_type` is not `None`, so does `normalize` of its `entity_type`;
 its claim ID and, otherwise, its entity type do not matter, so every
 pass's reading of the sentence is covered. For each statement correction
-in force, its *matches* are the active observations that read its target
-and whose value equals its `stated_value`.
+in force, its *matches* are the active observations whose value equals
+its `stated_value` and that read its target, or would but for their
+`quote`: another pass, or a later one, may quote the sentence
+differently, and the value is what was corrected. Its *reason* is
+`quote_changed` when none of them has the target's `quote`, else `None`.
+When there are none, and no active observation has the target's source,
+`message_id`, name and attribute (and type, when given), its matches are
+instead the active observations whose value equals its `stated_value` and
+that would read its target but for their `message_id`, with reason
+`message_changed`: an edit renumbered a document's paragraphs, or an
+export changed its message ids.
 
-- Two or more corrections in force whose targets are equal and whose
-  `verb` or `value` differ are *disputed*: none applies, each gets status
+- Two corrections in force are *about one statement* when they have a
+  match in common, or when their targets have equal `source_id` and
+  `message_id`, `stated_value`s that are equal values, and equal
+  `normalize`d names, attributes and types; a third that is about one
+  statement with either joins them. When the `verb`s or the `value`s
+  (compared as values) of the corrections about one statement differ,
+  they are *disputed*: none applies, each gets status
   `disputed`, and `disputes` gets one entry `{"claim_key", "source_id",
   "corrections"}`, in the form `discrepancy-detector` takes: the
-  `claim_key` of the target's first match (else of the first
-  observation in the ledger that reads it), the target's `source_id`, and per correction, in order of first
-  record, `{"correction_id", "actor", "at", "note", "value"}`.
-- Otherwise, with matches, it is `applied`. For `source_wrong` and
-  `misread` each match becomes a copy whose fact `value` is the
+  `claim_key` of the first match of the first of them that has one (else
+  of the first observation in the ledger that reads the first one's
+  target; with neither, there is no entry), that target's `source_id`,
+  and per correction, in order of first record, `{"correction_id", "actor", "at", "note", "value"}`.
+- Otherwise, with matches, it is `applied`, with its reason. For
+  `source_wrong` and `misread` each match becomes a copy whose fact `value` is the
   correction's `value`, plus `stated_value` (the fact's value before)
-  and `correction_id`; for `not_a_fact` the matches are left out. `notes`
+  and `correction_id` (the first one's, when several corrections agree);
+  for `not_a_fact` the matches are left out. `notes`
   maps each match's `claim_key` to `source corrected: <id>`,
-  `misread: <id>` or `not a fact: <id>`.
+  `misread: <id>` or `not a fact: <id>`, with the same id.
 - Without matches it is `not_applied`, with `reason`:
   `source_now_agrees` when an active observation with the target's
   source, `message_id`, name and attribute (and type, when given), as in
@@ -145,7 +161,9 @@ per correction id): `{"correction_id", "observation_id": <o's>,
 "source_id", "entity_type", "entity_name", "attribute", "value": <o's
 value as stated>, "message", "command"}`, with `command` `factpull
 correct --id <o's observation_id> <r's value> --<r's verb with _ as -> --note
-"<r's note>"` (no value for `not_a_fact`) and `message` `correction <id>
+"<r's note>"` (no value for `not_a_fact`; the value as `shlex.quote`
+writes it, and so the note, in place of the double quotes, when it holds
+`"`, `\`, `$`, a backtick or a line break) and `message` `correction <id>
 doesn't cover another reading of the same sentence: <entity_type>
 "<entity_name>" <attribute> <value>. Run: <command>`.
 
