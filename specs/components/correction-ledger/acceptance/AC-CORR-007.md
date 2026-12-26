@@ -12,7 +12,7 @@ Given a Ledger (fact-ledger) with runs (kind "extraction", model "m", prompt_ver
     o2 (r2, "b.docx#4", "project", "Alder contract is 10,000"),
     o3 (r1, "b.docx#9", "contract", "Still 10,000 as far as I know.")
   and current {"b.docx": "hb"}
-And a record C, in force: correction_id "x1", at "2026-12-26T10:00:00Z", action "corrected", actor "person:liam", note
+And a record C, in force: correction_id "x1", at "2026-12-26T10:00:00Z", action "corrected", actor "person:ann", note
   "per invoice", verb "source_wrong", value "1,000", target {"kind": "statement", "source_id": "b.docx", "message_id":
   "b.docx#4", "quote": "The Alder contract is 10,000.", "stated_value": "10,000", "entity_name": "Alder", "attribute":
   "value", "entity_type": None}
