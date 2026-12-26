@@ -1,10 +1,14 @@
-# hotdocs-criterion: sha256:db157c24d1ec972cf6e4d0867027a1127b1ff6e3d5d3575363b09e227766d8c2
+# hotdocs-criterion: sha256:ad7b157b6cae8f766cc41b7b4eac3fae7b755358f8d08efdad61e7bd13bddb9c
 import importlib.util
 import sys
 import types
 from pathlib import Path
 
 import conv_modeler
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def load_module(path, module_name):
@@ -15,23 +19,21 @@ def load_module(path, module_name):
     return module
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
 def _gen_dir():
     return next(p for p in Path(conv_modeler.__file__).resolve().parents if p.name == "gen")
 
 
-def _load_fp_records():
-    base = _gen_dir() / "fp-records"
-    flat = base / "fp_records.py"
-    path = flat if flat.is_file() else base / "fp_records" / "__init__.py"
-    existing = sys.modules.get("fp_records")
-    if existing is not None and getattr(existing, "__file__", None):
-        if Path(existing.__file__).resolve() == path.resolve():
+def _load_dependency(slug):
+    module_name = slug.replace("-", "_")
+    base = _gen_dir() / slug
+    flat = base / (module_name + ".py")
+    path = flat if flat.is_file() else base / module_name / "__init__.py"
+    existing = sys.modules.get(module_name)
+    if existing is not None:
+        existing_file = getattr(existing, "__file__", None)
+        if existing_file and Path(existing_file).resolve() == path.resolve():
             return existing
-    return load_module(str(path), "fp_records")
+    return load_module(str(path), module_name)
 
 
 def _participant(pid, name):
@@ -51,7 +53,7 @@ def _message(mid, sender):
     )
 
 
-def _fact(fp, entity_type, name, attribute, value):
+def _fact(fp, entity_type, entity_name, attribute, value):
     evidence = fp.Evidence(
         source_id="s",
         location=fp.Location(start=0, end=1),
@@ -61,7 +63,7 @@ def _fact(fp, entity_type, name, attribute, value):
     return fp.Fact(
         kind="attribute",
         entity_type=entity_type,
-        entity_name=name,
+        entity_name=entity_name,
         attribute=attribute,
         value=value,
         value_type="string",
@@ -69,9 +71,9 @@ def _fact(fp, entity_type, name, attribute, value):
     )
 
 
-def _batch(batches, name):
-    found = [b for b in batches if field(b, "entity") == name]
-    assert len(found) == 1, name
+def _batch(batches, entity):
+    found = [b for b in batches if field(b, "entity") == entity]
+    assert len(found) == 1, [field(b, "entity") for b in batches]
     return found[0]
 
 
@@ -79,15 +81,9 @@ def _rows(batch):
     return [list(r) for r in field(batch, "rows")]
 
 
-def _model_fields(model, name):
-    ets = [e for e in field(model, "entity_types") if field(e, "name") == name]
-    assert len(ets) == 1, name
-    return [field(f, "name") for f in field(ets[0], "fields")]
-
-
-def test_ac_cmod_006_rows_entities_and_typed_tables():
-    fp = _load_fp_records()
+def test_ac_cmod_006_rows_entities_participants_and_typed_tables():
     repo_root = str(_gen_dir().parent)
+    fp = _load_dependency("fp-records")
 
     c1 = types.SimpleNamespace(
         conversation_id="c1",
@@ -95,7 +91,11 @@ def test_ac_cmod_006_rows_entities_and_typed_tables():
         medium="email",
         title="T",
         started_at=None,
-        participants=[_participant("a@x", "A"), _participant("a@x", "A"), _participant("b@x", "B")],
+        participants=[
+            _participant("a@x", "A"),
+            _participant("a@x", "A"),
+            _participant("b@x", "B"),
+        ],
         messages=[_message("m1", "a@x"), _message("m2", "z@x")],
     )
 
@@ -107,7 +107,8 @@ def test_ac_cmod_006_rows_entities_and_typed_tables():
         (_fact(fp, "risk", "r1", "Due Date", "July"), "m1"),
     ]
 
-    model, batches = conv_modeler.model_conversations([c1], facts, repo_root=repo_root)
+    result = conv_modeler.model_conversations([c1], facts, repo_root=repo_root)
+    model, batches = result
     batches = list(batches)
 
     cp = _batch(batches, "conversation_participant")
@@ -122,13 +123,19 @@ def test_ac_cmod_006_rows_entities_and_typed_tables():
 
     risk = _batch(batches, "risk")
     assert list(field(risk, "columns")) == ["entity_key", "name", "due_date", "due_date_2", "severity"]
-    assert _model_fields(model, "risk") == ["entity_key", "name", "due_date", "due_date_2", "severity"]
     assert _rows(risk) == [
         ["1", "R1", "July", "June", None],
         ["2", "R2", None, None, "high"],
     ]
 
-    action = _batch(batches, "action_item")
-    assert list(field(action, "columns")) == ["entity_key", "name", "owner"]
-    assert _model_fields(model, "action_item") == ["entity_key", "name", "owner"]
-    assert _rows(action) == [["3", "A1", "Bo"]]
+    action_item = _batch(batches, "action_item")
+    assert list(field(action_item, "columns")) == ["entity_key", "name", "owner"]
+    assert _rows(action_item) == [["3", "A1", "Bo"]]
+
+    entity_types = {field(et, "name"): et for et in field(model, "entity_types")}
+    assert [field(f, "name") for f in field(entity_types["risk"], "fields")] == [
+        "entity_key", "name", "due_date", "due_date_2", "severity",
+    ]
+    assert [field(f, "name") for f in field(entity_types["action_item"], "fields")] == [
+        "entity_key", "name", "owner",
+    ]

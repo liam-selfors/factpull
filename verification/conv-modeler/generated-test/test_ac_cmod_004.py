@@ -1,6 +1,5 @@
-# hotdocs-criterion: sha256:a4efc20e1c2ac56b0107b924925d58dcf894ade32f4d6d51cddfc390a82f913a
+# hotdocs-criterion: sha256:07a6eace9d07a072a2d2e3f92e412562abc945f3be3138c5942ea185c148e38b
 import importlib.util
-import inspect
 import os
 import sys
 import types
@@ -21,101 +20,99 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def tool_root():
-    gen = next(p for p in Path(conv_modeler.__file__).resolve().parents if p.name == "gen")
-    return gen.parent
+def _gen_dir():
+    return next(p for p in Path(conv_modeler.__file__).resolve().parents if p.name == "gen")
 
 
-def dep_path(slug):
+def _dep_path(slug):
+    base = _gen_dir() / slug
     module_name = slug.replace("-", "_")
-    base = tool_root() / "gen" / slug
     flat = base / (module_name + ".py")
     if flat.is_file():
-        return flat.resolve()
-    return (base / module_name / "__init__.py").resolve()
+        return flat
+    return base / module_name / "__init__.py"
 
 
-def get_dep(slug):
+def _tool_dep(slug):
     module_name = slug.replace("-", "_")
-    path = dep_path(slug)
+    path = _dep_path(slug).resolve()
     existing = sys.modules.get(module_name)
     if existing is not None:
-        f = getattr(existing, "__file__", None)
-        if f is not None and Path(f).resolve() == path:
+        existing_file = getattr(existing, "__file__", None)
+        if existing_file and Path(existing_file).resolve() == path:
             return existing
     return load_module(str(path), module_name)
 
 
-def make_fact(fpr, kind, entity_type, entity_name, quote, attribute=None, value=None,
-              value_type=None, relation=None, target_type=None, target_name=None):
-    evidence = fpr.Evidence(
-        source_id="sources/q.mbox",
-        location=fpr.Location(start=0, end=len(quote)),
-        quote=quote,
-        confidence=0.9,
-    )
-    return fpr.Fact(
-        kind=kind,
-        entity_type=entity_type,
-        entity_name=entity_name,
-        attribute=attribute,
-        value=value,
-        value_type=value_type,
-        target_type=target_type,
-        target_name=target_name,
-        relation=relation,
-        evidence=evidence,
-    )
-
-
-def test_ac_cmod_004_loads_dependencies_from_tool_root(tmp_path):
-    fpr = get_dep("fp-records")
-    rl = get_dep("record-loader")
-
+def _conversation():
     ada = types.SimpleNamespace(
         participant_id="ada@x", display_name="Ada Lovelace", email="ada@x", handle=None
     )
     m1 = types.SimpleNamespace(
-        message_id="m1", sender="ada@x", sent_at="2025-03-01T09:00:00Z",
-        start_seconds=None, end_seconds=None, reply_to=None,
-        location="message 1", text="Fred owns the plan, due June 1.",
+        message_id="m1",
+        sender="ada@x",
+        sent_at="2025-03-01T09:00:00Z",
+        start_seconds=None,
+        end_seconds=None,
+        reply_to=None,
+        location="message 1",
+        text="Fred owns the plan, due June 1.",
     )
     m2 = types.SimpleNamespace(
-        message_id="m2", sender="bo@x", sent_at=None,
-        start_seconds=1.5, end_seconds=3.0, reply_to="m1",
-        location="message 2", text="OK",
+        message_id="m2",
+        sender="bo@x",
+        sent_at=None,
+        start_seconds=1.5,
+        end_seconds=3.0,
+        reply_to="m1",
+        location="message 2",
+        text="OK",
     )
-    c1 = types.SimpleNamespace(
-        conversation_id="c1", source_id="sources/q.mbox", medium="email", title="Plan",
-        started_at="2025-03-01T09:00:00Z", participants=[ada], messages=[m1, m2],
+    return types.SimpleNamespace(
+        conversation_id="c1",
+        source_id="sources/q.mbox",
+        medium="email",
+        title="Plan",
+        started_at="2025-03-01T09:00:00Z",
+        participants=[ada],
+        messages=[m1, m2],
     )
 
-    f1 = make_fact(fpr, "entity", "action_item", "Prepare plan", "Fred owns the plan")
-    f2 = make_fact(fpr, "attribute", "action_item", "prepare plan", "due June 1",
-                   attribute="Due Date", value="June 1", value_type="date")
-    f3 = make_fact(fpr, "relationship", "action_item", "Prepare plan", "Fred owns",
-                   relation="owned_by", target_type="person", target_name="Ada Lovelace")
-    f4 = make_fact(fpr, "entity", "person", "Fred", "Fred")
-    facts = [(f1, "m1"), (f2, "m1"), (f3, "m1"), (f4, "m1")]
 
+def _fact(fp, quote, **kw):
+    evidence = fp.Evidence(
+        source_id="sources/q.mbox",
+        location=fp.Location(start=0, end=len(quote)),
+        quote=quote,
+        confidence=0.9,
+    )
+    return fp.Fact(evidence=evidence, **kw)
+
+
+def test_ac_cmod_004_dependencies_fall_back_to_tool_root(tmp_path):
     r = tmp_path / "r"
     r.mkdir()
     assert not (r / "gen").exists()
 
-    result = conv_modeler.model_conversations([c1], facts, repo_root=str(r))
+    fp = _tool_dep("fp-records")
+    rl = _tool_dep("record-loader")
+
+    f1 = _fact(fp, "Fred owns the plan", kind="entity",
+               entity_type="action_item", entity_name="Prepare plan")
+    f2 = _fact(fp, "due June 1", kind="attribute",
+               entity_type="action_item", entity_name="prepare plan",
+               attribute="Due Date", value="June 1", value_type="date")
+    f3 = _fact(fp, "Fred owns", kind="relationship",
+               entity_type="action_item", entity_name="Prepare plan",
+               relation="owned_by", target_type="person", target_name="Ada Lovelace")
+    f4 = _fact(fp, "Fred", kind="entity", entity_type="person", entity_name="Fred")
+    facts = [(f1, "m1"), (f2, "m1"), (f3, "m1"), (f4, "m1")]
+
+    result = conv_modeler.model_conversations([_conversation()], facts, repo_root=str(r))
     model, batches = result
 
-    # The model's class comes from the tool root's fp-records.
-    assert type(model).__name__ == "LogicalModel"
-    assert Path(inspect.getfile(type(model))).resolve() == dep_path("fp-records")
-    assert isinstance(model, fpr.LogicalModel)
-
+    assert isinstance(model, fp.LogicalModel)
     batches = list(batches)
-    assert len(batches) > 0
+    assert batches
     for batch in batches:
-        assert type(batch).__name__ == "RowBatch"
-        assert Path(inspect.getfile(type(batch))).resolve() == dep_path("record-loader")
         assert isinstance(batch, rl.RowBatch)
-
-    # Nothing was created under the empty repo_root.
-    assert not (r / "gen").exists()

@@ -1,6 +1,5 @@
-# hotdocs-criterion: sha256:4951dddad8b9058ed109a5b5da2c64a9004fabb8fc6958a442fdc437e976f235
+# hotdocs-criterion: sha256:12d4fd04cb090aca5439f54004e08b9755070a3f9ee05fdc6aa9300e2e682aa1
 import importlib.util
-import os
 import sys
 import types
 from pathlib import Path
@@ -24,38 +23,53 @@ def _gen_dir():
     return next(p for p in Path(conv_modeler.__file__).resolve().parents if p.name == "gen")
 
 
-def _dep_path(slug):
-    module_name = slug.replace("-", "_")
-    base = _gen_dir() / slug
-    flat = base / (module_name + ".py")
-    if flat.is_file():
-        return flat, module_name
-    return base / module_name / "__init__.py", module_name
-
-
-def _fp_records():
-    path, module_name = _dep_path("fp-records")
-    existing = sys.modules.get(module_name)
+def _load_fp_records():
+    base = _gen_dir() / "fp-records"
+    path = base / "fp_records.py"
+    if not path.is_file():
+        path = base / "fp_records" / "__init__.py"
+    existing = sys.modules.get("fp_records")
     if existing is not None:
         existing_file = getattr(existing, "__file__", None)
-        if existing_file and os.path.realpath(existing_file) == os.path.realpath(str(path)):
+        if existing_file and Path(existing_file).resolve() == path.resolve():
             return existing
-    return load_module(str(path), module_name)
+    return load_module(str(path), "fp_records")
+
+
+def _fact(fp, kind, entity_type, entity_name, quote, attribute=None, value=None,
+          value_type=None, target_type=None, target_name=None, relation=None):
+    evidence = fp.Evidence(
+        source_id="sources/q.mbox",
+        location=fp.Location(start=0, end=len(quote)),
+        quote=quote,
+        confidence=0.9,
+    )
+    return fp.Fact(
+        kind=kind,
+        entity_type=entity_type,
+        entity_name=entity_name,
+        attribute=attribute,
+        value=value,
+        value_type=value_type,
+        target_type=target_type,
+        target_name=target_name,
+        relation=relation,
+        evidence=evidence,
+    )
+
+
+def _batch(batches, name):
+    found = [b for b in batches if field(b, "entity") == name]
+    assert len(found) == 1, "expected one batch for " + repr(name)
+    return found[0]
 
 
 def _rows(batch):
     return [list(r) for r in field(batch, "rows")]
 
 
-def _batch(batches, entity):
-    found = [b for b in batches if field(b, "entity") == entity]
-    assert len(found) == 1, "expected one batch for " + entity
-    return found[0]
-
-
-def test_ac_cmod_002_rows_of_every_table():
-    fp = _fp_records()
-    repo_root = str(_gen_dir().parent)
+def test_ac_cmod_002_rows_of_every_table(tmp_path):
+    fp = _load_fp_records()
 
     c1 = types.SimpleNamespace(
         conversation_id="c1",
@@ -95,48 +109,16 @@ def test_ac_cmod_002_rows_of_every_table():
         ],
     )
 
-    def evidence(quote):
-        return fp.Evidence(
-            source_id="sources/q.mbox",
-            location=fp.Location(start=0, end=len(quote)),
-            quote=quote,
-            confidence=0.9,
-        )
-
-    f1 = fp.Fact(
-        kind="entity",
-        entity_type="action_item",
-        entity_name="Prepare plan",
-        evidence=evidence("Fred owns the plan"),
-    )
-    f2 = fp.Fact(
-        kind="attribute",
-        entity_type="action_item",
-        entity_name="prepare plan",
-        attribute="Due Date",
-        value="June 1",
-        value_type="date",
-        evidence=evidence("due June 1"),
-    )
-    f3 = fp.Fact(
-        kind="relationship",
-        entity_type="action_item",
-        entity_name="Prepare plan",
-        relation="owned_by",
-        target_type="person",
-        target_name="Ada Lovelace",
-        evidence=evidence("Fred owns"),
-    )
-    f4 = fp.Fact(
-        kind="entity",
-        entity_type="person",
-        entity_name="Fred",
-        evidence=evidence("Fred"),
-    )
+    f1 = _fact(fp, "entity", "action_item", "Prepare plan", "Fred owns the plan")
+    f2 = _fact(fp, "attribute", "action_item", "prepare plan", "due June 1",
+               attribute="Due Date", value="June 1", value_type="date")
+    f3 = _fact(fp, "relationship", "action_item", "Prepare plan", "Fred owns",
+               relation="owned_by", target_type="person", target_name="Ada Lovelace")
+    f4 = _fact(fp, "entity", "person", "Fred", "Fred")
     facts = [(f1, "m1"), (f2, "m1"), (f3, "m1"), (f4, "m1")]
 
-    result = conv_modeler.model_conversations([c1], facts, repo_root=repo_root)
-    _model, batches = result
+    result = conv_modeler.model_conversations([c1], facts, repo_root=str(tmp_path))
+    model, batches = result
     batches = list(batches)
 
     assert _rows(_batch(batches, "participant")) == [

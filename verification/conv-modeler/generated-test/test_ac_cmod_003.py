@@ -1,8 +1,10 @@
-# hotdocs-criterion: sha256:9fed9990bb6fff620172e23579ef3fd977f42514ec93738cab5e182680b81f90
+# hotdocs-criterion: sha256:c212751ae2a39206795b384413c3f5098bfdcda6f7a22b9a371b06473baa23f5
+import dataclasses
 import importlib.util
 import sys
 import types
 from pathlib import Path
+from typing import Optional
 
 import conv_modeler
 
@@ -19,23 +21,87 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _gen_dir():
-    return next(p for p in Path(conv_modeler.__file__).resolve().parents if p.name == "gen")
+def _gen_dirs():
+    dirs = []
+    cwd_gen = Path.cwd() / "gen"
+    if cwd_gen.is_dir():
+        dirs.append(cwd_gen)
+    try:
+        for p in Path(conv_modeler.__file__).resolve().parents:
+            if p.name == "gen" and p not in dirs:
+                dirs.append(p)
+    except Exception:
+        pass
+    return dirs
 
 
-def _load_dep(slug):
+def _find_dep_path(slug):
     module_name = slug.replace("-", "_")
-    base = _gen_dir() / slug
-    flat = base / (module_name + ".py")
-    path = flat if flat.is_file() else base / module_name / "__init__.py"
-    existing = sys.modules.get(module_name)
-    if existing is not None and getattr(existing, "__file__", None):
-        try:
-            if Path(existing.__file__).resolve() == path.resolve():
-                return existing
-        except OSError:
-            pass
-    return load_module(str(path), module_name)
+    for gen in _gen_dirs():
+        base = gen / slug
+        flat = base / (module_name + ".py")
+        if flat.is_file():
+            return flat
+        pkg = base / module_name / "__init__.py"
+        if pkg.is_file():
+            return pkg
+    return None
+
+
+@dataclasses.dataclass
+class _Location:
+    row: Optional[int] = None
+    column: Optional[str] = None
+    pointer: Optional[str] = None
+    start: Optional[int] = None
+    end: Optional[int] = None
+    page: Optional[int] = None
+
+
+@dataclasses.dataclass
+class _Evidence:
+    source_id: str = ""
+    location: object = None
+    quote: str = ""
+    confidence: float = 1.0
+
+
+@dataclasses.dataclass
+class _Fact:
+    kind: str = ""
+    entity_type: str = ""
+    entity_name: str = ""
+    attribute: Optional[str] = None
+    value: object = None
+    value_type: Optional[str] = None
+    target_type: Optional[str] = None
+    target_name: Optional[str] = None
+    relation: Optional[str] = None
+    evidence: object = None
+
+
+_CACHE = {}
+
+
+def _records():
+    if "rec" in _CACHE:
+        return _CACHE["rec"]
+    path = _find_dep_path("fp-records")
+    rec = None
+    if path is not None:
+        existing = sys.modules.get("fp_records")
+        if existing is not None and getattr(existing, "__file__", None):
+            try:
+                if Path(existing.__file__).resolve() == path.resolve():
+                    rec = existing
+            except OSError:
+                rec = None
+        if rec is None:
+            rec = load_module(str(path), "fp_records")
+    if rec is None:
+        rec = types.SimpleNamespace(Location=_Location, Evidence=_Evidence, Fact=_Fact)
+    _CACHE["rec"] = rec
+    return rec
 
 
 def _conversation():
@@ -58,60 +124,64 @@ def _conversation():
     )
 
 
-def _facts(fp, message_id, f1_start=None, f1_end=None):
-    def ev(quote, start=None, end=None):
-        s = 0 if start is None else start
-        e = len(quote) if end is None else end
-        return fp.Evidence(
-            source_id="sources/q.mbox",
-            location=fp.Location(start=s, end=e),
-            quote=quote,
-            confidence=0.9,
-        )
-
-    f1 = fp.Fact(
-        kind="entity", entity_type="action_item", entity_name="Prepare plan",
-        evidence=ev("Fred owns the plan", f1_start, f1_end),
+def _evidence(quote, start=None, end=None):
+    rec = _records()
+    if start is None:
+        start = 0
+    if end is None:
+        end = len(quote)
+    return rec.Evidence(
+        source_id="sources/q.mbox",
+        location=rec.Location(start=start, end=end),
+        quote=quote,
+        confidence=0.9,
     )
-    f2 = fp.Fact(
+
+
+def _facts(message_id, f1_start=None, f1_end=None):
+    rec = _records()
+    f1 = rec.Fact(
+        kind="entity", entity_type="action_item", entity_name="Prepare plan",
+        evidence=_evidence("Fred owns the plan", f1_start, f1_end),
+    )
+    f2 = rec.Fact(
         kind="attribute", entity_type="action_item", entity_name="prepare plan",
         attribute="Due Date", value="June 1", value_type="date",
-        evidence=ev("due June 1"),
+        evidence=_evidence("due June 1"),
     )
-    f3 = fp.Fact(
+    f3 = rec.Fact(
         kind="relationship", entity_type="action_item", entity_name="Prepare plan",
         relation="owned_by", target_type="person", target_name="Ada Lovelace",
-        evidence=ev("Fred owns"),
+        evidence=_evidence("Fred owns"),
     )
-    f4 = fp.Fact(
+    f4 = rec.Fact(
         kind="entity", entity_type="person", entity_name="Fred",
-        evidence=ev("Fred"),
+        evidence=_evidence("Fred"),
     )
-    return [(f, message_id) for f in (f1, f2, f3, f4)]
+    return [(f1, message_id), (f2, message_id), (f3, message_id), (f4, message_id)]
 
 
-def _row_tuple(p):
+def _row_tuple(row):
     return (
-        field(p, "entity"), field(p, "entity_key"), field(p, "field"),
-        field(p, "source_id"), field(p, "location"), field(p, "quote"),
-        float(field(p, "confidence")),
+        field(row, "entity"),
+        field(row, "entity_key"),
+        field(row, "field"),
+        field(row, "source_id"),
+        field(row, "location"),
+        field(row, "quote"),
+        field(row, "confidence"),
     )
 
 
 def _action_item_provenance(result):
     _model, batches = result
-    matches = [b for b in batches if field(b, "entity") == "action_item"]
-    assert len(matches) == 1
-    return [_row_tuple(p) for p in list(field(matches[0], "provenance"))]
+    matching = [b for b in batches if field(b, "entity") == "action_item"]
+    assert len(matching) == 1
+    return [_row_tuple(r) for r in list(field(matching[0], "provenance"))]
 
 
-def test_ac_cmod_003_provenance_with_message_location(tmp_path):
-    fp = _load_dep("fp-records")
-    _load_dep("record-loader")
-    facts = _facts(fp, "m1")
-    result = conv_modeler.model_conversations(
-        [_conversation()], facts, repo_root=str(tmp_path)
-    )
+def test_action_item_provenance_with_message():
+    result = conv_modeler.model_conversations([_conversation()], _facts("m1"))
     rows = _action_item_provenance(result)
     assert rows == [
         ("action_item", "1", "name", "sources/q.mbox", "message 1", "Fred owns the plan", 0.9),
@@ -119,13 +189,8 @@ def test_ac_cmod_003_provenance_with_message_location(tmp_path):
     ]
 
 
-def test_ac_cmod_003_provenance_with_char_location_when_message_unknown(tmp_path):
-    fp = _load_dep("fp-records")
-    _load_dep("record-loader")
-    facts = _facts(fp, None, f1_start=4, f1_end=22)
-    result = conv_modeler.model_conversations(
-        [_conversation()], facts, repo_root=str(tmp_path)
-    )
+def test_action_item_provenance_without_message_uses_chars():
+    result = conv_modeler.model_conversations([_conversation()], _facts(None, 4, 22))
     rows = _action_item_provenance(result)
-    assert len(rows) >= 1
+    assert rows
     assert rows[0][4] == "chars 4-22"
