@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:f51cf3146bd173b40b6c189ae778033fed17ea539b90f2f5a2e9318a4b139d7b",
+  "spec_bundle_hash": "sha256:555d9891cc39d1c967bd30bc245784e512d971df353735606a3e019ae62844bc",
   "spec_bundle_parts": {
-    "spec": "sha256:f0a699b83cb46cdad06982e47fe5b18a06e6f33d871ca13254de586f0212d101",
+    "spec": "sha256:0defed6f8648d2a02354a3401fbd96022062b61bef092ffb05b2fc68f24b65fc",
     "dependency_code": "sha256:e714cfccefb11e4dace7f933182878d402143d78d77fa2331de4a8b6a7a99129"
   },
   "model_pin": "claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-26T11:22:01Z",
+  "generated_at": "2026-12-26T12:05:42Z",
   "verification_run_id": "correction-ledger-attempt-1",
   "verification_report": {
     "component_id": "comp-correction-ledger",
@@ -58,6 +58,12 @@
         "covers": "R-CORR-003",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-CORR-004",
+        "covers": "R-CORR-002",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -67,18 +73,23 @@
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.9076923076923077,
+    "mutation_score": 0.8253968253968254,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 65,
-    "mutation_killed": 59,
+    "mutation_mutants": 63,
+    "mutation_killed": 52,
     "mutation_survivors": [
-      "correction_ledger.py:69: lines and lines[-1] == '' -> lines or lines[-1] == ''",
-      "correction_ledger.py:53: Path(existing_file).resolve() == path -> Path(existing_file).resolve() != path",
-      "correction_ledger.py:147: r['action'] == 'corrected' -> r['action'] != 'corrected'",
-      "correction_ledger.py:153: last[cid]['action'] == 'withdrawn' and last[cid]['target']['kind'] != 'cell' -> last[cid]['action'] == 'withdrawn' or last[cid]['target']['kind'] != 'cell'",
-      "correction_ledger.py:93: False -> True",
-      "correction_ledger.py:175: i in active -> i not in active"
+      "correction_ledger.py:26: True -> False",
+      "correction_ledger.py:52: mod is not None -> mod is None",
+      "correction_ledger.py:52: os.path.realpath(mod.__file__) == os.path.realpath(path) -> os.path.realpath(mod.__file__) != os.path.realpath(path)",
+      "correction_ledger.py:105: r['correction_id'] not in last -> r['correction_id'] in last",
+      "correction_ledger.py:278: r['action'] == 'corrected' -> r['action'] != 'corrected'",
+      "correction_ledger.py:104: False -> True",
+      "correction_ledger.py:97: False -> True",
+      "correction_ledger.py:174: False -> True",
+      "correction_ledger.py:194: source_of(o) == target['source_id'] and _get(o, 'claim_id') == target['claim_id'] -> source_of(o) == target['source_id'] or _get(o, 'claim_id') == target['claim_id']",
+      "correction_ledger.py:194: source_of(o) == target['source_id'] -> source_of(o) != target['source_id']",
+      "correction_ledger.py:194: _get(o, 'claim_id') == target['claim_id'] -> _get(o, 'claim_id') != target['claim_id']"
     ],
     "assets": [
       {
@@ -134,17 +145,17 @@
     "overall": "pass"
   },
   "license_scan": {
+    "component_id": "comp-correction-ledger",
+    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
+    "evaluated": false,
+    "reason": "no-reference-corpus",
+    "similarity_score": null,
     "block_threshold": null,
     "blocked": false,
-    "cache_hit": true,
-    "component_id": "comp-correction-ledger",
-    "evaluated": false,
-    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
     "matches": [],
-    "notification_delivery_error": null,
     "notified": false,
-    "reason": "no-reference-corpus",
-    "similarity_score": null
+    "notification_delivery_error": null,
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -242,9 +253,10 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/correction-ledger/correction_ledger.py": "sha256:d3339601105fbb44804c7e64b2534f073dfa0d21faf70ee93f23e8b7b0bf8e8f",
-    "verification/correction-ledger/generated-test/test_ac_corr_001.py": "sha256:d5fd8362b77d76f3d8b935c097173af6e96c03ecae60ec4cbaa4ce2eb3fafd88",
-    "verification/correction-ledger/generated-test/test_ac_corr_002.py": "sha256:9f3a5afae50614ed83883464e6d32817de6716692f6e8d9531956e7321f48cae",
-    "verification/correction-ledger/generated-test/test_ac_corr_003.py": "sha256:cb854e1a1486db89d037a538bf4d588b014432f35527d792fafe6e54e4c5e3e9"
+    "gen/correction-ledger/correction_ledger.py": "sha256:f8304ef5b47285c5bc8ae5e9b30d0bb1427e90f0cd59675c32c988baefee4ce4",
+    "verification/correction-ledger/generated-test/test_ac_corr_001.py": "sha256:102cc1da72bc47a6132484e5c31f035092c34bc1de51cda3b70474ec97525db7",
+    "verification/correction-ledger/generated-test/test_ac_corr_002.py": "sha256:ca2e0cb73e2587f480978a92ae40b82114cc6fdadd095f9652c6d810b4d2eeae",
+    "verification/correction-ledger/generated-test/test_ac_corr_003.py": "sha256:a565efa36156b858b7a4a056940b74bc41a1e0f274d37d987484aabd3b51e00a",
+    "verification/correction-ledger/generated-test/test_ac_corr_004.py": "sha256:39187fc5483253a9a18a68fcaf4f31f92848c5c745b6baa85fd9e7b50bc6deda"
   }
 }
