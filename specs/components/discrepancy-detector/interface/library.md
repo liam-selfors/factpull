@@ -374,8 +374,7 @@ detected discrepancy:
   event; status `open`. Otherwise the status is that action. A saved
   fingerprint also matches when `canonical` of each of its `|` parts
   (a last part starting `after ` kept as is, last), the others' distinct
-  results sorted, joined by `|` gives the current one (so `1,000|1000|5000`
-  matches `1000|5000`; a value holding `|` still matches when unchanged).
+  results sorted, joined by `|` gives the current one.
 - otherwise: status `open`, no new event.
 
 An attribute claim's `value_conflict` is *reopened by a newer
@@ -395,7 +394,8 @@ one later in the ledger), so it gets a `reopened` event as above; while its stat
 new one included). A discrepancy id whose last event is `opened` or
 `reopened` and that is not detected now gets a `closed` event, note
 `no longer observed`, or, when `closing_notes` (`None` counts as `{}`)
-holds its `claim_key`, that note (such as `source corrected: <id>`): a
+holds its `claim_key`, or else `claim_key(<fact>)` of an observation
+whose claim key is its `claim_key`, that note (such as `source corrected: <id>`): a
 correction made it go, and the record says so. New events have `at` `now`, the current
 fingerprint (for `closed`, `null`), `note` and `value` `null` unless
 stated, and `event_id` the first 16 hex characters of the SHA-256 of

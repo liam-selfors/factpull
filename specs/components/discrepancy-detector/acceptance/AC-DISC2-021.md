@@ -18,6 +18,10 @@ When detect is called with now "2026-12-20T12:00:00Z" and closing_notes {"attrib
 Then new_events holds one "closed" event for V's id whose note is "source corrected: x1"
 When the same is done with closing_notes None
 Then that event's note is "no longer observed"
+When it is done with ob's fact typed project ("attribute|project|alder|value") but its claim_key still
+  "attribute|contract|alder|value" (as claim matching leaves it), and closing_notes {"attribute|project|alder|value":
+  "source corrected: x1"}
+Then that event's note is "source corrected: x1"
 
 Given the first ledger, and disputes [{"claim_key": "attribute|contract|alder|value", "source_id": "b.eml",
     "corrections": [{"correction_id": "x1", "actor": "person:ann", "at": "2026-04-20T09:00:00Z", "note": "invoice",
