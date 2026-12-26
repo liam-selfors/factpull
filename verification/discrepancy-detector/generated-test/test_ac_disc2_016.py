@@ -1,5 +1,7 @@
-# hotdocs-criterion: sha256:11936033fe73fadc4e06c7464776b40bbd1815d4befcbe0ed784e14f8be50e83
+# hotdocs-criterion: sha256:1f9e456954db17f83722b3421c81ad4f5ff326eb47c48674a7a7a98620e05554
+import dataclasses
 import importlib.util
+import os
 import sys
 from pathlib import Path
 
@@ -20,26 +22,76 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
+@dataclasses.dataclass(eq=True)
+class _LocalLedger:
+    runs: list
+    observations: list
+    events: list
+
+
+def _candidate_paths():
+    roots = [Path(os.getcwd())]
+    try:
+        here = Path(discrepancy_detector.__file__).resolve()
+        for p in here.parents:
+            if p.name == "gen":
+                roots.append(p.parent)
+                break
+    except Exception:
+        pass
+    out = []
+    for root in roots:
+        base = root / "gen" / "fact-ledger"
+        out.append(base / "fact_ledger.py")
+        out.append(base / "fact_ledger" / "__init__.py")
+    return out
+
+
+_FL_CACHE = []
+
+
 def _fact_ledger():
-    gen = next(p for p in Path(discrepancy_detector.__file__).resolve().parents if p.name == "gen")
-    base = gen / "fact-ledger"
-    path = base / "fact_ledger.py" if (base / "fact_ledger.py").is_file() else base / "fact_ledger" / "__init__.py"
-    existing = sys.modules.get("fact_ledger")
-    if existing is not None and getattr(existing, "__file__", None):
+    if _FL_CACHE:
+        return _FL_CACHE[0]
+    module = None
+    for path in _candidate_paths():
+        if not path.is_file():
+            continue
+        existing = sys.modules.get("fact_ledger")
+        if existing is not None and getattr(existing, "__file__", None):
+            try:
+                if Path(existing.__file__).resolve() == path.resolve():
+                    module = existing
+                    break
+            except OSError:
+                pass
         try:
-            if Path(existing.__file__).resolve() == path.resolve():
-                return existing
-        except OSError:
+            module = load_module(str(path), "fact_ledger")
+            break
+        except Exception:
+            module = None
+    _FL_CACHE.append(module)
+    return module
+
+
+def _make_ledger(runs, observations, events):
+    fl = _fact_ledger()
+    if fl is not None and hasattr(fl, "Ledger"):
+        try:
+            return fl.Ledger(runs=runs, observations=observations, events=events)
+        except Exception:
             pass
-    return load_module(str(path), "fact_ledger")
+    return _LocalLedger(runs=runs, observations=observations, events=events)
 
 
 NOW = "2026-12-20T11:00:00Z"
 STARTED = "2026-12-20T10:00:00Z"
 CURRENT = {"a": "ha", "b": "hb"}
+# claim_key per fact-ledger: attribute|<entity type>|<normalized name>|<normalized attribute>
+CLAIM_KEY = "attribute|project|alpha|cost"
 
 
-def _fact(value, quote, source_id):
+def _fact(source_id, quote, value):
     return {
         "kind": "attribute",
         "entity_type": "project",
@@ -52,105 +104,81 @@ def _fact(value, quote, source_id):
         "relation": None,
         "evidence": {
             "source_id": source_id,
-            "location": {"start": 0, "end": len(quote)},
+            "location": None,
             "quote": quote,
             "confidence": 0.9,
         },
     }
 
 
-def _ledger(fl, o2_quote, o2_value):
-    runs = [
-        {
-            "run_id": "r1",
-            "kind": "extract",
-            "source_id": "a",
-            "content_hash": "ha",
-            "model": "m",
-            "prompt_version": "p",
-            "pass_no": 1,
-            "output_digest": "da",
-            "started_at": STARTED,
-        },
-        {
-            "run_id": "r2",
-            "kind": "extract",
-            "source_id": "b",
-            "content_hash": "hb",
-            "model": "m",
-            "prompt_version": "p",
-            "pass_no": 1,
-            "output_digest": "db",
-            "started_at": STARTED,
-        },
-    ]
-    f1 = _fact("2000", "The budget is 2,000.", "a")
-    f2 = _fact(o2_value, o2_quote, "b")
-    observations = [
-        {
-            "observation_id": "o1",
-            "run_id": "r1",
-            "claim_key": fl.claim_key(f1),
-            "fact": f1,
-            "message_id": "a1",
-        },
-        {
-            "observation_id": "o2",
-            "run_id": "r2",
-            "claim_key": fl.claim_key(f2),
-            "fact": f2,
-            "message_id": "b1",
-        },
-    ]
-    return fl.Ledger(runs=runs, observations=observations, events=[])
-
-
-def _said(b_entry):
+def _run(run_id, source_id, content_hash):
     return {
-        "a": {"a1": ["2024-03-04T10:00:00Z", "time", "pA"]},
-        "b": {"b1": b_entry},
+        "run_id": run_id,
+        "kind": "extract",
+        "source_id": source_id,
+        "content_hash": content_hash,
+        "model": "m",
+        "prompt_version": "p",
+        "pass_no": 1,
+        "output_digest": "digest-" + run_id,
+        "started_at": STARTED,
     }
 
 
-def _key(fl):
-    return fl.claim_key(_fact("2000", "x", "a"))
+def _obs(obs_id, run_id, message_id, fact):
+    return {
+        "observation_id": obs_id,
+        "run_id": run_id,
+        "claim_key": CLAIM_KEY,
+        "fact": fact,
+        "message_id": message_id,
+    }
 
 
-def _claim(detection, key):
-    claims = [c for c in field(detection, "claims") if field(c, "claim_key") == key]
-    assert len(claims) == 1, claims
+def _ledger(o2_quote, o2_value):
+    f1 = _fact("a", "The budget is 2,000.", "2000")
+    f2 = _fact("b", o2_quote, o2_value)
+    runs = [_run("r1", "a", "ha"), _run("r2", "b", "hb")]
+    observations = [_obs("o1", "r1", "a1", f1), _obs("o2", "r2", "b1", f2)]
+    return _make_ledger(runs, observations, [])
+
+
+def _said(b_time):
+    return {
+        "a": {"a1": ["2024-03-04T10:00:00Z", "time", "pA"]},
+        "b": {"b1": [b_time, "time", "pA"]},
+    }
+
+
+def _detect(ledger, said):
+    return discrepancy_detector.detect(ledger, dict(CURRENT), now=NOW, said=said)
+
+
+def _claim(detection):
+    claims = [c for c in field(detection, "claims") if field(c, "claim_key") == CLAIM_KEY]
+    assert len(claims) == 1
     return claims[0]
 
 
-def _discs(detection, key, kind):
+def _value_conflicts(detection):
     return [
-        d
-        for d in field(detection, "discrepancies")
-        if field(d, "claim_key") == key and field(d, "kind") == kind
+        d for d in field(detection, "discrepancies")
+        if field(d, "kind") == "value_conflict" and field(d, "claim_key") == CLAIM_KEY
     ]
 
 
-def _detect(ledger, said, tmp_path):
-    return discrepancy_detector.detect(
-        ledger, dict(CURRENT), now=NOW, said=said, repo_root=str(tmp_path)
-    )
-
-
-def test_marked_past_counts_as_undated(tmp_path):
-    fl = _fact_ledger()
-    ledger = _ledger(fl, "We used to budget 1,000 for it.", "1000")
-    det = _detect(ledger, _said(["2024-06-01T10:00:00Z", "time", "pA"]), tmp_path)
-    key = _key(fl)
-    assert field(_claim(det, key), "current_value") == "2000"
-    conflicts = _discs(det, key, "value_conflict")
-    assert len(conflicts) == 1
-    d = conflicts[0]
-    assert (field(d, "kind"), field(d, "status")) == ("value_conflict", "open")
-    assert field(d, "suggested_check").endswith("(b gives it as a past figure)")
+def test_marked_past_counts_as_undated():
+    det = _detect(_ledger("We used to budget 1,000 for it.", "1000"), _said("2024-06-01T10:00:00Z"))
+    assert field(_claim(det), "current_value") == "2000"
+    vcs = _value_conflicts(det)
+    assert len(vcs) == 1
+    vc = vcs[0]
+    assert (field(vc, "kind"), field(vc, "status")) == ("value_conflict", "open")
+    assert field(vc, "suggested_check").endswith("(b gives it as a past figure)")
 
 
 @pytest.mark.parametrize(
-    "quote,value,expected",
+    "quote, value, expected",
     [
         ("It is 2,500 instead of 1,000 now.", "2500", "2500"),
         ("It is 2,500 instead of 1,000 now.", "1000", "2000"),
@@ -163,43 +191,26 @@ def test_marked_past_counts_as_undated(tmp_path):
         ("We used to say it is 1000.", "1000", "1000"),
     ],
 )
-def test_marked_past_table(tmp_path, quote, value, expected):
-    fl = _fact_ledger()
-    ledger = _ledger(fl, quote, value)
-    det = _detect(ledger, _said(["2024-06-01T10:00:00Z", "time", "pA"]), tmp_path)
-    assert field(_claim(det, _key(fl)), "current_value") == expected
+def test_marked_past_table(quote, value, expected):
+    det = _detect(_ledger(quote, value), _said("2024-06-01T10:00:00Z"))
+    assert field(_claim(det), "current_value") == expected
 
 
-def test_impossible_future_date(tmp_path):
-    fl = _fact_ledger()
-    ledger = _ledger(fl, "The budget is 1,000.", "1000")
-    det = _detect(ledger, _said(["2099-01-01T00:00:00Z", "time", "pA"]), tmp_path)
-    key = _key(fl)
-    assert field(_claim(det, key), "current_value") == "2000"
-    conflicts = _discs(det, key, "value_conflict")
-    assert len(conflicts) == 1
-    d = conflicts[0]
-    assert (field(d, "kind"), field(d, "status")) == ("value_conflict", "open")
-    assert field(d, "suggested_check").endswith("(b has an impossible date 2099-01-01T00:00:00Z)")
+@pytest.mark.parametrize(
+    "b_time",
+    ["2099-01-01T00:00:00Z", "1970-01-01T00:00:00Z"],
+)
+def test_impossible_said_time_counts_as_undated(b_time):
+    det = _detect(_ledger("The budget is 1,000.", "1000"), _said(b_time))
+    assert field(_claim(det), "current_value") == "2000"
+    vcs = _value_conflicts(det)
+    assert len(vcs) == 1
+    vc = vcs[0]
+    assert (field(vc, "kind"), field(vc, "status")) == ("value_conflict", "open")
+    assert field(vc, "suggested_check").endswith("(b has an impossible date " + b_time + ")")
 
 
-def test_impossible_early_date(tmp_path):
-    fl = _fact_ledger()
-    ledger = _ledger(fl, "The budget is 1,000.", "1000")
-    det = _detect(ledger, _said(["1970-01-01T00:00:00Z", "time", "pA"]), tmp_path)
-    key = _key(fl)
-    assert field(_claim(det, key), "current_value") == "2000"
-    conflicts = _discs(det, key, "value_conflict")
-    assert len(conflicts) == 1
-    assert field(conflicts[0], "suggested_check").endswith(
-        "(b has an impossible date 1970-01-01T00:00:00Z)"
-    )
-
-
-def test_within_a_day_of_now_is_possible(tmp_path):
-    fl = _fact_ledger()
-    ledger = _ledger(fl, "The budget is 1,000.", "1000")
-    det = _detect(ledger, _said(["2026-12-21T10:00:00Z", "time", "pA"]), tmp_path)
-    key = _key(fl)
-    assert field(_claim(det, key), "current_value") == "1000"
-    assert _discs(det, key, "value_conflict") == []
+def test_said_time_within_a_day_of_now_is_possible():
+    det = _detect(_ledger("The budget is 1,000.", "1000"), _said("2026-12-21T10:00:00Z"))
+    assert field(_claim(det), "current_value") == "1000"
+    assert _value_conflicts(det) == []

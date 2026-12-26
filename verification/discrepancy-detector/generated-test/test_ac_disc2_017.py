@@ -1,110 +1,55 @@
-# hotdocs-criterion: sha256:332b5c4118608ee4219c3b30a69fe9abecb7fdb2b0e619087e0961eb1c77f19e
-import dataclasses
+# hotdocs-criterion: sha256:b657872f5fff308593d0765293a078f189156b2a6d1de212121bbc458bc7f16b
 import hashlib
-import importlib.util
 import json
-import sys
-from pathlib import Path
+import tempfile
+from dataclasses import dataclass, field as dc_field
 
 import discrepancy_detector
-
-
-def load_module(path, module_name):
-    spec = importlib.util.spec_from_file_location(module_name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    spec.loader.exec_module(module)
-    return module
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _gen_dir():
-    try:
-        here = Path(discrepancy_detector.__file__).resolve()
-    except Exception:
-        return None
-    for p in here.parents:
-        if p.name == "gen":
-            return p
-    return None
-
-
-_FL_CACHE = {}
-
-
-def _fact_ledger():
-    if "m" in _FL_CACHE:
-        return _FL_CACHE["m"]
-    module = None
-    candidates = []
-    cwd_base = Path.cwd() / "gen" / "fact-ledger"
-    candidates.append(cwd_base)
-    gen = _gen_dir()
-    if gen is not None:
-        candidates.append(gen / "fact-ledger")
-    for base in candidates:
-        flat = base / "fact_ledger.py"
-        pkg = base / "fact_ledger" / "__init__.py"
-        path = flat if flat.is_file() else (pkg if pkg.is_file() else None)
-        if path is None:
-            continue
-        existing = sys.modules.get("fact_ledger")
-        if existing is not None and getattr(existing, "__file__", None):
-            try:
-                if Path(existing.__file__).resolve() == path.resolve():
-                    module = existing
-                    break
-            except OSError:
-                pass
-        try:
-            module = load_module(str(path), "fact_ledger")
-            break
-        except Exception:
-            module = None
-    _FL_CACHE["m"] = module
-    return module
-
-
-@dataclasses.dataclass(eq=True)
-class _LocalLedger:
-    runs: list
-    observations: list
-    events: list
+@dataclass(eq=True)
+class Ledger:
+    runs: list = dc_field(default_factory=list)
+    observations: list = dc_field(default_factory=list)
+    events: list = dc_field(default_factory=list)
 
 
 def _sha16(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
-def _normalize(t):
-    if t is None:
+def _normalize(text):
+    if text is None:
         return ""
-    return " ".join(str(t).casefold().split())
-
-
-def _run_id(source_id, content_hash, model, prompt_version, pass_no, digest):
-    return _sha16("|".join([source_id, content_hash, model, prompt_version, str(pass_no), digest]))
-
-
-def _observation_id(rid, fact):
-    return _sha16(rid + "|" + json.dumps(fact, sort_keys=True, separators=(",", ":"), ensure_ascii=False))
+    return " ".join(str(text).casefold().split())
 
 
 def _claim_key(fact):
-    return "|".join(["attribute", fact["entity_type"], _normalize(fact["entity_name"]),
-                     _normalize(fact["attribute"])])
+    return "|".join(
+        ["attribute", fact["entity_type"], _normalize(fact["entity_name"]), _normalize(fact["attribute"])]
+    )
 
+
+def _run_id(source_id, content_hash, model, prompt_version, pass_no, output_digest):
+    return _sha16("|".join([source_id, content_hash, model, prompt_version, str(pass_no), output_digest]))
+
+
+def _observation_id(run_id, fact):
+    return _sha16(run_id + "|" + json.dumps(fact, sort_keys=True, separators=(",", ":"), ensure_ascii=False))
+
+
+REPO_ROOT = tempfile.mkdtemp(prefix="disc2_017_")
 
 MODEL = "m"
 PROMPT = "p"
 
 
 def make_run(source_id, content_hash, started_at):
-    digest = "d-" + source_id
-    rid = _run_id(source_id, content_hash, MODEL, PROMPT, 1, digest)
+    rid = _run_id(source_id, content_hash, MODEL, PROMPT, 1, "d-" + source_id)
     return {
         "run_id": rid,
         "kind": "extract",
@@ -113,13 +58,13 @@ def make_run(source_id, content_hash, started_at):
         "model": MODEL,
         "prompt_version": PROMPT,
         "pass_no": 1,
-        "output_digest": digest,
+        "output_digest": "d-" + source_id,
         "started_at": started_at,
     }
 
 
-def make_obs(run, message_id, value):
-    fact = {
+def make_fact(source_id, value):
+    return {
         "kind": "attribute",
         "entity_type": "project",
         "entity_name": "Alpha",
@@ -130,12 +75,16 @@ def make_obs(run, message_id, value):
         "target_name": None,
         "relation": None,
         "evidence": {
-            "source_id": run["source_id"],
+            "source_id": source_id,
             "location": None,
             "quote": "q",
             "confidence": 0.9,
         },
     }
+
+
+def make_obs(run, message_id, value):
+    fact = make_fact(run["source_id"], value)
     return {
         "observation_id": _observation_id(run["run_id"], fact),
         "run_id": run["run_id"],
@@ -152,9 +101,6 @@ O1 = make_obs(R1, "a1", "1000")
 O2 = make_obs(R2, "b1", "2000")
 CK = O1["claim_key"]
 
-CURRENT_AB = {"a": "ha", "b": "hb"}
-CURRENT_ABC = {"a": "ha", "b": "hb", "c": "hc"}
-
 S1 = {
     "a": {"a1": ["2024-03-04T10:00:00Z", "time", "pA"]},
     "b": {"b1": ["2024-03-04T10:00:00Z", "time", "pA"]},
@@ -164,52 +110,54 @@ S2 = {
     "b": {"b1": ["2024-03-04T10:00:00Z", "time", "pA"]},
     "c": {"c1": ["2024-05-01T10:00:00Z", "time", "pA"]},
 }
+CUR2 = {"a": "ha", "b": "hb"}
+CUR3 = {"a": "ha", "b": "hb", "c": "hc"}
 
-EVENT_KEYS = ("event_id", "at", "discrepancy_id", "action", "actor", "note", "value", "fingerprint")
 
-
-def vc_id():
+def did():
     return discrepancy_detector.discrepancy_id("value_conflict", CK)
 
 
-def as_event_dict(ev):
-    return {k: field(ev, k) for k in EVENT_KEYS}
-
-
 def ledger(runs, observations, events):
-    fl = _fact_ledger()
-    cls = getattr(fl, "Ledger", None) if fl is not None else None
-    if cls is None:
-        cls = _LocalLedger
-    return cls(runs=list(runs), observations=list(observations), events=list(events))
+    return Ledger(runs=list(runs), observations=list(observations), events=list(events))
 
 
-def run_detect(led, current, now, said):
-    return discrepancy_detector.detect(led, current, now=now, said=said)
+def detect(led, current, now, said):
+    return discrepancy_detector.detect(led, current, now=now, said=said, repo_root=REPO_ROOT)
+
+
+def event_dict(ev):
+    return {
+        k: field(ev, k)
+        for k in ("event_id", "at", "discrepancy_id", "action", "actor", "note", "value", "fingerprint")
+    }
 
 
 def claim_of(det):
-    matches = [c for c in field(det, "claims") if field(c, "claim_key") == CK]
-    assert len(matches) == 1
-    return matches[0]
+    found = [c for c in field(det, "claims") if field(c, "claim_key") == CK]
+    assert len(found) == 1
+    return found[0]
 
 
-def vcs_of(det):
+def vc_of(det):
     return [
         d for d in field(det, "discrepancies")
         if field(d, "kind") == "value_conflict" and field(d, "claim_key") == CK
     ]
 
 
-def events_for(det, did):
-    return [e for e in field(det, "new_events") if field(e, "discrepancy_id") == did]
+def events_for(det, action=None):
+    return [
+        e for e in field(det, "new_events")
+        if field(e, "discrepancy_id") == did() and (action is None or field(e, "action") == action)
+    ]
 
 
-def resolved_event(value, fingerprint, at, event_id):
+def resolved_event(event_id, value, fingerprint, at):
     return {
         "event_id": event_id,
         "at": at,
-        "discrepancy_id": vc_id(),
+        "discrepancy_id": did(),
         "action": "resolved",
         "actor": "person:reviewer",
         "note": None,
@@ -218,110 +166,101 @@ def resolved_event(value, fingerprint, at, event_id):
     }
 
 
-def first_resolution_events():
-    det = run_detect(ledger([R1, R2], [O1, O2], []), CURRENT_AB, "2026-12-20T11:00:00Z", S1)
-    opened = [e for e in events_for(det, vc_id()) if field(e, "action") == "opened"]
+def base_events():
+    det = detect(ledger([R1, R2], [O1, O2], []), CUR2, "2026-12-20T11:00:00Z", S1)
+    opened = events_for(det, "opened")
     assert len(opened) == 1
     return [
-        as_event_dict(opened[0]),
-        resolved_event("1000", "1000|2000", "2026-12-20T12:00:00Z", "e0000000000000r1"),
+        event_dict(opened[0]),
+        resolved_event("e0000000000000r1", "1000", "1000|2000", "2026-12-20T12:00:00Z"),
     ]
 
 
-def test_opened_value_conflict():
-    det = run_detect(ledger([R1, R2], [O1, O2], []), CURRENT_AB, "2026-12-20T11:00:00Z", S1)
-    vcs = vcs_of(det)
+def test_step1_opened_value_conflict():
+    det = detect(ledger([R1, R2], [O1, O2], []), CUR2, "2026-12-20T11:00:00Z", S1)
+    vcs = vc_of(det)
     assert len(vcs) == 1
-    d = vcs[0]
-    assert field(d, "status") == "open"
-    assert field(d, "discrepancy_id") == vc_id()
-    opened = [e for e in events_for(det, vc_id()) if field(e, "action") == "opened"]
+    assert field(vcs[0], "status") == "open"
+    assert field(vcs[0], "discrepancy_id") == did()
+    opened = events_for(det, "opened")
     assert len(opened) == 1
     assert field(opened[0], "fingerprint") == "1000|2000"
 
 
-def test_resolved_stays_resolved():
-    events = first_resolution_events()
-    det = run_detect(ledger([R1, R2], [O1, O2], events), CURRENT_AB, "2026-12-20T13:00:00Z", S1)
-    vcs = vcs_of(det)
+def test_step2_resolved_holds():
+    det = detect(ledger([R1, R2], [O1, O2], base_events()), CUR2, "2026-12-20T13:00:00Z", S1)
+    vcs = vc_of(det)
     assert len(vcs) == 1
     assert field(vcs[0], "status") == "resolved"
     assert field(claim_of(det), "current_value") == "1000"
     assert list(field(det, "new_events")) == []
 
 
-def test_reopened_by_newer_statement():
-    events = first_resolution_events()
+def test_step3_newer_statement_reopens():
     o3 = make_obs(R3, "c1", "2500")
-    det = run_detect(
-        ledger([R1, R2, R3], [O1, O2, o3], events), CURRENT_ABC, "2026-12-21T10:00:00Z", S2
+    det = detect(
+        ledger([R1, R2, R3], [O1, O2, o3], base_events()), CUR3, "2026-12-21T10:00:00Z", S2
     )
-    vcs = vcs_of(det)
+    vcs = vc_of(det)
     assert len(vcs) == 1
-    d = vcs[0]
-    assert field(d, "status") == "open"
-    reopened = [e for e in events_for(det, vc_id()) if field(e, "action") == "reopened"]
+    assert field(vcs[0], "status") == "open"
+    reopened = events_for(det, "reopened")
     assert len(reopened) == 1
     assert field(reopened[0], "fingerprint") == "1000|2000|2500|after " + o3["observation_id"]
-    claim = claim_of(det)
-    assert field(claim, "current_value") == "1000"
-    assert field(d, "suggested_check") == (
+    assert field(claim_of(det), "current_value") == "1000"
+    assert field(vcs[0], "suggested_check") == (
         "You resolved this to 1000 on 2026-12-20. A newer statement on 2024-05-01 says 2500."
     )
     sup = [
-        x for x in field(det, "discrepancies")
-        if field(x, "kind") == "superseded" and field(x, "claim_key") == CK
+        d for d in field(det, "discrepancies")
+        if field(d, "kind") == "superseded" and field(d, "claim_key") == CK
     ]
     assert sup == []
 
 
-def test_newer_statement_agreeing_with_resolution():
-    events = first_resolution_events()
+def test_step4_agreeing_newer_statement_does_not_reopen():
     o3 = make_obs(R3, "c1", "1000")
-    det = run_detect(
-        ledger([R1, R2, R3], [O1, O2, o3], events), CURRENT_ABC, "2026-12-21T10:00:00Z", S2
+    det = detect(
+        ledger([R1, R2, R3], [O1, O2, o3], base_events()), CUR3, "2026-12-21T10:00:00Z", S2
     )
-    assert [d for d in vcs_of(det) if field(d, "status") == "open"] == []
-    reopened = [e for e in events_for(det, vc_id()) if field(e, "action") == "reopened"]
-    assert reopened == []
+    assert [d for d in vc_of(det) if field(d, "status") == "open"] == []
+    assert events_for(det, "reopened") == []
     assert field(claim_of(det), "current_value") == "1000"
 
 
-def test_undated_new_value_reopens_by_values_only():
-    events = first_resolution_events()
+def test_step5_undated_newer_value_reopens_by_values_only():
     o3 = make_obs(R3, "c1", "2500")
-    det = run_detect(
-        ledger([R1, R2, R3], [O1, O2, o3], events), CURRENT_ABC, "2026-12-21T10:00:00Z", S1
+    det = detect(
+        ledger([R1, R2, R3], [O1, O2, o3], base_events()), CUR3, "2026-12-21T10:00:00Z", S1
     )
-    vcs = vcs_of(det)
-    assert len(vcs) == 1
-    d = vcs[0]
-    reopened = [e for e in events_for(det, vc_id()) if field(e, "action") == "reopened"]
+    reopened = events_for(det, "reopened")
     assert len(reopened) == 1
     assert field(reopened[0], "fingerprint") == "1000|2000|2500"
     assert field(claim_of(det), "current_value") == "1000"
-    check = field(d, "suggested_check")
+    vcs = vc_of(det)
+    assert len(vcs) == 1
+    check = field(vcs[0], "suggested_check")
     assert check.startswith("Values differ: 1000 / 2000 / 2500.")
     assert check.endswith("(c has no date)")
 
 
-def test_second_resolution_to_newer_value():
-    events = first_resolution_events()
+def test_step6_second_resolution_settles():
     o3 = make_obs(R3, "c1", "2500")
-    runs = [R1, R2, R3]
-    obs = [O1, O2, o3]
-    det = run_detect(ledger(runs, obs, events), CURRENT_ABC, "2026-12-21T10:00:00Z", S2)
-    reopened = [e for e in events_for(det, vc_id()) if field(e, "action") == "reopened"]
+    events = base_events()
+    det3 = detect(ledger([R1, R2, R3], [O1, O2, o3], events), CUR3, "2026-12-21T10:00:00Z", S2)
+    reopened = events_for(det3, "reopened")
     assert len(reopened) == 1
-    fp = "1000|2000|2500|after " + o3["observation_id"]
-    events2 = events + [
-        as_event_dict(reopened[0]),
-        resolved_event("2500", fp, "2026-12-21T12:00:00Z", "e0000000000000r2"),
+    events = events + [
+        event_dict(reopened[0]),
+        resolved_event(
+            "e0000000000000r2",
+            "2500",
+            "1000|2000|2500|after " + o3["observation_id"],
+            "2026-12-21T12:00:00Z",
+        ),
     ]
-    det2 = run_detect(ledger(runs, obs, events2), CURRENT_ABC, "2026-12-21T13:00:00Z", S2)
-    assert vcs_of(det2) == []
-    bad = [
-        e for e in events_for(det2, vc_id()) if field(e, "action") in ("opened", "reopened")
-    ]
-    assert bad == []
-    assert field(claim_of(det2), "current_value") == "2500"
+    det = detect(ledger([R1, R2, R3], [O1, O2, o3], events), CUR3, "2026-12-21T13:00:00Z", S2)
+    assert vc_of(det) == []
+    assert events_for(det, "opened") == []
+    assert events_for(det, "reopened") == []
+    assert field(claim_of(det), "current_value") == "2500"

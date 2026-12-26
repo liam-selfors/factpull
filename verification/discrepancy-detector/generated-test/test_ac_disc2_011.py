@@ -1,6 +1,4 @@
-# hotdocs-criterion: sha256:2aab98089f72f2189ff4f19118c19f93808596391a952e1378b33ab2e728fb74
-"""AC-DISC2-011: canonical() spellings and the MONTHS table (covers R-DISC2-005)."""
-
+# hotdocs-criterion: sha256:76675840a66ac2eecac23c77f7776f0a27bfba839c828e942bed699fed14d109
 import pytest
 
 import discrepancy_detector
@@ -35,14 +33,34 @@ CASES = [
     ("3 km", "3 km"),
     ("3km", "3 km"),
     ("1959", "1959"),
-    ("$40,000", "$40,000"),
+    ("$40,000", "$40000"),
     ("10 cm long", "10 cm long"),
     ("plastic", "plastic"),
     ("", ""),
+    ("1,000", "1000"),
+    ("-12,345.50", "-12345.50"),
+    ("1,234,567", "1234567"),
+    ("1,000 users", "1000 users"),
+    ("1,000users", "1000 users"),
+    ("€1,000", "€1000"),
+    ("£12,000.5", "£12000.5"),
+    ("$1000", "$1000"),
+    ("1000.00", "1000.00"),
+    ("0,123", "0,123"),
+    ("1,00", "1,00"),
+    ("12,34", "12,34"),
+    ("1,0000", "1,0000"),
+    ("1.000", "1.000"),
+    ("1 000", "1 000"),
+    ("100,200,3", "100,200,3"),
+    ("1,000k", "1,000k"),
+    ("10k", "10k"),
+    ("$$1,000", "$$1,000"),
+    ("1,000 ", "1,000 "),
 ]
 
 
-@pytest.mark.parametrize("text,expected", CASES, ids=[repr(c[0]) for c in CASES])
+@pytest.mark.parametrize("text,expected", CASES)
 def test_canonical_each(text, expected):
     assert discrepancy_detector.canonical(text) == expected
 
@@ -52,7 +70,7 @@ def test_canonical_in_order():
     assert results == [expected for _, expected in CASES]
 
 
-def test_months_table():
+def test_months():
     months = discrepancy_detector.MONTHS
     assert months["january"] == 1
     assert months["sept"] == 9

@@ -1,7 +1,5 @@
-# hotdocs-criterion: sha256:5fd59ab5e8b7c8b29b65f69cf2e526669d3cfcd34272cd2df6ce99dc89c2b66b
-import dataclasses
+# hotdocs-criterion: sha256:b522761c40e8c088593952512d252aab46695ac4f4c7de7663febfe40251af30
 import importlib.util
-import os
 import sys
 from pathlib import Path
 
@@ -20,75 +18,31 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _find_gen():
-    try:
-        here = Path(discrepancy_detector.__file__).resolve()
-    except Exception:
-        return None
-    for p in here.parents:
-        if p.name == "gen":
-            return p
-    return None
-
-
-def _fact_ledger_dir():
-    cwd_dir = Path(os.getcwd()) / "gen" / "fact-ledger"
-    if cwd_dir.is_dir():
-        return cwd_dir, str(Path(os.getcwd()))
-    gen = _find_gen()
-    if gen is not None and (gen / "fact-ledger").is_dir():
-        return gen / "fact-ledger", str(gen.parent)
-    return None, None
+def _tool_root():
+    gen = next(p for p in Path(discrepancy_detector.__file__).resolve().parents if p.name == "gen")
+    return gen.parent
 
 
 def _fact_ledger():
-    base, repo_root = _fact_ledger_dir()
-    if base is None:
-        return None, None
-    path = base / "fact_ledger.py"
-    if not path.is_file():
-        path = base / "fact_ledger" / "__init__.py"
-    if not path.is_file():
-        return None, None
-    path = path.resolve()
+    root = _tool_root()
+    base = root / "gen" / "fact-ledger"
+    flat = base / "fact_ledger.py"
+    path = flat if flat.is_file() else base / "fact_ledger" / "__init__.py"
     existing = sys.modules.get("fact_ledger")
     if existing is not None and getattr(existing, "__file__", None):
-        if Path(existing.__file__).resolve() == path:
-            return existing, repo_root
-    return load_module(str(path), "fact_ledger"), repo_root
-
-
-def _normalize(text):
-    if text is None:
-        return ""
-    return " ".join(str(text).casefold().split())
-
-
-def _local_claim_key(fact):
-    kind = fact["kind"]
-    if kind == "entity":
-        parts = ["entity", fact["entity_type"], _normalize(fact["entity_name"])]
-    elif kind == "attribute":
-        parts = ["attribute", fact["entity_type"], _normalize(fact["entity_name"]),
-                 _normalize(fact["attribute"])]
-    else:
-        parts = ["relationship", fact["entity_type"], _normalize(fact["entity_name"]),
-                 _normalize(fact["relation"]), fact["target_type"], _normalize(fact["target_name"])]
-    return "|".join(parts)
-
-
-@dataclasses.dataclass(eq=True)
-class _LocalLedger:
-    runs: list
-    observations: list
-    events: list
+        try:
+            if Path(existing.__file__).resolve() == path.resolve():
+                return existing
+        except OSError:
+            pass
+    return load_module(str(path), "fact_ledger")
 
 
 def _evidence(confidence=0.9):
     return {"source_id": "s", "location": None, "quote": "q", "confidence": confidence}
 
 
-def _attr(name, value):
+def _attribute(name, value):
     return {
         "kind": "attribute",
         "entity_type": "decision",
@@ -103,10 +57,10 @@ def _attr(name, value):
     }
 
 
-def _entity(etype, name, confidence=0.9):
+def _entity(entity_type, name, confidence=0.9):
     return {
         "kind": "entity",
-        "entity_type": etype,
+        "entity_type": entity_type,
         "entity_name": name,
         "attribute": None,
         "value": None,
@@ -118,7 +72,7 @@ def _entity(etype, name, confidence=0.9):
     }
 
 
-def _rel():
+def _relationship():
     return {
         "kind": "relationship",
         "entity_type": "decision",
@@ -142,54 +96,48 @@ def _run(run_id, content_hash, pass_no, started_at):
         "model": "m",
         "prompt_version": "p",
         "pass_no": pass_no,
-        "output_digest": "d" + run_id,
+        "output_digest": "d-" + run_id,
         "started_at": started_at,
     }
 
 
-def test_ac_disc2_001_claims_values_and_current_value():
-    fl, repo_root = _fact_ledger()
-    claim_key = fl.claim_key if fl is not None else _local_claim_key
-    ledger_cls = fl.Ledger if fl is not None else _LocalLedger
+def test_ac_disc2_001_active_observations_claims_values_and_current_value():
+    fl = _fact_ledger()
 
     runs = [
         _run("r1", "h1", 1, "2026-12-09T10:00:00Z"),
         _run("r2", "h1", 2, "2026-12-09T10:00:01Z"),
         _run("r0", "h0", 1, "2026-12-01T10:00:00Z"),
     ]
-
     specs = [
-        ("o0", "r0", _attr("Case thickness", "3 cm")),
-        ("o1", "r1", _attr("Case thickness", "2.5 cm")),
-        ("o2", "r2", _attr("case thickness", "2.5 cm")),
+        ("o0", "r0", _attribute("Case thickness", "3 cm")),
+        ("o1", "r1", _attribute("Case thickness", "2.5 cm")),
+        ("o2", "r2", _attribute("case thickness", "2.5 cm")),
         ("o3", "r1", _entity("action_item", "Write report")),
-        ("o4", "r1", _attr("Case thickness", "2 cm")),
-        ("o5", "r1", _rel()),
-        ("o6", "r2", _rel()),
+        ("o4", "r1", _attribute("Case thickness", "2 cm")),
+        ("o5", "r1", _relationship()),
+        ("o6", "r2", _relationship()),
         ("o7", "r1", _entity("risk", "Yellow", 0.6)),
         ("o8", "r2", _entity("risk", "Yellow", 0.6)),
     ]
-    observations = [
-        {
-            "observation_id": oid,
-            "run_id": rid,
-            "claim_key": claim_key(fact),
-            "fact": fact,
-            "message_id": None,
-        }
-        for oid, rid, fact in specs
-    ]
-    keys = {oid: claim_key(fact) for oid, _rid, fact in specs}
+    observations = []
+    keys = {}
+    for oid, rid, fact in specs:
+        key = fl.claim_key(fact)
+        keys[oid] = key
+        observations.append(
+            {"observation_id": oid, "run_id": rid, "claim_key": key, "fact": fact, "message_id": None}
+        )
 
-    ledger = ledger_cls(runs=runs, observations=observations, events=[])
+    ledger = fl.Ledger(runs=runs, observations=observations, events=[])
 
-    kwargs = {"now": "2026-12-09T11:00:00Z"}
-    if repo_root is not None:
-        kwargs["repo_root"] = repo_root
-    detection = discrepancy_detector.detect(ledger, {"s": "h1"}, **kwargs)
+    detection = discrepancy_detector.detect(
+        ledger, {"s": "h1"}, now="2026-12-09T11:00:00Z", repo_root=str(_tool_root())
+    )
 
     claims = list(field(detection, "claims"))
-    assert [field(c, "claim_key") for c in claims] == [keys["o1"], keys["o3"], keys["o5"], keys["o7"]]
+    claim_keys = [field(c, "claim_key") for c in claims]
+    assert claim_keys == [keys["o1"], keys["o3"], keys["o5"], keys["o7"]]
 
     case = claims[0]
     assert field(case, "entity_name") == "Case thickness"
@@ -207,7 +155,7 @@ def test_ac_disc2_001_claims_values_and_current_value():
     ]
     assert case_values == [("3 cm", 1), ("2.5 cm", 2), ("2 cm", 1)]
 
-    write = claims[1]
-    assert field(write, "entity_name") == "Write report"
-    assert field(write, "support") == 1
-    assert field(write, "runs") == 2
+    report = claims[1]
+    assert field(report, "claim_key") == keys["o3"]
+    assert field(report, "support") == 1
+    assert field(report, "runs") == 2

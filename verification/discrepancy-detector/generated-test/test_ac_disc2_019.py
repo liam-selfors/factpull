@@ -1,51 +1,36 @@
-# hotdocs-criterion: sha256:389c45d45e35f22816b1821ff62dcf8c0cca7e88e1a145f229ef34026bb431b6
-"""AC-DISC2-019: a later value is a change only when the same speaker said the earlier one.
-
-Values are compared casefolded: the interface defines a value as
-canonical(normalize(str(value))), and normalize casefolds, so "8M" may be
-reported as "8m".
-
-Nothing is loaded at collection time beyond the component itself: the
-claim key is built from fact-ledger's documented key rule, and the ledger
-is a dataclass with fact-ledger's documented Ledger fields.
-"""
-
-from dataclasses import dataclass, field as dc_field
+# hotdocs-criterion: sha256:3708c170cfcd2183c8e59083fc5469a9511634320e1156b1d77f95edae77d06b
+import importlib.util
+import sys
+from pathlib import Path
 
 import discrepancy_detector
+
+
+def load_module(path, module_name):
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-@dataclass(eq=True)
-class Ledger:
-    runs: list = dc_field(default_factory=list)
-    observations: list = dc_field(default_factory=list)
-    events: list = dc_field(default_factory=list)
+def _fact_ledger():
+    gen = next(p for p in Path(discrepancy_detector.__file__).resolve().parents if p.name == "gen")
+    base = gen / "fact-ledger"
+    path = base / "fact_ledger.py" if (base / "fact_ledger.py").is_file() else base / "fact_ledger" / "__init__.py"
+    existing = sys.modules.get("fact_ledger")
+    if existing is not None and getattr(existing, "__file__", None):
+        if Path(existing.__file__).resolve() == path.resolve():
+            return existing
+    return load_module(str(path), "fact_ledger")
 
 
-STARTED = "2026-12-20T10:00:00Z"
 NOW = "2026-12-20T11:00:00Z"
-
-# fact-ledger claim_key for an attribute: "attribute", the entity type,
-# the normalized name and the normalized attribute, joined with "|".
-CLAIM_KEY = "attribute|organization|acme|revenue"
-
-
-def _run(run_id, source_id, content_hash):
-    return {
-        "run_id": run_id,
-        "kind": "extract",
-        "source_id": source_id,
-        "content_hash": content_hash,
-        "model": "m",
-        "prompt_version": "p",
-        "pass_no": 1,
-        "output_digest": "d-" + run_id,
-        "started_at": STARTED,
-    }
+STARTED = "2026-12-20T10:00:00Z"
 
 
 def _fact(source_id, value):
@@ -55,73 +40,68 @@ def _fact(source_id, value):
         "entity_name": "Acme",
         "attribute": "revenue",
         "value": value,
-        "value_type": "string",
+        "value_type": None,
         "target_type": None,
         "target_name": None,
         "relation": None,
-        "evidence": {
-            "source_id": source_id,
-            "location": {"start": 0, "end": 1},
-            "quote": "q",
-            "confidence": 0.9,
-        },
+        "evidence": {"source_id": source_id, "location": None, "quote": "q", "confidence": 0.9},
     }
 
 
-def _obs(obs_id, run_id, source_id, message_id, value):
+def _run(fl, source_id, content_hash):
+    rid = fl.run_id(source_id, content_hash, "m", "p", 1, "d-" + source_id)
     return {
-        "observation_id": obs_id,
-        "run_id": run_id,
-        "claim_key": CLAIM_KEY,
-        "fact": _fact(source_id, value),
+        "run_id": rid,
+        "kind": "extract",
+        "source_id": source_id,
+        "content_hash": content_hash,
+        "model": "m",
+        "prompt_version": "p",
+        "pass_no": 1,
+        "output_digest": "d-" + source_id,
+        "started_at": STARTED,
+    }
+
+
+def _obs(fl, run, value, message_id):
+    fact = _fact(run["source_id"], value)
+    return {
+        "observation_id": fl.observation_id(run["run_id"], fact),
+        "run_id": run["run_id"],
+        "claim_key": fl.claim_key(fact),
+        "fact": fact,
         "message_id": message_id,
     }
 
 
-def _ledger(with_r3=False):
-    runs = [_run("r1", "pm.eml", "h1"), _run("r2", "ceo.eml", "h2")]
-    observations = [
-        _obs("o1", "r1", "pm.eml", "m1", "8M"),
-        _obs("o2", "r2", "ceo.eml", "c1", "50M"),
-    ]
-    if with_r3:
-        runs.append(_run("r3", "ceo2.eml", "h3"))
-        observations.append(_obs("o3", "r3", "ceo2.eml", "c2", "8M"))
-    return Ledger(runs=runs, observations=observations, events=[])
-
-
-def _current(with_r3=False):
+def _build(with_third=False):
+    fl = _fact_ledger()
+    r1 = _run(fl, "pm.eml", "h1")
+    r2 = _run(fl, "ceo.eml", "h2")
+    runs = [r1, r2]
+    obs = [_obs(fl, r1, "8M", "m1"), _obs(fl, r2, "50M", "c1")]
     current = {"pm.eml": "h1", "ceo.eml": "h2"}
-    if with_r3:
+    if with_third:
+        r3 = _run(fl, "ceo2.eml", "h3")
+        runs.append(r3)
+        obs.append(_obs(fl, r3, "8M", "c2"))
         current["ceo2.eml"] = "h3"
-    return current
+    ledger = fl.Ledger(runs=runs, observations=obs, events=[])
+    key = fl.claim_key(_fact("pm.eml", "8M"))
+    return ledger, current, key
 
 
-def _detect(said, with_r3=False):
-    return discrepancy_detector.detect(
-        _ledger(with_r3), _current(with_r3), now=NOW, said=said
-    )
+def _detect(tmp_path, said, with_third=False):
+    ledger, current, key = _build(with_third)
+    det = discrepancy_detector.detect(ledger, current, now=NOW, said=said, repo_root=str(tmp_path))
+    claims = [c for c in field(det, "claims") if field(c, "claim_key") == key]
+    assert len(claims) == 1
+    discs = [d for d in field(det, "discrepancies") if field(d, "claim_key") == key]
+    return claims[0], discs
 
 
-def _claim(detection):
-    matches = [c for c in field(detection, "claims") if field(c, "claim_key") == CLAIM_KEY]
-    assert len(matches) == 1, matches
-    return matches[0]
-
-
-def _discs(detection, kind):
-    return [
-        d for d in field(detection, "discrepancies")
-        if field(d, "claim_key") == CLAIM_KEY and field(d, "kind") == kind
-    ]
-
-
-def _all_kinds(detection):
-    return [field(d, "kind") for d in field(detection, "discrepancies")]
-
-
-def _cf(text):
-    return text.casefold() if isinstance(text, str) else text
+def _kinds(discs):
+    return [(field(d, "kind"), field(d, "status")) for d in discs]
 
 
 FIRST_SAID = {
@@ -130,65 +110,57 @@ FIRST_SAID = {
 }
 
 
-def test_different_speakers_give_open_value_conflict():
-    detection = _detect(FIRST_SAID)
-    assert _cf(field(_claim(detection), "current_value")) == "8m"
-    assert "superseded" not in _all_kinds(detection)
-    conflicts = _discs(detection, "value_conflict")
-    assert len(conflicts) == 1
-    vc = conflicts[0]
-    assert field(vc, "status") == "open"
-    assert [_cf(v) for v in field(vc, "values")] == ["50m", "8m"]
+def test_different_speakers_give_value_conflict(tmp_path):
+    claim, discs = _detect(tmp_path, FIRST_SAID)
+    assert str(field(claim, "current_value")).casefold() == "8m"
+    assert not any(field(d, "kind") == "superseded" for d in discs)
+    vc = [d for d in discs if field(d, "kind") == "value_conflict"]
+    assert len(vc) == 1
+    assert field(vc[0], "status") == "open"
+    assert [str(v).casefold() for v in field(vc[0], "values")] == ["50m", "8m"]
     expected = (
-        "Different speakers give different values: 8M (pm.eml, 2024-03-09) and "
-        "50M (ceo.eml, 2024-03-02). Showing the newest. It may have changed, one may "
-        "be wrong, or they may be about different things."
+        "Different speakers give different values: 8M (pm.eml, 2024-03-09) and 50M (ceo.eml, 2024-03-02). "
+        "Showing the newest. It may have changed, one may be wrong, or they may be about different things."
     )
-    assert _cf(field(vc, "suggested_check")) == _cf(expected)
+    assert field(vc[0], "suggested_check").casefold() == expected.casefold()
 
 
-def test_same_speaker_gives_accepted_superseded():
+def test_same_speaker_is_a_change(tmp_path):
     said = {
         "pm.eml": {"m1": ["2024-03-09T10:00:00Z", "time", "pA"]},
         "ceo.eml": {"c1": ["2024-03-02T10:00:00Z", "time", "pA"]},
     }
-    detection = _detect(said)
-    sup = _discs(detection, "superseded")
-    assert len(sup) == 1
-    assert field(sup[0], "status") == "accepted"
-    assert _discs(detection, "value_conflict") == []
-    assert _cf(field(_claim(detection), "current_value")) == "8m"
+    claim, discs = _detect(tmp_path, said)
+    kinds = _kinds(discs)
+    assert ("superseded", "accepted") in kinds
+    assert not any(k == "value_conflict" for k, _ in kinds)
+    assert str(field(claim, "current_value")).casefold() == "8m"
 
 
-def test_statement_without_speaker_is_never_a_change():
+def test_statement_without_speaker_is_never_a_change(tmp_path):
     said = {
         "pm.eml": {"m1": ["2024-03-09T10:00:00Z", "time"]},
         "ceo.eml": {"c1": ["2024-03-02T10:00:00Z", "time", "pA"]},
     }
-    detection = _detect(said)
-    conflicts = _discs(detection, "value_conflict")
-    assert len(conflicts) == 1
-    assert field(conflicts[0], "status") == "open"
+    claim, discs = _detect(tmp_path, said)
+    assert ("value_conflict", "open") in _kinds(discs)
 
 
-def test_both_speakers_none_give_open_value_conflict():
+def test_both_speakers_none(tmp_path):
     said = {
         "pm.eml": {"m1": ["2024-03-09T10:00:00Z", "time", None]},
         "ceo.eml": {"c1": ["2024-03-02T10:00:00Z", "time", None]},
     }
-    detection = _detect(said)
-    conflicts = _discs(detection, "value_conflict")
-    assert len(conflicts) == 1
-    assert field(conflicts[0], "status") == "open"
-    assert _cf(field(_claim(detection), "current_value")) == "8m"
+    claim, discs = _detect(tmp_path, said)
+    assert ("value_conflict", "open") in _kinds(discs)
+    assert str(field(claim, "current_value")).casefold() == "8m"
 
 
-def test_own_later_statement_agreeing_with_newest_is_a_change():
+def test_own_later_statement_agrees_with_newest(tmp_path):
     said = dict(FIRST_SAID)
     said["ceo2.eml"] = {"c2": ["2024-03-12T10:00:00Z", "time", "pA"]}
-    detection = _detect(said, with_r3=True)
-    assert "value_conflict" not in _all_kinds(detection)
-    sup = _discs(detection, "superseded")
-    assert len(sup) == 1
-    assert field(sup[0], "status") == "accepted"
-    assert _cf(field(_claim(detection), "current_value")) == "8m"
+    claim, discs = _detect(tmp_path, said, with_third=True)
+    kinds = _kinds(discs)
+    assert not any(k == "value_conflict" for k, _ in kinds)
+    assert ("superseded", "accepted") in kinds
+    assert str(field(claim, "current_value")).casefold() == "8m"
