@@ -1,11 +1,8 @@
-# hotdocs-criterion: sha256:bacbd23d7fcd678ec4d6702fafc65be0193a81b7353755122427277e7ec36025
+# hotdocs-criterion: sha256:53668b6cb0f0e3dde744a47ca3c664e623183068578d61dc331bf240726a17ae
 import json
 from pathlib import Path
 
 import ledger_pipeline
-
-
-ALIGN_START = "Each numbered line is a claimed value of a property of some thing"
 
 
 def field(value, name):
@@ -41,43 +38,56 @@ def make_extractions():
     ]
 
 
+def make_stub(log_path):
+    def stub(prompt, lines, schema, model=None, cache_dir=None, **kwargs):
+        with open(log_path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({
+                "prompt": prompt,
+                "lines": lines,
+                "model": model,
+                "cache_dir": None if cache_dir is None else str(cache_dir),
+            }) + "\n")
+        return {"groups": [{"members": [1, 2], "confidence": 0.9}]}
+    return stub
+
+
+def read_log(log_path):
+    if not Path(log_path).exists():
+        return []
+    return [json.loads(line) for line in Path(log_path).read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
 def find_batch(batches, entity):
-    for batch in batches:
-        if field(batch, "entity") == entity:
-            return batch
+    for b in batches:
+        if field(b, "entity") == entity:
+            return b
     raise AssertionError("no batch for " + entity)
 
 
-def test_ac_lpipe_004_matched_claims_keep_first_key(tmp_path):
-    d = tmp_path
-    calls = []
-
-    def stub(*args, **kwargs):
-        calls.append((args, kwargs))
-        return {"groups": [{"members": [1, 2], "confidence": 0.9}]}
+def test_ac_lpipe_004(tmp_path):
+    d = tmp_path / "d"
+    d.mkdir()
+    log_path = tmp_path / "stub_calls.jsonl"
+    stub = make_stub(str(log_path))
 
     result = ledger_pipeline.record_and_detect(
-        make_extractions(),
-        {"a": "ha", "b": "hb"},
-        ledger_dir=str(d / "led"),
-        model_name="m",
-        now="2026-12-10T10:00:00Z",
-        match_model="m",
-        call=stub,
-        cache_dir=str(d / "llm"),
+        make_extractions(), {"a": "ha", "b": "hb"},
+        ledger_dir=str(d / "led"), model_name="m", now="2026-12-10T10:00:00Z",
+        match_model="m", call=stub, cache_dir=str(d / "llm"),
     )
 
-    # The stub was called (the claim-matching call exactly once), with model "m"
-    # and cache_dir d/"llm".
+    calls = read_log(log_path)
     assert len(calls) >= 1
-    for args, kwargs in calls:
-        assert kwargs.get("model") == "m"
-        assert str(kwargs.get("cache_dir")) == str(d / "llm")
-    align_calls = [c for c in calls if c[0] and isinstance(c[0][0], str) and c[0][0].startswith(ALIGN_START)]
+    align_prompt = "Each numbered line is a claimed value of a property of some thing"
+    align_calls = [c for c in calls if c["prompt"].startswith(align_prompt)]
     assert len(align_calls) == 1
+    for c in calls:
+        assert c["model"] == "m"
+        assert c["cache_dir"] == str(d / "llm")
 
     assert field(result, "open") == 1
-    assert field(result, "open_by_kind") == {"value_conflict": 1}
+    open_by_kind = field(result, "open_by_kind")
+    assert dict(open_by_kind) == {"value_conflict": 1}
 
     batch = find_batch(field(result, "batches"), "discrepancy")
     columns = list(field(batch, "columns"))
@@ -87,27 +97,19 @@ def test_ac_lpipe_004_matched_claims_keep_first_key(tmp_path):
     assert row[columns.index("claim_key")] == "attribute|risk|cmp deal misallocated|amount"
     assert row[columns.index("observed_values")] == "$4 mm / $5 mm"
 
-    lines = [
-        line
-        for line in (d / "led" / "observations.jsonl").read_text(encoding="utf-8").split("\n")
+    obs_lines = [
+        json.loads(line)
+        for line in (d / "led" / "observations.jsonl").read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
-    assert len(lines) >= 2
-    second = json.loads(lines[1])
-    assert second["claim_key"] == "attribute|decision|original value|value"
+    assert len(obs_lines) >= 2
+    assert obs_lines[1]["claim_key"] == "attribute|decision|original value|value"
 
-
-def test_ac_lpipe_004_without_matching_no_conflict(tmp_path):
-    d = tmp_path / "fresh"
-    d.mkdir()
-
-    result = ledger_pipeline.record_and_detect(
-        make_extractions(),
-        {"a": "ha", "b": "hb"},
-        ledger_dir=str(d / "led"),
-        model_name="m",
-        now="2026-12-10T10:00:00Z",
-        cache_dir=str(d / "llm"),
+    fresh = tmp_path / "fresh"
+    fresh.mkdir()
+    result2 = ledger_pipeline.record_and_detect(
+        make_extractions(), {"a": "ha", "b": "hb"},
+        ledger_dir=str(fresh / "led"), model_name="m", now="2026-12-10T10:00:00Z",
+        cache_dir=str(fresh / "llm"),
     )
-
-    assert field(result, "open") == 0
+    assert field(result2, "open") == 0

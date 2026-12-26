@@ -1,12 +1,13 @@
-# hotdocs-criterion: sha256:06297e3e2b44f1e174fd53942be04693912dd22576a9140a6a100335fe824f8e
+# hotdocs-criterion: sha256:fe76a10220cd62dc2cae28caae272684d2fc5d756149723cf91fdaa7a146b199
 import ledger_pipeline
-
-
-KEY = "attribute|project|alpha|cost"
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+KEY = "attribute|project|alpha|cost"
+NOW = "2026-12-20T11:00:00Z"
 
 
 def make_fact(value, source_id):
@@ -47,12 +48,11 @@ def make_participants():
 
 
 CURRENT = {"march.eml": "h1", "january.eml": "h2"}
-NOW = "2026-12-20T11:00:00Z"
 
 
-def run(ledger_dir, said):
+def run(d, said):
     kwargs = dict(
-        ledger_dir=str(ledger_dir),
+        ledger_dir=str(d),
         model_name="m",
         now=NOW,
         participants=make_participants(),
@@ -62,55 +62,55 @@ def run(ledger_dir, said):
     return ledger_pipeline.record_and_detect(make_extractions(), dict(CURRENT), **kwargs)
 
 
-def batch_named(build, name):
+def batch_rows(build, entity):
     for batch in field(build, "batches"):
-        if field(batch, "entity") == name:
-            return batch
-    raise AssertionError("no batch named " + repr(name))
-
-
-def rows_as_dicts(batch):
-    columns = list(field(batch, "columns"))
-    return [dict(zip(columns, row)) for row in field(batch, "rows")]
+        if field(batch, "entity") == entity:
+            columns = list(field(batch, "columns"))
+            return [dict(zip(columns, row)) for row in field(batch, "rows")]
+    raise AssertionError("no batch for " + entity)
 
 
 def claim_row(build):
-    rows = [r for r in rows_as_dicts(batch_named(build, "claim")) if r["claim_key"] == KEY]
+    rows = [r for r in batch_rows(build, "claim") if r["claim_key"] == KEY]
     assert len(rows) == 1, rows
     return rows[0]
 
 
-def test_ac_lpipe_009_said_speakers_are_parties(tmp_path):
-    # Same person, two joined addresses: one speaker changed the value.
-    d1 = tmp_path / "ledger1"
+def test_same_party_speaker_gives_superseded(tmp_path):
+    d = tmp_path / "ledger1"
+    d.mkdir()
     said = {
         "march.eml": {"m1": ["2024-03-04T10:00:00Z", "time", "ann@a.org"]},
         "january.eml": {"j1": ["2024-01-15T09:00:00Z", "time", "ann@b.org"]},
     }
-    build = run(d1, said)
+    build = run(d, said)
     assert claim_row(build)["current_value"] == "2000"
     assert field(build, "open") == 0
     assert field(build, "accepted") == 1
-    superseded = [r for r in rows_as_dicts(batch_named(build, "discrepancy")) if r["kind"] == "superseded"]
+    superseded = [r for r in batch_rows(build, "discrepancy") if r["kind"] == "superseded"]
     assert len(superseded) == 1, superseded
     assert superseded[0]["suggested_check"].startswith(
         "Ann Lee gave 2000 on 2024-03-04, after 1000 on 2024-01-15"
-    ), superseded[0]["suggested_check"]
+    )
 
-    # Different people: a value conflict.
-    d2 = tmp_path / "ledger2"
-    said2 = {
+
+def test_different_speakers_give_value_conflict(tmp_path):
+    d = tmp_path / "ledger2"
+    d.mkdir()
+    said = {
         "march.eml": {"m1": ["2024-03-04T10:00:00Z", "time", "ann@a.org"]},
         "january.eml": {"j1": ["2024-01-15T09:00:00Z", "time", "bo@a.org"]},
     }
-    build2 = run(d2, said2)
-    assert claim_row(build2)["current_value"] == "2000"
-    assert field(build2, "open") == 1
-    assert dict(field(build2, "open_by_kind")) == {"value_conflict": 1}
+    build = run(d, said)
+    assert claim_row(build)["current_value"] == "2000"
+    assert field(build, "open") == 1
+    assert dict(field(build, "open_by_kind")) == {"value_conflict": 1}
 
-    # No said times at all.
-    d3 = tmp_path / "ledger3"
-    build3 = run(d3, None)
-    assert claim_row(build3)["current_value"] == "1000"
-    assert field(build3, "open") == 1
-    assert dict(field(build3, "open_by_kind")) == {"value_conflict": 1}
+
+def test_without_said_gives_value_conflict(tmp_path):
+    d = tmp_path / "ledger3"
+    d.mkdir()
+    build = run(d, None)
+    assert claim_row(build)["current_value"] == "1000"
+    assert field(build, "open") == 1
+    assert dict(field(build, "open_by_kind")) == {"value_conflict": 1}

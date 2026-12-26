@@ -1,4 +1,6 @@
-# hotdocs-criterion: sha256:f9166047c0359bd88ad95e29f6576c88ab18e686b92c827febc5f126537f942e
+# hotdocs-criterion: sha256:8ac33b0894d0752cda63ed820ebbf3cf0698390463559b6cb1118af72211f4d9
+import os
+
 import ledger_pipeline
 
 
@@ -37,39 +39,45 @@ def test_ac_lpipe_005(tmp_path):
 
     calls = []
 
+    def schema_of(args, kwargs):
+        if len(args) > 2:
+            return args[2]
+        return kwargs.get("schema")
+
     def stub(*args, **kwargs):
         calls.append((args, kwargs))
-        if len(args) >= 3:
-            schema = args[2]
-        else:
-            schema = kwargs.get("schema")
+        schema = schema_of(args, kwargs)
         props = (schema or {}).get("properties", {})
         if "pairs" in props:
             return {"pairs": [{"a": 1, "b": 2, "confidence": 0.9}]}
         return {"groups": []}
 
+    ledger_dir = str(d / "led")
+    cache_dir = str(d / "llm")
+
     result = ledger_pipeline.record_and_detect(
         extractions,
         {"a": "ha", "b": "hb"},
-        ledger_dir=str(d / "led"),
+        ledger_dir=ledger_dir,
         model_name="m",
         now="2026-12-12T10:00:00Z",
         match_model="m",
         call=stub,
-        cache_dir=str(d / "llm"),
+        cache_dir=cache_dir,
     )
 
     # The stub was called exactly once, with a "pairs" schema, model "m", cache_dir d/"llm".
-    assert len(calls) == 1
+    assert len(calls) == 1, calls
     args, kwargs = calls[0]
-    schema = args[2] if len(args) >= 3 else kwargs.get("schema")
+    schema = schema_of(args, kwargs)
     assert "pairs" in schema["properties"]
-    model = kwargs["model"] if "model" in kwargs else args[3]
+    model = kwargs["model"] if "model" in kwargs else (args[3] if len(args) > 3 else None)
     assert model == "m"
-    cache_dir = kwargs["cache_dir"] if "cache_dir" in kwargs else args[4]
-    assert str(cache_dir) == str(d / "llm")
+    cd = kwargs["cache_dir"] if "cache_dir" in kwargs else (args[4] if len(args) > 4 else None)
+    assert cd is not None
+    assert os.fspath(cd) == cache_dir
 
-    # Result counts.
+    # Counts.
     assert field(result, "open") == 1
     assert dict(field(result, "open_by_kind")) == {"contradiction": 1}
 
