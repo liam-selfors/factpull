@@ -13,10 +13,11 @@ When assign(ledger, d) is called
 Then it raises RegistryError whose message is "cannot read <d>/claims.jsonl line 2: not a claim record; restore it
   from a backup or remove the file to number the claims afresh", and claims.jsonl is unchanged
 
-Given instead claims.jsonl holding only o1's valid record, written without its final "\n"
+Given instead project "Café Alpha" for o1 and o2, and claims.jsonl holding only o1's valid record, written without
+  its final "\n"
 When assign(ledger, d) is called
 Then that line is removed and o1 is registered again: claims.jsonl then holds two lines, o1's record and o2's,
-  each exactly json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n"
+  each exactly json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n" (so "é" is written as is, not escaped)
 
 Given two attribute observations x and y of project "Alpha", attribute "cost", value "10", in different runs of
     source "s", with claim keys "k1" and "k2", and sources {x's run: "s", y's run: "s"}
