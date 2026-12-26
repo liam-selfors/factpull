@@ -1,0 +1,29 @@
+name: docs-pr
+
+# A change users see comes with a docs update or a reason in the
+# description. edited: fixing the description reruns this alone.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  # The script reads the description from the event payload
+  # file itself; it never passes through the shell.
+  pull-request:
+    concurrency:
+      group: docs-pr-${{ github.event.pull_request.number }}
+      # The newest event's run always runs to the end and is the one shown;
+      # older runs for the same pull request are cancelled.
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python tools/check_docs.py --pr "origin/$GITHUB_BASE_REF"
