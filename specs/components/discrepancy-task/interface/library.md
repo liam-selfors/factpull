@@ -171,14 +171,16 @@ ACTOR` and `--workspace DIR`, one of these forms:
 - `--missing NAME ATTRIBUTE VALUE --type ENTITY_TYPE --source SOURCE
   --quote QUOTE [--message MESSAGE_ID]`: a fact the source states that
   was not extracted;
-- `--withdraw CORRECTION_ID`: undo a correction.
+- `--same ID ID`: two facts are one, or `--different ID ID`: one fact is
+  two (see "Same and different");
+- `--withdraw CORRECTION_ID`: undo a correction or such a decision.
 
-and, except for `--missing` and `--withdraw`, at most one verb:
+and, only with the first three, at most one verb:
 `--source-wrong` (the source is wrong; VALUE required), `--misread`
 (Factpull misread the source; VALUE required; not for `--cell`) or
 `--not-a-fact` (no VALUE; not for `--cell`). A VALUE or NOTE that is
 empty or only whitespace counts as missing. Any other combination prints
-`factpull: usage: factpull correct (NAME ATTRIBUTE [VALUE] | --id OBSERVATION_ID [VALUE] | --cell TABLE KEY COLUMN [VALUE]) [--source-wrong | --misread | --not-a-fact] --note NOTE [--actor ACTOR] [--workspace DIR] | factpull correct --missing NAME ATTRIBUTE VALUE --type TYPE --source SOURCE --quote QUOTE [--message ID] --note NOTE | factpull correct --withdraw CORRECTION_ID --note NOTE\n`
+`factpull: usage: factpull correct (NAME ATTRIBUTE [VALUE] | --id OBSERVATION_ID [VALUE] | --cell TABLE KEY COLUMN [VALUE]) [--source-wrong | --misread | --not-a-fact] --note NOTE [--actor ACTOR] [--workspace DIR] | factpull correct --missing NAME ATTRIBUTE VALUE --type TYPE --source SOURCE --quote QUOTE [--message ID] --note NOTE | factpull correct (--same | --different) ID ID --note NOTE | factpull correct --withdraw CORRECTION_ID --note NOTE\n`
 to stderr and returns 3.
 
 **Without a verb**, `ask` is called (when `None`: when `sys.stdin.isatty()`,
@@ -260,6 +262,47 @@ source states it.
 "message_id": MESSAGE_ID or None, "quote": QUOTE, "entity_type": TYPE,
 "entity_name": NAME, "attribute": ATTRIBUTE}`.
 
+**Same and different.** Each ID names a claim ID: that of the
+`observation` row whose `observation_id` it is; else itself, when an
+`observation` row has it as `claim_id`; else the `claim_id` of the first
+`claim` row whose `group_id` it is. A claim ID counts only when it has an
+observation of kind `attribute` whose `claim_key` is in the `claim` table;
+otherwise the error is `factpull: no fact <ID>; name an attribute's
+observation_id, claim_id or group_id`, 1. Its *label* is `<entity_type>
+"<entity_name>" <attribute> (<source_id>)`, and its *wording* is
+`entity_type`, `normalize(entity_name)` and `normalize(attribute)`, all of
+its first such observation in the table's order. *a* is the one of the two
+whose first observation comes first, *b* the other. Their facts are one
+when the `claim` rows of their observations share a `group_id`.
+
+The verb is `same` or `different`, the value `None` and the target
+`{"kind": "link", "source_id", "claims": <the two, sorted>, "labels":
+<their labels, in that order>}`, with the `source_id` of the first of
+`claims`. It is recorded as below, unless, and only when neither that
+decision nor the opposite one by the same actor (the same target, the
+other verb) is in force, one of these holds. Each prints one line to
+stderr, returns 1 and records nothing:
+
+- the two IDs are one: `factpull: <label> is one claim; its readings can't
+  be separated or joined`, with, for `--different`, `. Correct a statement
+  that is about something else with --not-a-fact` after it;
+- `--same`, and the facts are one: `factpull: they are already one fact`;
+- `--different`, and they are not: `factpull: they are already separate
+  facts`.
+
+stdout is `Recorded same <id>: <a's label> and <b's label> are one fact.
+The next build applies it.\n`, or `Recorded different <id>: <a's label>
+and <b's label> are different facts. The next build applies it.\n`,
+followed, for `different`, for each other claim ID with an observation in
+their fact, in order of first observation, by `  <its label> stays with
+<label>\n`: *b*'s when its wording is *b*'s and not *a*'s, else *a*'s, as
+`claim-linker` divides them. Then, for each discrepancy id
+`discrepancy_id(kind, <claim_key>)` of a `kind` in `VALUE_KINDS` and the
+claim keys of the facts concerned, in the `claim` table's order, whose
+last ledger event is `resolved`: `The decision that the value is <its
+value> doesn't carry over.\n`, since a joined or separated fact is
+decided on its own.
+
 **Recording.** The record is `{"correction_id": correction_id(target,
 verb, value, actor), "at": now, "action": "corrected", "actor", "note",
 "verb", "target", "value"}` with `value` VALUE as typed, without
@@ -291,7 +334,8 @@ correction to the same value reopens nothing.
 `--withdraw CORRECTION_ID`: when the id is in force, a `withdrawn` record
 (its last record's fields, `action` `withdrawn`, `at` now, `actor`, `note`
 the given ones) is appended and stdout is `Withdrew <id>. The next build
-uses the statement as stated.\n`; else `factpull: no correction <id> in
+uses the statement as stated.\n` (for `same` and `different`, `Withdrew
+<id>. The next build matches those facts without it.\n`); else `factpull: no correction <id> in
 force` to stderr and 1.
 
 A `CorrectionError` prints `factpull: <message>` to stderr and returns 1.

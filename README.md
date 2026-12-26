@@ -149,6 +149,26 @@ shows are different (both read from one subject at once, values of
 different kinds, or one sentence giving both), they are kept apart, and the
 `claim_veto` table lists each such pair and why.
 
+When matching gets it wrong, say so:
+
+```
+factpull correct --same ID ID --note "the deadline is the due date"
+factpull correct --different ID ID --note "two contracts named Alder"
+```
+
+An ID is a fact's `group_id` in the `claim` table, or a `claim_id` or
+`observation_id` in the `observation` table (`factpull discrepancies --json`
+lists observation ids too). Joined
+facts become one, so values that differ now show as a conflict; separated ones
+stop conflicting. The decision holds on every later build, whatever matching
+finds, and `factpull correct --withdraw ID` gives back both facts as they were,
+with the corrections made in the meantime. A joined or separated fact is
+resolved on its own: earlier `resolve` decisions about its parts don't carry
+over. When two people's decisions contradict each other, none of them applies
+until one is withdrawn. What this doesn't do yet: divide what one source says
+about one name, or give two things with one name two rows in the per-type
+tables.
+
 ### The model, and what is sent to it
 
 Tables (CSV, Excel), JSON, XML and logs are read without a model. Conversations,

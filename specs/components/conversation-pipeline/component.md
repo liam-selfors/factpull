@@ -3,7 +3,7 @@ id: comp-conversation-pipeline
 title: Conversation Pipeline
 status: draft
 owners: [factpull]
-depends_on: [comp-email-reader, comp-chat-reader, comp-transcript-reader, comp-document-reader, comp-audio-reader, comp-conv-chunker, comp-fact-extractor, comp-conv-modeler, comp-ledger-pipeline, comp-correction-ledger]
+depends_on: [comp-email-reader, comp-chat-reader, comp-transcript-reader, comp-document-reader, comp-audio-reader, comp-conv-chunker, comp-fact-extractor, comp-conv-modeler, comp-ledger-pipeline, comp-correction-ledger, comp-claim-linker]
 realizes: [P-PULL-FACTS, P-BUILD-MODEL]
 sealed: false
 ---
@@ -58,3 +58,4 @@ None.
 - Gives the ledger the said time of each message read, D15 (2026-12-24).
 - `now` defaults to the clock when it is `None` (2026-12-24).
 - Typed table cells follow their claims' current values (D15, 2026-12-24).
+- Applies `same` and `different` decisions through `claim-linker`, D24 (2026-12-26).

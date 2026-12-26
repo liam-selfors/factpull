@@ -15,7 +15,7 @@ uncovered(ledger_dir: str, observations: list[dict], current: dict[str, str], *,
 entity_type(*, name: str = "correction", repo_root: str = ".") -> EntityType
 batch(rows: list[dict], *, name: str = "correction", repo_root: str = ".") -> RowBatch
 FILE = "corrections.jsonl"
-VERBS = ("source_wrong", "misread", "not_a_fact", "missing")
+VERBS = ("source_wrong", "misread", "not_a_fact", "missing", "same", "different")
 STATUSES = ("applied", "not_applied", "disputed", "withdrawn")
 class CorrectionError(Exception)
 class Applied
@@ -45,7 +45,7 @@ A record is `{"correction_id", "at", "action", "actor", "note", "verb",
 "target", "value"}`: `action` `corrected` or `withdrawn`, `actor`
 `person:<name>` or `agent:<name>`, `note` the reason (text), `verb` one
 of `VERBS`, `value` the right value as the person wrote it (`Jane Smith`,
-`1,000`; `None` for `not_a_fact`). `target` is one of:
+`1,000`; `None` for `not_a_fact`, `same` and `different`). `target` is one of:
 
 - a **statement** `{"kind": "statement", "source_id", "message_id",
   "quote", "stated_value", "entity_name", "attribute", "entity_type"}`,
@@ -57,7 +57,11 @@ of `VERBS`, `value` the right value as the person wrote it (`Jane Smith`,
   "column", "stated_value"}`, for a table cell (`table` the per-type
   table's name, `row_key` the row's `entity_key`, `column` its field);
 - a **missing** fact `{"kind": "missing", "source_id", "message_id",
-  "quote", "entity_type", "entity_name", "attribute"}` (verb `missing`).
+  "quote", "entity_type", "entity_name", "attribute"}` (verb `missing`);
+- a **link** `{"kind": "link", "source_id", "claims", "labels"}` (verb
+  `same`: two facts are one; `different`: one fact is two), `claims` two
+  claim IDs, sorted, `labels` a description of each and `source_id` the
+  first one's source.
 
 `correction_id(target, verb, value, actor)` is the first 16 lowercase
 hex characters of the SHA-256 of `"correction|" + json.dumps([target,
@@ -134,8 +138,9 @@ an attribute fact with the target's `entity_type`, `entity_name`,
 `attribute`, the correction's `value`, `confidence` 1.0 and evidence
 `{"source_id", "quote", "location": None, "confidence": 1.0}`, and
 `claim_key` its `claim_key`. Otherwise it is `not_applied`,
-`statement_gone`. Cell corrections are matched by `table-ingest`; `apply`
-leaves them out of `statuses`. Withdrawn corrections get status
+`statement_gone`. Cell corrections are matched by `table-ingest` and
+links applied by `claim-linker`; `apply`
+leaves both out of `statuses`. Withdrawn corrections get status
 `withdrawn`.
 
 `status_row(record, status, reason)` is `{"correction_id", "verb",
