@@ -1,7 +1,7 @@
-# hotdocs-criterion: sha256:e7ed8b9def1ddc5610c56636e27a78d7d4d65d40abf908c14acdb1444f93b6af
+# hotdocs-criterion: sha256:8bd2173d47111cbe5a167e68513242c3b649b6ef05159ae7580cb7a74e43c060
 import dataclasses
 import importlib.util
-import os
+import inspect
 import sys
 from pathlib import Path
 
@@ -20,30 +20,22 @@ def load_module(path, module_name):
     return module
 
 
-def tool_gen():
-    return next(p for p in Path(ledger_pipeline.__file__).resolve().parents if p.name == "gen")
+def tool_root():
+    gen = next(p for p in Path(ledger_pipeline.__file__).resolve().parents if p.name == "gen")
+    return gen.parent
 
 
-def dep_path(slug):
-    base = tool_gen() / slug
-    module_name = slug.replace("-", "_")
-    flat = base / (module_name + ".py")
-    if flat.is_file():
-        return flat, module_name
-    return base / module_name / "__init__.py", module_name
-
-
-def get_dep(slug):
-    path, module_name = dep_path(slug)
+def get_module(path, module_name):
+    path = Path(path).resolve()
     existing = sys.modules.get(module_name)
     if existing is not None:
         existing_file = getattr(existing, "__file__", None)
-        if existing_file and os.path.realpath(existing_file) == os.path.realpath(str(path)):
+        if existing_file and Path(existing_file).resolve() == path:
             return existing
     return load_module(str(path), module_name)
 
 
-def call_once(r, d):
+def _call(r, d):
     return ledger_pipeline.record_and_detect(
         [],
         {},
@@ -61,13 +53,9 @@ def test_ac_lpipe_003(tmp_path):
     d.mkdir()
     assert not (r / "gen").exists()
 
-    # Make the tool root's fp_records available under its module name, so the
-    # pipeline's dependency loading (which reuses a module for the same file)
-    # and this test share one copy of its classes.
-    fp_records = get_dep("fp-records")
+    root = tool_root()
 
-    first = call_once(r, d)
-
+    first = _call(r, d)
     assert field(first, "runs_added") == 0
     assert field(first, "observations_added") == 0
     assert field(first, "open") == 0
@@ -76,21 +64,20 @@ def test_ac_lpipe_003(tmp_path):
     assert field(first, "open_by_kind") == {}
 
     model = field(first, "model")
-    fp_records = get_dep("fp-records")
-    assert isinstance(model, fp_records.LogicalModel)
+    expected_fp = (root / "gen" / "fp-records" / "fp_records.py").resolve()
+    model_cls = type(model)
+    assert model_cls.__name__ == "LogicalModel"
+    assert Path(inspect.getfile(model_cls)).resolve() == expected_fp
+    fp_module = sys.modules.get(model_cls.__module__)
+    assert fp_module is not None
+    assert Path(fp_module.__file__).resolve() == expected_fp
+    assert isinstance(model, fp_module.LogicalModel)
 
-    second = call_once(r, d)
+    second = _call(r, d)
     assert (second == first) is True
-
     changed = dataclasses.replace(first, open=1)
-    for f in dataclasses.fields(first):
-        if f.name != "open":
-            assert getattr(changed, f.name) == getattr(first, f.name)
-    assert field(changed, "open") == 1
-    assert (first != changed) is True
+    assert (second != changed) is True
 
-    ledger_modeler = get_dep("ledger-modeler")
-    party_resolver = get_dep("party-resolver")
-    expected = tuple(ledger_modeler.FIXED) + tuple(party_resolver.FIXED)
-    assert tuple(ledger_pipeline.LEDGER_TABLES) == expected
-    assert ledger_pipeline.LEDGER_TABLES == expected
+    lm = get_module(root / "gen" / "ledger-modeler" / "ledger_modeler.py", "ledger_modeler")
+    pr = get_module(root / "gen" / "party-resolver" / "party_resolver.py", "party_resolver")
+    assert ledger_pipeline.LEDGER_TABLES == tuple(lm.FIXED) + tuple(pr.FIXED)

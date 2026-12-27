@@ -1,18 +1,8 @@
-# hotdocs-criterion: sha256:b87d50e298424b674f2d0d85663f31d4feebbc847213f3e26ccf40ae24244e37
-"""AC-LPIPE-013: fact_corrections of the two record_and_detect calls of AC-LPIPE-012.
-
-Two extractions (one fact each, from two sources) are recorded into ledger
-directory d twice. Between the calls a correction record (x1, by
-person:liam, value "1000") is written into d; the `correct` function given
-to both calls applies the corrections recorded in d. The first call has no
-correction to apply; the second corrects the second extraction's fact.
-"""
-
+# hotdocs-criterion: sha256:81b4fd20d5d5901bb6c32ac7b02477a21ca050b64cd85e0e29f80833cbcc70b3
 import copy
-import hashlib
 import json
-import os
-import types
+from pathlib import Path
+from types import SimpleNamespace
 
 import ledger_pipeline
 
@@ -21,11 +11,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _hash(text):
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
-def _fact(source_id, value, quote):
+def make_fact(source_id, value, quote, start):
     return {
         "kind": "attribute",
         "entity_type": "project",
@@ -38,95 +24,79 @@ def _fact(source_id, value, quote):
         "relation": None,
         "evidence": {
             "source_id": source_id,
-            "location": {"start": 0, "end": len(quote)},
+            "location": {"start": start, "end": start + len(quote)},
             "quote": quote,
             "confidence": 0.9,
         },
     }
 
 
-RECORD_FILE = "test_corrections.jsonl"
+def make_correct(ledger_dir):
+    corrections_path = Path(ledger_dir) / "corrections.jsonl"
 
-
-def _make_correct(d):
     def correct(ledger):
-        runs = list(field(ledger, "runs"))
-        observations = [dict(o) for o in field(ledger, "observations")]
-        statuses = []
-        path = os.path.join(d, RECORD_FILE)
         records = []
-        if os.path.exists(path):
-            with open(path, encoding="utf-8") as fh:
-                for line in fh:
-                    if line.strip():
-                        records.append(json.loads(line))
-        source_of = {r["run_id"]: r["source_id"] for r in runs}
+        if corrections_path.is_file():
+            for line in corrections_path.read_text(encoding="utf-8").splitlines():
+                if line.strip():
+                    records.append(json.loads(line))
+        sources = {run["run_id"]: run["source_id"] for run in ledger.runs}
+        observations = []
+        statuses = []
+        for obs in ledger.observations:
+            new = dict(obs)
+            for rec in records:
+                if (sources.get(obs["run_id"]) == rec["source_id"]
+                        and obs["fact"].get("attribute") == rec["attribute"]):
+                    fact = copy.deepcopy(obs["fact"])
+                    new["stated_value"] = fact["value"]
+                    fact["value"] = rec["value"]
+                    new["fact"] = fact
+                    new["correction_id"] = rec["correction_id"]
+            observations.append(new)
         for rec in records:
-            hit = False
-            for i, obs in enumerate(observations):
-                if (source_of.get(obs["run_id"]) == rec["source_id"]
-                        and obs["fact"].get("attribute") == "cost"):
-                    new_obs = dict(obs)
-                    new_fact = copy.deepcopy(obs["fact"])
-                    new_obs["stated_value"] = new_fact["value"]
-                    new_fact["value"] = rec["value"]
-                    new_obs["fact"] = new_fact
-                    new_obs["correction_id"] = rec["correction_id"]
-                    observations[i] = new_obs
-                    hit = True
             statuses.append({
                 "correction_id": rec["correction_id"],
                 "actor": rec["actor"],
                 "corrected_at": rec["at"],
-                "status": "applied" if hit else "unmatched",
+                "status": "applied",
             })
-        return types.SimpleNamespace(
-            runs=runs, observations=observations, statuses=statuses,
-            notes={}, disputes=[])
+        return SimpleNamespace(runs=list(ledger.runs), observations=observations,
+                               statuses=statuses, notes={}, disputes=[])
+
     return correct
 
 
-def test_ac_lpipe_013_fact_corrections_of_both_calls(tmp_path):
+def test_ac_lpipe_013(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    d = str(tmp_path / "ledger")
-    os.makedirs(d, exist_ok=True)
+    d = tmp_path / "ledger"
+    d.mkdir()
 
-    quote_a = "The alpha project costs 2000."
-    quote_b = "The alpha project costs 1200."
-    current = {"a.txt": _hash("source a"), "b.txt": _hash("source b")}
+    fact_a = make_fact("a.txt", "2000", "the alpha cost is 2000", 0)
+    fact_b = make_fact("b.txt", "1500", "the alpha cost is 1500", 0)
     extractions = [
-        {"source_id": "a.txt", "pass_no": 1, "prompt_version": "v1",
-         "facts": [[_fact("a.txt", "2000", quote_a), None]]},
-        {"source_id": "b.txt", "pass_no": 1, "prompt_version": "v1",
-         "facts": [[_fact("b.txt", "1200", quote_b), None]]},
+        {"source_id": "a.txt", "pass_no": 1, "prompt_version": "v1", "facts": [[fact_a, None]]},
+        {"source_id": "b.txt", "pass_no": 1, "prompt_version": "v1", "facts": [[fact_b, None]]},
     ]
-    correct = _make_correct(d)
+    current = {"a.txt": "a" * 64, "b.txt": "b" * 64}
+    correct = make_correct(str(d))
 
     first = ledger_pipeline.record_and_detect(
-        copy.deepcopy(extractions), dict(current), ledger_dir=d, model_name="m1",
-        now="2026-12-26T10:00:00Z", match_model=None, said={}, correct=correct,
-        repo_root=str(repo_root))
+        copy.deepcopy(extractions), dict(current), ledger_dir=str(d), model_name="m1",
+        now="2026-12-26T10:00:00Z", correct=correct, repo_root=str(repo_root))
 
-    record = {"correction_id": "x1", "actor": "person:liam", "at": "2026-12-26T11:00:00Z",
-              "source_id": "b.txt", "value": "1000"}
-    with open(os.path.join(d, RECORD_FILE), "a", encoding="utf-8") as fh:
-        fh.write(json.dumps(record) + "\n")
+    (d / "corrections.jsonl").write_text(json.dumps({
+        "correction_id": "x1", "actor": "person:liam", "at": "2026-12-26T11:00:00Z",
+        "source_id": "b.txt", "attribute": "cost", "value": "1000",
+    }) + "\n", encoding="utf-8")
 
     second = ledger_pipeline.record_and_detect(
-        copy.deepcopy(extractions), dict(current), ledger_dir=d, model_name="m1",
-        now="2026-12-26T12:00:00Z", match_model=None, said={}, correct=correct,
-        repo_root=str(repo_root))
+        copy.deepcopy(extractions), dict(current), ledger_dir=str(d), model_name="m1",
+        now="2026-12-26T12:00:00Z", correct=correct, repo_root=str(repo_root))
 
-    assert field(first, "fact_corrections") == [[None], [None]]
-
-    fc = field(second, "fact_corrections")
-    assert len(fc) == 2
-    assert fc[0] == [None]
-    assert len(fc[1]) == 1
-    entry = fc[1][0]
-    got = {k: field(entry, k) for k in ("correction_id", "actor", "at", "value")}
-    assert got == {"correction_id": "x1", "actor": "person:liam",
-                   "at": "2026-12-26T11:00:00Z", "value": "1000"}
-    if isinstance(entry, dict):
-        assert set(entry) == {"correction_id", "actor", "at", "value"}
+    first_fc = [list(x) for x in field(first, "fact_corrections")]
+    second_fc = [list(x) for x in field(second, "fact_corrections")]
+    assert first_fc == [[None], [None]]
+    assert second_fc == [[None], [{"correction_id": "x1", "actor": "person:liam",
+                                   "at": "2026-12-26T11:00:00Z", "value": "1000"}]]

@@ -1,4 +1,6 @@
-# hotdocs-criterion: sha256:4e494190f5a737775d8f87aa3ae857618e333d64d6c54b78fefb62a733069423
+# hotdocs-criterion: sha256:559df6a7d5b10424e1caaef313ff417dc2cdd28a43627a65d6aadf3fb0bc23d9
+import json
+
 import ledger_pipeline
 
 
@@ -28,6 +30,8 @@ def make_fact(entity_type, entity_name, source_id, quote):
 
 def test_ac_lpipe_005_contradiction_from_stub_call(tmp_path):
     d = tmp_path
+    log_path = d / "calls.log"
+
     fa = make_fact("action_item", "Reallocate to Llodra", "a", "to me")
     fb = make_fact("decision", "Allocate to Ader", "b", "Ader")
     extractions = [
@@ -35,17 +39,19 @@ def test_ac_lpipe_005_contradiction_from_stub_call(tmp_path):
         {"source_id": "b", "pass_no": 1, "prompt_version": "p", "facts": [[fb, None]]},
     ]
 
-    calls = []
-
-    def stub(*args, **kwargs):
-        calls.append((args, kwargs))
-        schema = args[2] if len(args) > 2 else kwargs.get("schema")
-        props = (schema or {}).get("properties", {})
+    def stub(prompt, text, schema, *args, model=None, cache_dir=None, **kwargs):
+        props = sorted((schema or {}).get("properties", {}).keys())
+        record = {
+            "properties": props,
+            "model": model,
+            "cache_dir": None if cache_dir is None else str(cache_dir),
+        }
+        with open(log_path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record) + "\n")
         if "pairs" in props:
             return {"pairs": [{"a": 1, "b": 2, "confidence": 0.9}]}
         return {"groups": []}
 
-    cache_dir = str(d / "llm")
     result = ledger_pipeline.record_and_detect(
         extractions,
         {"a": "ha", "b": "hb"},
@@ -54,24 +60,23 @@ def test_ac_lpipe_005_contradiction_from_stub_call(tmp_path):
         now="2026-12-12T10:00:00Z",
         match_model="m",
         call=stub,
-        cache_dir=cache_dir,
+        cache_dir=str(d / "llm"),
     )
 
-    # The stub was called exactly once, with a "pairs" schema, model "m" and cache_dir d/"llm".
-    assert len(calls) == 1, calls
-    args, kwargs = calls[0]
-    schema = args[2] if len(args) > 2 else kwargs.get("schema")
-    assert "pairs" in schema["properties"]
-    model = kwargs["model"] if "model" in kwargs else args[3]
-    assert model == "m"
-    used_cache = kwargs["cache_dir"] if "cache_dir" in kwargs else args[4]
-    assert str(used_cache) == str(d / "llm")
+    # The stub was called exactly once, with a "pairs" schema, model "m", cache_dir d/"llm".
+    assert log_path.exists()
+    lines = [ln for ln in log_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert len(lines) == 1
+    rec = json.loads(lines[0])
+    assert "pairs" in rec["properties"]
+    assert rec["model"] == "m"
+    assert rec["cache_dir"] == str(d / "llm")
 
-    # The result has open 1 and open_by_kind {"contradiction": 1}.
+    # open 1, open_by_kind {"contradiction": 1}
     assert field(result, "open") == 1
     assert dict(field(result, "open_by_kind")) == {"contradiction": 1}
 
-    # The discrepancy batch's one row has kind "contradiction" and the action item's claim key.
+    # The discrepancy batch's one row.
     batches = field(result, "batches")
     disc = [b for b in batches if field(b, "entity") == "discrepancy"]
     assert len(disc) == 1
