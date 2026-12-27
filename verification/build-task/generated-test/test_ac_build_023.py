@@ -1,11 +1,10 @@
-# hotdocs-criterion: sha256:5864676e18e9a77fa301fed5c037d4cce0db7ab523a06cf196ae7e0802c8270a
+# hotdocs-criterion: sha256:97d6a5a6d4d5f68e534f90ec017899916569631215da63b7cf4f8ab36b785852
 import importlib.util
 import os
 import stat
 import sys
+import types
 from pathlib import Path
-
-import duckdb
 
 import build_task
 
@@ -28,46 +27,57 @@ def _tool_root():
 
 
 def _write_fake_dmt(tmp_path):
-    log_path = tmp_path / "dmt.log"
+    log = tmp_path / "dmt.log"
     template = tmp_path / "template.duckdb"
-    script = tmp_path / "fake_dmt.py"
+    script = tmp_path / "fake_dmt"
     src = (
         "#!" + sys.executable + "\n"
-        "import os, shutil, sys\n"
-        "LOG = " + repr(str(log_path)) + "\n"
+        "import os\n"
+        "import shutil\n"
+        "import sys\n"
+        "LOG = " + repr(str(log)) + "\n"
         "TEMPLATE = " + repr(str(template)) + "\n"
-        "arg = sys.argv[1] if len(sys.argv) > 1 else ''\n"
-        "with open(LOG, 'a', encoding='utf-8') as fh:\n"
-        "    fh.write(arg + '\\n')\n"
-        "if arg == 'apply' and os.path.exists(TEMPLATE):\n"
+        "cmd = sys.argv[1] if len(sys.argv) > 1 else ''\n"
+        "with open(LOG, 'a') as f:\n"
+        "    f.write(cmd + '\\n')\n"
+        "if cmd == 'apply' and os.path.exists(TEMPLATE):\n"
         "    target = None\n"
-        "    with open('profiles.yml', encoding='utf-8') as fh:\n"
-        "        for line in fh:\n"
+        "    with open('profiles.yml', encoding='utf-8') as f:\n"
+        "        for line in f:\n"
         "            s = line.strip()\n"
         "            if s.startswith('path:'):\n"
-        "                v = s[len('path:'):].strip()\n"
-        "                if len(v) >= 2 and v[0] == v[-1] and v[0] in ('\"', \"'\"):\n"
-        "                    v = v[1:-1]\n"
-        "                target = v\n"
+        "                target = s[len('path:'):].strip().strip(\"'\").strip('\"')\n"
         "                break\n"
         "    if target:\n"
         "        shutil.copyfile(TEMPLATE, target)\n"
-        "if arg == 'test':\n"
+        "if cmd == 'test':\n"
         "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
         "sys.exit(0)\n"
     )
     script.write_text(src, encoding="utf-8")
     script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-    return script, log_path
+    return script, log, template
 
 
-def test_ac_build_023(tmp_path, monkeypatch):
-    root = _tool_root()
+def test_ac_build_023_table_batches_from_table_ingest(tmp_path, monkeypatch):
+    import duckdb
 
-    # Workspace
+    tool_root = _tool_root()
+    monkeypatch.chdir(str(tool_root))
+
+    script, log, template = _write_fake_dmt(tmp_path)
+    monkeypatch.setenv("FACTPULL_DMT", str(script))
+
+    con = duckdb.connect(str(template))
+    try:
+        con.execute("CREATE TABLE main.items (id INTEGER, qty INTEGER)")
+    finally:
+        con.close()
+
     w = tmp_path / "w"
     (w / "sources").mkdir(parents=True)
-    duckdb_path = tmp_path / "out.duckdb"
+    (w / "sources" / "items.csv").write_text("id,qty\n1,5\n", encoding="utf-8")
+    duckdb_path = str(w / "factpull.duckdb")
     toml = (
         "[sources]\n"
         "paths = [\"sources\"]\n"
@@ -76,55 +86,41 @@ def test_ac_build_023(tmp_path, monkeypatch):
         "provider = \"none\"\n"
         "\n"
         "[output]\n"
-        "duckdb_path = " + repr(str(duckdb_path)).replace("'", "\"") + "\n"
+        "duckdb_path = " + repr(duckdb_path) + "\n"
     )
     (w / "factpull.toml").write_text(toml, encoding="utf-8")
-    (w / "sources" / "items.csv").write_bytes(b"id,qty\n1,5\n")
 
-    # Template DuckDB with main.items
-    con = duckdb.connect(str(tmp_path / "template.duckdb"))
-    con.execute("CREATE TABLE main.items (id INTEGER, qty INTEGER)")
-    con.close()
+    # Load the real table-ingest module as dependency loading does, kept in sys.modules.
+    base = tool_root / "gen" / "table-ingest"
+    path = base / "table_ingest.py"
+    if not path.is_file():
+        path = base / "table_ingest" / "__init__.py"
+    monkeypatch.setitem(sys.modules, "table_ingest", types.ModuleType("table_ingest_placeholder"))
+    table_ingest = load_module(str(path.resolve()), "table_ingest")
 
-    script, _dmt_log = _write_fake_dmt(tmp_path)
-    monkeypatch.setenv("FACTPULL_DMT", str(script))
-    monkeypatch.chdir(str(root))
-
-    # Real table-ingest, loaded as dependency loading states, kept in sys.modules
-    ti_path = root / "gen" / "table-ingest" / "table_ingest.py"
-    if not ti_path.is_file():
-        ti_path = root / "gen" / "table-ingest" / "table_ingest" / "__init__.py"
-    monkeypatch.delitem(sys.modules, "table_ingest", raising=False)
-    table_ingest = load_module(str(ti_path), "table_ingest")
-
-    calls_log = tmp_path / "calls.log"
-    orig_read_tables = table_ingest.read_tables
-    orig_table_batches = table_ingest.table_batches
+    read_calls = []
+    batch_calls = []
+    orig_read = table_ingest.read_tables
+    orig_batches = table_ingest.table_batches
 
     def wrapped_read_tables(*args, **kwargs):
-        sources = args[0] if args else kwargs.get("sources")
-        ids = [field(s, "source_id") for s in list(sources)]
-        with open(calls_log, "a", encoding="utf-8") as fh:
-            fh.write("read_tables\t" + "|".join(ids) + "\t" + str(len(ids)) + "\n")
-        return orig_read_tables(*args, **kwargs)
+        read_calls.append((args, kwargs))
+        return orig_read(*args, **kwargs)
 
     def wrapped_table_batches(*args, **kwargs):
-        with open(calls_log, "a", encoding="utf-8") as fh:
-            fh.write("table_batches\n")
-        return orig_table_batches(*args, **kwargs)
+        batch_calls.append((args, kwargs))
+        return orig_batches(*args, **kwargs)
 
     monkeypatch.setattr(table_ingest, "read_tables", wrapped_read_tables)
     monkeypatch.setattr(table_ingest, "table_batches", wrapped_table_batches)
 
-    rc = build_task.main(["build", "--workspace", str(w)], repo_root=str(root))
+    rc = build_task.main(["build", "--workspace", str(w)], repo_root=str(tool_root))
+
     assert rc == 0
-
-    lines = calls_log.read_text(encoding="utf-8").splitlines() if calls_log.exists() else []
-    read_calls = [l for l in lines if l.startswith("read_tables\t")]
-    batch_calls = [l for l in lines if l == "table_batches"]
-
-    assert len(read_calls) == 1, lines
-    parts = read_calls[0].split("\t")
-    assert parts[2] == "1", read_calls[0]
-    assert parts[1] == "sources/items.csv", read_calls[0]
-    assert len(batch_calls) == 1, lines
+    assert len(read_calls) == 1
+    args, kwargs = read_calls[0]
+    sources = args[0] if args else kwargs["sources"]
+    sources = list(sources)
+    assert len(sources) == 1
+    assert field(sources[0], "source_id") == "sources/items.csv"
+    assert len(batch_calls) == 1

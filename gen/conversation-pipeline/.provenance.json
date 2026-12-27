@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:fffa2b5009ace4a03fc9c2e1eb8f468de05fc885a9e27fe295c81671d2009994",
+  "spec_bundle_hash": "sha256:ce9ebca4afd79524090a493b0d7f1632e26d8cad65d1698d45f84f9ae4332ba5",
   "spec_bundle_parts": {
-    "spec": "sha256:a5029aeeb2cdb7973d8f82f22321a650247ded8ce312c00f83af6a3ea8bc409d",
-    "dependency_code": "sha256:9df95cbb90871dd24c15120c0530102740031b92af7ec4b97107de5f95ccd3eb"
+    "spec": "sha256:45c06e2bbc22379a5b307495f9d0eac248be3c1c020bcb78dfac5a9c0f07c3b2",
+    "dependency_code": "sha256:d2a5cdcfb61a9cd64d7ddce704d2160b9811dac91ed454b5506a6de891812120"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-26T10:08:43Z",
+  "generated_at": "2026-12-27T19:26:34Z",
   "verification_run_id": "conversation-pipeline-attempt-1",
   "verification_report": {
     "component_id": "comp-conversation-pipeline",
@@ -123,7 +123,13 @@
         "id": "AC-CPIPE-014",
         "covers": "R-CPIPE-008",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       }
     ],
     "requirement_results": {
@@ -205,17 +211,17 @@
     "overall": "pass"
   },
   "license_scan": {
-    "component_id": "comp-conversation-pipeline",
-    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
-    "evaluated": false,
-    "reason": "no-reference-corpus",
-    "similarity_score": null,
     "block_threshold": null,
     "blocked": false,
+    "cache_hit": true,
+    "component_id": "comp-conversation-pipeline",
+    "evaluated": false,
+    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
     "matches": [],
-    "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "notified": false,
+    "reason": "no-reference-corpus",
+    "similarity_score": null
   },
   "secret_scan": {
     "scope": "full",
@@ -246,7 +252,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 124
+        "line": 129
       }
     ],
     "digests": [
@@ -327,6 +333,6 @@
     "verification/conversation-pipeline/generated-test/test_ac_cpipe_011.py": "sha256:0bca46badab93557529863a02bc4490945c00e55f81634c679717d23b6e1502c",
     "verification/conversation-pipeline/generated-test/test_ac_cpipe_012.py": "sha256:94afefb369211e751f9a921271e8818d5ccc02f842967139422904c2e4e30ae1",
     "verification/conversation-pipeline/generated-test/test_ac_cpipe_013.py": "sha256:f883eed88edfd71d0a640fd90e2c80777d690bfcb8931f8aed8773abe9e1cd66",
-    "verification/conversation-pipeline/generated-test/test_ac_cpipe_014.py": "sha256:e54023b1fd07452c514ece452ac456dc5725536db66c2a43a9f2d3ebcc8ab84e"
+    "verification/conversation-pipeline/generated-test/test_ac_cpipe_014.py": "sha256:460dfdc1d9b78928a2dc95eebdffc0ef9170d1951644ea76ca9c8cc0b8511c6c"
   }
 }

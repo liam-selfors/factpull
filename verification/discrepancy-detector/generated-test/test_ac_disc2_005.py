@@ -1,13 +1,13 @@
-# hotdocs-criterion: sha256:a18b300524326a1e54a30c41f3e06a5870e3f6a1e887afda20a0f44138073293
-import dataclasses
-import hashlib
+# hotdocs-criterion: sha256:24230d1f345be5ab6b4353968da9a1624c0bf61cc3ba4d2d742353788610e5b8
 import importlib.util
-import json
-import os
 import sys
 from pathlib import Path
 
 import discrepancy_detector
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def load_module(path, module_name):
@@ -18,119 +18,36 @@ def load_module(path, module_name):
     return module
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
+def _fact_ledger():
+    gen = next(p for p in Path(discrepancy_detector.__file__).resolve().parents if p.name == "gen")
+    base = gen / "fact-ledger"
+    path = base / "fact_ledger.py" if (base / "fact_ledger.py").is_file() else base / "fact_ledger" / "__init__.py"
+    existing = sys.modules.get("fact_ledger")
+    if existing is not None and getattr(existing, "__file__", None):
+        if Path(existing.__file__).resolve() == path.resolve():
+            return existing
+    return load_module(str(path), "fact_ledger")
 
 
-def _find_gen():
-    try:
-        here = Path(discrepancy_detector.__file__).resolve()
-    except Exception:
-        return None
-    for p in here.parents:
-        if p.name == "gen":
-            return p
-    return None
-
-
-def _fact_ledger_path():
-    candidates = []
-    cwd_base = Path(os.getcwd()) / "gen" / "fact-ledger"
-    candidates.append(cwd_base)
-    gen = _find_gen()
-    if gen is not None:
-        candidates.append(gen / "fact-ledger")
-    for base in candidates:
-        flat = base / "fact_ledger.py"
-        if flat.is_file():
-            return flat
-        pkg = base / "fact_ledger" / "__init__.py"
-        if pkg.is_file():
-            return pkg
-    return None
-
-
-def _ledger_class():
-    path = _fact_ledger_path()
-    if path is not None:
-        existing = sys.modules.get("fact_ledger")
-        if existing is not None and getattr(existing, "__file__", None):
-            try:
-                if os.path.realpath(existing.__file__) == os.path.realpath(str(path)):
-                    return existing.Ledger
-            except OSError:
-                pass
-        try:
-            return load_module(str(path), "fact_ledger").Ledger
-        except Exception:
-            pass
-
-    @dataclasses.dataclass(eq=True)
-    class Ledger:
-        runs: list
-        observations: list
-        events: list
-
-    return Ledger
-
-
-def sha16(text):
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
-
-
-def normalize(text):
-    if text is None:
-        return ""
-    return " ".join(str(text).casefold().split())
-
-
-def claim_key(fact):
-    if fact["kind"] == "entity":
-        return "|".join(["entity", fact["entity_type"], normalize(fact["entity_name"])])
-    if fact["kind"] == "attribute":
-        return "|".join(
-            ["attribute", fact["entity_type"], normalize(fact["entity_name"]), normalize(fact["attribute"])]
-        )
-    return "|".join(
-        [
-            "relationship",
-            fact["entity_type"],
-            normalize(fact["entity_name"]),
-            normalize(fact["relation"]),
-            fact["target_type"],
-            normalize(fact["target_name"]),
-        ]
-    )
-
-
-def run_id(source_id, content_hash, model, prompt_version, pass_no, output_digest):
-    return sha16("|".join([source_id, content_hash, model, prompt_version, str(pass_no), output_digest]))
-
-
-def observation_id(rid, fact):
-    return sha16(rid + "|" + json.dumps(fact, sort_keys=True, separators=(",", ":"), ensure_ascii=False))
-
-
-def i(n):
-    return discrepancy_detector.discrepancy_id("low_support", "entity|risk|" + n)
-
-
-def make_run(source_id, content_hash, model, started_at, digest):
-    rid = run_id(source_id, content_hash, model, "p", 1, digest)
+def _run(run_id, source, content_hash, model, started_at):
     return {
-        "run_id": rid,
+        "run_id": run_id,
         "kind": "extract",
-        "source_id": source_id,
+        "source_id": source,
         "content_hash": content_hash,
         "model": model,
         "prompt_version": "p",
         "pass_no": 1,
-        "output_digest": digest,
+        "output_digest": "d-" + run_id,
         "started_at": started_at,
     }
 
 
-def attr_fact(source_id, value, confidence):
+def _evidence(source, confidence):
+    return {"source_id": source, "location": None, "quote": "q", "confidence": confidence}
+
+
+def _attr_fact(value, source, confidence):
     return {
         "kind": "attribute",
         "entity_type": "decision",
@@ -141,11 +58,11 @@ def attr_fact(source_id, value, confidence):
         "target_type": None,
         "target_name": None,
         "relation": None,
-        "evidence": {"source_id": source_id, "location": None, "quote": "q", "confidence": confidence},
+        "evidence": _evidence(source, confidence),
     }
 
 
-def entity_fact(source_id, name, confidence):
+def _entity_fact(name, source, confidence):
     return {
         "kind": "entity",
         "entity_type": "risk",
@@ -156,23 +73,13 @@ def entity_fact(source_id, name, confidence):
         "target_type": None,
         "target_name": None,
         "relation": None,
-        "evidence": {"source_id": source_id, "location": None, "quote": "q", "confidence": confidence},
+        "evidence": _evidence(source, confidence),
     }
 
 
-def make_obs(run, fact):
+def _event(event_id, at, discrepancy_id, action, value=None, fingerprint="true"):
     return {
-        "observation_id": observation_id(run["run_id"], fact),
-        "run_id": run["run_id"],
-        "claim_key": claim_key(fact),
-        "fact": fact,
-        "message_id": None,
-    }
-
-
-def make_event(n, discrepancy_id, action, at, value=None, fingerprint="true"):
-    return {
-        "event_id": "ev" + str(n),
+        "event_id": event_id,
         "at": at,
         "discrepancy_id": discrepancy_id,
         "action": action,
@@ -183,43 +90,58 @@ def make_event(n, discrepancy_id, action, at, value=None, fingerprint="true"):
     }
 
 
-def test_ac_disc2_005_status_and_closing_events():
-    Ledger = _ledger_class()
+def test_ac_disc2_005_status_and_audit_events(tmp_path):
+    fl = _fact_ledger()
+    dd = discrepancy_detector
 
-    ra = make_run("s", "h0", "m", "2026-12-09T09:00:00Z", "da")
-    rb = make_run("s", "h1", "m", "2026-12-09T10:00:00Z", "db")
-    rc = make_run("s", "h1", "m2", "2026-12-09T11:00:00Z", "dc")
-    rt = make_run("t", "t1", "m", "2026-12-09T10:00:00Z", "dt")
-    runs = [ra, rb, rc, rt]
-
-    observations = [
-        make_obs(ra, attr_fact("s", "5k", 0.9)),
-        make_obs(rb, attr_fact("s", "9k", 0.9)),
-        make_obs(rc, attr_fact("s", "7k", 0.9)),
-        make_obs(rt, entity_fact("t", "Delay", 0.9)),
-        make_obs(rc, entity_fact("s", "X", 0.5)),
-        make_obs(rt, entity_fact("t", "Y", 0.5)),
-        make_obs(rt, entity_fact("t", "Z", 0.5)),
+    runs = [
+        _run("ra", "s", "h0", "m", "2026-12-09T09:00:00Z"),
+        _run("rb", "s", "h1", "m", "2026-12-09T10:00:00Z"),
+        _run("rc", "s", "h1", "m2", "2026-12-09T11:00:00Z"),
+        _run("rt", "t", "t1", "m", "2026-12-09T10:00:00Z"),
     ]
+    source_of = {r["run_id"]: r["source_id"] for r in runs}
+
+    specs = [
+        ("oa", "ra", _attr_fact("5k", source_of["ra"], 0.9)),
+        ("ob", "rb", _attr_fact("9k", source_of["rb"], 0.9)),
+        ("oc", "rc", _attr_fact("7k", source_of["rc"], 0.9)),
+        ("ot", "rt", _entity_fact("Delay", source_of["rt"], 0.9)),
+        ("ox", "rc", _entity_fact("X", source_of["rc"], 0.5)),
+        ("oy", "rt", _entity_fact("Y", source_of["rt"], 0.5)),
+        ("oz", "rt", _entity_fact("Z", source_of["rt"], 0.5)),
+    ]
+    observations = [
+        {
+            "observation_id": oid,
+            "run_id": rid,
+            "claim_key": fl.claim_key(fact),
+            "fact": fact,
+            "message_id": None,
+        }
+        for oid, rid, fact in specs
+    ]
+
+    def i(n):
+        return dd.discrepancy_id("low_support", "entity|risk|" + n)
 
     events = [
-        make_event(1, i("x"), "opened", "2026-12-01T00:00:00Z"),
-        make_event(2, i("y"), "opened", "2026-12-02T00:00:00Z"),
-        make_event(3, i("z"), "opened", "2026-12-03T00:00:00Z"),
-        make_event(4, i("z"), "resolved", "2026-12-04T00:00:00Z", value="true"),
-        make_event(5, i("w"), "opened", "2026-12-05T00:00:00Z"),
-        make_event(6, i("v"), "opened", "2026-12-06T00:00:00Z"),
-        make_event(7, i("v"), "closed", "2026-12-07T00:00:00Z", fingerprint=None),
+        _event("e1", "2026-12-01T00:00:00Z", i("x"), "opened"),
+        _event("e2", "2026-12-02T00:00:00Z", i("y"), "opened"),
+        _event("e3", "2026-12-03T00:00:00Z", i("z"), "opened"),
+        _event("e4", "2026-12-04T00:00:00Z", i("z"), "resolved", value="true"),
+        _event("e5", "2026-12-05T00:00:00Z", i("w"), "opened"),
+        _event("e6", "2026-12-06T00:00:00Z", i("v"), "opened"),
+        _event("e7", "2026-12-07T00:00:00Z", i("v"), "closed", fingerprint=None),
     ]
 
-    ledger = Ledger(runs=runs, observations=observations, events=events)
+    ledger = fl.Ledger(runs=runs, observations=observations, events=events)
     current = {"s": "h1", "t": "t1"}
-    now = "2026-12-09T12:00:00Z"
 
-    result = discrepancy_detector.detect(ledger, current, now=now)
+    result = dd.detect(ledger, current, now="2026-12-09T12:00:00Z", repo_root=str(tmp_path))
 
-    claims = list(field(result, "claims"))
-    expected_claim = discrepancy_detector.Claim(
+    claims = field(result, "claims")
+    expected_claim = dd.Claim(
         claim_key="attribute|decision|budget|amount",
         kind="attribute",
         entity_type="decision",
@@ -236,34 +158,27 @@ def test_ac_disc2_005_status_and_closing_events():
 
     assert [field(c, "entity_name") for c in claims] == ["Budget", "Delay", "X", "Y", "Z"]
 
-    discrepancies = list(field(result, "discrepancies"))
-    got = [
-        (
-            field(d, "discrepancy_id"),
-            field(d, "kind"),
-            field(d, "claim_key"),
-            field(d, "status"),
-            field(d, "opened_at"),
-        )
-        for d in discrepancies
+    discrepancies = field(result, "discrepancies")
+    expected = [
+        ("x", "open", "2026-12-01T00:00:00Z"),
+        ("y", "open", "2026-12-02T00:00:00Z"),
+        ("z", "resolved", "2026-12-03T00:00:00Z"),
     ]
-    assert got == [
-        (i("x"), "low_support", "entity|risk|x", "open", "2026-12-01T00:00:00Z"),
-        (i("y"), "low_support", "entity|risk|y", "open", "2026-12-02T00:00:00Z"),
-        (i("z"), "low_support", "entity|risk|z", "resolved", "2026-12-03T00:00:00Z"),
-    ]
+    assert len(discrepancies) == len(expected)
+    for d, (n, status, opened_at) in zip(discrepancies, expected):
+        assert field(d, "kind") == "low_support"
+        assert field(d, "claim_key") == "entity|risk|" + n
+        assert field(d, "discrepancy_id") == i(n)
+        assert field(d, "status") == status
+        assert field(d, "opened_at") == opened_at
 
-    new_events = list(field(result, "new_events"))
+    new_events = field(result, "new_events")
     assert len(new_events) == 1
     ev = new_events[0]
     assert field(ev, "discrepancy_id") == i("w")
     assert field(ev, "action") == "closed"
     assert field(ev, "actor") == "rule:detector"
-    assert field(ev, "at") == now
+    assert field(ev, "at") == "2026-12-09T12:00:00Z"
     assert field(ev, "note") == "no longer observed"
     assert field(ev, "value") is None
     assert field(ev, "fingerprint") is None
-
-
-def test_discrepancy_id_helper_matches_spec():
-    assert i("x") == sha16("low_support|entity|risk|x")

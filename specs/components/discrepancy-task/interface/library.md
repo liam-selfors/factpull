@@ -89,7 +89,8 @@ ordered by `kind` in the order `unstable`, `value_conflict`,
 `superseded`, `low_support`, `dropped`, `contradiction`,
 `cross_source`, then by `discrepancy_id`.
 
-After the rows, unless `--kind` names another kind, come the readings
+After the rows, unless `--kind` names another kind, and only when
+`correction-ledger` `read(ledger_dir)` holds a record, come the readings
 corrections do not cover: one item per dict of `correction-ledger`
 `uncovered(ledger_dir, <every observation row as a dict by column>,
 <current, as in "Statements">)` (without `state.json`, the
@@ -202,7 +203,9 @@ is the corrected one), else its `value`. An observation is *current* when its `r
 the build uses, with `<current>` the JSON object in
 `<workspace>/.factpull/state.json` (the last build's source hashes); only
 without that file, when its run is, among the `extraction_run` rows of
-its `source_id` and `pass_no`, the one with the latest `started_at`. A
+its `source_id` and `pass_no`, the one with the latest `started_at`
+(then only `run_id`, `source_id`, `pass_no` and `started_at` of
+`extraction_run` are read, so a table without `content_hash` works). A
 source put back to an earlier version so shows that version's
 statements. The statements of `NAME ATTRIBUTE` are the current
 `attribute` observations whose `normalize(entity_name)` and

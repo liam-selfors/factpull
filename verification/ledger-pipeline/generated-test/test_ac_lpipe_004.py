@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:e9d06222f7da6a41a7124791cbb62004774cb3d06c5ec34744c02f150375751c
+# hotdocs-criterion: sha256:3688604d0b96ce779ea1ddf1c47d3591129df425b3caec7c7f2639f8267349ae
 import json
 from pathlib import Path
 
@@ -38,15 +38,8 @@ def make_extractions():
     ]
 
 
-def _required(schema):
-    try:
-        return list(schema.get("required", []))
-    except AttributeError:
-        return []
-
-
-def test_ac_lpipe_004_matched_claims_give_one_value_conflict(tmp_path):
-    d = tmp_path / "work"
+def test_ac_lpipe_004(tmp_path):
+    d = tmp_path / "run1"
     d.mkdir()
     calls = []
 
@@ -58,20 +51,17 @@ def test_ac_lpipe_004_matched_claims_give_one_value_conflict(tmp_path):
     result = ledger_pipeline.record_and_detect(
         make_extractions(), {"a": "ha", "b": "hb"},
         ledger_dir=str(d / "led"), model_name="m", now="2026-12-10T10:00:00Z",
-        match_model="m", call=stub, cache_dir=str(d / "llm"))
+        match_model="m", call=stub, cache_dir=str(d / "llm"),
+    )
 
-    # The stub was called (the alignment call exactly once) with model "m" and cache_dir d/"llm".
+    # The stub was called (the alignment call exactly once), with model "m" and cache_dir d/"llm".
     assert len(calls) >= 1
-    align_calls = [c for c in calls if _required(c["schema"]) == ["groups"]
-                   and "properties" in c["schema"]
-                   and "members" in json.dumps(c["schema"])
-                   and "line" in str(c["prompt"]).lower()
-                   and "property" in str(c["prompt"]).lower()]
+    align_calls = [c for c in calls
+                   if isinstance(c["schema"], dict) and c["schema"].get("required") == ["groups"]]
     assert len(align_calls) == 1
     for c in calls:
         assert c["model"] == "m"
-        assert c["cache_dir"] is not None
-        assert str(Path(c["cache_dir"])) == str(d / "llm")
+        assert str(c["cache_dir"]) == str(d / "llm")
 
     assert field(result, "open") == 1
     assert dict(field(result, "open_by_kind")) == {"value_conflict": 1}
@@ -88,17 +78,17 @@ def test_ac_lpipe_004_matched_claims_give_one_value_conflict(tmp_path):
     assert row[columns.index("observed_values")] == "$4 mm / $5 mm"
 
     obs_path = d / "led" / "observations.jsonl"
-    records = [json.loads(line) for line in obs_path.read_text(encoding="utf-8").splitlines()
-               if line.strip()]
-    assert len(records) >= 2
-    assert records[1]["claim_key"] == "attribute|decision|original value|value"
+    lines = [ln for ln in obs_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert len(lines) >= 2
+    second = json.loads(lines[1])
+    assert second["claim_key"] == "attribute|decision|original value|value"
 
-
-def test_ac_lpipe_004_without_match_model_nothing_open(tmp_path):
-    d = tmp_path / "fresh"
-    d.mkdir()
-    result = ledger_pipeline.record_and_detect(
+    # Same call without match_model and call, in a fresh directory.
+    d2 = tmp_path / "run2"
+    d2.mkdir()
+    result2 = ledger_pipeline.record_and_detect(
         make_extractions(), {"a": "ha", "b": "hb"},
-        ledger_dir=str(d / "led"), model_name="m", now="2026-12-10T10:00:00Z",
-        cache_dir=str(d / "llm"))
-    assert field(result, "open") == 0
+        ledger_dir=str(d2 / "led"), model_name="m", now="2026-12-10T10:00:00Z",
+        cache_dir=str(d2 / "llm"),
+    )
+    assert field(result2, "open") == 0

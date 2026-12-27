@@ -19,8 +19,8 @@ Then it returns 0 and records one correction whose target is {"kind": "statement
   "message_id": "m2", "quote": "worth 10,000", "stated_value": "10,000", "entity_name": "Alder", "attribute": "value",
   "entity_type": None} (p1 and p2 are one statement, read by two passes; q1's run is not current)
 
-Given instead the observation row ("p3", "r1", "c3", "person", "Alder", "value", "10,000", "worth 10,000") is added
-  (the same pass found a person named Alder in that sentence)
+Given instead p2's entity_type is "contract", and the observation row ("p3", "r1", "c3", "person", "Alder", "value",
+  "10,000", "worth 10,000") is added (the same pass found a person named Alder in that sentence)
 When the same call is made
 Then it returns 1, records nothing, and stdout lists p1 and p3 on two lines, then "Name one: factpull correct --id p1 ..."
 When main(["correct", "--id", "p3", "1000", "--source-wrong", "--note", "x", "--workspace", w]) is called
