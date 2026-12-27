@@ -196,7 +196,9 @@ is the corrected one), else its `value`. An observation is *current* when its `r
 the build uses, with `<current>` the JSON object in
 `<workspace>/.factpull/state.json` (the last build's source hashes); only
 without that file, when its run is, among the `extraction_run` rows of
-its `source_id` and `pass_no`, the one with the latest `started_at`. A
+its `source_id` and `pass_no`, the one with the latest `started_at`
+(then only `run_id`, `source_id`, `pass_no` and `started_at` of
+`extraction_run` are read, so a table without `content_hash` works). A
 source put back to an earlier version so shows that version's
 statements. The statements of `NAME ATTRIBUTE` are the current
 `attribute` observations whose `normalize(entity_name)` and
