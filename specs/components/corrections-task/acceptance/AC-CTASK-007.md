@@ -14,16 +14,18 @@ Given a workspace w with an empty factpull.toml, and discrepancy-task's statemen
   S: quote "worth 10,000", message "m3", "10,000", "Alder contract", "contract_value" (another message)
   and sP, sQ, sR, sS their statement ids
 When main(["corrections", "export", "--workspace", w]) is called
-Then it returns 0 and the same_sentence cells of the rows, which come in the order P, R, Q, S (by message, then name
-  and attribute), are sQ, empty, sP and empty
+Then it returns 0 and the same_sentence cells of the rows, which come in the order R, P, Q, S (by message, then name
+  and attribute: R's deposit before P's value), are empty, sQ, sP and empty
 ```
 
 ```gherkin
-Given the workspace and stub of AC-CTASK-005, and a file e.csv with the header and the row
-  sB + ",source_wrong,'=x,the cell says =x" (a guard typed on purpose)
+Given a workspace w with an empty factpull.toml and an empty ledger, discrepancy-task's statements replaced by a stub
+  returning [P] of the scenario above, and a file e.csv in the test's temporary directory, passed by its absolute
+  path, whose lines (each ending "\n") are "statement,verb,right_value,note" and sP + ",source_wrong,'=x,the cell
+  says =x" (a guard typed on purpose)
 When main(["corrections", "apply", e.csv, "--workspace", w]) is called
 Then it returns 0 and corrections.jsonl holds one record, with value "=x"
-Given instead the row sB + ",source_wrong,=x,n"
+Given instead the second line sP + ",source_wrong,=x,n"
 Then it returns 1, nothing is recorded, and stderr has the line
   "  line 2: right_value =x looks changed by a spreadsheet program; format the column as text and type it again"
 ```
