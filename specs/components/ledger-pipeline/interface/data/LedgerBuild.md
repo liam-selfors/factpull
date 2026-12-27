@@ -24,8 +24,8 @@ a `value_conflict`), when there is one and its `value` equals
 `current_value`; else `None`.
 
 `corrections` (default an empty list) is `applied.statuses` from step
-3b (empty without `correct`): one `correction-ledger` status row per correction of a statement or
-of a missing fact, so the build can show what each correction did.
+3b (empty without `correct`), then `linked.statuses` from step 4: one
+`correction-ledger` status row per correction or decision.
 
 `fact_corrections` (default an empty list) is parallel to `fact_claims`:
 per pair `None`, or, when its observation after step 3b has a

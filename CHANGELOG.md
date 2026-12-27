@@ -29,6 +29,9 @@ the tables it builds.
   against the last build before anything is recorded, and it doesn't matter
   what a spreadsheet program did to the columns that aren't yours to fill
   in. Text from your sources is never exported as a formula.
+- `factpull correct --same` and `--different`: say that two facts are one,
+  or that one is two, when matching got it wrong. The decision holds on
+  every later build, and withdrawing it gives back both facts as they were.
 - `factpull resolve` and `factpull correct` record your login name as the
   actor unless you give `--actor`.
 - Each claim has a durable name, `group_id` in the `claim` table: the

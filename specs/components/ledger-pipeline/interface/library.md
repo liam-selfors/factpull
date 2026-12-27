@@ -8,7 +8,7 @@ One module file, `ledger_pipeline.py`.
 record_and_detect(extractions: list[dict], current: dict[str, str], *, ledger_dir: str, model_name: str | None,
                   now: str, reserved: list[str] = (), match_model: str | None = None, call=None,
                   cache_dir: str | None = None, participants: list[dict] = (), entities: list[dict] = (),
-                  tables: list[dict] = (), said: dict | None = None, correct=None,
+                  tables: list[dict] = (), said: dict | None = None, correct=None, link=None,
                   repo_root: str = ".") -> LedgerBuild
 output_digest(facts: list) -> str
 LEDGER_TABLES: tuple[str, ...]
@@ -34,11 +34,9 @@ them, so callers can keep their own table names clear of the ledger's.
 `detect` call is given `<said by party>`: `said` with each entry's
 third element, when it has one, replaced by the `party_id` of the
 party in `party.parties` that has a `participant` member whose
-`member_ref` equals it, else `None`. So the same person writing from
-two addresses that party resolution joins is one speaker, and a
-document's or recording's own participant is none. Every `detect`
+`member_ref` equals it, else `None`. Every `detect`
 call is also given `names=<{party_id: name} for each party in
-party.parties>`, so checks name people as party resolution does.
+party.parties>`.
 `participants`, `entities` and `tables` are passed to `party-resolver`
 and `cross-checker` in the forms they state.
 
@@ -64,20 +62,23 @@ ensure_ascii=False)`.
    and `events` and, per observation in order, a new dict holding every
    key of the observation, with `claim_key` replaced by
    `ids.keys[ids.ids[<its observation_id>]]` (the key of its ID's first
-   claim) and `claim_id` added as `ids.ids[<its observation_id>]`. So a
-   claim keeps its key, and its discrepancies their ids, when a later
-   pass or run names it differently. `RegistryError` is not caught.
+   claim) and `claim_id` added as `ids.ids[<its observation_id>]`. `RegistryError` is not caught.
 3b. Corrections, only when `correct` is not `None`: `applied =
    correct(ledger)`, an object with attributes `runs`, `observations`,
    `statuses`, `notes` and `disputes` (`conversation-pipeline` passes
    `correction-ledger`'s `apply` over the ledger directory's
    corrections); `ledger` is replaced by a
    `fact-ledger` `Ledger` with `applied.runs`, `applied.observations` and
-   the same `events`. So every later step sees the corrected statements;
-   the ledger files keep them as stated.
+   the same `events`.
 4. `matched = claim-matcher canonicalize(ledger, current,
    model=match_model, cache_dir=cache_dir, vetoes=vetoes)` with `vetoes`
    a new empty list, passing `call=call` only when `call` is not `None`.
+   Then, only when `link` is not `None`, `linked = link(matched)`, an
+   object with attributes `observations`, `statuses`, `notes` and
+   `disputes` and a method `keep(pairs, judgments)`
+   (`conversation-pipeline` passes `claim-linker`'s `link`), and
+   `matched` is replaced by a `Ledger` with `linked.observations` and the
+   same `runs` and `events`. Without it, `linked` holds nothing.
    Then group names: `groups = claim-identity name_groups(<members>,
    ledger_dir, now=now)`, where `<members>` is the partition of the
    `claim_id`s of `matched`'s observations into *connected* sets: two IDs
@@ -85,7 +86,7 @@ ensure_ascii=False)`.
    directly or through other IDs (an ID whose observations carry two
    keys joins both keys' IDs). Each set lists its IDs in ledger order of
    first observation, and the sets come in that order of their first ID.
-   So one claim ID never has two group names; `matched` is replaced by a
+   `matched` is replaced by a
    `fact-ledger` `Ledger` with the same `runs` and `events` and, per
    observation in order, a new dict holding every key of it plus
    `group_id` (`groups[<its claim_id>]`, or `None` when it has no
@@ -93,26 +94,24 @@ ensure_ascii=False)`.
    find_contradictions(matched, current, model=match_model,
    cache_dir=cache_dir)` and `judgments = claim-matcher
    judge_values(matched, current, model=match_model,
-   cache_dir=cache_dir)` (again passing `call` only when given); then
+   cache_dir=cache_dir)` (again passing `call` only when given), both
+   replaced by `linked.keep(pairs, judgments)` with `link`; then
    `party = party-resolver resolve_parties(participants, entities,
    tables, model=match_model, cache_dir=cache_dir,
    reserved=<reserved followed by ledger-modeler's FIXED>)` (passing
    `call` only when given); then `detection = discrepancy-detector
    detect(matched, current, now=now, contradictions=pairs,
    judgments=judgments, said=<said by party>, names=<names>,
-   closing_notes=<applied.notes>, disputes=<applied.disputes>)` (`{}` and
-   `[]` without `correct`). The ledger files keep the
-   observations as recorded; matching is redone on every build.
+   closing_notes=<applied.notes updated with
+   linked.notes>, disputes=<applied.disputes, then linked.disputes>)`
+   (`{}` and `[]` without `correct`).
 4a. `findings = cross-checker find_cross_source(detection.claims, tables,
    party.parties, model=match_model, cache_dir=cache_dir,
    quotes=<for each claim key of matched observations whose run's
    content_hash equals current[source], the evidence quote of the first
    such observation in ledger order>)` (passing
    `call` only when given). When `findings` is not empty, `detection`
-   is replaced by `detect(matched, current, now=now,
-   contradictions=pairs, cross_source=findings, judgments=judgments,
-   said=<said by party>, names=<names>, closing_notes=<applied.notes>,
-   disputes=<applied.disputes>)`.
+   is replaced by the same call with `cross_source=findings` added.
 5. `append(ledger_dir, [], [], detection.new_events)`; the ledger used
    from here on is `matched` with `detection.new_events` added to the
    end of its events.

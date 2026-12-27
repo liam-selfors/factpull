@@ -13,8 +13,8 @@ sealed: false
 ## Purpose
 
 Keeps a person's corrections of what sources state: that a source
-was wrong, that Factpull misread it, that a statement is not a fact, or
-that a fact was missed. Stores them append-only beside the fact ledger,
+was wrong, that Factpull misread it, that a statement is not a fact,
+that a fact was missed, or that two facts are one or one fact is two. Stores them append-only beside the fact ledger,
 applies them to a build's observations and table cells, and says for each
 whether it still applies.
 
@@ -58,3 +58,4 @@ None.
 
 - Initial draft (2026-12-26).
 - A correction still applies when its sentence is quoted differently or its message has another id, and corrections about one statement are disputed however they are spelled, D22 (2026-12-26).
+- Keeps `same` and `different` decisions about facts, D24 (2026-12-26).

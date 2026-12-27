@@ -96,9 +96,11 @@ model_name=model, now=now, reserved=<reserved followed by the
 conversation model's entity type names>, match_model=model,
 cache_dir=cache_dir, participants=<one dict per row of the
 conversation model's "participant" batch, keyed by its columns>,
-entities=<likewise for its "entity" batch>, tables=tables, said=<said>, correct=<correct>)` follows, passing `call=call`
+entities=<likewise for its "entity" batch>, tables=tables, said=<said>, correct=<correct>, link=<link>)` follows, passing `call=call`
 only when `call` is not `None`, where `<correct>` is a function of a ledger returning `correction-ledger`
-`apply(<that ledger>, <the same content hashes>, correction-ledger read(ledger_dir))`; `ledger` is its
+`apply(<that ledger>, <the same content hashes>, correction-ledger read(ledger_dir))`,
+and `<link>` one returning `claim-linker` `link(<that ledger>,
+correction-ledger read(ledger_dir))`; `ledger` is its
 `LedgerBuild`, its model's entity types and relationships are appended
 to the conversation model's, and its batches to the conversation
 batches. Then, the conversation model's batches are replaced by
