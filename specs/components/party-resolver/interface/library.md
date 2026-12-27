@@ -141,6 +141,14 @@ characters of the SHA-256 of `kind + "|" + k`, where `k` is the
 smallest of its members' keys (`person_key(name)` for a person, else
 `org_key(name)`; members without a name use their casefolded email;
 empty keys are ignored; with none, its first member's `member_ref`).
+Parties kept apart can share that id (two people called `Omar`, or one
+name with two emails). Then each of them, and only they, gets instead
+`p` followed by the first 12 hex characters of the SHA-256 of `kind +
+"|" + k + "|" + d`, where `d` is the smallest casefolded email among its
+members when one has an email, else its smallest `member_ref`. So every
+party of a build has its own id, an id that didn't collide is unchanged,
+and a colliding party's id does not depend on the order of parties:
+only, without an email, on which rows or messages it holds.
 
 `parties` holds one dict per party `{"party_id", "kind", "name",
 "email", "members"}`, `members` its member dicts (with the keys above)

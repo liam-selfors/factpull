@@ -21,10 +21,12 @@ And the first party has party_id "p3eeaae5fe1d7", name "Louise Kitchen", email "
   [{"kind": "person", "member_kind": "participant", "member_ref": "louise.kitchen@enron.com", "source_id": None,
     "name": "Louise Kitchen", "email": "louise.kitchen@enron.com"}, {"kind": "person", "member_kind": "table_row",
     "member_ref": "people:1", "source_id": "sources/people.csv", "name": "Kitchen, Louise", "email": "louise.kitchen@enron.com"}]
-And the second party has party_id "p7cb2df5c4940", name "Craig" and member_refs ["U123", "2"]
+And the second party has name "Craig", member_refs ["U123", "2"] and party_id "p" + the first 12 hex characters of
+  the SHA-256 of "person|craig|2" (it shares the name key with the seventh, so both ids name a member)
 And the third has party_id "pb97297dc73fb", name "John J. Llodra", email "john.llodra@enron.com" and member_refs
   ["john.llodra@enron.com", "5", "people:2"]
 And the fourth has member_refs ["1", "people:3"]; the fifth has name "Central Maine Power Company" and member_refs ["3", "deals:1:org"];
   the sixth has party_id "pb2a95d67a267", name "Enron Corp." and member_refs ["people:1:org", "people:2:org"];
-  and the seventh has member_refs ["people:4"]
+  and the seventh has member_refs ["people:4"] and party_id "p" + the first 12 hex characters of the SHA-256 of
+  "person|craig|people:4"
 ```

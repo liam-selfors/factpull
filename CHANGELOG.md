@@ -8,6 +8,10 @@ the tables it builds.
 ## Unreleased
 
 ### Fixed
+- A build no longer fails with a duplicate key when two people are named
+  by one word only, such as an owner `Omar` on two rows, or `Dana` in a
+  table and in a mail (#65). People kept apart now always get their own
+  `party_id`; ids of other parties don't change.
 - Claim matching no longer joins two different properties because they
   came from one sentence, such as an action item's due date and its owner.
   A join between differently named attributes is refused when one reading
