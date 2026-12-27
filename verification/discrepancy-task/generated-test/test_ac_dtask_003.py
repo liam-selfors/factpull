@@ -1,21 +1,26 @@
-# hotdocs-criterion: sha256:0e0f1901e859114addd24d399c62df5ff7578a25d3e84b68f57a2d4859172e04
+# hotdocs-criterion: sha256:ac86f59847f84d368e29e77778251fa7e8dc0ccb0749b083e90f0772dece5498
 import json
-import os
+from pathlib import Path
 
 import duckdb
 
 import discrepancy_task
 
 
-def _build_workspace(tmp_path):
+def _repo_root():
+    gen = next(p for p in Path(discrepancy_task.__file__).resolve().parents if p.name == "gen")
+    return str(gen.parent)
+
+
+def _make_workspace(tmp_path):
     w = tmp_path / "ws"
     w.mkdir()
-    db_path = w / "facts.duckdb"
     (w / "factpull.toml").write_text(
-        "[output]\n" + "duckdb_path = " + json.dumps(str(db_path)) + "\n",
+        "[output]\n" + "duckdb_path = " + json.dumps("fp.duckdb") + "\n",
         encoding="utf-8",
     )
-    con = duckdb.connect(str(db_path))
+    db_path = str(w / "fp.duckdb")
+    con = duckdb.connect(db_path)
     try:
         con.execute(
             "CREATE TABLE main.claim (claim_key VARCHAR, kind VARCHAR, entity_type VARCHAR, "
@@ -59,26 +64,32 @@ def _build_workspace(tmp_path):
         )
     finally:
         con.close()
+    return w, db_path
 
-    con = duckdb.connect(str(db_path), read_only=True)
+
+def _read_opened_at(db_path):
+    con = duckdb.connect(db_path, read_only=True)
     try:
-        opened_at = con.execute(
+        return con.execute(
             "SELECT opened_at FROM main.discrepancy WHERE discrepancy_id = 'd1'"
         ).fetchone()[0]
     finally:
         con.close()
-    return str(w), opened_at
 
 
-def test_ac_dtask_003_json_listing_with_kind_filter(tmp_path, capsys):
-    w, opened_at = _build_workspace(tmp_path)
-    assert not os.path.exists(os.path.join(w, ".factpull", "ledger"))
+def test_ac_dtask_003_json_listing_filtered_by_kind(tmp_path, capsys):
+    w, db_path = _make_workspace(tmp_path)
+    assert not (w / ".factpull" / "ledger").exists()
+    opened_at = _read_opened_at(db_path)
+    repo_root = _repo_root()
 
+    capsys.readouterr()
     rc = discrepancy_task.main(
-        ["discrepancies", "--json", "--kind", "value_conflict", "--workspace", w]
+        ["discrepancies", "--json", "--kind", "value_conflict", "--workspace", str(w)],
+        repo_root=repo_root,
     )
-    captured = capsys.readouterr()
-    assert rc == 0, captured.err
+    out = capsys.readouterr().out
+    assert rc == 0
 
     items = [
         {
@@ -117,19 +128,23 @@ def test_ac_dtask_003_json_listing_with_kind_filter(tmp_path, capsys):
             ],
         }
     ]
-    expected = json.dumps(items, ensure_ascii=False, indent=2) + "\n"
-    assert captured.out == expected
+    assert out == json.dumps(items, ensure_ascii=False, indent=2) + "\n"
 
-    parsed = json.loads(captured.out, object_pairs_hook=lambda pairs: pairs)
-    item_pairs = parsed[0]
-    assert [k for k, _ in item_pairs] == list(items[0].keys())
-    evidence = dict(item_pairs)["evidence"]
-    for ev_pairs, ev_expected in zip(evidence, items[0]["evidence"]):
-        assert [k for k, _ in ev_pairs] == list(ev_expected.keys())
+    parsed = json.loads(out, object_pairs_hook=lambda pairs: pairs)
+    assert len(parsed) == 1
+    top_keys = [k for k, _ in parsed[0]]
+    assert top_keys == list(items[0].keys())
+    evidence = dict(parsed[0])["evidence"]
+    assert len(evidence) == 2
+    for ev in evidence:
+        assert [k for k, _ in ev] == [
+            "observation_id", "source_id", "message_id", "location", "quote", "confidence",
+        ]
 
     rc2 = discrepancy_task.main(
-        ["discrepancies", "--json", "--kind", "dropped", "--workspace", w]
+        ["discrepancies", "--json", "--kind", "dropped", "--workspace", str(w)],
+        repo_root=repo_root,
     )
-    captured2 = capsys.readouterr()
-    assert rc2 == 0, captured2.err
-    assert captured2.out == "[]\n"
+    out2 = capsys.readouterr().out
+    assert rc2 == 0
+    assert out2 == "[]\n"

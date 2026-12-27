@@ -40,6 +40,7 @@ Components are a flat namespace; the layers below are for reading only.
 | ledger | `claim-identity` | Durable claim IDs: a later pass or run that names a claim differently keeps its ID, matched by name, slot, value and evidence span without a model; an append-only registry beside the ledger. | `fact-ledger` |
 | ledger | `claim-matcher` | Canonical claim keys: names that share quoted evidence across passes merge; a model call groups attribute claims about the same property of the same thing across sources; another finds claims from different sources that contradict. | `fact-ledger`, `llm-client` |
 | ledger | `discrepancy-detector` | Claims, value history, current values and the four discrepancy kinds; status from audit events. | `fact-ledger` |
+| ledger | `correction-ledger` | People's corrections of what a source states, kept in `corrections.jsonl` beside the ledger; applied to a build's statements without changing the source, with a status for each. | `fact-ledger`, `discrepancy-detector`, `fp-records`, `record-loader` |
 | ledger | `ledger-modeler` | Ledger and detection into run, observation, claim, value, discrepancy, audit, open-discrepancy and claim-join tables. | `fp-records`, `record-loader` |
 | ledger | `party-resolver` | People and companies across participants, fact entities and table rows: by email, by name keys, then a model call; `party` and `party_member` tables. | `fp-records`, `record-loader`, `llm-client` |
 | ledger | `cross-checker` | Pairs conversation claims with table rows about the same thing and has a model judge agreement; findings become `cross_source` discrepancies. | `llm-client` |
@@ -105,4 +106,5 @@ the change log), and the model is built by `table-modeler` and
 - Outputs and review (2026-12-21): `report-task` prints decisions and open action items for a week and lists claims stated with low confidence.
 - Evaluation (2026-12-21): `eval-task` scores Factpull against the answer keys in `examples/` (`examples/eval/cases.json`, `examples/eval/disagreement-key.json`).
 - Durable claim IDs (2026-12-23, D9): `claim-identity`; ledger-pipeline gives each observation its ID before matching; ledger-modeler adds `claim_join` and a value row per wording.
+- Corrections (2026-12-26, D16): `correction-ledger`; `factpull correct` records them, a build applies them and lists them in the `correction` table.
 - Docs: rows never built moved to "Planned, not built"; `text-decoder` added to the table.

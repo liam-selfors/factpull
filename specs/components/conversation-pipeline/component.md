@@ -3,7 +3,7 @@ id: comp-conversation-pipeline
 title: Conversation Pipeline
 status: draft
 owners: [factpull]
-depends_on: [comp-email-reader, comp-chat-reader, comp-transcript-reader, comp-document-reader, comp-audio-reader, comp-conv-chunker, comp-fact-extractor, comp-conv-modeler, comp-ledger-pipeline]
+depends_on: [comp-email-reader, comp-chat-reader, comp-transcript-reader, comp-document-reader, comp-audio-reader, comp-conv-chunker, comp-fact-extractor, comp-conv-modeler, comp-ledger-pipeline, comp-correction-ledger]
 realizes: [P-PULL-FACTS, P-BUILD-MODEL]
 sealed: false
 ---

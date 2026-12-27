@@ -96,18 +96,21 @@ model_name=model, now=now, reserved=<reserved followed by the
 conversation model's entity type names>, match_model=model,
 cache_dir=cache_dir, participants=<one dict per row of the
 conversation model's "participant" batch, keyed by its columns>,
-entities=<likewise for its "entity" batch>, tables=tables, said=<said>)` follows, passing `call=call` only when `call` is
-not `None`; `ledger` is its
+entities=<likewise for its "entity" batch>, tables=tables, said=<said>, correct=<correct>)` follows, passing `call=call`
+only when `call` is not `None`, where `<correct>` is a function of a ledger returning `correction-ledger`
+`apply(<that ledger>, <the same content hashes>, correction-ledger read(ledger_dir))`; `ledger` is its
 `LedgerBuild`, its model's entity types and relationships are appended
 to the conversation model's, and its batches to the conversation
 batches. Then, the conversation model's batches are replaced by
 those of `conv-modeler` `model_conversations(<the same arguments>,
 current=<current>)`, where `<current>` has, for each (fact,
-message_id) pair given to it, in order, `[claim_key, *ledger.current[claim_key]]`
-when the pair's claim key (`ledger.fact_claims` of its source's pass-1
+message_id) pair given to it, in order, `[claim_key, *ledger.current[claim_key],
+<correction>]` when the pair's claim key (`ledger.fact_claims` of its source's pass-1
 extraction, at the pair's position in it) is a key of `ledger.current`,
-else `None`; the model and the ledger's batches are unchanged. So
-every typed table cell shows its claim's current value (D15).
+else `None`, with `<correction>` `ledger.fact_corrections` at the same
+place (`None` when it has none); the model and the ledger's batches
+are unchanged. So every typed table cell shows its claim's current
+value (D15), and its provenance names a correction that gave it.
 Otherwise `ledger` is `None`.
 
 `<said>` has, for each conversation of every source read, in order,

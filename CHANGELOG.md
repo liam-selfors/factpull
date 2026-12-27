@@ -7,11 +7,42 @@ the tables it builds.
 
 ## Unreleased
 
+### Added
+- `factpull correct`: correct what a source states (the source is wrong,
+  Factpull misread it, it isn't a fact, or a fact was missed), by the
+  entity's name or for a table cell, with who, when and why. Corrections
+  are kept in `.factpull/ledger/corrections.jsonl`, never in your files;
+  the next build applies them, keeps the stated value beside the right one,
+  names the correction in provenance, closes the conflicts they settle with
+  that reason, and lists every correction and whether it still applies in
+  the new `correction` table, and `factpull history` marks a corrected
+  value with what the source stated. A fact added with `--missing` shows
+  in `claim`, `observation` and `history`, not yet in its type's table.
+  `--withdraw` undoes one. Two people's
+  different corrections of one statement stay open as a
+  `correction_conflict`. A correction covers every reading of the
+  sentence, and when Factpull read it another way too (another name or
+  attribute), the build and `factpull discrepancies` say so, with the
+  command that corrects that reading as well. It keeps applying when the
+  sentence is quoted differently or its paragraph is renumbered, shows the
+  value as you typed it, and reopens an earlier `resolve --value` that
+  chose the value it corrects.
+- `factpull resolve` and `factpull correct` record your login name as the
+  actor unless you give `--actor`.
+- Each claim has a durable name, `group_id` in the `claim` table: the
+  oldest of its claim IDs. It stays the same when the claim is named
+  differently, found in another source, or when one of its sources goes
+  away, and it comes back when a wrong join is undone. Existing workspaces
+  get their names on the next build, with no model call.
+
 ### Fixed
 - A build no longer fails with a duplicate key when two people are named
   by one word only, such as an owner `Omar` on two rows, or `Dana` in a
   table and in a mail (#65). People kept apart now always get their own
   `party_id`; ids of other parties don't change.
+- A value worded as a past figure ("we used to budget 1,000") no longer says
+  its source "has no date"; the check says the source gives it as a past
+  figure.
 - Claim matching no longer joins two different properties because they
   came from one sentence, such as an action item's due date and its owner.
   A join between differently named attributes is refused when one reading
@@ -19,13 +50,12 @@ the tables it builds.
   and a name, say), or when one quote gave both with nothing in common.
   Each refusal is listed in the new `claim_veto` table, so you can see why
   two facts were not matched.
-
-### Added
-- Each claim has a durable name, `group_id` in the `claim` table: the
-  oldest of its claim IDs. It stays the same when the claim is named
-  differently, found in another source, or when one of its sources goes
-  away, and it comes back when a wrong join is undone. Existing workspaces
-  get their names on the next build, with no model call.
+- Numbers written with and without thousands separators (`1,000` and
+  `1000`, `$1,000` and `$1000`) now compare equal, so some conflicts close
+  by themselves on the next build. Tables and quotes keep each source's
+  spelling, and resolutions you made before still apply. The `claim` and
+  `claim_value` tables, which show values as compared, write such numbers
+  without the commas.
 
 ## 0.1.0a8 (2026-12-25)
 

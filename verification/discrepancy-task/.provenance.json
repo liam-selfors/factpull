@@ -1,12 +1,14 @@
 {
-  "spec_bundle_hash": "sha256:088168cfaf664d0063de213393034bc56bc5099ac74267efc00c57108a9403ff",
+  "spec_bundle_hash": "sha256:7e169258b1260fbb372083e0acc8a2cb2a605b1ad09c8474c97fae0a8bd9b349",
   "spec_bundle_parts": {
-    "spec": "sha256:3f83e26a350e2cdf3ea4e5fb49ab4e1fdfba5ea0372d87caf84a6349566b4787",
-    "dependency_code": "sha256:b66980616fdfb54e4d26865764575efa054b3d6f6f9238eabe51a79eb1380b33"
+    "spec": "sha256:8e3774765d46116c860338eee0fe348ee221bfe1872d9be58cdaa3a97f9365d6",
+    "dependency_code": "sha256:5549397143b9796d48397031f3f26e988aaa5f9c0cb7f4261a874f66704c9c04"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
-  "retry_feedback": null,
+  "retry_feedback": [
+    "R-DTASK-005"
+  ],
   "generation": {
     "mode": "single",
     "generator_version": "generator@3.2.0+v12",
@@ -15,12 +17,24 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 1,
+  "attempts": 2,
   "attempt_history": [
     {
       "number": 1,
-      "outcome": "passed",
+      "outcome": "verification_failed",
       "retry_feedback": [],
+      "error_category": null,
+      "failed_requirements": [
+        "R-DTASK-005"
+      ],
+      "transcript_sha256": null
+    },
+    {
+      "number": 2,
+      "outcome": "passed",
+      "retry_feedback": [
+        "R-DTASK-005"
+      ],
       "error_category": null,
       "failed_requirements": [],
       "transcript_sha256": null
@@ -36,8 +50,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-25T22:42:15Z",
-  "verification_run_id": "discrepancy-task-attempt-1",
+  "generated_at": "2026-12-27T20:46:46Z",
+  "verification_run_id": "discrepancy-task-attempt-2",
   "verification_report": {
     "component_id": "comp-discrepancy-task",
     "criteria": [
@@ -70,32 +84,83 @@
         "covers": "R-DTASK-004",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-DTASK-006",
+        "covers": "R-DTASK-005",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-DTASK-007",
+        "covers": "R-DTASK-005",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-DTASK-008",
+        "covers": "R-DTASK-005",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-DTASK-009",
+        "covers": "R-DTASK-005",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-DTASK-010",
+        "covers": "R-DTASK-005",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-DTASK-011",
+        "covers": "R-DTASK-005",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-DTASK-012",
+        "covers": "R-DTASK-005",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
       "R-DTASK-001": "pass",
       "R-DTASK-002": "pass",
       "R-DTASK-003": "pass",
-      "R-DTASK-004": "pass"
+      "R-DTASK-004": "pass",
+      "R-DTASK-005": "pass"
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.8717948717948718,
+    "mutation_score": 0.8922155688622755,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 78,
-    "mutation_killed": 68,
+    "mutation_mutants": 167,
+    "mutation_killed": 149,
     "mutation_survivors": [
-      "discrepancy_task.py:66: mod is not None and os.path.realpath(getattr(mod, '__file__', None) or '') == os.path.realpath(path) -> mod is not None or os.path.realpath(getattr(mod, '__file__', None) or '') == os.path.realpath(path)",
-      "discrepancy_task.py:66: mod is not None -> mod is None",
-      "discrepancy_task.py:66: os.path.realpath(getattr(mod, '__file__', None) or '') == os.path.realpath(path) -> os.path.realpath(getattr(mod, '__file__', None) or '') != os.path.realpath(path)",
-      "discrepancy_task.py:270: claim is not None and claim.get('kind') == 'attribute' -> claim is not None or claim.get('kind') == 'attribute'",
-      "discrepancy_task.py:297: _get(ev, 'discrepancy_id') == did and _get(ev, 'fingerprint') is not None -> _get(ev, 'discrepancy_id') == did or _get(ev, 'fingerprint') is not None",
-      "discrepancy_task.py:66: getattr(mod, '__file__', None) or '' -> getattr(mod, '__file__', None) and ''",
-      "discrepancy_task.py:111: True -> False",
-      "discrepancy_task.py:106: i + 1 -> i - 1",
-      "discrepancy_task.py:160: True -> False",
-      "discrepancy_task.py:237: False -> True"
+      "discrepancy_task.py:699: fn is None and sys.stdin.isatty() -> fn is None or sys.stdin.isatty()",
+      "discrepancy_task.py:92: os.path.realpath(existing_file) == path -> os.path.realpath(existing_file) != path",
+      "discrepancy_task.py:366: cur is None or r['started_at'] >= cur['started_at'] -> cur is None and r['started_at'] >= cur['started_at']",
+      "discrepancy_task.py:493: claim is not None and claim['kind'] == 'attribute' -> claim is not None or claim['kind'] == 'attribute'",
+      "discrepancy_task.py:699: fn is None -> fn is not None",
+      "discrepancy_task.py:144: _g(e, 'discrepancy_id') == discrepancy_id and _g(e, 'fingerprint') is not None -> _g(e, 'discrepancy_id') == discrepancy_id or _g(e, 'fingerprint') is not None",
+      "discrepancy_task.py:280: not pos and verb is None -> not pos or verb is None",
+      "discrepancy_task.py:366: cur is None -> cur is not None",
+      "discrepancy_task.py:366: r['started_at'] >= cur['started_at'] -> r['started_at'] < cur['started_at']",
+      "discrepancy_task.py:752: value is not None -> value is None",
+      "discrepancy_task.py:196: True -> False",
+      "discrepancy_task.py:337: True -> False",
+      "discrepancy_task.py:850: verb is None or (verb != 'not_a_fact' and value is None) -> verb is None and (verb != 'not_a_fact' and value is None)",
+      "discrepancy_task.py:191: i + 1 -> i - 1",
+      "discrepancy_task.py:624: o is t -> o is not t",
+      "discrepancy_task.py:624: live(o) and name_attr(o) == key -> live(o) or name_attr(o) == key",
+      "discrepancy_task.py:449: False -> True",
+      "discrepancy_task.py:850: value is None -> value is not None"
     ],
     "assets": [
       {
@@ -192,7 +257,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 127
+        "line": 129
       }
     ],
     "digests": [
@@ -259,11 +324,18 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/discrepancy-task/discrepancy_task.py": "sha256:035e9a91ad141d1198967a5e8a28870b194f87020ea8e6624574e37c61901d4d",
-    "verification/discrepancy-task/generated-test/test_ac_dtask_001.py": "sha256:d1fb13d45a8015bf83bbbfbe44af0d5c49010c6e9f386ed54b594dc49fc68153",
-    "verification/discrepancy-task/generated-test/test_ac_dtask_002.py": "sha256:b15d39d48a395b54c0fa5476b2374c8fcf67aa973357ef1a1a3c7af11566b232",
-    "verification/discrepancy-task/generated-test/test_ac_dtask_003.py": "sha256:28ab3affee9367af3897faba15b9171b369a874b2e0c708a963c2f44f0a8191b",
-    "verification/discrepancy-task/generated-test/test_ac_dtask_004.py": "sha256:a8915ebb252c77162e201c1f0c4b248fd911cf1b4d983832ada78bc5822d3100",
-    "verification/discrepancy-task/generated-test/test_ac_dtask_005.py": "sha256:6ea888d4f8138024e0dd87a7db6349dd3afeb9c23a9f62044fbbd04bbdb44371"
+    "gen/discrepancy-task/discrepancy_task.py": "sha256:d6bd481af4caf4cfceabf036fbad28fb0a4c0631feeb580b24a765803cdb9add",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_001.py": "sha256:203d11b8b02bcadc633559345c6d2baaa6e9cb55ff69351d86b6baa36146a7a9",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_002.py": "sha256:e2153fedf09b6ffff8fd62383ccdcba9647838762045ee1aa4673e3b604a3b81",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_003.py": "sha256:fbebbcc900a34b04921654584659d5a397304b0f580972f4074980424684b6ce",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_004.py": "sha256:c2354a4a8f3d4e35a2e86d6e444e8b9cd717d7c29c974cd21ef2425e270bd4b1",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_005.py": "sha256:90ca5b5fb7f880133d29eb6d7dce268c93f29efce6a599041ffe5e160eab9998",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_006.py": "sha256:a1b2d199d224d20354c22d2f7660aef6be9990d46ed9b8d55c2f6fd86cbb966f",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_007.py": "sha256:ec373170fb66b66dfb852120f79ad1c976c2f7cd8900bb6fa1e97561f44b45dc",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_008.py": "sha256:37c90be7b73c7f6b2a01994a9991a253b57c33b95c1423be91a680cf8f391be4",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_009.py": "sha256:42e46cb358f808bb8a8b86ce6fb37538cedd0f5835e03540974bba1460cda97f",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_010.py": "sha256:916a1fac4d8dcb5899ac9468674050da817b07a2b4b7a6314b33c1b90655f266",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_011.py": "sha256:3fd003afbabb5923d8a943666fef88e2e5970cb55830be980804e039d5910fbe",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_012.py": "sha256:ec8d7003cd0f7add4ed77c8d1072f987432ee1274ec7d9f12f78eac2f8bb7d13"
   }
 }

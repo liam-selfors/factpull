@@ -1,10 +1,14 @@
-# hotdocs-criterion: sha256:41df0b4ad41ab4a9e60401efec37daaa5e85cb3bd5e2272af3c141353beef7e2
+# hotdocs-criterion: sha256:d477475517e90d88d9cc5513aa3359318528866abba2ffb5603aef0a03ecc94d
 import hashlib
 import importlib.util
 import sys
 from pathlib import Path
 
 import table_ingest
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def load_module(path, module_name):
@@ -15,81 +19,91 @@ def load_module(path, module_name):
     return module
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
+def _gen_dir():
+    for p in Path(table_ingest.__file__).resolve().parents:
+        if p.name == "gen":
+            return p
+    return Path.cwd() / "gen"
 
 
 def _fp_records():
-    gen = next(p for p in Path(table_ingest.__file__).resolve().parents if p.name == "gen")
-    base = gen / "fp-records"
-    path = base / "fp_records.py" if (base / "fp_records.py").is_file() else base / "fp_records" / "__init__.py"
+    base = _gen_dir() / "fp-records"
+    path = base / "fp_records.py"
+    if not path.is_file():
+        path = base / "fp_records" / "__init__.py"
     existing = sys.modules.get("fp_records")
-    if existing is not None and getattr(existing, "__file__", None):
-        if Path(existing.__file__).resolve() == path.resolve():
+    if existing is not None:
+        f = getattr(existing, "__file__", None)
+        if f and Path(f).resolve() == path.resolve():
             return existing
     return load_module(str(path), "fp_records")
 
 
-def _make_source(tmp_path, rel, data, kind):
-    target = tmp_path / rel
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(data)
-    fp_records = _fp_records()
-    return fp_records.Source(
-        source_id=rel,
+def _source(path, source_id, kind, media_type):
+    fp = _fp_records()
+    data = Path(path).read_bytes()
+    return fp.Source(
+        source_id=source_id,
         kind=kind,
-        path=str(target.resolve()),
+        path=str(Path(path).resolve()),
         content_hash=hashlib.sha256(data).hexdigest(),
+        media_type=media_type,
+        meta={},
     )
 
 
-def _replaced_as_lists(result):
-    return [list(entry) for entry in field(result, "replaced")]
+def _replaced(ts):
+    return [list(entry) for entry in field(ts, "replaced")]
 
 
-def test_tree_lone_surrogate_from_json_escape_is_replaced(tmp_path):
+def test_tree_lone_surrogate_replaced(tmp_path):
+    src_dir = tmp_path / "sources"
+    src_dir.mkdir()
+    p = src_dir / "people.json"
     text = '[{"id": 1, "name": "Zo' + "\\" + 'ud83d"}, {"id": 2, "name": "Bo"}]'
-    data = text.encode("ascii")
-    # the escape is the six characters backslash, u, d, 8, 3, d
-    assert b"\\ud83d" in data
-    source = _make_source(tmp_path, "sources/people.json", data, "tree")
+    p.write_bytes(text.encode("ascii"))
+    assert b"\\ud83d" in p.read_bytes()
+    source = _source(p, "sources/people.json", "tree", "application/json")
 
-    result = table_ingest.read_tables([source], repo_root=str(tmp_path))
+    ts = table_ingest.read_tables([source], repo_root=str(tmp_path))
 
-    tables = field(result, "tables")
+    tables = field(ts, "tables")
     assert len(tables) == 1
     table = tables[0]
     columns = list(field(table, "columns"))
-    rows = field(table, "rows")
-    id_index = columns.index("id")
-    name_index = columns.index("name")
-    picked = [[row[id_index], row[name_index]] for row in rows]
-    assert picked == [["1", "Zo\ufffd"], ["2", "Bo"]]
-
-    assert _replaced_as_lists(result) == [["sources/people.json", 1, "pointer /0/name"]]
+    i_id = columns.index("id")
+    i_name = columns.index("name")
+    rows = [[row[i_id], row[i_name]] for row in field(table, "rows")]
+    assert rows == [["1", "Zo\ufffd"], ["2", "Bo"]]
+    assert _replaced(ts) == [["sources/people.json", 1, "pointer /0/name"]]
 
 
-def test_log_undecodable_byte_is_replaced(tmp_path):
-    data = b"2001-03-30 09:14:02 INFO caf\xc3\xa9 deal \xff approved\n"
-    source = _make_source(tmp_path, "sources/notes.log", data, "log")
+def test_log_undecodable_byte_replaced(tmp_path):
+    src_dir = tmp_path / "sources"
+    src_dir.mkdir()
+    p = src_dir / "notes.log"
+    p.write_bytes(b"2001-03-30 09:14:02 INFO caf\xc3\xa9 deal \xff approved\n")
+    source = _source(p, "sources/notes.log", "log", "text/plain")
 
-    result = table_ingest.read_tables([source], repo_root=str(tmp_path))
+    ts = table_ingest.read_tables([source], repo_root=str(tmp_path))
 
-    tables = field(result, "tables")
+    tables = field(ts, "tables")
     assert len(tables) >= 1
     table = tables[0]
     columns = list(field(table, "columns"))
+    i_msg = columns.index("message")
     rows = field(table, "rows")
-    message_index = columns.index("message")
-    assert rows[0][message_index] == "caf\u00e9 deal \ufffd approved"
-
-    assert _replaced_as_lists(result) == [["sources/notes.log", 1, "line 1, field message"]]
+    assert rows[0][i_msg] == "caf\u00e9 deal \ufffd approved"
+    assert _replaced(ts) == [["sources/notes.log", 1, "line 1, field message"]]
 
 
-def test_table_without_surrogate_has_empty_replaced(tmp_path):
-    data = "id,name\n1,Zo\n".encode("utf-8")
-    source = _make_source(tmp_path, "sources/desk.csv", data, "table")
+def test_clean_table_has_empty_replaced(tmp_path):
+    src_dir = tmp_path / "sources"
+    src_dir.mkdir()
+    p = src_dir / "desk.csv"
+    p.write_bytes("id,name\n1,Zo\n".encode("utf-8"))
+    source = _source(p, "sources/desk.csv", "table", "text/csv")
 
-    result = table_ingest.read_tables([source], repo_root=str(tmp_path))
+    ts = table_ingest.read_tables([source], repo_root=str(tmp_path))
 
-    assert _replaced_as_lists(result) == []
+    assert _replaced(ts) == []

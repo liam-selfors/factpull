@@ -1,39 +1,15 @@
-# hotdocs-criterion: sha256:42d9d3ccba03666bb9bdaccc437aeb902ada665356200532a8e5666b177ffbd1
+# hotdocs-criterion: sha256:f7631a490d5ba6b6c8eef42b497bc70b23c67196165d6bee37a65ffb3c210597
 import hashlib
-import importlib.util
 import json
-import sys
-from pathlib import Path
 
 import ledger_pipeline
-
-
-def load_module(path, module_name):
-    spec = importlib.util.spec_from_file_location(module_name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    spec.loader.exec_module(module)
-    return module
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _load_fact_ledger():
-    gen = next(p for p in Path(ledger_pipeline.__file__).resolve().parents if p.name == "gen")
-    base = gen / "fact-ledger"
-    path = base / "fact_ledger.py"
-    if not path.is_file():
-        path = base / "fact_ledger" / "__init__.py"
-    existing = sys.modules.get("fact_ledger")
-    if existing is not None and getattr(existing, "__file__", None):
-        if Path(existing.__file__).resolve() == path.resolve():
-            return existing
-    return load_module(str(path), "fact_ledger")
-
-
-def _fact(entity_type, entity_name):
+def make_fact(entity_type, entity_name):
     return {
         "kind": "entity",
         "entity_type": entity_type,
@@ -53,12 +29,7 @@ def _fact(entity_type, entity_name):
     }
 
 
-def _digest(facts):
-    text = json.dumps(facts, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
-
-
-def _lines(path):
+def read_jsonl(path):
     out = []
     with open(path, encoding="utf-8") as fh:
         for line in fh:
@@ -67,23 +38,31 @@ def _lines(path):
     return out
 
 
-def test_ac_lpipe_001(tmp_path, monkeypatch):
-    d = tmp_path / "d"
-    d.mkdir()
-    cwd = tmp_path / "cwd"
-    cwd.mkdir()
-    monkeypatch.chdir(cwd)
+def digest(facts):
+    text = json.dumps(facts, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
-    fy = _fact("risk", "Yellow")
-    fs = _fact("decision", "Ship Friday")
-    fs2 = _fact("decision", "ship friday")
+
+def fact_ledger_run_id(source_id, content_hash, model, prompt_version, pass_no, output_digest):
+    joined = "|".join([source_id, content_hash, model, prompt_version, str(pass_no), output_digest])
+    return hashlib.sha256(joined.encode("utf-8")).hexdigest()[:16]
+
+
+def test_ac_lpipe_001(tmp_path):
+    d = tmp_path
+    led = d / "led"
+
+    fy = make_fact("risk", "Yellow")
+    fs = make_fact("decision", "Ship Friday")
+    fs2 = make_fact("decision", "ship friday")
+
     x1 = {"source_id": "s", "pass_no": 1, "prompt_version": "p", "facts": [[fy, "m1"], [fs, None]]}
     x2 = {"source_id": "s", "pass_no": 2, "prompt_version": "p", "facts": [[fs2, "m2"]]}
-    led = d / "led"
 
     build = ledger_pipeline.record_and_detect(
         [x1, x2], {"s": "h"}, ledger_dir=str(led), model_name="m", now="2026-12-09T11:00:00Z"
     )
+
     assert field(build, "runs_added") == 2
     assert field(build, "observations_added") == 3
     assert field(build, "open") == 1
@@ -91,39 +70,39 @@ def test_ac_lpipe_001(tmp_path, monkeypatch):
     assert field(build, "resolved") == 0
     assert dict(field(build, "open_by_kind")) == {"unstable": 1}
 
-    fl = _load_fact_ledger()
-    digest1 = _digest([[fy, "m1"], [fs, None]])
-    expected_run_id = fl.run_id("s", "h", "m", "p", 1, digest1)
-
-    runs = _lines(led / "runs.jsonl")
+    runs = read_jsonl(led / "runs.jsonl")
     assert len(runs) == 2
+    expected_digest = ledger_pipeline.output_digest([[fy, "m1"], [fs, None]])
+    assert expected_digest == digest([[fy, "m1"], [fs, None]])
+    expected_run_id = fact_ledger_run_id("s", "h", "m", "p", 1, expected_digest)
     first = runs[0]
     assert first["run_id"] == expected_run_id
-    assert first["output_digest"] == digest1
+    assert first["output_digest"] == expected_digest
     assert first["content_hash"] == "h"
     assert first["model"] == "m"
     assert first["started_at"] == "2026-12-09T11:00:00Z"
 
-    observations = _lines(led / "observations.jsonl")
+    observations = read_jsonl(led / "observations.jsonl")
     assert len(observations) == 3
     assert observations[0]["claim_key"] == "entity|risk|yellow"
     assert observations[0]["message_id"] == "m1"
 
-    events = _lines(led / "audit.jsonl")
-    assert len(events) == 1
-    assert events[0]["action"] == "opened"
-    assert events[0]["actor"] == "rule:detector"
+    audit = read_jsonl(led / "audit.jsonl")
+    assert len(audit) == 1
+    assert audit[0]["action"] == "opened"
+    assert audit[0]["actor"] == "rule:detector"
 
     model = field(build, "model")
-    entity_types = list(field(model, "entity_types"))
+    entity_types = field(model, "entity_types")
     assert field(entity_types[0], "name") == "extraction_run"
 
-    batches = [b for b in field(build, "batches") if field(b, "entity") == "open_discrepancy"]
-    assert len(batches) == 1
-    batch = batches[0]
-    rows = list(field(batch, "rows"))
+    batches = field(build, "batches")
+    open_batches = [b for b in batches if field(b, "entity") == "open_discrepancy"]
+    assert len(open_batches) == 1
+    ob = open_batches[0]
+    rows = list(field(ob, "rows"))
     assert len(rows) == 1
-    columns = list(field(batch, "columns"))
+    columns = list(field(ob, "columns"))
     assert rows[0][columns.index("entity_name")] == "Yellow"
 
     # Second call: same arguments, later time.
@@ -133,7 +112,7 @@ def test_ac_lpipe_001(tmp_path, monkeypatch):
     assert field(build2, "runs_added") == 0
     assert field(build2, "observations_added") == 0
     assert field(build2, "open") == 1
-    assert len(_lines(led / "audit.jsonl")) == 1
+    assert len(read_jsonl(led / "audit.jsonl")) == 1
 
     # Third call: no extractions, no current sources.
     build3 = ledger_pipeline.record_and_detect(
@@ -141,10 +120,10 @@ def test_ac_lpipe_001(tmp_path, monkeypatch):
     )
     assert field(build3, "open") == 0
     assert dict(field(build3, "open_by_kind")) == {}
-    events3 = _lines(led / "audit.jsonl")
-    assert events3[-1]["action"] == "closed"
-    assert events3[-1]["at"] == "2026-12-09T13:00:00Z"
+    audit3 = read_jsonl(led / "audit.jsonl")
+    assert audit3[-1]["action"] == "closed"
+    assert audit3[-1]["at"] == "2026-12-09T13:00:00Z"
 
     # output_digest
     assert ledger_pipeline.output_digest([]) == hashlib.sha256(b"[]").hexdigest()[:16]
-    assert ledger_pipeline.output_digest([["Zoë", None]]) == "4c0f3eb357951a17"
+    assert ledger_pipeline.output_digest([["Zo\u00eb", None]]) == "4c0f3eb357951a17"

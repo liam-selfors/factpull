@@ -1,5 +1,8 @@
-# hotdocs-criterion: sha256:23879419011bc15f484d3ab544fb6a3526a568ebd9a3f1666a3c353d6ff6ba25
+# hotdocs-criterion: sha256:627216daf2b5c0038553b4d8862719226440f18248a2987f75b734548fdd585e
+"""AC-CMOD-001: fixed tables, a typed table and table_name normalization."""
+
 import importlib.util
+import os
 import sys
 import types
 from pathlib import Path
@@ -19,19 +22,26 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _load_fp_records():
-    gen = next(p for p in Path(conv_modeler.__file__).resolve().parents if p.name == "gen")
-    base = gen / "fp-records"
-    path = base / "fp_records.py"
-    if not path.is_file():
-        path = base / "fp_records" / "__init__.py"
+def _dependency_path(slug, repo_root):
+    module_name = slug.replace("-", "_")
+    local = Path(repo_root) / "gen" / slug
+    if local.is_dir():
+        base = local
+    else:
+        gen = next(p for p in Path(conv_modeler.__file__).resolve().parents if p.name == "gen")
+        base = gen / slug
+    flat = base / (module_name + ".py")
+    if flat.is_file():
+        return flat
+    return base / module_name / "__init__.py"
+
+
+def _fp_records():
+    path = _dependency_path("fp-records", os.getcwd()).resolve()
     existing = sys.modules.get("fp_records")
     if existing is not None and getattr(existing, "__file__", None):
-        try:
-            if Path(existing.__file__).resolve() == path.resolve():
-                return existing
-        except OSError:
-            pass
+        if Path(existing.__file__).resolve() == path:
+            return existing
     return load_module(str(path), "fp_records")
 
 
@@ -78,33 +88,32 @@ def _facts(fp):
 
 
 def _entity(model, name):
-    for et in field(model, "entity_types"):
-        if field(et, "name") == name:
-            return et
-    raise AssertionError("entity type not found: " + name)
+    matches = [e for e in field(model, "entity_types") if field(e, "name") == name]
+    assert len(matches) == 1, name
+    return matches[0]
 
 
-def test_ac_cmod_001_model_conversations_fixed_tables(tmp_path):
-    fp = _load_fp_records()
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    result = conv_modeler.model_conversations(
-        [_conversation()], _facts(fp), reserved=["action_item"], repo_root=str(repo_root)
+def _fields(entity):
+    return [
+        (field(f, "name"), field(f, "type"), field(f, "nullable"))
+        for f in field(entity, "fields")
+    ]
+
+
+def test_model_conversations_fixed_and_typed_tables():
+    fp = _fp_records()
+    model, batches = conv_modeler.model_conversations(
+        [_conversation()], _facts(fp), reserved=["action_item"]
     )
-    model = result[0]
 
-    names = [field(et, "name") for et in field(model, "entity_types")]
+    names = [field(e, "name") for e in field(model, "entity_types")]
     assert names == [
         "conversation", "participant", "conversation_participant", "message",
         "fact", "entity", "entity_link", "action_item_2", "person",
     ]
 
     message = _entity(model, "message")
-    got = [
-        (field(f, "name"), field(f, "type"), field(f, "nullable"))
-        for f in field(message, "fields")
-    ]
-    assert got == [
+    assert _fields(message) == [
         ("message_id", "string", False),
         ("conversation_id", "string", False),
         ("sender", "string", False),
@@ -118,11 +127,7 @@ def test_ac_cmod_001_model_conversations_fixed_tables(tmp_path):
     assert list(field(message, "primary_key")) == ["message_id"]
 
     action = _entity(model, "action_item_2")
-    got = [
-        (field(f, "name"), field(f, "type"), field(f, "nullable"))
-        for f in field(action, "fields")
-    ]
-    assert got == [
+    assert _fields(action) == [
         ("entity_key", "bigint", False),
         ("name", "string", False),
         ("due_date", "string", True),
@@ -131,21 +136,21 @@ def test_ac_cmod_001_model_conversations_fixed_tables(tmp_path):
 
     rels = {field(r, "name"): r for r in field(model, "relationships")}
     assert "message_sender" in rels
-    r = rels["message_sender"]
-    assert field(r, "from_entity") == "message"
-    assert list(field(r, "from_fields")) == ["sender"]
-    assert field(r, "to_entity") == "participant"
-    assert list(field(r, "to_fields")) == ["participant_id"]
+    sender = rels["message_sender"]
+    assert field(sender, "from_entity") == "message"
+    assert list(field(sender, "from_fields")) == ["sender"]
+    assert field(sender, "to_entity") == "participant"
+    assert list(field(sender, "to_fields")) == ["participant_id"]
 
     assert "action_item_2_entity_key" in rels
-    r = rels["action_item_2_entity_key"]
-    assert field(r, "from_entity") == "action_item_2"
-    assert list(field(r, "from_fields")) == ["entity_key"]
-    assert field(r, "to_entity") == "entity"
-    assert list(field(r, "to_fields")) == ["entity_key"]
+    ak = rels["action_item_2_entity_key"]
+    assert field(ak, "from_entity") == "action_item_2"
+    assert list(field(ak, "from_fields")) == ["entity_key"]
+    assert field(ak, "to_entity") == "entity"
+    assert list(field(ak, "to_fields")) == ["entity_key"]
 
 
-def test_ac_cmod_001_table_name():
+def test_table_name_normalizes():
     assert conv_modeler.table_name("Action Item") == "action_item"
     assert conv_modeler.table_name("2nd-try") == "t_2nd_try"
     assert conv_modeler.table_name("__") == "unnamed"

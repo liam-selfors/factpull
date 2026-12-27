@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:9c740d9bf00d2d98d2aabe333cca60797ce93180942afde0a5118176bb038a99
+# hotdocs-criterion: sha256:79e6c64f519b94351218e86c10704bfa4b3ce01960d368f532edf8dafa822a72
 import types
 
 import conversation_pipeline
@@ -8,7 +8,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def test_ac_cpipe_001(tmp_path):
+def test_ac_cpipe_001_build_conversations(tmp_path):
     src_dir = tmp_path / "sources"
     src_dir.mkdir()
     vtt_path = src_dir / "b.vtt"
@@ -17,9 +17,9 @@ def test_ac_cpipe_001(tmp_path):
         encoding="utf-8",
     )
     csv_path = src_dir / "a.csv"
-    csv_path.write_text("a,b\n1,2\n", encoding="utf-8")
+    csv_path.write_text("id,name\n1,x\n", encoding="utf-8")
     zip_path = src_dir / "c.zip"
-    zip_path.write_bytes(b"this is not a zip file")
+    zip_path.write_bytes(b"this is not a zip file at all")
 
     b = types.SimpleNamespace(source_id="sources/b.vtt", path=str(vtt_path), media_type="text/vtt")
     a = types.SimpleNamespace(source_id="sources/a.csv", path=str(csv_path), media_type="text/csv")
@@ -28,26 +28,15 @@ def test_ac_cpipe_001(tmp_path):
 
     calls = []
 
-    def stub(system, user, schema, *args, **kwargs):
-        calls.append((system, user, schema, args, kwargs))
-        return {
-            "facts": [
-                {
-                    "kind": "entity",
-                    "entity_type": "action_item",
-                    "entity_name": "Prepare plan",
-                    "quote": "Fred owns the plan",
-                    "confidence": 0.9,
-                },
-                {
-                    "kind": "entity",
-                    "entity_type": "risk",
-                    "entity_name": "x",
-                    "quote": "not there",
-                    "confidence": 0.9,
-                },
-            ]
-        }
+    def stub(system, user, schema, model=None, cache_dir=None, **kwargs):
+        calls.append({"system": system, "user": user, "schema": schema,
+                      "model": model, "cache_dir": cache_dir})
+        return {"facts": [
+            {"kind": "entity", "entity_type": "action_item", "entity_name": "Prepare plan",
+             "quote": "Fred owns the plan", "confidence": 0.9},
+            {"kind": "entity", "entity_type": "risk", "entity_name": "x",
+             "quote": "not there", "confidence": 0.9},
+        ]}
 
     assert conversation_pipeline.is_conversation_source(b) is True
     assert conversation_pipeline.is_conversation_source(c) is True
@@ -58,7 +47,6 @@ def test_ac_cpipe_001(tmp_path):
     skipped = field(result, "skipped")
     assert len(skipped) == 1
     entry = list(skipped[0])
-    assert len(entry) == 2
     assert entry[0] == "sources/c.zip"
     assert "not a Slack export" in entry[1]
 
@@ -68,7 +56,7 @@ def test_ac_cpipe_001(tmp_path):
     fact_batches = [bt for bt in batches if field(bt, "entity") == "fact"]
     assert len(fact_batches) == 1
     fact_batch = fact_batches[0]
-    rows = field(fact_batch, "rows")
+    rows = list(field(fact_batch, "rows"))
     assert len(rows) == 1
     columns = list(field(fact_batch, "columns"))
     assert rows[0][columns.index("message_id")] == "sources/b.vtt#1"

@@ -1,6 +1,9 @@
-# hotdocs-criterion: sha256:fef2b0259ebe3307e2e431556f684bd2acb65169df7a444727cb8ed4214e8a73
+# hotdocs-criterion: sha256:d5966c5974040f5ef37ad602fc65a74eb2b8c4124509d8a9e817193a6d27c0ba
+"""AC-LMOD-004: with no gen directory under repo_root, model_ledger falls back
+to the tool root's fp-records and record-loader, so the model is the tool
+root's LogicalModel and each batch is the tool root's RowBatch."""
+
 import importlib.util
-import inspect
 import os
 import sys
 import types
@@ -17,57 +20,56 @@ def load_module(path, module_name):
     return module
 
 
-def tool_root():
-    gen = next(p for p in Path(ledger_modeler.__file__).resolve().parents if p.name == "gen")
-    return gen.parent
+def _tool_gen():
+    return next(
+        p for p in Path(ledger_modeler.__file__).resolve().parents if p.name == "gen"
+    )
 
 
-def dep_path(root, slug):
+def _dep_path(slug):
     module_name = slug.replace("-", "_")
-    base = root / "gen" / slug
+    base = _tool_gen() / slug
     flat = base / (module_name + ".py")
     if flat.is_file():
-        return flat.resolve()
-    return (base / module_name / "__init__.py").resolve()
+        return flat, module_name
+    return base / module_name / "__init__.py", module_name
 
 
-def get_shared_module(path, module_name):
+def _tool_root_module(slug):
+    path, module_name = _dep_path(slug)
+    assert path.is_file(), "tool root copy of " + slug + " not found at " + str(path)
     existing = sys.modules.get(module_name)
     if existing is not None:
         existing_file = getattr(existing, "__file__", None)
-        if existing_file and Path(existing_file).resolve() == path:
+        if existing_file and os.path.realpath(existing_file) == os.path.realpath(str(path)):
             return existing
     return load_module(str(path), module_name)
 
 
-def test_ac_lmod_004_falls_back_to_tool_root(tmp_path):
-    r = tmp_path / "repo"
+def test_ac_lmod_004_falls_back_to_tool_root_dependencies(tmp_path):
+    r = tmp_path / "r"
     r.mkdir()
     assert not (r / "gen").exists()
-    assert os.listdir(r) == []
+    assert list(r.iterdir()) == []
 
-    root = tool_root()
-    fp_path = dep_path(root, "fp-records")
-    rl_path = dep_path(root, "record-loader")
-    assert fp_path.is_file()
-    assert rl_path.is_file()
-
-    fp_records = get_shared_module(fp_path, "fp_records")
-    record_loader = get_shared_module(rl_path, "record_loader")
+    fp_records = _tool_root_module("fp-records")
+    record_loader = _tool_root_module("record-loader")
 
     ledger = types.SimpleNamespace(runs=[], observations=[], events=[])
     detection = types.SimpleNamespace(claims=[], values=[], discrepancies=[])
 
     result = ledger_modeler.model_ledger(ledger, detection, repo_root=str(r))
-    model, batches = result
 
-    assert type(model).__name__ == "LogicalModel"
-    assert Path(inspect.getfile(type(model))).resolve() == fp_path
-    assert isinstance(model, fp_records.LogicalModel)
+    model, batches = result
+    assert isinstance(model, fp_records.LogicalModel), (
+        "model is " + repr(type(model)) + " from "
+        + repr(getattr(sys.modules.get(type(model).__module__), "__file__", None))
+    )
 
     batches = list(batches)
     assert len(batches) == len(ledger_modeler.FIXED)
     for batch in batches:
-        assert type(batch).__name__ == "RowBatch"
-        assert Path(inspect.getfile(type(batch))).resolve() == rl_path
-        assert isinstance(batch, record_loader.RowBatch)
+        assert isinstance(batch, record_loader.RowBatch), (
+            "batch is " + repr(type(batch)) + " from "
+            + repr(getattr(sys.modules.get(type(batch).__module__), "__file__", None))
+        )
