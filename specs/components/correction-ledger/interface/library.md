@@ -160,8 +160,10 @@ read(ledger_dir)>.runs, current)`. For each current row `c` with a
 `correction_id` that has a record in force in `read(ledger_dir)`
 (whose last `corrected` record is `r`), each current row `o` without a
 `correction_id`, of kind `attribute`, with `c`'s `claim_key`,
-`source_id`, `message_id` and `quote`, and whose value equals `c`'s
-`stated_value`, gives one dict, in order of `c` then `o` (each `o` once
+`source_id` and `message_id` (and `quote`, when `message_id` is
+`None`), whatever its quote otherwise, as a correction covers every
+quote of one message, and whose value equals `c`'s `stated_value` as
+values, gives one dict, in order of `c` then `o` (each `o` once
 per correction id): `{"correction_id", "observation_id": <o's>,
 "source_id", "entity_type", "entity_name", "attribute", "value": <o's
 value as stated>, "message", "command"}`, with `command` `factpull

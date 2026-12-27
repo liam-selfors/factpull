@@ -18,11 +18,13 @@ And w/.factpull/ledger/corrections.jsonl holding two correction-ledger records (
 When main(["corrections", "export", "--file", <tmp_path>/sheet.csv, "--workspace", w]) is called
 Then it returns 0 and the file's bytes are b"\xef\xbb\xbf" followed by the UTF-8 bytes of, with sB, sA and sZ the three
   statement ids,
-  'statement,claim,entity_type,entity,attribute,source,sender,sent_at,quote,stated_value,correction,verb,right_value,note\r\n'
-  + sB + ',c1,contract,Alder,value,b.eml,bo,2026-01-07,"The Alder contract is 10,000.","10,000",'
+  'statement,claim,entity_type,entity,attribute,source,sender,sent_at,quote,stated_value,same_sentence,correction,verb,'
+  + 'right_value,note\r\n'
+  + sA + ',c1,contract,Alder,value,a.eml,ann,2026-01-05,"Alder is 1,000.","1,000",,,,,\r\n'
+  + sZ + ",,contract,Zoë,offset,a.eml,-,-,'=cmd|calc,'-5 cm,,,,,\r\n"
+  + sB + ',c1,contract,Alder,value,b.eml,bo,2026-01-07,"The Alder contract is 10,000.","10,000",,'
   + 'source_wrong 1000 by person:ann (x1); not_a_fact - by person:bo (x2),,,\r\n'
-  + sA + ',c1,contract,Alder,value,a.eml,ann,2026-01-05,"Alder is 1,000.","1,000",,,,\r\n'
-  + sZ + ",,contract,Zoë,offset,a.eml,-,-,'=cmd|calc,'-5 cm,,,,\r\n"
+  (by source, message and name)
 And stdout is "Wrote 3 statement(s) to <that path>. Fill in verb (source_wrong, misread or not_a_fact), right_value and
   note, then run factpull corrections apply <that path>.\n" (one line)
 
