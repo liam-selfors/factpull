@@ -1,63 +1,80 @@
-# hotdocs-criterion: sha256:9c1df3bae65b8d999f4623534960bec0e50caa2e4aef85e131f6b8c783af74a7
+# hotdocs-criterion: sha256:a695da0b9bbd5982d35760855529b8b9f589f3b5cc78fa376954233a768e2879
+"""AC-BUILD-013: a build stops at step 2a when the workspace is up to date,
+and runs in full with --force, after a source change, after a config change,
+and after a ledger change."""
+
 import hashlib
 import json
 import os
 import stat
 import sys
 
-import pytest
+import duckdb
 
 import build_task
 
-duckdb = pytest.importorskip("duckdb")
 
+NOTHING = "Nothing changed since the last build"
 FOUR = ["compile", "plan", "apply", "test"]
 
 
-def read_log(log):
-    if not os.path.exists(log):
-        return []
-    with open(log, encoding="utf-8") as f:
-        return [line.strip() for line in f if line.strip()]
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def write_fake_dmt(path, log, template):
-    script = (
+def _write_fake_dmt(tmp_path, log_path, template_path):
+    script = tmp_path / "fake_dmt.py"
+    src = (
         "#!" + sys.executable + "\n"
         "import os\n"
         "import shutil\n"
         "import sys\n"
+        "LOG = " + repr(str(log_path)) + "\n"
+        "TEMPLATE = " + repr(str(template_path)) + "\n"
         "arg = sys.argv[1] if len(sys.argv) > 1 else ''\n"
-        "with open(" + repr(str(log)) + ", 'a', encoding='utf-8') as f:\n"
-        "    f.write(arg + chr(10))\n"
-        "if arg == 'apply':\n"
-        "    template = " + repr(str(template)) + "\n"
-        "    if os.path.exists(template) and os.path.exists('profiles.yml'):\n"
-        "        target = None\n"
-        "        with open('profiles.yml', encoding='utf-8') as f:\n"
-        "            for line in f:\n"
-        "                s = line.strip()\n"
-        "                if s.startswith('path:'):\n"
-        "                    target = s[len('path:'):].strip().strip(chr(39) + chr(34))\n"
-        "        if target:\n"
-        "            shutil.copyfile(template, target)\n"
+        "with open(LOG, 'a', encoding='utf-8') as f:\n"
+        "    f.write(arg + '\\n')\n"
+        "if arg == 'apply' and os.path.exists(TEMPLATE):\n"
+        "    path = None\n"
+        "    with open('profiles.yml', encoding='utf-8') as f:\n"
+        "        for line in f:\n"
+        "            s = line.strip()\n"
+        "            if s.startswith('path:'):\n"
+        "                path = s[len('path:'):].strip()\n"
+        "                if len(path) >= 2 and path[0] == path[-1] and path[0] in ('\"', \"'\"):\n"
+        "                    path = path[1:-1]\n"
+        "                break\n"
+        "    if path:\n"
+        "        shutil.copyfile(TEMPLATE, path)\n"
         "if arg == 'test':\n"
         "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
         "sys.exit(0)\n"
     )
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(script)
-    os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    script.write_text(src, encoding="utf-8")
+    script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return script
+
+
+def _log(log_path):
+    if not log_path.exists():
+        return []
+    return [line for line in log_path.read_text(encoding="utf-8").splitlines() if line]
+
+
+def _sha256_file(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def test_ac_build_013_up_to_date_and_rebuild_triggers(tmp_path, monkeypatch, capsys):
     w = tmp_path / "w"
     sources = w / "sources"
     sources.mkdir(parents=True)
-    (sources / "t.csv").write_bytes(b"id\n1\n")
+    csv_path = sources / "t.csv"
+    csv_path.write_bytes(b"id\n1\n")
 
-    duckdb_path = tmp_path / "out.duckdb"
-    toml_text = (
+    duckdb_path = tmp_path / "factpull.duckdb"
+    config_path = w / "factpull.toml"
+    config_path.write_text(
         "[sources]\n"
         "paths = [\"sources\"]\n"
         "\n"
@@ -65,9 +82,9 @@ def test_ac_build_013_up_to_date_and_rebuild_triggers(tmp_path, monkeypatch, cap
         "provider = \"none\"\n"
         "\n"
         "[output]\n"
-        "duckdb_path = " + json.dumps(str(duckdb_path)) + "\n"
+        "duckdb_path = " + json.dumps(str(duckdb_path)) + "\n",
+        encoding="utf-8",
     )
-    (w / "factpull.toml").write_text(toml_text, encoding="utf-8")
 
     template = tmp_path / "template.duckdb"
     con = duckdb.connect(str(template))
@@ -76,57 +93,64 @@ def test_ac_build_013_up_to_date_and_rebuild_triggers(tmp_path, monkeypatch, cap
     finally:
         con.close()
 
-    log = tmp_path / "dmt.log"
-    dmt = tmp_path / "fake_dmt"
-    write_fake_dmt(str(dmt), str(log), str(template))
-    monkeypatch.setenv("FACTPULL_DMT", str(dmt))
+    log_path = tmp_path / "dmt.log"
+    fake = _write_fake_dmt(tmp_path, log_path, template)
+    monkeypatch.setenv("FACTPULL_DMT", str(fake))
 
+    repo_root = str(tmp_path)
     ws = str(w)
 
-    # First build
-    assert build_task.main(["build", "--workspace", ws]) == 0
-    capsys.readouterr()
+    # First build: runs in full.
+    rc1 = build_task.main(["build", "--workspace", ws], repo_root=repo_root)
+    captured1 = capsys.readouterr()
+    assert rc1 == 0, captured1.err
 
-    # Second build: up to date
-    assert build_task.main(["build", "--workspace", ws]) == 0
-    out = capsys.readouterr().out
-    assert out.splitlines() == ["Nothing changed since the last build"]
-    assert read_log(str(log)) == FOUR
+    # Second build: up to date.
+    rc2 = build_task.main(["build", "--workspace", ws], repo_root=repo_root)
+    captured2 = capsys.readouterr()
+    assert rc2 == 0, captured2.err
+    assert captured2.out == NOTHING + "\n"
+    assert _log(log_path) == FOUR
 
-    build_json = w / ".factpull" / "build.json"
-    data = json.loads(build_json.read_text(encoding="utf-8"))
-    assert isinstance(data, dict)
-    expected_sha = hashlib.sha256((w / "factpull.toml").read_bytes()).hexdigest()
-    assert data["config_sha256"] == expected_sha
+    build_json_path = w / ".factpull" / "build.json"
+    assert build_json_path.is_file()
+    build_json = json.loads(build_json_path.read_text(encoding="utf-8"))
+    assert isinstance(build_json, dict)
+    assert build_json["config_sha256"] == _sha256_file(config_path)
 
-    # Forced build
-    assert build_task.main(["build", "--force", "--workspace", ws]) == 0
-    capsys.readouterr()
-    assert read_log(str(log)) == FOUR * 2
+    # --force runs in full.
+    rc3 = build_task.main(["build", "--force", "--workspace", ws], repo_root=repo_root)
+    captured3 = capsys.readouterr()
+    assert rc3 == 0, captured3.err
+    assert _log(log_path) == FOUR * 2
 
-    # Changed source
-    (sources / "t.csv").write_bytes(b"id\n1\n2\n")
-    assert build_task.main(["build", "--workspace", ws]) == 0
-    capsys.readouterr()
-    assert read_log(str(log)) == FOUR * 3
+    # A changed source runs in full.
+    csv_path.write_bytes(b"id\n1\n2\n")
+    rc4 = build_task.main(["build", "--workspace", ws], repo_root=repo_root)
+    captured4 = capsys.readouterr()
+    assert rc4 == 0, captured4.err
+    assert _log(log_path) == FOUR * 3
 
-    # Changed config (comment appended)
-    with open(w / "factpull.toml", "a", encoding="utf-8") as f:
+    # A changed factpull.toml runs in full.
+    with open(config_path, "a", encoding="utf-8") as f:
         f.write("# a comment\n")
-    assert build_task.main(["build", "--workspace", ws]) == 0
-    capsys.readouterr()
-    assert read_log(str(log)) == FOUR * 4
+    rc5 = build_task.main(["build", "--workspace", ws], repo_root=repo_root)
+    captured5 = capsys.readouterr()
+    assert rc5 == 0, captured5.err
+    assert _log(log_path) == FOUR * 4
 
-    # Changed ledger
+    # A changed ledger folder runs in full.
     ledger = w / ".factpull" / "ledger"
     ledger.mkdir(parents=True, exist_ok=True)
     (ledger / "notes.txt").write_bytes(b"x")
-    assert build_task.main(["build", "--workspace", ws]) == 0
-    capsys.readouterr()
-    assert read_log(str(log)) == FOUR * 5
+    rc6 = build_task.main(["build", "--workspace", ws], repo_root=repo_root)
+    captured6 = capsys.readouterr()
+    assert rc6 == 0, captured6.err
+    assert _log(log_path) == FOUR * 5
 
-    # Further build: up to date again
-    assert build_task.main(["build", "--workspace", ws]) == 0
-    out = capsys.readouterr().out
-    assert "Nothing changed since the last build" in out
-    assert read_log(str(log)) == FOUR * 5
+    # And then it is up to date again.
+    rc7 = build_task.main(["build", "--workspace", ws], repo_root=repo_root)
+    captured7 = capsys.readouterr()
+    assert rc7 == 0, captured7.err
+    assert NOTHING in captured7.out
+    assert _log(log_path) == FOUR * 5

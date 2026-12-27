@@ -1,15 +1,21 @@
-# hotdocs-criterion: sha256:d3e6ddb50af9f6e138b1e61646a496e0735b138cf6773e3e32cdd34d8c82daf3
+# hotdocs-criterion: sha256:5e4b075dfdeda855a7d7d34d166811b7dd8a05802e4954fcc4b43d9ee754360c
 import json
 import os
 import stat
 import sys
+from pathlib import Path
 
 import duckdb
 
 import build_task
 
 
-def _write_fake_dmt(tmp_path, log_path, template_path):
+def tool_root():
+    gen = next(p for p in Path(build_task.__file__).resolve().parents if p.name == "gen")
+    return str(gen.parent)
+
+
+def write_fake_dmt(tmp_path, log_path, template_path):
     script = tmp_path / "fake_dmt"
     src = (
         "#!" + sys.executable + "\n"
@@ -27,7 +33,12 @@ def _write_fake_dmt(tmp_path, log_path, template_path):
         "        for line in f:\n"
         "            s = line.strip()\n"
         "            if s.startswith('path:'):\n"
-        "                path = s[len('path:'):].strip().strip(\"'\\\"\")\n"
+        "                v = s[len('path:'):].strip()\n"
+        "                if len(v) >= 2 and v[0] == v[-1] and v[0] == \"'\":\n"
+        "                    v = v[1:-1].replace(\"''\", \"'\")\n"
+        "                elif len(v) >= 2 and v[0] == v[-1] and v[0] == '\"':\n"
+        "                    v = v[1:-1]\n"
+        "                path = v\n"
         "    if path:\n"
         "        shutil.copyfile(TEMPLATE, path)\n"
         "if arg == 'test':\n"
@@ -39,7 +50,7 @@ def _write_fake_dmt(tmp_path, log_path, template_path):
     return script
 
 
-def _rows(db_path, sql):
+def read_rows(db_path, sql):
     con = duckdb.connect(db_path, read_only=True)
     try:
         return con.execute(sql).fetchall()
@@ -47,28 +58,11 @@ def _rows(db_path, sql):
         con.close()
 
 
-def _names(db_path):
-    con = duckdb.connect(db_path, read_only=True)
-    try:
-        tables = con.execute(
-            "select schema_name, table_name from duckdb_tables() where not internal"
-        ).fetchall()
-        views = con.execute(
-            "select schema_name, view_name from duckdb_views() where not internal"
-        ).fetchall()
-        schemas = con.execute(
-            "select schema_name from duckdb_schemas() where not internal"
-        ).fetchall()
-        return set(tables), set(views), set(s[0] for s in schemas)
-    finally:
-        con.close()
-
-
 def test_ac_build_017(tmp_path, monkeypatch, capsys):
     w = tmp_path / "w"
     (w / "sources").mkdir(parents=True)
-    db = str(tmp_path / "out.duckdb")
-    (w / "factpull.toml").write_text(
+    duckdb_path = str(tmp_path / "out.duckdb")
+    toml = (
         "[sources]\n"
         "paths = [\"sources\"]\n"
         "\n"
@@ -76,9 +70,9 @@ def test_ac_build_017(tmp_path, monkeypatch, capsys):
         "provider = \"none\"\n"
         "\n"
         "[output]\n"
-        "duckdb_path = " + json.dumps(db) + "\n",
-        encoding="utf-8",
+        "duckdb_path = " + json.dumps(duckdb_path) + "\n"
     )
+    (w / "factpull.toml").write_text(toml, encoding="utf-8")
     csv_path = w / "sources" / "t.csv"
     csv_path.write_bytes(b"id,x\n1,a\n")
 
@@ -88,19 +82,20 @@ def test_ac_build_017(tmp_path, monkeypatch, capsys):
     con.close()
 
     log_path = tmp_path / "dmt.log"
-    script = _write_fake_dmt(tmp_path, log_path, template)
-    monkeypatch.setenv("FACTPULL_DMT", str(script))
+    dmt = write_fake_dmt(tmp_path, log_path, template)
+    monkeypatch.setenv("FACTPULL_DMT", str(dmt))
+
+    root = tool_root()
 
     # First build
+    rc = build_task.main(["build", "--workspace", str(w)], repo_root=root)
     capsys.readouterr()
-    rc = build_task.main(["build", "--workspace", str(w)])
-    out, err = capsys.readouterr()
-    assert rc == 0, (out, err)
+    assert rc == 0
     build_json = w / ".factpull" / "build.json"
     first_build_json = build_json.read_bytes()
 
-    # Objects Factpull did not create
-    con = duckdb.connect(db)
+    # User's own objects
+    con = duckdb.connect(duckdb_path)
     con.execute("CREATE TABLE main.notes (n VARCHAR)")
     con.execute("INSERT INTO main.notes VALUES ('mine')")
     con.execute("CREATE VIEW main.t_view AS select * from main.t")
@@ -111,48 +106,49 @@ def test_ac_build_017(tmp_path, monkeypatch, capsys):
     csv_path.write_bytes(b"id,x\n1,a\n2,b\n")
 
     # Second build: refused
-    log_before = log_path.read_text(encoding="utf-8").splitlines()
-    assert log_before == ["compile", "plan", "apply", "test"]
-    capsys.readouterr()
-    rc = build_task.main(["build", "--workspace", str(w)])
+    rc = build_task.main(["build", "--workspace", str(w)], repo_root=root)
     out, err = capsys.readouterr()
-    assert rc == 3, (out, err)
+    assert rc == 3
     assert out == ""
+    objects = "main.notes (table), main.t_view (view), scratch (schema), scratch.dmt_x (table)"
     expected_err = (
-        "factpull: " + db + " holds objects Factpull did not create: "
-        "main.notes (table), main.t_view (view), scratch (schema), scratch.dmt_x (table)\n"
-        "factpull: keep your own tables and views in a separate database file that attaches "
-        "this one read-only, ATTACH '" + db + "' AS factpull (READ_ONLY), or run factpull "
-        "build --replace to drop them\n"
+        "factpull: " + duckdb_path + " holds objects Factpull did not create: " + objects + "\n"
+        "factpull: keep your own tables and views in a separate database file that attaches this one "
+        "read-only, ATTACH '" + duckdb_path + "' AS factpull (READ_ONLY), or run factpull build "
+        "--replace to drop them\n"
     )
     assert err == expected_err
-    assert log_path.read_text(encoding="utf-8").splitlines() == ["compile", "plan", "apply", "test"]
-    assert _rows(db, "select id, x from main.t order by id") == [(1, "a")]
-    assert _rows(db, "select n from main.notes") == [("mine",)]
-    assert not os.path.exists(db + ".next")
+    log_lines = log_path.read_text(encoding="utf-8").splitlines()
+    assert log_lines == ["compile", "plan", "apply", "test"]
+    assert read_rows(duckdb_path, "SELECT id, x FROM main.t ORDER BY id") == [(1, "a")]
+    assert read_rows(duckdb_path, "SELECT n FROM main.notes") == [("mine",)]
+    assert not os.path.exists(duckdb_path + ".next")
     assert build_json.read_bytes() == first_build_json
 
     # Third build: --replace
-    capsys.readouterr()
-    rc = build_task.main(["build", "--replace", "--workspace", str(w)])
+    rc = build_task.main(["build", "--replace", "--workspace", str(w)], repo_root=root)
     out, err = capsys.readouterr()
-    assert rc == 0, (out, err)
+    assert rc == 0, err
     lines = out.splitlines()
-    assert lines, (out, err)
-    assert lines[0] == (
-        "Replacing 4 object(s) Factpull did not create: main.notes (table), "
-        "main.t_view (view), scratch (schema), scratch.dmt_x (table)"
-    )
-    assert _rows(db, "select id, x from main.t order by id") == [(1, "a"), (2, "b")]
-    tables, views, schemas = _names(db)
-    assert ("main", "notes") not in tables
-    assert ("main", "t_view") not in views
-    assert "scratch" not in schemas
+    assert lines, out
+    assert lines[0] == "Replacing 4 object(s) Factpull did not create: " + objects
+    assert read_rows(duckdb_path, "SELECT id, x FROM main.t ORDER BY id") == [(1, "a"), (2, "b")]
+    assert read_rows(
+        duckdb_path,
+        "SELECT count(*) FROM duckdb_tables() WHERE schema_name = 'main' AND table_name = 'notes'",
+    ) == [(0,)]
+    assert read_rows(
+        duckdb_path,
+        "SELECT count(*) FROM duckdb_views() WHERE schema_name = 'main' AND view_name = 't_view'",
+    ) == [(0,)]
+    assert read_rows(
+        duckdb_path,
+        "SELECT count(*) FROM duckdb_schemas() WHERE schema_name = 'scratch'",
+    ) == [(0,)]
 
-    # Fourth build: nothing to replace
+    # Fourth build: nothing foreign left
     csv_path.write_bytes(b"id,x\n1,a\n2,b\n3,c\n")
-    capsys.readouterr()
-    rc = build_task.main(["build", "--workspace", str(w)])
+    rc = build_task.main(["build", "--workspace", str(w)], repo_root=root)
     out, err = capsys.readouterr()
-    assert rc == 0, (out, err)
+    assert rc == 0, err
     assert not any(line.startswith("Replacing") for line in out.splitlines())

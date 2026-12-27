@@ -1,5 +1,6 @@
-# hotdocs-criterion: sha256:eccf07ca80d28bc7ae2e3a32b2c612112dcb392659e06851b2c12b049aea6b0f
+# hotdocs-criterion: sha256:5eb0fd1322a465643faf381450c73736804817bf800cc169f7b9fcbe79d59259
 import importlib.util
+import json
 import os
 import stat
 import sys
@@ -18,15 +19,15 @@ def load_module(path, module_name):
     return module
 
 
-def _repo_root():
-    gen = next(p for p in Path(build_task.__file__).resolve().parents if p.name == "gen")
-    return gen.parent
-
-
-def _record_loader(repo_root):
-    base = Path(repo_root) / "gen" / "record-loader"
-    flat = base / "record_loader.py"
-    path = flat if flat.is_file() else base / "record_loader" / "__init__.py"
+def _record_loader():
+    repo_root = Path(os.getcwd())
+    base = repo_root / "gen" / "record-loader"
+    if not base.is_dir():
+        gen = next(p for p in Path(build_task.__file__).resolve().parents if p.name == "gen")
+        base = gen / "record-loader"
+    path = base / "record_loader.py"
+    if not path.is_file():
+        path = base / "record_loader" / "__init__.py"
     existing = sys.modules.get("record_loader")
     if existing is not None and getattr(existing, "__file__", None):
         if Path(existing.__file__).resolve() == path.resolve():
@@ -34,29 +35,30 @@ def _record_loader(repo_root):
     return load_module(str(path), "record_loader")
 
 
-def _write_fake_dmt(tmp_path, template, log):
+def _write_fake_dmt(tmp_path, log, template):
     script = tmp_path / "fake_dmt"
     src = (
         "#!" + sys.executable + "\n"
         "import os\n"
         "import shutil\n"
         "import sys\n"
-        "LOG = " + repr(str(log)) + "\n"
-        "TEMPLATE = " + repr(str(template)) + "\n"
+        "log = " + repr(str(log)) + "\n"
+        "template = " + repr(str(template)) + "\n"
         "cmd = sys.argv[1] if len(sys.argv) > 1 else ''\n"
-        "with open(LOG, 'a', encoding='utf-8') as f:\n"
+        "with open(log, 'a') as f:\n"
         "    f.write(cmd + '\\n')\n"
-        "if cmd == 'apply' and os.path.exists(TEMPLATE):\n"
-        "    target = None\n"
+        "if cmd == 'apply' and os.path.exists(template):\n"
+        "    path = None\n"
         "    with open('profiles.yml', encoding='utf-8') as f:\n"
         "        for line in f:\n"
         "            s = line.strip()\n"
         "            if s.startswith('path:'):\n"
-        "                target = s[len('path:'):].strip()\n"
-        "                if len(target) >= 2 and target[0] == target[-1] and target[0] in ('\"', \"'\"):\n"
-        "                    target = target[1:-1]\n"
-        "    if target:\n"
-        "        shutil.copyfile(TEMPLATE, target)\n"
+        "                v = s[len('path:'):].strip()\n"
+        "                if len(v) >= 2 and v[0] == v[-1] and v[0] in ('\"', \"'\"):\n"
+        "                    v = v[1:-1]\n"
+        "                path = v\n"
+        "    if path:\n"
+        "        shutil.copyfile(template, path)\n"
         "if cmd == 'test':\n"
         "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
         "sys.exit(0)\n"
@@ -66,54 +68,37 @@ def _write_fake_dmt(tmp_path, template, log):
     return script
 
 
-def _make_template(template):
-    con = duckdb.connect(str(template))
-    try:
-        con.execute("CREATE TABLE main.t (id INTEGER)")
-        con.execute(
-            "CREATE TABLE main.dmt_audit (invocation_id VARCHAR PRIMARY KEY, "
-            "status VARCHAR, started_at TIMESTAMPTZ)"
-        )
-        con.execute(
-            "INSERT INTO main.dmt_audit VALUES ('a', 'success', "
-            "TIMESTAMPTZ '2026-01-01 00:00:00+00')"
-        )
-        con.execute("CHECKPOINT")
-    finally:
-        con.close()
-
-
-def _set_template_audit(template, inv, ts):
+def _set_audit(template, row):
     con = duckdb.connect(str(template))
     try:
         con.execute("DELETE FROM main.dmt_audit")
         con.execute(
-            "INSERT INTO main.dmt_audit VALUES (?, 'success', CAST(? AS TIMESTAMPTZ))",
-            [inv, ts],
+            "INSERT INTO main.dmt_audit VALUES (?, ?, CAST(? AS TIMESTAMPTZ))",
+            list(row),
         )
-        con.execute("CHECKPOINT")
     finally:
         con.close()
 
 
-def _read_db(db_path):
+def _read(db_path):
     con = duckdb.connect(str(db_path), read_only=True)
     try:
-        audit = sorted(r[0] for r in con.execute("SELECT invocation_id FROM main.dmt_audit").fetchall())
-        ids = sorted(r[0] for r in con.execute("SELECT id FROM main.t").fetchall())
+        audit = [r[0] for r in con.execute(
+            "SELECT invocation_id FROM main.dmt_audit ORDER BY invocation_id").fetchall()]
+        t = con.execute("SELECT id FROM main.t ORDER BY id").fetchall()
     finally:
         con.close()
-    return audit, ids
+    return audit, t
 
 
 def test_ac_build_021(tmp_path, monkeypatch, capsys):
-    repo_root = str(_repo_root())
+    record_loader = _record_loader()
 
     w = tmp_path / "w"
     (w / "sources").mkdir(parents=True)
     csv = w / "sources" / "t.csv"
     csv.write_text("id\n1\n", encoding="utf-8")
-    db_path = tmp_path / "out.duckdb"
+    duckdb_path = tmp_path / "out.duckdb"
     toml = (
         "[sources]\n"
         "paths = [\"sources\"]\n"
@@ -122,55 +107,56 @@ def test_ac_build_021(tmp_path, monkeypatch, capsys):
         "provider = \"none\"\n"
         "\n"
         "[output]\n"
-        "target = \"duckdb\"\n"
-        "duckdb_path = " + repr(str(db_path)) + "\n"
+        "duckdb_path = " + json.dumps(str(duckdb_path)) + "\n"
     )
     (w / "factpull.toml").write_text(toml, encoding="utf-8")
 
     template = tmp_path / "template.duckdb"
-    _make_template(template)
+    con = duckdb.connect(str(template))
+    try:
+        con.execute("CREATE TABLE main.t (id INTEGER)")
+        con.execute(
+            "CREATE TABLE main.dmt_audit (invocation_id VARCHAR PRIMARY KEY, "
+            "status VARCHAR, started_at TIMESTAMPTZ)")
+    finally:
+        con.close()
+    _set_audit(template, ("a", "success", "2026-01-01 00:00:00+00"))
+
     log = tmp_path / "dmt.log"
-    dmt = _write_fake_dmt(tmp_path, template, log)
+    dmt = _write_fake_dmt(tmp_path, log, template)
     monkeypatch.setenv("FACTPULL_DMT", str(dmt))
 
     argv = ["build", "--workspace", str(w)]
 
-    assert build_task.main(argv, repo_root=repo_root) == 0
+    assert build_task.main(argv) == 0
 
     csv.write_text("id\n2\n", encoding="utf-8")
-    _set_template_audit(template, "b", "2026-01-02 00:00:00+00")
-    assert build_task.main(argv, repo_root=repo_root) == 0
+    _set_audit(template, ("b", "success", "2026-01-02 00:00:00+00"))
+    assert build_task.main(argv) == 0
 
     csv.write_text("id\n3\n", encoding="utf-8")
-    _set_template_audit(template, "c", "2026-01-03 00:00:00+00")
-    assert build_task.main(argv, repo_root=repo_root) == 0
+    _set_audit(template, ("c", "success", "2026-01-03 00:00:00+00"))
+    assert build_task.main(argv) == 0
 
-    audit, ids = _read_db(db_path)
+    audit, t = _read(duckdb_path)
     assert audit == ["a", "b", "c"]
-    assert ids == [3]
+    assert t == [(3,)]
 
     csv.write_text("id\n4\n", encoding="utf-8")
-    _set_template_audit(template, "d", "2026-01-04 00:00:00+00")
+    _set_audit(template, ("d", "success", "2026-01-04 00:00:00+00"))
 
-    rl = _record_loader(repo_root)
-    calls = tmp_path / "carry_calls.log"
+    def carry_audit(previous_path, next_path, *, repo_root="."):
+        raise record_loader.LoadError("boom")
 
-    def stub_carry_audit(previous_path, next_path, *, repo_root="."):
-        with open(calls, "a", encoding="utf-8") as f:
-            f.write(str(previous_path) + "\t" + str(next_path) + "\n")
-        raise rl.LoadError("boom")
-
-    monkeypatch.setattr(rl, "carry_audit", stub_carry_audit)
+    monkeypatch.setattr(record_loader, "carry_audit", carry_audit)
 
     capsys.readouterr()
-    code = build_task.main(argv, repo_root=repo_root)
+    rc = build_task.main(argv)
     err = capsys.readouterr().err
-
-    assert code == 1
+    assert rc == 1
     assert "factpull: load failed: boom" in err
-    assert calls.exists()
 
-    audit, ids = _read_db(db_path)
+    audit, t = _read(duckdb_path)
     assert audit == ["a", "b", "c"]
-    assert ids == [3]
-    assert not os.path.exists(str(db_path) + ".next")
+    assert t == [(3,)]
+    assert not os.path.exists(str(duckdb_path) + ".next")

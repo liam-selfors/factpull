@@ -1,12 +1,17 @@
-# hotdocs-criterion: sha256:d09fc4b9b0b6e99891db69cd598c93fe8ef3ed83c36ae573179ac401a2d29eee
+# hotdocs-criterion: sha256:cca08c3e399639dfb5a66455789d7fbd7d7424d400dd62bd672f5cc27d6b3700
 import json
 import os
+import re
 import stat
 import sys
 
 import duckdb
 
 import build_task
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 TARGET = {
@@ -18,77 +23,55 @@ TARGET = {
     "stated_value": "10000",
 }
 
-CORRECTED = {
-    "correction_id": "x1",
-    "at": "2026-12-26T10:00:00Z",
-    "action": "corrected",
-    "actor": "person:liam",
-    "note": "per invoice",
-    "verb": "source_wrong",
-    "value": "1000",
-    "target": TARGET,
-}
 
-CORRECTION_COLUMNS = [
-    "correction_id", "verb", "actor", "corrected_at", "note", "target",
-    "source_id", "stated_value", "value", "status", "reason",
-]
+def record(action, at):
+    return {
+        "correction_id": "x1",
+        "at": at,
+        "action": action,
+        "actor": "person:liam",
+        "note": "per invoice",
+        "verb": "source_wrong",
+        "value": "1000",
+        "target": dict(TARGET),
+    }
 
 
-def write_template(tmp_path, with_correction):
-    template = tmp_path / "template.duckdb"
-    for p in (template, tmp_path / "template.duckdb.wal"):
-        if p.exists():
-            p.unlink()
-    con = duckdb.connect(str(template))
+def append_records(w, records):
+    ledger = os.path.join(w, ".factpull", "ledger")
+    os.makedirs(ledger, exist_ok=True)
+    with open(os.path.join(ledger, "corrections.jsonl"), "a", encoding="utf-8") as f:
+        for r in records:
+            f.write(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n")
+
+
+def create_forecast_table(template):
+    con = duckdb.connect(template)
     try:
         con.execute('CREATE TABLE main."forecast" ("contract_id" VARCHAR, "value" VARCHAR)')
-        if with_correction:
-            cols = ", ".join('"' + c + '" VARCHAR' for c in CORRECTION_COLUMNS)
-            con.execute('CREATE TABLE main."correction" (' + cols + ")")
     finally:
         con.close()
 
 
-def write_fake_dmt(tmp_path):
-    log = tmp_path / "dmt.log"
-    template = tmp_path / "template.duckdb"
-    script = tmp_path / "fake_dmt"
-    src = (
-        "#!" + sys.executable + "\n"
-        "import os\n"
-        "import shutil\n"
-        "import sys\n"
-        "LOG = " + repr(str(log)) + "\n"
-        "TEMPLATE = " + repr(str(template)) + "\n"
-        "cmd = sys.argv[1] if len(sys.argv) > 1 else ''\n"
-        "with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "    f.write(cmd + '\\n')\n"
-        "if cmd == 'apply' and os.path.exists(TEMPLATE):\n"
-        "    path = None\n"
-        "    with open('profiles.yml', encoding='utf-8') as f:\n"
-        "        for line in f:\n"
-        "            s = line.strip()\n"
-        "            if s.startswith('path:'):\n"
-        "                path = s[len('path:'):].strip()\n"
-        "                if len(path) >= 2 and path[0] == path[-1] and path[0] in ('\"', \"'\"):\n"
-        "                    path = path[1:-1]\n"
-        "                break\n"
-        "    if path:\n"
-        "        shutil.copyfile(TEMPLATE, path)\n"
-        "if cmd == 'test':\n"
-        "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
-        "sys.exit(0)\n"
-    )
-    script.write_text(src, encoding="utf-8")
-    script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-    return script
+def create_correction_table(template):
+    con = duckdb.connect(template)
+    try:
+        con.execute(
+            'CREATE TABLE main."correction" ('
+            '"correction_id" VARCHAR, "verb" VARCHAR, "actor" VARCHAR, '
+            '"corrected_at" TIMESTAMPTZ, "note" VARCHAR, "target" VARCHAR, '
+            '"source_id" VARCHAR, "stated_value" VARCHAR, "value" VARCHAR, '
+            '"status" VARCHAR, "reason" VARCHAR)'
+        )
+    finally:
+        con.close()
 
 
 def make_workspace(tmp_path, monkeypatch, csv_text):
     w = tmp_path / "w"
     (w / "sources").mkdir(parents=True)
-    db = tmp_path / "out.duckdb"
+    (w / "sources" / "forecast.csv").write_text(csv_text, encoding="utf-8")
+    duckdb_path = str(tmp_path / "factpull.duckdb")
     toml = (
         "[sources]\n"
         "paths = [\"sources\"]\n"
@@ -97,163 +80,173 @@ def make_workspace(tmp_path, monkeypatch, csv_text):
         "provider = \"none\"\n"
         "\n"
         "[output]\n"
-        "duckdb_path = " + json.dumps(str(db)) + "\n"
+        "duckdb_path = " + repr(duckdb_path) + "\n"
     )
     (w / "factpull.toml").write_text(toml, encoding="utf-8")
-    (w / "sources" / "forecast.csv").write_text(csv_text, encoding="utf-8")
-    write_template(tmp_path, with_correction=False)
-    script = write_fake_dmt(tmp_path)
+
+    template = str(tmp_path / "template.duckdb")
+    log = str(tmp_path / "dmt.log")
+    script = tmp_path / "fake_dmt"
+    src = (
+        "#!" + sys.executable + "\n"
+        "import os\n"
+        "import shutil\n"
+        "import sys\n"
+        "LOG = " + repr(log) + "\n"
+        "TEMPLATE = " + repr(template) + "\n"
+        "arg = sys.argv[1] if len(sys.argv) > 1 else ''\n"
+        "with open(LOG, 'a') as f:\n"
+        "    f.write(arg + '\\n')\n"
+        "if arg == 'apply' and os.path.exists(TEMPLATE):\n"
+        "    path = None\n"
+        "    with open('profiles.yml', encoding='utf-8') as f:\n"
+        "        for line in f:\n"
+        "            s = line.strip()\n"
+        "            if s.startswith('path:'):\n"
+        "                path = s[len('path:'):].strip().strip(\"'\").strip('\"')\n"
+        "    if path:\n"
+        "        shutil.copyfile(TEMPLATE, path)\n"
+        "if arg == 'test':\n"
+        "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
+        "sys.exit(0)\n"
+    )
+    script.write_text(src, encoding="utf-8")
+    os.chmod(str(script), os.stat(str(script)).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     monkeypatch.setenv("FACTPULL_DMT", str(script))
-    return w, db
+    return str(w), duckdb_path, template
 
 
-def append_record(w, record):
-    ledger = w / ".factpull" / "ledger"
-    ledger.mkdir(parents=True, exist_ok=True)
-    with open(ledger / "corrections.jsonl", "a", encoding="utf-8") as f:
-        f.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
-
-
-def run_build(capsys, w, force=False):
-    capsys.readouterr()
-    argv = ["build"]
-    if force:
-        argv.append("--force")
-    argv += ["--workspace", str(w)]
-    rc = build_task.main(argv)
-    captured = capsys.readouterr()
-    return rc, captured.out, captured.err
-
-
-def query(db, sql, params=()):
-    con = duckdb.connect(str(db), read_only=True)
+def forecast_value(duckdb_path):
+    con = duckdb.connect(duckdb_path, read_only=True)
     try:
-        return con.execute(sql, list(params)).fetchall()
+        rows = con.execute(
+            'SELECT "value" FROM main."forecast" WHERE "contract_id" = ?', ["ALD-1"]
+        ).fetchall()
     finally:
         con.close()
+    assert len(rows) == 1
+    return None if rows[0][0] is None else str(rows[0][0])
 
 
-def forecast_value(db):
-    rows = query(db, 'SELECT "value" FROM main."forecast" WHERE "contract_id" = ?', ["ALD-1"])
-    assert len(rows) == 1, rows
-    return str(rows[0][0])
+def provenance_locations(duckdb_path):
+    con = duckdb.connect(duckdb_path, read_only=True)
+    try:
+        rows = con.execute(
+            "SELECT location FROM main.factpull_provenance "
+            "WHERE entity = 'forecast' AND entity_key = 'ALD-1' AND field = 'value'"
+        ).fetchall()
+    finally:
+        con.close()
+    return [r[0] for r in rows]
 
 
-def value_location(db):
-    rows = query(
-        db,
-        'SELECT "location" FROM main."factpull_provenance" '
-        'WHERE "entity" = ? AND "entity_key" = ? AND "field" = ?',
-        ["forecast", "ALD-1", "value"],
-    )
-    assert len(rows) == 1, rows
-    return rows[0][0]
+def correction_rows(duckdb_path):
+    con = duckdb.connect(duckdb_path, read_only=True)
+    try:
+        rows = con.execute(
+            'SELECT "correction_id", "status", "reason" FROM main."correction"'
+        ).fetchall()
+    finally:
+        con.close()
+    return rows
 
 
-def correction_rows(db):
-    return query(
-        db,
-        'SELECT "correction_id", "status", "reason" FROM main."correction"',
-    )
+def model_has_correction_entity(w):
+    path = os.path.join(w, "model", "models", "factpull.yml")
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    return re.search(r"^- name: '?correction'?\s*$", text, re.MULTILINE) is not None
 
 
-def model_entity_names(w):
-    path = w / "model" / "models" / "factpull.yml"
-    text = path.read_text(encoding="utf-8")
-    names = []
-    in_entities = False
-    for line in text.splitlines():
-        if line.startswith("entities:"):
-            in_entities = True
-            continue
-        if in_entities and line.startswith("- name: "):
-            names.append(line[len("- name: "):].strip().strip("'\""))
-    return names
+def lines_of(out):
+    return out.splitlines()
 
 
-def first_build_without_corrections(tmp_path, monkeypatch, capsys, csv_text):
-    w, db = make_workspace(tmp_path, monkeypatch, csv_text)
-    rc, out, err = run_build(capsys, w)
-    assert rc == 0, out + err
-    assert not any(line.startswith("Corrections:") for line in out.splitlines()), out
-    names = model_entity_names(w)
-    assert "forecast" in names, names
-    assert "correction" not in names, names
-    return w, db
-
-
-def assert_applied(rc, out, err, db):
-    assert rc == 0, out + err
-    assert "Corrections: 1 applied, 0 not applied, 0 disputed" in out.splitlines(), out
-    assert forecast_value(db) == "1000"
-    loc = value_location(db)
-    assert loc.endswith("; corrected x1 by person:liam at 2026-12-26T10:00:00Z"), loc
-    rows = correction_rows(db)
-    assert len(rows) == 1, rows
+def assert_applied(duckdb_path, out):
+    assert "Corrections: 1 applied, 0 not applied, 0 disputed" in lines_of(out)
+    assert forecast_value(duckdb_path) == "1000"
+    locs = provenance_locations(duckdb_path)
+    assert len(locs) == 1
+    assert locs[0].endswith("; corrected x1 by person:liam at 2026-12-26T10:00:00Z")
+    rows = correction_rows(duckdb_path)
+    assert len(rows) == 1
     assert rows[0][0] == "x1"
     assert rows[0][1] == "applied"
 
 
-def test_correction_applied_then_withdrawn(tmp_path, monkeypatch, capsys):
-    w, db = first_build_without_corrections(
-        tmp_path, monkeypatch, capsys, "contract_id,value\nALD-1,10000\n"
+def test_cell_correction_applied_reapplied_and_withdrawn(tmp_path, monkeypatch, capsys):
+    w, duckdb_path, template = make_workspace(
+        tmp_path, monkeypatch, "contract_id,value\nALD-1,10000\n"
     )
+    create_forecast_table(template)
 
-    write_template(tmp_path, with_correction=True)
-    append_record(w, CORRECTED)
+    code = build_task.main(["build", "--workspace", w])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert not any(line.startswith("Corrections:") for line in lines_of(out))
+    assert not model_has_correction_entity(w)
+    assert forecast_value(duckdb_path) == "10000"
 
-    rc, out, err = run_build(capsys, w)
-    assert_applied(rc, out, err, db)
+    append_records(w, [record("corrected", "2026-12-26T10:00:00Z")])
+    create_correction_table(template)
 
-    rc, out, err = run_build(capsys, w, force=True)
-    assert_applied(rc, out, err, db)
+    code = build_task.main(["build", "--workspace", w])
+    out = capsys.readouterr().out
+    assert code == 0, out
+    assert_applied(duckdb_path, out)
 
-    withdrawn = dict(CORRECTED)
-    withdrawn["action"] = "withdrawn"
-    withdrawn["at"] = "2026-12-26T11:00:00Z"
-    append_record(w, withdrawn)
+    code = build_task.main(["build", "--force", "--workspace", w])
+    out = capsys.readouterr().out
+    assert code == 0, out
+    assert_applied(duckdb_path, out)
 
-    rc, out, err = run_build(capsys, w, force=True)
-    assert rc == 0, out + err
-    assert forecast_value(db) == "10000"
-    rows = correction_rows(db)
-    assert len(rows) == 1, rows
+    append_records(w, [record("withdrawn", "2026-12-26T11:00:00Z")])
+    code = build_task.main(["build", "--force", "--workspace", w])
+    out = capsys.readouterr().out
+    assert code == 0, out
+    assert forecast_value(duckdb_path) == "10000"
+    rows = correction_rows(duckdb_path)
+    assert len(rows) == 1
     assert rows[0][0] == "x1"
     assert rows[0][1] == "withdrawn"
-    assert "Corrections: 0 applied, 0 not applied, 0 disputed" in out.splitlines(), out
+    assert "Corrections: 0 applied, 0 not applied, 0 disputed" in lines_of(out)
 
 
-def test_correction_not_applied_source_now_agrees(tmp_path, monkeypatch, capsys):
-    w, db = first_build_without_corrections(
-        tmp_path, monkeypatch, capsys, "contract_id,value\nALD-1,10000\n"
+def test_cell_correction_source_now_agrees(tmp_path, monkeypatch, capsys):
+    w, duckdb_path, template = make_workspace(
+        tmp_path, monkeypatch, "contract_id,value\nALD-1,1000\n"
     )
-    write_template(tmp_path, with_correction=True)
-    append_record(w, CORRECTED)
-    (w / "sources" / "forecast.csv").write_text("contract_id,value\nALD-1,1000\n", encoding="utf-8")
+    create_forecast_table(template)
+    create_correction_table(template)
+    append_records(w, [record("corrected", "2026-12-26T10:00:00Z")])
 
-    rc, out, err = run_build(capsys, w)
-    assert rc == 0, out + err
-    rows = correction_rows(db)
-    assert len(rows) == 1, rows
+    code = build_task.main(["build", "--workspace", w])
+    out = capsys.readouterr().out
+    assert code == 0, out
+    rows = correction_rows(duckdb_path)
+    assert len(rows) == 1
     assert rows[0][0] == "x1"
     assert rows[0][1] == "not_applied"
     assert rows[0][2] == "source_now_agrees"
-    assert "  x1 sources/forecast.csv: source_now_agrees" in out.splitlines(), out
+    assert "  x1 sources/forecast.csv: source_now_agrees" in lines_of(out)
+    assert forecast_value(duckdb_path) == "1000"
 
 
-def test_correction_not_applied_source_now_states(tmp_path, monkeypatch, capsys):
-    w, db = first_build_without_corrections(
-        tmp_path, monkeypatch, capsys, "contract_id,value\nALD-1,10000\n"
+def test_cell_correction_source_now_states(tmp_path, monkeypatch, capsys):
+    w, duckdb_path, template = make_workspace(
+        tmp_path, monkeypatch, "contract_id,value\nALD-1,12000\n"
     )
-    write_template(tmp_path, with_correction=True)
-    append_record(w, CORRECTED)
-    (w / "sources" / "forecast.csv").write_text("contract_id,value\nALD-1,12000\n", encoding="utf-8")
+    create_forecast_table(template)
+    create_correction_table(template)
+    append_records(w, [record("corrected", "2026-12-26T10:00:00Z")])
 
-    rc, out, err = run_build(capsys, w)
-    assert rc == 0, out + err
-    rows = correction_rows(db)
-    assert len(rows) == 1, rows
+    code = build_task.main(["build", "--workspace", w])
+    out = capsys.readouterr().out
+    assert code == 0, out
+    rows = correction_rows(duckdb_path)
+    assert len(rows) == 1
     assert rows[0][0] == "x1"
     assert rows[0][1] == "not_applied"
     assert rows[0][2] == "source_now_states 12000"
-    assert forecast_value(db) == "12000"
+    assert "  x1 sources/forecast.csv: source_now_states 12000" in lines_of(out)
+    assert forecast_value(duckdb_path) == "12000"

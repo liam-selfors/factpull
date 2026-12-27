@@ -1,10 +1,9 @@
-# hotdocs-criterion: sha256:c3fd747d9864b2ab6209aa65e71515ee9ed4331d78ac6b258389c86275c44094
+# hotdocs-criterion: sha256:451fc1bb16a13335a419bbf7c01046965ea41c841557fb849563df16f5b54c49
 import datetime
+import json
 import os
 import stat
 import sys
-
-import duckdb
 
 import build_task
 
@@ -13,20 +12,11 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-LOG_TEXT = (
-    "2001-03-30 09:14:02,250 INFO deal D-101 approved\n"
-    "2001-03-30 09:14:03 ERROR pricing failed\n"
-    "  at quote()\n"
-)
-
-
 def _write_fake_dmt(tmp_path):
     log_path = str(tmp_path / "dmt.log")
     template = str(tmp_path / "template.duckdb")
-    script = tmp_path / "fake_dmt"
     lines = [
         "#!" + sys.executable,
-        "import json",
         "import os",
         "import re",
         "import shutil",
@@ -37,44 +27,46 @@ def _write_fake_dmt(tmp_path):
         "with open(LOG, 'a', encoding='utf-8') as f:",
         "    f.write(cmd + '\\n')",
         "if cmd == 'apply' and os.path.exists(TEMPLATE):",
-        "    target = None",
-        "    with open('profiles.yml', encoding='utf-8') as f:",
-        "        for line in f:",
-        "            m = re.match(" + repr(r"^\s*path:\s*(.*?)\s*$") + ", line)",
-        "            if m:",
-        "                target = m.group(1)",
-        "                break",
-        "    if target is not None:",
-        "        if len(target) >= 2 and target[0] == \"'\" and target[-1] == \"'\":",
-        "            target = target[1:-1].replace(\"''\", \"'\")",
-        "        elif len(target) >= 2 and target[0] == '\"' and target[-1] == '\"':",
-        "            target = json.loads(target)",
-        "        shutil.copyfile(TEMPLATE, target)",
+        "    text = open('profiles.yml', encoding='utf-8').read()",
+        "    m = re.search(" + repr(r"^\s*path:\s*(.+?)\s*$") + ", text, re.M)",
+        "    p = m.group(1)",
+        "    if len(p) >= 2 and p[0] == p[-1] and p[0] in " + repr("'\"") + ":",
+        "        p = p[1:-1]",
+        "    shutil.copyfile(TEMPLATE, p)",
         "if cmd == 'test':",
         "    print('Tests: 1 passed, 0 failed, 0 errored')",
         "sys.exit(0)",
     ]
+    script = tmp_path / "fake_dmt"
     script.write_text("\n".join(lines) + "\n", encoding="utf-8")
     script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-    return str(script)
+    return str(script), log_path
 
 
 def test_ac_build_012_log_source_rows_and_provenance(tmp_path, monkeypatch, capsys):
+    import duckdb
+
     w = tmp_path / "w"
     (w / "sources").mkdir(parents=True)
-    (w / "sources" / "desk.log").write_bytes(LOG_TEXT.encode("utf-8"))
-    duckdb_path = str(tmp_path / "factpull.duckdb")
-    toml = (
+    duckdb_path = str(tmp_path / "out.duckdb")
+    (w / "factpull.toml").write_text(
         "[sources]\n"
-        "paths = [\"sources\"]\n"
+        'paths = ["sources"]\n'
         "\n"
         "[model]\n"
-        "provider = \"none\"\n"
+        'provider = "none"\n'
         "\n"
         "[output]\n"
-        "duckdb_path = " + '"' + duckdb_path.replace("\\", "\\\\").replace('"', '\\"') + '"' + "\n"
+        "duckdb_path = " + json.dumps(duckdb_path) + "\n",
+        encoding="utf-8",
     )
-    (w / "factpull.toml").write_text(toml, encoding="utf-8")
+    (w / "sources" / "desk.log").write_bytes(
+        (
+            "2001-03-30 09:14:02,250 INFO deal D-101 approved\n"
+            "2001-03-30 09:14:03 ERROR pricing failed\n"
+            "  at quote()\n"
+        ).encode("utf-8")
+    )
 
     template = str(tmp_path / "template.duckdb")
     con = duckdb.connect(template)
@@ -86,13 +78,13 @@ def test_ac_build_012_log_source_rows_and_provenance(tmp_path, monkeypatch, caps
     finally:
         con.close()
 
-    dmt = _write_fake_dmt(tmp_path)
+    dmt, dmt_log = _write_fake_dmt(tmp_path)
     monkeypatch.setenv("FACTPULL_DMT", dmt)
 
     rc = build_task.main(["build", "--workspace", str(w)])
     out = capsys.readouterr().out
 
-    assert rc == 0
+    assert rc == 0, out
     assert out.splitlines()[0] == (
         "Read 1 table(s) from 1 source(s); skipped 0 source(s) of other kinds"
     )
@@ -100,7 +92,8 @@ def test_ac_build_012_log_source_rows_and_provenance(tmp_path, monkeypatch, caps
     con = duckdb.connect(duckdb_path, read_only=True)
     try:
         rows = con.execute(
-            "SELECT desk_key, log_line, time, level, message FROM main.desk ORDER BY desk_key"
+            'SELECT desk_key, log_line, "time", level, message '
+            "FROM main.desk ORDER BY desk_key"
         ).fetchall()
         prov = con.execute(
             "SELECT entity, entity_key, field, source_id, location, quote, confidence "
@@ -115,21 +108,25 @@ def test_ac_build_012_log_source_rows_and_provenance(tmp_path, monkeypatch, caps
     assert rows[1][3] == "ERROR"
     assert rows[1][4] == "pricing failed\n  at quote()"
 
-    message_rows = [
+    msg = [
         r for r in prov
         if r[0] == "desk" and r[1] == "2" and r[2] == "message"
     ]
-    assert len(message_rows) >= 1
+    assert msg, prov
     assert any(
         r[3] == "sources/desk.log"
         and r[4] == "line 2, field message"
         and r[5] == "pricing failed\n  at quote()"
         and r[6] == 1.0
-        for r in message_rows
-    ), message_rows
+        for r in msg
+    ), msg
 
-    time_rows = [r for r in prov if r[1] == "1" and r[2] == "time"]
+    tm = [
+        r for r in prov
+        if r[1] == "1" and r[2] == "time"
+    ]
+    assert tm, prov
     assert any(
         r[4] == "line 1, field time" and r[5] == "2001-03-30 09:14:02,250"
-        for r in time_rows
-    ), time_rows
+        for r in tm
+    ), tm
