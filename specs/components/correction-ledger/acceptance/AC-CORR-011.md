@@ -8,7 +8,8 @@ Given a Ledger (fact-ledger) with no events, runs (kind "extraction", model "m",
     "2026-12-20T10:00:00Z", content_hash "hb", source "b.docx") r1 (pass_no 1) and r2 (pass_no 2),
   and attribute observations of entity_name "Alder", attribute "value", value "10,000" (fp-records to_dict facts with
     evidence source_id "b.docx", location start 0 end 1, confidence 0.9; claim_key fact-ledger claim_key of the fact),
-    given as (observation_id, run, message_id, entity_type, quote):
+    claim_id "c1", given as (observation_id, run, message_id, entity_type, quote), and runs' run_id their names and
+    output_digest "d":
     o1 (r1, "b.docx#4", "contract", "The Alder contract is 10,000.");
     o2 (r2, "b.docx#4", "contract", "The Alder contract is 10,000.");
     o3 (r1, "b.docx#9", "contract", "Still 10,000 as far as I know.")
