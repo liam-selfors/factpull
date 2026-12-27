@@ -121,7 +121,8 @@ export changed its message ids.
   source, `message_id`, name and attribute (and type, when given), as in
   "reads" but with any quote, now states the correction's `value`;
   `source_now_states <value>` when one states another value (the first in
-  ledger order); else `statement_gone`.
+  ledger order; the value written as compared, `canonical(normalize(...))`,
+  so `12,000` gives `source_now_states 12000`); else `statement_gone`.
 
 A `missing` correction in force whose `source_id` is in `current` is
 `applied`: one run `{"run_id": "correction:<id>", "kind": "correction",
