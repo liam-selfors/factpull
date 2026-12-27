@@ -115,7 +115,7 @@ export changed its message ids.
   and per correction, in order of first record, `{"correction_id", "actor", "at", "note", "value"}`.
 - Otherwise, with matches, it is `applied`, with its reason. For
   `source_wrong` and `misread` each match becomes a copy whose fact `value` is the
-  correction's `value`, plus `stated_value` (the fact's value before)
+  correction's `value` (the first one's, as written, when several agree), plus `stated_value` (the fact's value before)
   and `correction_id` (the first one's, when several corrections agree);
   for `not_a_fact` the matches are left out. `notes`
   maps each match's `claim_key` to `source corrected: <id>`,
