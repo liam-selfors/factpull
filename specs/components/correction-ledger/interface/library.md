@@ -126,9 +126,10 @@ export changed its message ids.
 
 A `missing` correction in force whose `source_id` is in `current` is
 `applied`: one run `{"run_id": "correction:<id>", "kind": "correction",
-"source_id", "content_hash": current[source], "model": None,
-"prompt_version": None, "pass_no": 1, "output_digest": None,
-"started_at": <its at>}` and one observation `{"observation_id":
+"source_id", "content_hash": current[source], "model": <its actor>,
+"prompt_version": "correction", "pass_no": 1, "output_digest": <id>,
+"started_at": <its at>}` (every field set, as the `extraction_run` table
+needs: its model is the person who entered the fact) and one observation `{"observation_id":
 "correction:<id>", "run_id", "claim_key", "fact", "message_id",
 "correction_id": <id>, "entered_by": <its actor>}` are added, the fact
 an attribute fact with the target's `entity_type`, `entity_name`,
