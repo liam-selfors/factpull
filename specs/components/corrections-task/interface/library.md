@@ -7,7 +7,7 @@ One module file, `corrections_task.py`.
 ```
 main(argv: list[str], *, repo_root: str = ".", now: str | None = None) -> int
 COLUMNS = ("statement", "claim", "entity_type", "entity", "attribute", "source", "sender", "sent_at", "quote",
-           "stated_value", "correction", "verb", "right_value", "note")
+           "stated_value", "same_sentence", "correction", "verb", "right_value", "note")
 VERBS = ("source_wrong", "misread", "not_a_fact")
 ```
 
@@ -51,14 +51,19 @@ The rows are the dicts of `statements(<DIR or the current directory>)`,
 with `--source` only those whose target's `source_id` equals SOURCE, and
 with `--claim` only those whose `claim` equals ID. With no row left it
 prints `factpull: no statement to export` and returns 1, creating no file.
-They are sorted by the target's `entity_name`, then `attribute`, both
-casefolded, and otherwise keep their order, so statements of one property
-stand together.
+They are sorted by the target's `source_id`, then `message_id` (`None`
+as `""`), then `entity_name` and `attribute`, both casefolded, and
+otherwise keep their order, so readings of one message stand together.
 
 A row's cells, by column: `statement`, `claim` and `entity_type` from the
 dict; `entity`, `attribute`, `source`, `quote` and `stated_value` the
 target's `entity_name`, `attribute`, `source_id`, `quote` and
-`stated_value`; `sender` and `sent_at` the dict's; `correction`, for each
+`stated_value`; `sender` and `sent_at` the dict's; `same_sentence` the `statement`s,
+in row order joined by `; `, of the other rows whose target has the same
+`source_id` and `message_id` (and `quote`, when `message_id` is `None`)
+and a `stated_value` that is `same_value`, but another name or attribute:
+another reading of the same sentence, which one correction does not
+cover (empty for most rows); `correction`, for each
 correction in force (`in_force(read(ledger_dir))`) whose target's `kind`
 is `statement` and whose `statement_id` is the row's, in order, `<verb>
 <value, or - for None> by <actor> (<correction_id>)`, joined by `; `;
@@ -97,7 +102,8 @@ removed: neither undoes a correction.
 A filled-in row's *verb* is its `verb` casefolded, with each run of
 spaces, `-` or `_` written `_` (`Source wrong` is `source_wrong`); its
 *note* is its `note`, else NOTE; its *value* is its `right_value`,
-without a leading `'` that guards one of `=`, `+`, `-`, `@`.
+without a leading `'` that guards one of `=`, `+`, `-`, `@`; a value
+whose cell had that `'` is *guarded*.
 
 ## Checking
 
@@ -114,7 +120,8 @@ Every filled-in row is checked before anything is recorded. It has a
    another verb without one: `no right_value`;
 6. a value a spreadsheet program changed: `right_value <value> looks
    changed by a spreadsheet program; format the column as text and type
-   it again`, when it starts with `=`; is one of `#N/A`, `#REF!`,
+   it again`, when it starts with `=` and is not guarded (a `'=...`
+   typed on purpose is kept); is one of `#N/A`, `#REF!`,
    `#NAME?`, `#VALUE!`, `#DIV/0!`, `#NUM!`, `#NULL!`; or matches
    `^-?\d(\.\d+)?E[+-]\d+$` (`1.23E+15`);
 7. a numeric date, which can be read two ways:

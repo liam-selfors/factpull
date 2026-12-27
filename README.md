@@ -132,7 +132,8 @@ factpull corrections apply review.csv
 ```
 
 The sheet has one row per statement, with its source, sender, date, quote and
-value. Fill in `verb` (`source_wrong`, `misread` or `not_a_fact`), `right_value`
+value. Rows of one message stand together, and `same_sentence` names the other
+readings of the same sentence, which need a row of their own. Fill in `verb` (`source_wrong`, `misread` or `not_a_fact`), `right_value`
 and `note` for the ones that are wrong and leave the rest empty. `apply` checks
 every row before it records anything. It refuses the sheet, listing the lines,
 when a row can't be right, when a spreadsheet program has changed a value or a
