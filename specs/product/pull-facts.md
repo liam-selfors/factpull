@@ -88,11 +88,15 @@ When "factpull build" runs, then (each command run with its arguments as a list,
   sources/box.mbox --message '<m1@x.org>' --quote 'Mina owns the Lighthouse project.' --note seen" runs, then
   "factpull build" runs again
 Then each exits 0, the second build's output has the line "Corrections: 1 applied, 0 not applied, 0 disputed",
-  the "project" table has a row named "Lighthouse" whose owner is "Mina", its provenance row for owner has
-  source_id "sources/box.mbox", the quote "Mina owns the Lighthouse project." and a location starting "entered by ",
-  and the "correction" table has one row, with verb "missing" and status "applied"
+  the "observation" table has one row with entity_type "project", entity_name "Lighthouse", attribute "owner",
+  value "Mina", source_id "sources/box.mbox", message_id "<m1@x.org>", quote "Mina owns the Lighthouse project.",
+  entered_by "person:" followed by some name, and the correction's id as correction_id, and its run_id names an
+  "extraction_run" row of kind "correction" whose model_name is "correction"; the "claim" table has a row with
+  entity_name "Lighthouse" and subject "owner" whose current_value is "mina"; and the "correction" table has one row,
+  with verb "missing" and status "applied"
 When "factpull correct --withdraw <that row's correction_id> --note undo" runs and then "factpull build" runs
-Then both exit 0, the "project" table has no row named "Lighthouse", and the correction row's status is "withdrawn"
+Then both exit 0, no "observation" or "claim" row names "Lighthouse", no "extraction_run" row has kind "correction",
+  and the correction row's status is "withdrawn"
 ```
 
 ### CS-FACT-005
@@ -102,10 +106,12 @@ Kind: generated-test
 ```gherkin
 Given the workspace, script and real dmt of CS-FACT-004, built once with "factpull build"
 When "factpull correct Alpha cost 2500 --misread --note 'it says 2500'" runs and then "factpull build" runs
-Then both exit 0, the "project" table's row "Alpha" has cost "2500", and the "correction" table has one row, with
-  verb "misread" and status "applied"
+Then both exit 0, the "project" table's row "Alpha" has cost 2500, its "claim" row (entity_name "Alpha", subject
+  "cost") has current_value "2500", the observation of that claim has value "2500" and stated_value "2000", and the
+  "correction" table has one row, with verb "misread" and status "applied"
 When that correction is withdrawn with "factpull correct --withdraw <its id> --note undo", then
   "factpull correct Alpha cost --not-a-fact --note 'an estimate'" runs and then "factpull build" runs
-Then each exits 0, the "project" table's row "Alpha" has no cost (null), or there is no row "Alpha", and the
-  "correction" table holds a row with verb "not_a_fact" and status "applied"
+Then each exits 0, no "claim" row with entity_name "Alpha" and subject "cost" has support greater than 0, the
+  "project" table has no row "Alpha" or that row's cost is null, and the "correction" table holds a row with verb
+  "not_a_fact" and status "applied"
 ```
