@@ -16,7 +16,9 @@ the tables it builds.
   names the correction in provenance, closes the conflicts they settle with
   that reason, and lists every correction and whether it still applies in
   the new `correction` table, and `factpull history` marks a corrected
-  value with what the source stated. `--withdraw` undoes one. Two people's
+  value with what the source stated. A fact added with `--missing` shows
+  in `claim`, `observation` and `history`, not yet in its type's table.
+  `--withdraw` undoes one. Two people's
   different corrections of one statement stay open as a
   `correction_conflict`. A correction covers every reading of the
   sentence, and when Factpull read it another way too (another name or
