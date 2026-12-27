@@ -42,9 +42,16 @@ Over the decisions in force, in order of first record:
 1. **Separate.** For each distinct pair (*a*, *b*) of the `different`
    decisions, in order: when *a*'s and *b*'s observations are in one fact
    or part, it is divided into two *parts*. *a*'s observations go to
-   *a*'s part and *b*'s to *b*'s. Another one goes to *b*'s part when its
-   `raw_claim_key` is that of *b*'s observations and not that of *a*'s
-   (it is worded as *b* is), else to *a*'s. Whether or not they were in
+   *a*'s part and *b*'s to *b*'s. The readings of one sentence move
+   together: another observation whose run's `source_id` and
+   `message_id` (and evidence `quote`, when `message_id` is `None`) are
+   those of an observation of *b* and of none of *a* goes to *b*'s part,
+   and one that shares them with *a* only goes to *a*'s (another pass
+   read the sentence with another type or wording). Any other one, also
+   one sharing its message with both (one sentence that names two
+   things), goes to *b*'s part when its `raw_claim_key` is that of *b*'s
+   observations and not that of *a*'s (it is worded as *b* is), else to
+   *a*'s. Whether or not they were in
    one, *a*'s part is then marked with *b*, and *b*'s with *a*; a part
    divided later leaves its marks to both halves.
 2. **Join.** Each `same` decision unites the facts or parts of its *a* and
@@ -96,10 +103,15 @@ made go says so:
   the first `same` decision of the joined fact, else `different facts:
   <correction_id>` with the first `different` decision that marked the
   part;
-- for each withdrawn decision, unless that key has a note already,
-  `withdrawn: <correction_id>`: for `same`, the key `same|` and its two
-  IDs, sorted, joined by `|`; for `different`, `<claim_key>|not:<the
-  other ID>` for each `claim_key` of the observations of each of its IDs.
+- for each withdrawn decision, `withdrawn: <correction_id>` for each
+  key its IDs' observations had while it applied, unless that key has a
+  note already. Those keys are worked out, not remembered: `link` is run
+  again (without notes) with the records before the decision's last
+  `withdrawn` record and that record left out, and the keys of the
+  decision's *a*'s and *b*'s observations in it are taken, so a fact
+  joined by several decisions, or a part with several marks, is found
+  by its whole key. A discrepancy under a key not found so closes with
+  the detector's general reason, never a wrong one.
 
 ## Contradictions and judgments
 

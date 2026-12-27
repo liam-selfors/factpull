@@ -24,6 +24,12 @@ When link(G, [D("x1", "same", "c1", "c2"), <x1's record with action "withdrawn">
 Then notes is {"same|c1|c2": "withdrawn: x1"} and no claim key is changed
 When link(G, [D("x1", "different", "c1", "c3"), <x1's record with action "withdrawn">]) is called
 Then notes is {"A|not:c3": "withdrawn: x1", "A|not:c1": "withdrawn: x1"}
+When link(G, [D("x1", "same", "c1", "c2"), D("x2", "same", "c2", "c4"), <x2's record with action "withdrawn">]) is
+  called (a fact joined by two decisions, one of them withdrawn)
+Then notes has "same|c1|c2|c4": "withdrawn: x2", and o1, o2 and o3 have "same|c1|c2" and o4 "C"
+When link(G, [D("x1", "different", "c1", "c3"), D("x2", "different", "c1", "c4"), <x2's record with action
+  "withdrawn">]) is called (a part with two marks, one withdrawn)
+Then notes has "A|not:c3|not:c4": "withdrawn: x2" and "C|not:c1": "withdrawn: x2"
 Given instead the last event for discrepancy_id("value_conflict", "A") is "resolved"
 When link(G, [D("x1", "same", "c1", "c2")]) is called
 Then notes is {}
