@@ -13,7 +13,11 @@ Given a Ledger (fact-ledger) with no events, runs (kind "extraction", content_ha
     o2 (ra2, "m1", "c7", "attribute|project|alder|value", "project", "Alder: 1") (pass 2's reading of o1's sentence);
     o3 (rb1, "m9", "c2", "attribute|project|alder|value", "project", "Alder is 1.");
     o4 (rb1, "m9", "c8", "attribute|contract|alder|value", "contract", "Alder is 1.") (another reading of o3's)
-And D(id, verb, x, y), a correction-ledger record in force by "person:ann" as in AC-CLINK-001
+And D(id, verb, x, y), a correction-ledger record in force: correction_id id, at "2026-12-26T10:00:00Z", action
+    "corrected", actor "person:ann", note "n", value None, target {"kind": "link", "source_id": "a.eml", "claims":
+    sorted([x, y]), "labels": ["", ""]}
+And run_ids are the runs' names, each run with model "m", prompt_version "p" and output_digest "d", and each fact is of
+    entity_name "Alder", attribute "value", entity_type as given, evidence location start 0 end 1, confidence 0.9
 When link(<it>, [D("x1", "different", "c1", "c2")]) is called
 Then o1 and o2 have claim_key "K|not:c2" and o3 and o4 "K|not:c1" (each reading goes with the named ID that shares its
   message, not with its wording: o2 is worded as c2 is, o4 as c1 is)
