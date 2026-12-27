@@ -1,12 +1,6 @@
-# hotdocs-criterion: sha256:da705feec54e5c02b621e3c5fa25901a147c7482baf9ccab5c58b94f4f9c65a5
+# hotdocs-criterion: sha256:0226aee9eed7c50e374ebf91f0aee9f4915d01f32184b77c4f6024ea8f58c741
 import copy
-import dataclasses
-import importlib.util
-import os
-import sys
-from pathlib import Path
-
-import pytest
+from dataclasses import dataclass, field as dc_field
 
 import correction_ledger
 
@@ -15,55 +9,11 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def load_module(path, module_name):
-    spec = importlib.util.spec_from_file_location(module_name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-@dataclasses.dataclass(eq=True)
-class _LocalLedger:
-    runs: list
-    observations: list
-    events: list
-
-
-def _find_fact_ledger_path():
-    candidates = []
-    try:
-        for p in Path(correction_ledger.__file__).resolve().parents:
-            if p.name == "gen":
-                candidates.append(p)
-                break
-    except Exception:
-        pass
-    candidates.append(Path(os.getcwd()) / "gen")
-    for gen in candidates:
-        base = gen / "fact-ledger"
-        flat = base / "fact_ledger.py"
-        if flat.is_file():
-            return flat
-        pkg = base / "fact_ledger" / "__init__.py"
-        if pkg.is_file():
-            return pkg
-    return None
-
-
-def _ledger_class():
-    try:
-        path = _find_fact_ledger_path()
-        if path is None:
-            return _LocalLedger
-        existing = sys.modules.get("fact_ledger")
-        if existing is not None and getattr(existing, "__file__", None):
-            if Path(existing.__file__).resolve() == path.resolve():
-                return getattr(existing, "Ledger", _LocalLedger)
-        module = load_module(str(path), "fact_ledger")
-        return getattr(module, "Ledger", _LocalLedger)
-    except Exception:
-        return _LocalLedger
+@dataclass(eq=True)
+class Ledger:
+    runs: list = dc_field(default_factory=list)
+    observations: list = dc_field(default_factory=list)
+    events: list = dc_field(default_factory=list)
 
 
 def _normalize(text):
@@ -84,7 +34,6 @@ def _claim_key(fact):
 
 
 CURRENT = {"b.docx": "hb"}
-QUOTE1 = "The Alder contract is 10,000."
 
 
 def _run(run_id, pass_no):
@@ -96,7 +45,7 @@ def _run(run_id, pass_no):
         "model": "m",
         "prompt_version": "p",
         "pass_no": pass_no,
-        "output_digest": "d" + str(pass_no),
+        "output_digest": "digest-" + run_id,
         "started_at": "2026-12-20T10:00:00Z",
     }
 
@@ -130,22 +79,23 @@ def _obs(observation_id, run_id, message_id, entity_type, quote, value="10,000")
     }
 
 
-def _ledger(with_o4=False):
-    runs = [_run("r1", 1), _run("r2", 2)]
-    observations = [
+def _base_observations():
+    return [
         _obs("o1", "r1", "b.docx#4", "contract", "The Alder contract is 10,000."),
         _obs("o2", "r2", "b.docx#4", "project", "Alder contract is 10,000"),
         _obs("o3", "r1", "b.docx#9", "contract", "Still 10,000 as far as I know."),
     ]
-    if with_o4:
-        observations.append(
-            _obs("o4", "r1", "b.docx#3", "contract", "Alder is 12,000.", value="12,000")
-        )
-    cls = _ledger_class()
-    return cls(runs=runs, observations=observations, events=[])
 
 
-def _record(message_id="b.docx#4", quote=QUOTE1):
+def _ledger(observations):
+    return Ledger(
+        runs=[_run("r1", 1), _run("r2", 2)],
+        observations=observations,
+        events=[],
+    )
+
+
+def _record(quote="The Alder contract is 10,000.", message_id="b.docx#4"):
     return {
         "correction_id": "x1",
         "at": "2026-12-26T10:00:00Z",
@@ -167,35 +117,43 @@ def _record(message_id="b.docx#4", quote=QUOTE1):
     }
 
 
-def _by_id(observations):
+def _by_id(applied):
     out = {}
-    for o in observations:
+    for o in field(applied, "observations"):
         out[field(o, "observation_id")] = o
     return out
 
 
-def _get(obs, name):
-    if isinstance(obs, dict) and name in obs:
-        return obs[name]
-    if not isinstance(obs, dict) and hasattr(obs, name):
-        return getattr(obs, name)
-    fact = field(obs, "fact")
-    return field(fact, name)
+def _stated_value(o):
+    if "stated_value" in o:
+        return o["stated_value"]
+    return o["fact"].get("stated_value")
 
 
-def _assert_corrected(obs):
-    assert field(field(obs, "fact"), "value") == "1,000"
-    assert _get(obs, "stated_value") == "10,000"
-    assert _get(obs, "correction_id") == "x1"
+def _assert_corrected(o, original):
+    assert o["fact"]["value"] == "1,000"
+    assert _stated_value(o) == "10,000"
+    assert o["correction_id"] == "x1"
+    assert o["run_id"] == original["run_id"]
+    assert o["message_id"] == original["message_id"]
+    assert o["claim_key"] == original["claim_key"]
+    assert o["fact"]["entity_name"] == original["fact"]["entity_name"]
+    assert o["fact"]["attribute"] == original["fact"]["attribute"]
+    assert o["fact"]["evidence"]["quote"] == original["fact"]["evidence"]["quote"]
 
 
-def _run_apply(ledger, record, tmp_path):
-    ledger_before = copy.deepcopy((ledger.runs, ledger.observations, ledger.events))
+def _assert_unchanged(o, original):
+    assert o == original
+
+
+def _run_apply(observations, record):
+    ledger = _ledger(observations)
+    ledger_before = copy.deepcopy(ledger)
     record_before = copy.deepcopy(record)
     applied = correction_ledger.apply(ledger, dict(CURRENT), [record])
-    assert (ledger.runs, ledger.observations, ledger.events) == ledger_before
+    assert ledger == ledger_before
     assert record == record_before
-    return applied, ledger_before[1]
+    return applied
 
 
 def _single_status(applied):
@@ -206,52 +164,56 @@ def _single_status(applied):
     return row
 
 
-def test_exact_statement_applied_to_every_pass_reading(tmp_path):
-    ledger = _ledger()
-    applied, original = _run_apply(ledger, _record(), tmp_path)
-    out = _by_id(field(applied, "observations"))
-    orig = _by_id(original)
-    _assert_corrected(out["o1"])
-    _assert_corrected(out["o2"])
-    assert out["o3"] == orig["o3"]
+def test_exact_statement_corrects_every_pass_reading():
+    observations = _base_observations()
+    originals = {o["observation_id"]: copy.deepcopy(o) for o in observations}
+    applied = _run_apply(observations, _record())
+    by_id = _by_id(applied)
+    assert list(by_id) == ["o1", "o2", "o3"]
+    _assert_corrected(by_id["o1"], originals["o1"])
+    _assert_corrected(by_id["o2"], originals["o2"])
+    _assert_unchanged(by_id["o3"], originals["o3"])
     row = _single_status(applied)
     assert field(row, "status") == "applied"
     assert field(row, "reason") is None
 
 
-def test_quote_changed_still_applies(tmp_path):
-    ledger = _ledger()
-    applied, original = _run_apply(
-        ledger, _record(quote="The contract with Alder is 10,000."), tmp_path
-    )
-    out = _by_id(field(applied, "observations"))
-    orig = _by_id(original)
-    _assert_corrected(out["o1"])
-    _assert_corrected(out["o2"])
-    assert out["o3"] == orig["o3"]
+def test_quote_changed_still_applies():
+    observations = _base_observations()
+    originals = {o["observation_id"]: copy.deepcopy(o) for o in observations}
+    applied = _run_apply(observations, _record(quote="The contract with Alder is 10,000."))
+    by_id = _by_id(applied)
+    assert list(by_id) == ["o1", "o2", "o3"]
+    _assert_corrected(by_id["o1"], originals["o1"])
+    _assert_corrected(by_id["o2"], originals["o2"])
+    _assert_unchanged(by_id["o3"], originals["o3"])
     row = _single_status(applied)
     assert field(row, "status") == "applied"
     assert field(row, "reason") == "quote_changed"
 
 
-def test_message_changed_applies_to_same_quote_only(tmp_path):
-    ledger = _ledger()
-    applied, original = _run_apply(ledger, _record(message_id="b.docx#3"), tmp_path)
-    out = _by_id(field(applied, "observations"))
-    orig = _by_id(original)
-    _assert_corrected(out["o1"])
-    assert out["o2"] == orig["o2"]
-    assert out["o3"] == orig["o3"]
+def test_message_changed_applies_to_same_quote():
+    observations = _base_observations()
+    originals = {o["observation_id"]: copy.deepcopy(o) for o in observations}
+    applied = _run_apply(observations, _record(message_id="b.docx#3"))
+    by_id = _by_id(applied)
+    assert list(by_id) == ["o1", "o2", "o3"]
+    _assert_corrected(by_id["o1"], originals["o1"])
+    _assert_unchanged(by_id["o2"], originals["o2"])
+    _assert_unchanged(by_id["o3"], originals["o3"])
     row = _single_status(applied)
     assert field(row, "status") == "applied"
     assert field(row, "reason") == "message_changed"
 
 
-def test_source_now_states_other_value_not_applied(tmp_path):
-    ledger = _ledger(with_o4=True)
-    applied, original = _run_apply(ledger, _record(message_id="b.docx#3"), tmp_path)
-    observations = list(field(applied, "observations"))
-    assert observations == list(original)
+def test_source_now_states_another_value():
+    observations = _base_observations() + [
+        _obs("o4", "r1", "b.docx#3", "contract", "Alder is 12,000.", value="12,000")
+    ]
+    originals = copy.deepcopy(observations)
+    applied = _run_apply(observations, _record(message_id="b.docx#3"))
+    result = list(field(applied, "observations"))
+    assert result == originals
     row = _single_status(applied)
     assert field(row, "status") == "not_applied"
     assert field(row, "reason") == "source_now_states 12000"
