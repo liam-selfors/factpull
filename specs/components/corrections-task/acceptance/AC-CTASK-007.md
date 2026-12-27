@@ -19,7 +19,7 @@ Then it returns 0 and the same_sentence cells of the rows, which come in the ord
 ```
 
 ```gherkin
-Given a workspace w with an empty factpull.toml and an empty ledger, discrepancy-task's statements replaced by a stub
+Given a workspace w with an empty factpull.toml and no .factpull/ledger directory, discrepancy-task's statements replaced by a stub
   returning [P] of the scenario above, and a file e.csv in the test's temporary directory, passed by its absolute
   path, whose lines (each ending "\n") are "statement,verb,right_value,note" and sP + ",source_wrong,'=x,the cell
   says =x" (a guard typed on purpose)
