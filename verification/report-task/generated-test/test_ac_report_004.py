@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:90be571dd31380130f8b03045e5ed241a93a4ac497c3edd22f81826ca85da50e
+# hotdocs-criterion: sha256:0fac31f991e2c22c5ef8c9752f90ecacbd02eb3abeda392d4c9b660aac4cb005
 import json
 
 import duckdb
@@ -7,37 +7,16 @@ import pytest
 import report_task
 
 
-NOW = "2026-12-24T00:00:00Z"
+NOW = "2026-12-27T00:00:00Z"
 
 
-def _build_workspace(tmp_path):
-    w = tmp_path / "w"
-    w.mkdir()
-    (w / "factpull.toml").write_text(
-        "[output]\n" + "duckdb_path = " + json.dumps("facts.duckdb") + "\n",
-        encoding="utf-8",
-    )
-    db_path = str(w / "facts.duckdb")
-    con = duckdb.connect(db_path)
+def _build_db(path):
+    con = duckdb.connect(str(path))
     try:
         con.execute(
-            "CREATE TABLE main.extraction_run (run_id VARCHAR, source_id VARCHAR, "
-            "content_hash VARCHAR, model_name VARCHAR, prompt_version VARCHAR, "
-            "started_at TIMESTAMPTZ)"
-        )
-        con.execute(
-            "CREATE TABLE main.claim (claim_key VARCHAR, kind VARCHAR, entity_type VARCHAR, "
-            "entity_name VARCHAR, subject VARCHAR, target_name VARCHAR, current_value VARCHAR, "
-            "support BIGINT, first_seen TIMESTAMPTZ)"
-        )
-        con.execute(
-            "CREATE TABLE main.observation (observation_id VARCHAR, run_id VARCHAR, "
-            "claim_key VARCHAR, source_id VARCHAR, message_id VARCHAR, location VARCHAR, "
-            "quote VARCHAR, confidence DECIMAL(4,3))"
-        )
-        con.execute(
-            "CREATE TABLE main.discrepancy (discrepancy_id VARCHAR, kind VARCHAR, "
-            "claim_key VARCHAR, status VARCHAR)"
+            "CREATE TABLE main.extraction_run ("
+            "run_id VARCHAR, source_id VARCHAR, content_hash VARCHAR, "
+            "model_name VARCHAR, prompt_version VARCHAR, started_at TIMESTAMPTZ)"
         )
         runs = [
             ("r0", "a.vtt", "h0", "m", "p", "2026-12-10 10:00:00+00"),
@@ -49,6 +28,13 @@ def _build_workspace(tmp_path):
                 "INSERT INTO main.extraction_run VALUES (?, ?, ?, ?, ?, CAST(? AS TIMESTAMPTZ))",
                 list(r),
             )
+
+        con.execute(
+            "CREATE TABLE main.claim ("
+            "claim_key VARCHAR, kind VARCHAR, entity_type VARCHAR, entity_name VARCHAR, "
+            "subject VARCHAR, target_name VARCHAR, current_value VARCHAR, support BIGINT, "
+            "first_seen TIMESTAMPTZ)"
+        )
         fs = "2026-12-18 10:00:00+00"
         claims = [
             ("kd1", "entity", "decision", "Plastic case", None, None, "true", 1),
@@ -63,6 +49,12 @@ def _build_workspace(tmp_path):
                 "INSERT INTO main.claim VALUES (?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS TIMESTAMPTZ))",
                 list(c) + [fs],
             )
+
+        con.execute(
+            "CREATE TABLE main.observation ("
+            "observation_id VARCHAR, run_id VARCHAR, claim_key VARCHAR, source_id VARCHAR, "
+            "message_id VARCHAR, location VARCHAR, quote VARCHAR, confidence DECIMAL(4,3))"
+        )
         observations = [
             ("o00", "r0", "kd1", "a.vtt", "m1", "chars 0-5", "Plastic", "0.4"),
             ("o01", "r1", "kd1", "a.vtt", "m1", "chars 0-5", "Plastic", "0.95"),
@@ -78,18 +70,30 @@ def _build_workspace(tmp_path):
                 "INSERT INTO main.observation VALUES (?, ?, ?, ?, ?, ?, ?, CAST(? AS DECIMAL(4,3)))",
                 list(o),
             )
+
+        con.execute(
+            "CREATE TABLE main.discrepancy ("
+            "discrepancy_id VARCHAR, kind VARCHAR, claim_key VARCHAR, status VARCHAR)"
+        )
     finally:
         con.close()
+
+
+@pytest.fixture
+def workspace(tmp_path):
+    w = tmp_path / "ws"
+    w.mkdir()
+    db_name = "facts.duckdb"
+    (w / "factpull.toml").write_text(
+        "[output]\n" + "duckdb_path = " + repr(db_name) + "\n", encoding="utf-8"
+    )
+    _build_db(w / db_name)
     return str(w)
 
 
-def test_ac_report_004_review_lists_low_confidence_claims(tmp_path, capsys):
-    w = _build_workspace(tmp_path)
-
-    rc = report_task.main(["review", "--workspace", w], now=NOW)
+def test_review_default_threshold_text(workspace, capsys):
+    rc = report_task.main(["review", "--workspace", workspace], now=NOW)
     out, err = capsys.readouterr()
-    assert rc == 0
-    assert err == ""
     expected = (
         'kdue  0.55  attribute  action_item "Send the quote" due_date = 2026-12-18\n'
         '  evidence: a.vtt [message m2] 0.55: "18th"\n'
@@ -102,18 +106,26 @@ def test_ac_report_004_review_lists_low_confidence_claims(tmp_path, capsys):
         '  evidence: b.docx [message m4] 0.65: "March"\n'
         '4 claims to review (best confidence below 0.7)\n'
     )
+    assert rc == 0
+    assert err == ""
     assert out == expected
 
-    rc = report_task.main(["review", "--below", "0.6", "--workspace", w], now=NOW)
+
+def test_review_below_0_6_text(workspace, capsys):
+    rc = report_task.main(["review", "--below", "0.6", "--workspace", workspace], now=NOW)
     out, err = capsys.readouterr()
+    assert rc == 0
     lines = out.splitlines()
     assert lines
     assert lines[0].startswith("kdue  0.55")
     assert lines[-1] == "1 claim to review (best confidence below 0.6)"
 
-    rc = report_task.main(["review", "--json", "--below", "0.58", "--workspace", w], now=NOW)
+
+def test_review_json_below_0_58(workspace, capsys):
+    rc = report_task.main(
+        ["review", "--json", "--below", "0.58", "--workspace", workspace], now=NOW
+    )
     out, err = capsys.readouterr()
-    assert rc == 0
     items = [
         {
             "claim_key": "kdue",
@@ -136,16 +148,32 @@ def test_ac_report_004_review_lists_low_confidence_claims(tmp_path, capsys):
             ],
         }
     ]
+    assert rc == 0
     assert out == json.dumps(items, ensure_ascii=False, indent=2) + "\n"
     parsed = json.loads(out)
     assert list(parsed[0].keys()) == [
-        "claim_key", "kind", "entity_type", "entity_name", "subject",
-        "target_name", "current_value", "confidence", "evidence",
+        "claim_key",
+        "kind",
+        "entity_type",
+        "entity_name",
+        "subject",
+        "target_name",
+        "current_value",
+        "confidence",
+        "evidence",
     ]
     assert list(parsed[0]["evidence"][0].keys()) == [
-        "observation_id", "source_id", "message_id", "location", "quote", "confidence",
+        "observation_id",
+        "source_id",
+        "message_id",
+        "location",
+        "quote",
+        "confidence",
     ]
 
-    rc = report_task.main(["review", "--below", "0.5", "--workspace", w], now=NOW)
+
+def test_review_below_0_5_none(workspace, capsys):
+    rc = report_task.main(["review", "--below", "0.5", "--workspace", workspace], now=NOW)
     out, err = capsys.readouterr()
+    assert rc == 0
     assert out == "0 claims to review (best confidence below 0.5)\n"

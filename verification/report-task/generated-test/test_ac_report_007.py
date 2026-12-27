@@ -1,31 +1,37 @@
-# hotdocs-criterion: sha256:41dbb7ae12d2783601f000ecc5c83594c54b4f1a83d1ee49b1745be088a6452f
+# hotdocs-criterion: sha256:1a907a8aece11fb8a012db2b6147809188017cf3a89b1ae9b18be01e91d12fbb
 import json
-from pathlib import Path
+import os
 
 import duckdb
 
 import report_task
 
 
-NOW = "2026-12-24T00:00:00Z"
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _repo_root():
-    for p in Path(report_task.__file__).resolve().parents:
-        if p.name == "gen":
-            return str(p.parent)
-    return "."
+EXPECTED_DECISION_LINES = (
+    '- 2026-12-18 (first read)  Use nohup or tmux\n'
+    '    "use nohup" a.vtt [chars 0-9]\n'
+    '    also worded as: "run it in screen", "use tmux"\n'
+)
+
+EXPECTED_DECISION_LINES_NO_WORDINGS = (
+    '- 2026-12-18 (first read)  Use nohup or tmux\n'
+    '    "use nohup" a.vtt [chars 0-9]\n'
+)
 
 
-def _make_workspace(tmp_path):
-    w = tmp_path / "w"
-    w.mkdir()
-    (w / "factpull.toml").write_text(
-        "[output]\n" + "duckdb_path = " + json.dumps("fact.duckdb") + "\n",
+def _build_workspace(tmp_path):
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    (ws / "factpull.toml").write_text(
+        "[output]\n" + "duckdb_path = " + json.dumps("fp.duckdb") + "\n",
         encoding="utf-8",
     )
-    (w / ".factpull" / "ledger").mkdir(parents=True)
-    db_path = str(w / "fact.duckdb")
+    (ws / ".factpull" / "ledger").mkdir(parents=True)
+    db_path = str(ws / "fp.duckdb")
     con = duckdb.connect(db_path)
     try:
         con.execute(
@@ -72,50 +78,44 @@ def _make_workspace(tmp_path):
         )
     finally:
         con.close()
-    return str(w), db_path
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    return str(ws), db_path, str(repo_root)
 
 
-def _decision_lines(out):
-    lines = out.splitlines(keepends=True)
-    start = None
-    for i, line in enumerate(lines):
-        if line.startswith("Decisions ("):
-            start = i + 1
-            break
-    assert start is not None, out
-    result = []
-    for line in lines[start:]:
-        if line == "\n":
-            break
-        result.append(line)
-    return "".join(result)
+def _decision_lines(stdout):
+    head = "Decisions (1)\n"
+    assert head in stdout, stdout
+    rest = stdout.split(head, 1)[1]
+    marker = "\nOpen action items ("
+    assert marker in rest, stdout
+    return rest.split(marker, 1)[0]
 
 
-def test_ac_report_007(tmp_path, capsys):
-    w, db_path = _make_workspace(tmp_path)
-    repo_root = _repo_root()
+NOW = "2026-12-27T12:00:00Z"
+
+
+def test_ac_report_007_other_wordings(tmp_path, capsys):
+    ws, db_path, repo_root = _build_workspace(tmp_path)
 
     rc = report_task.main(
-        ["report", "--since", "2026-12-18", "--until", "2026-12-18", "--workspace", w],
+        ["report", "--since", "2026-12-18", "--until", "2026-12-18", "--workspace", ws],
         repo_root=repo_root,
         now=NOW,
     )
-    captured = capsys.readouterr()
-    assert rc == 0, captured.err
-    assert _decision_lines(captured.out) == (
-        "- 2026-12-18 (first read)  Use nohup or tmux\n"
-        '    "use nohup" a.vtt [chars 0-9]\n'
-        '    also worded as: "run it in screen", "use tmux"\n'
-    )
+    out = capsys.readouterr()
+    assert rc == 0, out.err
+    assert _decision_lines(out.out) == EXPECTED_DECISION_LINES
 
     rc = report_task.main(
-        ["report", "--json", "--since", "2026-12-18", "--until", "2026-12-18", "--workspace", w],
+        ["report", "--json", "--since", "2026-12-18", "--until", "2026-12-18",
+         "--workspace", ws],
         repo_root=repo_root,
         now=NOW,
     )
-    captured = capsys.readouterr()
-    assert rc == 0, captured.err
-    report = json.loads(captured.out)
+    out = capsys.readouterr()
+    assert rc == 0, out.err
+    report = json.loads(out.out)
     decisions = report["decisions"]
     assert len(decisions) == 1
     decision = decisions[0]
@@ -129,15 +129,12 @@ def test_ac_report_007(tmp_path, capsys):
         con.close()
 
     rc = report_task.main(
-        ["report", "--since", "2026-12-18", "--until", "2026-12-18", "--workspace", w],
+        ["report", "--since", "2026-12-18", "--until", "2026-12-18", "--workspace", ws],
         repo_root=repo_root,
         now=NOW,
     )
-    captured = capsys.readouterr()
-    assert rc == 0, captured.err
-    lines = _decision_lines(captured.out)
+    out = capsys.readouterr()
+    assert rc == 0, out.err
+    lines = _decision_lines(out.out)
     assert "also worded as" not in lines
-    assert lines == (
-        "- 2026-12-18 (first read)  Use nohup or tmux\n"
-        '    "use nohup" a.vtt [chars 0-9]\n'
-    )
+    assert lines == EXPECTED_DECISION_LINES_NO_WORDINGS

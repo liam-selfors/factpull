@@ -1,12 +1,12 @@
-"""Report Task: the `report`, `review` and `history` verbs."""
+"""The report, review and history verbs over the built DuckDB database."""
 
+import datetime as _dt
 import difflib
 import importlib.util
 import json
 import os
 import re
 import sys
-from datetime import date, datetime, timedelta, timezone
 
 import duckdb
 
@@ -18,641 +18,675 @@ _USAGE = {
     "review": "factpull: usage: factpull review [--below CONFIDENCE] [--json] [--workspace DIR]\n",
     "history": "factpull: usage: factpull history NAME [--type TYPE] [--json] [--workspace DIR]\n",
 }
-
-# option -> whether it takes a value
-_OPTIONS = {
-    "report": {"--since": True, "--until": True, "--json": False, "--workspace": True},
-    "review": {"--below": True, "--json": False, "--workspace": True},
-    "history": {"--type": True, "--json": False, "--workspace": True},
+_VALUED = {
+    "report": ("--since", "--until", "--workspace"),
+    "review": ("--below", "--workspace"),
+    "history": ("--type", "--workspace"),
 }
-
 _REQUIRED = ("claim", "observation", "extraction_run", "discrepancy")
-_DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_UTC = _dt.timezone.utc
+_MIN = _dt.datetime.min.replace(tzinfo=_UTC)
+
+
+class _Usage(Exception):
+    pass
+
+
+class _Fail(Exception):
+    pass
 
 
 # ---------------------------------------------------------------- loading
 
+
 def _tool_root():
-    directory = os.path.dirname(os.path.abspath(__file__))
-    while os.path.basename(directory) != "gen":
-        parent = os.path.dirname(directory)
-        if parent == directory:
+    d = os.path.dirname(os.path.abspath(__file__))
+    while True:
+        if os.path.basename(d) == "gen":
+            return os.path.dirname(d)
+        parent = os.path.dirname(d)
+        if parent == d:
             return None
-        directory = parent
-    return os.path.dirname(directory)
+        d = parent
 
 
 def _load(slug, repo_root):
     name = slug.replace("-", "_")
-    directory = os.path.join(repo_root, "gen", slug)
-    if not os.path.isdir(directory):
-        root = _tool_root()
-        if root is not None:
-            directory = os.path.join(root, "gen", slug)
-    path = os.path.realpath(os.path.join(directory, name + ".py"))
-    existing = sys.modules.get(name)
-    existing_file = getattr(existing, "__file__", None)
-    if existing_file and os.path.realpath(existing_file) == path:
-        return existing
+    d = os.path.join(repo_root, "gen", slug)
+    if not os.path.isdir(d):
+        d = os.path.join(_tool_root(), "gen", slug)
+    path = os.path.realpath(os.path.join(d, name + ".py"))
+    mod = sys.modules.get(name)
+    mod_file = getattr(mod, "__file__", None) if mod is not None else None
+    if mod_file and os.path.realpath(mod_file) == path:
+        return mod
     spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
 
 
-def _get(obj, name):
+def _get(obj, key):
     if isinstance(obj, dict):
-        return obj.get(name)
-    return getattr(obj, name)
+        return obj.get(key)
+    return getattr(obj, key)
 
 
-# ---------------------------------------------------------------- arguments
-
-def _usage(verb):
-    sys.stderr.write(_USAGE[verb])
-    return 3
+# ---------------------------------------------------------------- helpers
 
 
-def _fail(message, code):
+def _err(message, code):
     sys.stderr.write(f"factpull: {message}\n")
     return code
 
 
+def _clean(e):
+    return re.sub(r"\s*\n\s*", " ", str(e)).strip()
+
+
+def _date(s):
+    if not isinstance(s, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", s):
+        return None
+    try:
+        return _dt.date.fromisoformat(s)
+    except ValueError:
+        return None
+
+
+def _utc(v):
+    if v is None:
+        return None
+    if isinstance(v, str):
+        v = _dt.datetime.fromisoformat(v.replace("Z", "+00:00"))
+    if v.tzinfo is None:
+        return v.replace(tzinfo=_UTC)
+    return v.astimezone(_UTC)
+
+
+def _said_key(o):
+    return (o["said"] is None, o["said"] or _MIN, o["observation_id"])
+
+
+def _evidence(o):
+    return {
+        "observation_id": o["observation_id"],
+        "source_id": o["source_id"],
+        "message_id": o["message_id"],
+        "location": o["location"],
+        "quote": o["quote"],
+        "confidence": float(o["confidence"]),
+    }
+
+
+def _where(e):
+    if e["message_id"] is not None:
+        return f"message {e['message_id']}"
+    return e["location"]
+
+
+def _unique(names, norm):
+    seen = set()
+    out = []
+    for n in names:
+        k = norm(n)
+        if k not in seen:
+            seen.add(k)
+            out.append(n)
+    return out
+
+
+# ---------------------------------------------------------------- arguments
+
+
 def _parse(verb, args):
-    spec = _OPTIONS[verb]
+    valued = _VALUED[verb]
     opts = {}
     names = []
     i = 0
     while i < len(args):
-        arg = args[i]
-        if arg in spec:
-            if arg in opts:
-                return None
-            if spec[arg]:
-                if i + 1 == len(args):
-                    return None
-                opts[arg] = args[i + 1]
-                i += 2
-                continue
-            opts[arg] = True
-        elif arg.startswith("-") or verb != "history" or names:
-            return None
+        a = args[i]
+        if a in opts:
+            raise _Usage()
+        if a in valued:
+            if i + 1 >= len(args):
+                raise _Usage()
+            opts[a] = args[i + 1]
+            i += 2
+            continue
+        if a == "--json":
+            opts[a] = True
+        elif verb == "history" and not names and not a.startswith("-"):
+            names.append(a)
         else:
-            names.append(arg)
+            raise _Usage()
         i += 1
     if verb == "history" and not names:
-        return None
+        raise _Usage()
     return opts, names
 
 
-def _date(text):
-    if not _DATE_RE.fullmatch(text):
-        return None
-    try:
-        return date.fromisoformat(text)
-    except ValueError:
-        return None
-
-
 def _window(opts, now):
-    given = {}
-    for key in ("--since", "--until"):
-        if key in opts:
-            day = _date(opts[key])
-            if day is None:
-                return None
-            given[key] = day
-    since = given.get("--since")
-    until = given.get("--until")
-    if since is None and until is None:
+    dates = {}
+    for k in ("--since", "--until"):
+        if k in opts:
+            dates[k] = _date(opts[k])
+            if dates[k] is None:
+                raise _Usage()
+    s = dates.get("--since")
+    u = dates.get("--until")
+    week = _dt.timedelta(days=6)
+    if s is None and u is None:
         if now is None:
-            now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        until = date.fromisoformat(now[:10])
-    if until is None:
-        until = since + timedelta(days=6)
-    if since is None:
-        since = until - timedelta(days=6)
-    if since > until:
-        return None
-    return since.isoformat(), until.isoformat()
+            u = _dt.datetime.now(_UTC).date()
+        else:
+            u = _dt.date.fromisoformat(now[:10])
+        s = u - week
+    elif u is None:
+        u = s + week
+    elif s is None:
+        s = u - week
+    if s > u:
+        raise _Usage()
+    return s, u
 
 
 def _below(opts):
+    if "--below" not in opts:
+        return 0.7
     try:
-        value = float(opts.get("--below", "0.7"))
+        x = float(opts["--below"])
     except ValueError:
-        return None
-    return value if 0 < value <= 1 else None
+        raise _Usage()
+    if not 0 < x <= 1:
+        raise _Usage()
+    return x
 
 
-# ---------------------------------------------------------------- main
-
-def main(argv, *, repo_root=".", now=None):
-    verb = argv[0]
-    parsed = _parse(verb, argv[1:])
-    if parsed is None:
-        return _usage(verb)
-    opts, names = parsed
-    window = None
-    below = None
-    if verb == "report":
-        window = _window(opts, now)
-        if window is None:
-            return _usage(verb)
-    if verb == "review":
-        below = _below(opts)
-        if below is None:
-            return _usage(verb)
-
-    fp_config = _load("fp-config", repo_root)
-    fact_ledger = _load("fact-ledger", repo_root)
-    try:
-        workspace = fp_config.find_workspace(opts.get("--workspace") or os.getcwd())
-        config = fp_config.load_config(workspace)
-    except fp_config.ConfigError as exc:
-        return _fail(str(exc), 3)
-    output = _get(config, "output")
-    if _get(output, "target") != "duckdb":
-        return _fail(f"{verb} supports only the duckdb target", 3)
-    path = _get(output, "duckdb_path")
-    if not os.path.isfile(path):
-        return _fail(f"no database at {path}; run factpull build first", 1)
-    try:
-        return _run(verb, opts, names, window, below, path, workspace, fact_ledger)
-    except (duckdb.Error, fact_ledger.LedgerError) as exc:
-        return _fail(re.sub(r"\s*\n\s*", " ", str(exc)).strip(), 1)
+# ---------------------------------------------------------------- database
 
 
-# ---------------------------------------------------------------- reading
-
-def _read(con, tables, with_values):
-    def rows(sql):
-        return con.execute(sql).fetchall()
-
-    extra = ", value, target_name" if with_values else ""
-    return {
-        "runs": rows("SELECT run_id, source_id, started_at, content_hash, model_name, prompt_version "
-                     "FROM main.extraction_run"),
-        "observations": rows("SELECT observation_id, run_id, claim_key, source_id, message_id, location, "
-                             "quote, confidence" + extra + " FROM main.observation"),
-        "claims": rows("SELECT claim_key, kind, entity_type, entity_name, subject, target_name, "
-                       "current_value, first_seen FROM main.claim WHERE support > 0 ORDER BY rowid"),
-        "discrepancies": rows("SELECT discrepancy_id, claim_key, status FROM main.discrepancy"),
-        "messages": rows("SELECT message_id, conversation_id, sent_at FROM main.message")
-        if "message" in tables else [],
-        "conversations": rows("SELECT conversation_id, started_at FROM main.conversation")
-        if "conversation" in tables else [],
-        "claim_values": rows("SELECT claim_key, value, first_seen FROM main.claim_value")
-        if "claim_value" in tables else [],
-    }
+def _tables(con):
+    rows = con.execute(
+        "SELECT table_name FROM information_schema.tables "
+        "WHERE table_catalog = current_database() AND table_schema = 'main'"
+    ).fetchall()
+    return {r[0] for r in rows}
 
 
-def _utc(value):
-    if value is None:
-        return None
-    if isinstance(value, str):
-        value = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    if value.tzinfo is None:
-        return value.replace(tzinfo=timezone.utc)
-    return value.astimezone(timezone.utc)
+def _columns(con, table):
+    rows = con.execute(
+        "SELECT column_name FROM information_schema.columns "
+        "WHERE table_catalog = current_database() AND table_schema = 'main' AND table_name = ?",
+        [table],
+    ).fetchall()
+    return {r[0] for r in rows}
 
 
-def _said_key(obs):
-    said = obs["said"]
-    if said is None:
-        return (1, 0, obs["observation_id"])
-    return (0, said, obs["observation_id"])
+def _rows(con, table, cols, tail=""):
+    sql = f"SELECT {', '.join(cols)} FROM main.{table}{tail}"
+    return [dict(zip(cols, r)) for r in con.execute(sql).fetchall()]
 
 
-def _evidence(obs):
-    return {
-        "observation_id": obs["observation_id"],
-        "source_id": obs["source_id"],
-        "message_id": obs["message_id"],
-        "location": obs["location"],
-        "quote": obs["quote"],
-        "confidence": obs["confidence"],
-    }
-
-
-def _where(item):
-    if item["message_id"] is not None:
-        return f"message {item['message_id']}"
-    return item["location"]
-
-
-def _first_names(names, norm):
-    seen = set()
-    kept = []
-    for name in names:
-        key = norm(name)
-        if key not in seen:
-            seen.add(key)
-            kept.append(name)
-    return kept
-
-
-def _dump(value):
-    sys.stdout.write(json.dumps(value, ensure_ascii=False, indent=2) + "\n")
-    return 0
-
-
-def _write_lines(lines):
-    sys.stdout.write("".join(line + "\n" for line in lines))
-    return 0
-
-
-# ---------------------------------------------------------------- model
-
-def _run(verb, opts, names, window, below, path, workspace, fact_ledger):
-    norm = fact_ledger.normalize
-    con = duckdb.connect(path, read_only=True)
-    try:
-        tables = {row[0] for row in con.execute(
-            "SELECT table_name FROM information_schema.tables WHERE table_schema = 'main'").fetchall()}
-        if any(table not in tables for table in _REQUIRED):
-            return _fail(f"no claims in {path}; build with conversation or document sources first", 1)
-        db = _read(con, tables, verb == "history")
-    finally:
-        con.close()
-
-    # current runs
+def _load_data(con, tables, norm, history):
+    run_cols = ["run_id", "source_id", "started_at", "content_hash", "model_name", "prompt_version"]
+    if "kind" in _columns(con, "extraction_run"):
+        run_cols.append("kind")
+    runs = _rows(con, "extraction_run", run_cols)
     latest = {}
-    for run_id, source_id, started_at, content_hash, model_name, prompt_version in db["runs"]:
-        key = (started_at, run_id)
-        best = latest.get(source_id)
-        if best is None or key > best[0]:
-            latest[source_id] = (key, (content_hash, model_name, prompt_version))
-    current_runs = {row[0] for row in db["runs"] if latest[row[1]][1] == (row[3], row[4], row[5])}
+    for r in runs:
+        if r.get("kind") == "correction":
+            continue
+        cur = latest.get(r["source_id"])
+        if cur is None or (r["started_at"], r["run_id"]) > (cur["started_at"], cur["run_id"]):
+            latest[r["source_id"]] = r
+    current = set()
+    for r in runs:
+        lat = latest.get(r["source_id"])
+        if lat is None:
+            continue
+        if r.get("kind") == "correction":
+            ok = r["content_hash"] == lat["content_hash"]
+        else:
+            ok = (r["content_hash"], r["model_name"], r["prompt_version"]) == (
+                lat["content_hash"], lat["model_name"], lat["prompt_version"])
+        if ok:
+            current.add(r["run_id"])
 
-    # said times
-    conversations = {row[0]: row[1] for row in db["conversations"]}
-    said_by_message = {}
-    for message_id, conversation_id, sent_at in db["messages"]:
-        said_by_message[message_id] = _utc(sent_at if sent_at is not None else conversations.get(conversation_id))
+    obs_cols = ["observation_id", "run_id", "claim_key", "source_id", "message_id", "location", "quote", "confidence"]
+    if history:
+        obs_cols += ["value", "target_name"]
+        ocols = _columns(con, "observation")
+        if "stated_value" in ocols and "correction_id" in ocols:
+            obs_cols += ["stated_value", "correction_id"]
+    observations = _rows(con, "observation", obs_cols)
 
-    # observations
-    current_obs = {}
-    all_obs = {}
-    for row in db["observations"]:
-        obs = {
-            "observation_id": row[0],
-            "claim_key": row[2],
-            "source_id": row[3],
-            "message_id": row[4],
-            "location": row[5],
-            "quote": row[6],
-            "confidence": float(row[7]),
-            "said": said_by_message.get(row[4]),
-            "current": row[1] in current_runs,
-        }
-        if verb == "history":
-            obs["value"] = row[8]
-            obs["target_name"] = row[9]
-            all_obs.setdefault(row[2], []).append(obs)
-        if obs["current"]:
-            current_obs.setdefault(row[2], []).append(obs)
+    messages = _rows(con, "message", ["message_id", "conversation_id", "sent_at"]) if "message" in tables else []
+    convs = _rows(con, "conversation", ["conversation_id", "started_at"]) if "conversation" in tables else []
+    msg = {m["message_id"]: m for m in messages}
+    conv = {c["conversation_id"]: c["started_at"] for c in convs}
+    said_cache = {}
 
-    # claims
-    claims = []
-    for key, kind, entity_type, entity_name, subject, target_name, current_value, first_seen in db["claims"]:
-        claims.append({
-            "claim_key": key,
-            "kind": kind,
-            "entity_type": entity_type,
-            "entity_name": entity_name,
-            "subject": subject,
-            "target_name": target_name,
-            "current_value": current_value,
-            "first_seen": _utc(first_seen),
-            "pair": (norm(entity_type), norm(entity_name)),
-            "nsubject": norm(subject),
-        })
+    def said(mid):
+        if mid not in said_cache:
+            m = msg.get(mid)
+            t = None
+            if m is not None:
+                t = m["sent_at"] if m["sent_at"] is not None else conv.get(m["conversation_id"])
+            said_cache[mid] = _utc(t)
+        return said_cache[mid]
 
-    if verb == "review":
-        return _review(claims, current_obs, below, "--json" in opts)
+    cur_by_key = {}
+    all_by_key = {}
+    for o in observations:
+        o["said"] = said(o["message_id"])
+        o["current"] = o["run_id"] in current
+        all_by_key.setdefault(o["claim_key"], []).append(o)
+        if o["current"]:
+            cur_by_key.setdefault(o["claim_key"], []).append(o)
 
-    claim_values = {}
-    for key, value, first_seen in db["claim_values"]:
-        claim_values.setdefault(key, []).append((first_seen, value))
+    claims = _rows(
+        con, "claim",
+        ["claim_key", "kind", "entity_type", "entity_name", "subject", "target_name", "current_value", "first_seen"],
+        " WHERE support > 0 ORDER BY rowid",
+    )
+    groups = {}
+    order = []
+    for c in claims:
+        c["_nt"] = norm(c["entity_type"])
+        c["_nn"] = norm(c["entity_name"])
+        c["_ns"] = norm(c["subject"])
+        p = (c["_nt"], c["_nn"])
+        g = groups.get(p)
+        if g is None:
+            g = groups[p] = []
+            order.append(p)
+        g.append(c)
 
-    # named entities
-    by_pair = {}
-    for claim in claims:
-        by_pair.setdefault(claim["pair"], []).append(claim)
     entities = []
-    for pair, group in by_pair.items():
-        entity_claim = next((c for c in group if c["kind"] == "entity"), None)
-        if entity_claim is not None:
-            observations = current_obs.get(entity_claim["claim_key"], [])
-            first_seen = entity_claim["first_seen"]
-            wordings = [value for _, value in sorted(
-                item for item in claim_values.get(entity_claim["claim_key"], [])
-                if norm(item[1]) != pair[1])]
-            entity = {"claim_key": entity_claim["claim_key"],
-                      "entity_type": entity_claim["entity_type"],
-                      "entity_name": entity_claim["entity_name"]}
+    for p in order:
+        g = groups[p]
+        ent = next((c for c in g if c["kind"] == "entity"), None)
+        if ent is not None:
+            e = {
+                "claim_key": ent["claim_key"],
+                "entity_type": ent["entity_type"],
+                "entity_name": ent["entity_name"],
+                "obs": cur_by_key.get(ent["claim_key"], []),
+                "first_seen": _utc(ent["first_seen"]),
+            }
         else:
-            observations = [o for c in group for o in current_obs.get(c["claim_key"], [])]
-            first_seen = min(c["first_seen"] for c in group)
-            wordings = []
-            entity = {"claim_key": f"entity|{pair[0]}|{pair[1]}",
-                      "entity_type": group[0]["entity_type"],
-                      "entity_name": group[0]["entity_name"]}
-        saids = [o["said"] for o in observations if o["said"] is not None]
+            e = {
+                "claim_key": f"entity|{p[0]}|{p[1]}",
+                "entity_type": g[0]["entity_type"],
+                "entity_name": g[0]["entity_name"],
+                "obs": [o for c in g for o in cur_by_key.get(c["claim_key"], [])],
+                "first_seen": min(_utc(c["first_seen"]) for c in g),
+            }
+        e["entity_claim"] = ent
+        e["nt"], e["nn"] = p
+        e["claims"] = [c for c in g if c["kind"] in ("attribute", "relationship")]
+        e["keys"] = {c["claim_key"] for c in g}
+        saids = [o["said"] for o in e["obs"] if o["said"] is not None]
         if saids:
-            entity["date"], entity["date_source"] = min(saids).strftime("%Y-%m-%d"), "said"
+            e["date"] = min(saids).date().isoformat()
+            e["date_source"] = "said"
         else:
-            entity["date"], entity["date_source"] = first_seen.strftime("%Y-%m-%d"), "first_read"
-        entity["pair"] = pair
-        entity["observations"] = observations
-        entity["wordings"] = wordings
-        entity["keys"] = [c["claim_key"] for c in group]
-        entity["claims"] = [c for c in group if c["kind"] in ("attribute", "relationship")]
-        entities.append(entity)
+            e["date"] = e["first_seen"].date().isoformat()
+            e["date_source"] = "first_read"
+        entities.append(e)
 
-    found = None
-    if verb == "history":
-        type_name = opts.get("--type")
-        pool = [e for e in entities if type_name is None or e["pair"][0] == norm(type_name)]
-        wanted = norm(names[0])
-        found = [e for e in pool if e["pair"][1] == wanted]
-        if not found:
-            first = {}
-            for e in pool:
-                first.setdefault(e["pair"][1], e["entity_name"])
-            close = difflib.get_close_matches(wanted, sorted(first), n=5, cutoff=0.6)
-            message = f"no entity named {names[0]}"
-            if close:
-                message += "; closest: " + ", ".join(first[n] for n in close)
-            return _fail(message, 1)
+    return {
+        "claims": claims,
+        "cur_by_key": cur_by_key,
+        "all_by_key": all_by_key,
+        "entities": entities,
+    }
 
-    # open discrepancies
-    ledger = fact_ledger.read(os.path.join(workspace, ".factpull", "ledger"))
-    status_of = {}
-    for event in _get(ledger, "events"):
-        status_of[_get(event, "discrepancy_id")] = STATUS_BY_ACTION[_get(event, "action")]
+
+def _open_lookup(con, ledger):
+    last = {}
+    for ev in _get(ledger, "events"):
+        last[_get(ev, "discrepancy_id")] = STATUS_BY_ACTION[_get(ev, "action")]
     open_by_key = {}
-    for discrepancy_id, key, status in db["discrepancies"]:
-        if status_of.get(discrepancy_id, status) == "open":
-            open_by_key.setdefault(key, []).append(discrepancy_id)
-    for entity in entities:
-        entity["open"] = sorted(d for k in entity["keys"] for d in open_by_key.get(k, []))
+    for d in _rows(con, "discrepancy", ["discrepancy_id", "claim_key", "status"]):
+        if last.get(d["discrepancy_id"], d["status"]) == "open":
+            open_by_key.setdefault(d["claim_key"], []).append(d["discrepancy_id"])
 
-    if verb == "report":
-        return _report(entities, claims, norm, window, "--json" in opts)
-    return _history(found, claims, all_obs, norm, "--json" in opts)
+    def open_for(e):
+        return sorted(i for k in e["keys"] for i in open_by_key.get(k, []))
+
+    return open_for
 
 
 # ---------------------------------------------------------------- report
 
-def _report(entities, claims, norm, window, as_json):
-    since, until = window
-    retired = {norm(c["target_name"]) for c in claims
-               if c["kind"] == "relationship" and c["pair"][0] == "decision" and c["nsubject"] == "supersedes"}
 
-    def attribute(entity, subject):
-        for claim in entity["claims"]:
-            if claim["kind"] == "attribute" and claim["nsubject"] == subject:
-                return claim["current_value"]
-        return None
+def _tail_lines(ev, wordings, od):
+    out = []
+    if ev:
+        e = ev[0]
+        out.append(f'    "{e["quote"]}" {e["source_id"]} [{_where(e)}]')
+    if wordings:
+        out.append("    also worded as: " + ", ".join(f'"{w}"' for w in wordings))
+    if od:
+        out.append("    open discrepancies: " + ", ".join(od))
+    return out
 
-    def targets(entity, subject):
-        return _first_names([c["target_name"] for c in entity["claims"]
-                             if c["kind"] == "relationship" and c["nsubject"] == subject], norm)
+
+def _report(con, tables, data, norm, open_for, since_d, until_d, as_json):
+    since = since_d.isoformat()
+    until = until_d.isoformat()
+    cv_by_key = {}
+    if "claim_value" in tables:
+        for r in _rows(con, "claim_value", ["claim_key", "value", "first_seen"]):
+            cv_by_key.setdefault(r["claim_key"], []).append(r)
+
+    def wordings_of(e):
+        c = e["entity_claim"]
+        if c is None:
+            return []
+        rows = [r for r in cv_by_key.get(c["claim_key"], []) if norm(r["value"]) != c["_nn"]]
+        rows.sort(key=lambda r: (r["first_seen"], r["value"]))
+        return [r["value"] for r in rows]
+
+    def first_attr(e, subj):
+        return next((c["current_value"] for c in e["claims"]
+                     if c["kind"] == "attribute" and c["_ns"] == subj), None)
+
+    def targets(e, subj):
+        return _unique([c["target_name"] for c in e["claims"]
+                        if c["kind"] == "relationship" and c["_ns"] == subj], norm)
+
+    retired = {norm(c["target_name"]) for c in data["claims"]
+               if c["kind"] == "relationship" and c["_nt"] == "decision" and c["_ns"] == "supersedes"}
 
     decisions = []
-    for entity in entities:
-        if entity["pair"][0] != "decision" or entity["pair"][1] in retired:
-            continue
-        if not since <= entity["date"] <= until:
-            continue
-        decisions.append({
-            "claim_key": entity["claim_key"],
-            "name": entity["entity_name"],
-            "date": entity["date"],
-            "date_source": entity["date_source"],
-            "attributes": [{"name": c["subject"], "value": c["current_value"]}
-                           for c in entity["claims"] if c["kind"] == "attribute"],
-            "decided_by": targets(entity, "decided_by"),
-            "open_discrepancies": entity["open"],
-            "evidence": [_evidence(o) for o in sorted(entity["observations"], key=_said_key)],
-            "also_worded_as": entity["wordings"],
-            "_order": (entity["date"], entity["pair"][1], entity["claim_key"]),
-        })
-    decisions.sort(key=lambda d: d["_order"])
-
     items = []
-    for entity in entities:
-        if entity["pair"][0] != "action_item" or entity["date"] > until:
-            continue
-        status = attribute(entity, "status")
-        if norm(status) in DONE:
-            continue
-        owners = targets(entity, "owned_by")
-        owner = ", ".join(owners) if owners else attribute(entity, "owner")
-        due = attribute(entity, "due_date")
-        dated = due is not None and _date(due) is not None
-        overdue = dated and due < until
-        if overdue:
-            order = (0, due)
-        elif dated:
-            order = (1, due)
-        else:
-            order = (2, entity["date"])
-        items.append({
-            "claim_key": entity["claim_key"],
-            "name": entity["entity_name"],
-            "date": entity["date"],
-            "date_source": entity["date_source"],
-            "owner": owner,
-            "due": due,
-            "status": status,
-            "overdue": overdue,
-            "new": since <= entity["date"] <= until,
-            "open_discrepancies": entity["open"],
-            "evidence": [_evidence(o) for o in sorted(entity["observations"], key=_said_key)],
-            "also_worded_as": entity["wordings"],
-            "_order": order + (entity["pair"][1], entity["claim_key"]),
-        })
-    items.sort(key=lambda i: i["_order"])
-    for record in decisions + items:
-        del record["_order"]
+    for e in data["entities"]:
+        if e["nt"] == "decision":
+            if e["nn"] in retired or not since <= e["date"] <= until:
+                continue
+            d = {
+                "claim_key": e["claim_key"],
+                "name": e["entity_name"],
+                "date": e["date"],
+                "date_source": e["date_source"],
+                "attributes": [{"name": c["subject"], "value": c["current_value"]}
+                               for c in e["claims"] if c["kind"] == "attribute"],
+                "decided_by": targets(e, "decided_by"),
+                "open_discrepancies": open_for(e),
+                "evidence": [_evidence(o) for o in sorted(e["obs"], key=_said_key)],
+                "also_worded_as": wordings_of(e),
+            }
+            decisions.append(((e["date"], e["nn"], e["claim_key"]), d))
+        elif e["nt"] == "action_item":
+            if e["date"] > until:
+                continue
+            status = first_attr(e, "status")
+            if norm(status) in DONE:
+                continue
+            owners = targets(e, "owned_by")
+            owner = ", ".join(owners) if owners else first_attr(e, "owner")
+            due = first_attr(e, "due_date")
+            due_d = _date(due)
+            overdue = due_d is not None and due_d < until_d
+            group = 0 if overdue else (1 if due_d is not None else 2)
+            key = (group, due_d if group < 2 else e["date"], e["nn"], e["claim_key"])
+            it = {
+                "claim_key": e["claim_key"],
+                "name": e["entity_name"],
+                "date": e["date"],
+                "date_source": e["date_source"],
+                "owner": owner,
+                "due": due,
+                "status": status,
+                "overdue": overdue,
+                "new": since <= e["date"] <= until,
+                "open_discrepancies": open_for(e),
+                "evidence": [_evidence(o) for o in sorted(e["obs"], key=_said_key)],
+                "also_worded_as": wordings_of(e),
+            }
+            items.append((key, it))
+    decisions = [d for _, d in sorted(decisions, key=lambda t: t[0])]
+    items = [i for _, i in sorted(items, key=lambda t: t[0])]
 
     if as_json:
-        return _dump({"since": since, "until": until, "decisions": decisions, "action_items": items})
+        report = {"since": since, "until": until, "decisions": decisions, "action_items": items}
+        return json.dumps(report, ensure_ascii=False, indent=2) + "\n"
 
-    def detail_lines(record):
-        lines = []
-        if record["evidence"]:
-            first = record["evidence"][0]
-            lines.append(f'    "{first["quote"]}" {first["source_id"]} [{_where(first)}]')
-        if record["also_worded_as"]:
-            lines.append("    also worded as: " + ", ".join(f'"{w}"' for w in record["also_worded_as"]))
-        if record["open_discrepancies"]:
-            lines.append("    open discrepancies: " + ", ".join(record["open_discrepancies"]))
-        return lines
-
-    lines = [f"Decisions and open action items, {since} to {until}", "", f"Decisions ({len(decisions)})"]
-    for decision in decisions:
-        line = f"- {decision['date']}"
-        if decision["date_source"] == "first_read":
-            line += " (first read)"
-        line += f"  {decision['name']}"
-        if decision["attributes"]:
-            line += " (" + "; ".join(f"{a['name']}: {a['value']}" for a in decision["attributes"]) + ")"
-        if decision["decided_by"]:
-            line += ", decided by " + ", ".join(decision["decided_by"])
-        lines.append(line)
-        lines.extend(detail_lines(decision))
+    out = [f"Decisions and open action items, {since} to {until}", "", f"Decisions ({len(decisions)})"]
     if not decisions:
-        lines.append("- none")
-    lines.append("")
-    overdue_count = sum(1 for item in items if item["overdue"])
-    head = f"Open action items ({len(items)}"
-    if overdue_count:
-        head += f", {overdue_count} overdue"
-    lines.append(head + ")")
-    for item in items:
-        owner = "-" if item["owner"] is None else item["owner"]
-        due = "-" if item["due"] is None else item["due"]
-        line = f"- {item['name']}  owner: {owner}  due: {due}"
-        if item["status"] is not None:
-            line += f"  status: {item['status']}"
-        if item["overdue"]:
-            line += "  OVERDUE"
-        if item["new"]:
-            line += "  NEW"
-        lines.append(line)
-        lines.extend(detail_lines(item))
+        out.append("- none")
+    for d in decisions:
+        line = f"- {d['date']}"
+        if d["date_source"] == "first_read":
+            line += " (first read)"
+        line += f"  {d['name']}"
+        if d["attributes"]:
+            line += " (" + "; ".join(f"{a['name']}: {a['value']}" for a in d["attributes"]) + ")"
+        if d["decided_by"]:
+            line += ", decided by " + ", ".join(d["decided_by"])
+        out.append(line)
+        out.extend(_tail_lines(d["evidence"], d["also_worded_as"], d["open_discrepancies"]))
+    out.append("")
+    k = sum(1 for i in items if i["overdue"])
+    out.append(f"Open action items ({len(items)}" + (f", {k} overdue" if k else "") + ")")
     if not items:
-        lines.append("- none")
-    return _write_lines(lines)
+        out.append("- none")
+    for i in items:
+        owner = "-" if i["owner"] is None else i["owner"]
+        due = "-" if i["due"] is None else i["due"]
+        line = f"- {i['name']}  owner: {owner}  due: {due}"
+        if i["status"] is not None:
+            line += f"  status: {i['status']}"
+        if i["overdue"]:
+            line += "  OVERDUE"
+        if i["new"]:
+            line += "  NEW"
+        out.append(line)
+        out.extend(_tail_lines(i["evidence"], i["also_worded_as"], i["open_discrepancies"]))
+    return "\n".join(out) + "\n"
 
 
 # ---------------------------------------------------------------- review
 
-def _review(claims, current_obs, below, as_json):
+
+def _review(data, below, as_json):
     listed = []
-    for claim in claims:
-        observations = current_obs.get(claim["claim_key"])
-        if not observations:
+    for c in data["claims"]:
+        obs = data["cur_by_key"].get(c["claim_key"])
+        if not obs:
             continue
-        confidence = max(o["confidence"] for o in observations)
-        if confidence < below:
-            evidence = sorted(observations, key=lambda o: (-o["confidence"], o["observation_id"]))
-            listed.append((confidence, claim, [_evidence(o) for o in evidence]))
-    listed.sort(key=lambda entry: (entry[0], entry[1]["claim_key"]))
+        conf = max(float(o["confidence"]) for o in obs)
+        if conf < below:
+            listed.append((conf, c["claim_key"], c, obs))
+    listed.sort(key=lambda t: (t[0], t[1]))
+
+    items = []
+    for conf, _, c, obs in listed:
+        ev = [_evidence(o) for o in sorted(obs, key=lambda o: (-float(o["confidence"]), o["observation_id"]))]
+        items.append({
+            "claim_key": c["claim_key"],
+            "kind": c["kind"],
+            "entity_type": c["entity_type"],
+            "entity_name": c["entity_name"],
+            "subject": c["subject"],
+            "target_name": c["target_name"],
+            "current_value": c["current_value"],
+            "confidence": conf,
+            "evidence": ev,
+        })
 
     if as_json:
-        return _dump([{
-            "claim_key": claim["claim_key"],
-            "kind": claim["kind"],
-            "entity_type": claim["entity_type"],
-            "entity_name": claim["entity_name"],
-            "subject": claim["subject"],
-            "target_name": claim["target_name"],
-            "current_value": claim["current_value"],
-            "confidence": confidence,
-            "evidence": evidence,
-        } for confidence, claim, evidence in listed])
+        return json.dumps(items, ensure_ascii=False, indent=2) + "\n"
 
-    lines = []
-    for confidence, claim, evidence in listed:
-        line = (f"{claim['claim_key']}  {format(confidence, '.2f')}  {claim['kind']}  "
-                f"{claim['entity_type']} \"{claim['entity_name']}\"")
-        if claim["subject"] is not None:
-            line += f" {claim['subject']}"
-        if claim["target_name"] is not None:
-            line += f" -> \"{claim['target_name']}\""
-        if claim["kind"] == "attribute":
-            line += f" = {claim['current_value']}"
-        lines.append(line)
-        for item in evidence:
-            lines.append(f"  evidence: {item['source_id']} [{_where(item)}] "
-                         f"{format(item['confidence'], '.2f')}: \"{item['quote']}\"")
-    noun = "claim" if len(listed) == 1 else "claims"
-    lines.append(f"{len(listed)} {noun} to review (best confidence below {format(below, 'g')})")
-    return _write_lines(lines)
+    out = []
+    for it in items:
+        line = (f"{it['claim_key']}  {format(it['confidence'], '.2f')}  {it['kind']}  "
+                f"{it['entity_type']} \"{it['entity_name']}\"")
+        if it["subject"] is not None:
+            line += f" {it['subject']}"
+        if it["target_name"] is not None:
+            line += f" -> \"{it['target_name']}\""
+        if it["kind"] == "attribute":
+            line += f" = {it['current_value']}"
+        out.append(line)
+        for e in it["evidence"]:
+            out.append(f"  evidence: {e['source_id']} [{_where(e)}] {format(e['confidence'], '.2f')}: \"{e['quote']}\"")
+    n = len(items)
+    out.append(f"{n} claim{'' if n == 1 else 's'} to review (best confidence below {format(below, 'g')})")
+    return "\n".join(out) + "\n"
 
 
 # ---------------------------------------------------------------- history
 
-def _timeline(claim, all_obs):
-    entries = []
-    seen = {}
-    for obs in sorted(all_obs.get(claim["claim_key"], []), key=_said_key):
-        value = obs["value"] if claim["kind"] == "attribute" else obs["target_name"]
-        key = (value, obs["source_id"], obs["message_id"], obs["location"])
-        if key in seen:
-            seen[key]["current"] = seen[key]["current"] or obs["current"]
-            continue
-        entry = {
-            "value": value,
-            "source_id": obs["source_id"],
-            "message_id": obs["message_id"],
-            "location": obs["location"],
-            "quote": obs["quote"],
-            "said": None if obs["said"] is None else obs["said"].strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "current": obs["current"],
-        }
-        seen[key] = entry
-        entries.append(entry)
-    return entries
 
+def _history(data, norm, open_for, name, type_, as_json):
+    nname = norm(name)
+    pool = [e for e in data["entities"] if type_ is None or e["nt"] == norm(type_)]
+    found = [e for e in pool if e["nn"] == nname]
+    if not found:
+        first = {}
+        for e in pool:
+            first.setdefault(e["nn"], e["entity_name"])
+        close = difflib.get_close_matches(nname, sorted(first), n=5, cutoff=0.6)
+        message = f"no entity named {name}"
+        if close:
+            message += "; closest: " + ", ".join(first[n] for n in close)
+        raise _Fail(message)
 
-def _history(found, claims, all_obs, norm, as_json):
     items = []
-    for entity in found:
-        replaced_by = _first_names([
-            c["entity_name"] for c in claims
-            if c["kind"] == "relationship" and c["nsubject"] == "supersedes"
-            and c["pair"][0] == entity["pair"][0] and norm(c["target_name"]) == entity["pair"][1]
-        ], norm)
-        items.append({
-            "claim_key": entity["claim_key"],
-            "entity_type": entity["entity_type"],
-            "name": entity["entity_name"],
-            "date": entity["date"],
-            "date_source": entity["date_source"],
-            "replaced_by": replaced_by,
-            "open_discrepancies": entity["open"],
-            "claims": [{
+    for e in found:
+        replaced_by = _unique([c["entity_name"] for c in data["claims"]
+                               if c["kind"] == "relationship" and c["_ns"] == "supersedes"
+                               and c["_nt"] == e["nt"] and norm(c["target_name"]) == e["nn"]], norm)
+        claims = []
+        for c in e["claims"]:
+            entries = []
+            seen = {}
+            for o in sorted(data["all_by_key"].get(c["claim_key"], []), key=_said_key):
+                value = o["value"] if c["kind"] == "attribute" else o["target_name"]
+                k = (value, o["source_id"], o["message_id"], o["location"])
+                if k in seen:
+                    seen[k]["current"] = seen[k]["current"] or o["current"]
+                    continue
+                entry = {
+                    "value": value,
+                    "source_id": o["source_id"],
+                    "message_id": o["message_id"],
+                    "location": o["location"],
+                    "quote": o["quote"],
+                    "said": o["said"].strftime("%Y-%m-%dT%H:%M:%SZ") if o["said"] is not None else None,
+                    "current": o["current"],
+                    "stated": o.get("stated_value") if o.get("correction_id") is not None else None,
+                }
+                seen[k] = entry
+                entries.append(entry)
+            claims.append({
                 "claim_key": c["claim_key"],
                 "kind": c["kind"],
                 "subject": c["subject"],
                 "target_name": c["target_name"],
                 "current_value": c["current_value"],
-                "timeline": _timeline(c, all_obs),
-            } for c in entity["claims"]],
+                "timeline": entries,
+            })
+        items.append({
+            "claim_key": e["claim_key"],
+            "entity_type": e["entity_type"],
+            "name": e["entity_name"],
+            "date": e["date"],
+            "date_source": e["date_source"],
+            "replaced_by": replaced_by,
+            "open_discrepancies": open_for(e),
+            "claims": claims,
         })
 
     if as_json:
-        return _dump(items)
+        return json.dumps(items, ensure_ascii=False, indent=2) + "\n"
 
-    blocks = []
-    for item in items:
-        head = f"{item['entity_type']} \"{item['name']}\"  {item['date']}"
-        if item["date_source"] == "first_read":
+    out = []
+    for n, it in enumerate(items):
+        if n:
+            out.append("")
+        head = f"{it['entity_type']} \"{it['name']}\"  {it['date']}"
+        if it["date_source"] == "first_read":
             head += " (first read)"
-        if item["replaced_by"]:
-            head += "  replaced by " + ", ".join(item["replaced_by"])
-        lines = [head]
-        if item["open_discrepancies"]:
-            lines.append("  open discrepancies: " + ", ".join(item["open_discrepancies"]))
-        for claim in item["claims"]:
-            if claim["kind"] == "attribute":
-                lines.append(f"  {claim['subject']}: {claim['current_value']}")
+        if it["replaced_by"]:
+            head += "  replaced by " + ", ".join(it["replaced_by"])
+        out.append(head)
+        if it["open_discrepancies"]:
+            out.append("  open discrepancies: " + ", ".join(it["open_discrepancies"]))
+        for c in it["claims"]:
+            if c["kind"] == "attribute":
+                out.append(f"  {c['subject']}: {c['current_value']}")
             else:
-                lines.append(f"  {claim['subject']} -> \"{claim['target_name']}\"")
-            for entry in claim["timeline"]:
-                said = "undated" if entry["said"] is None else entry["said"][:10] + " " + entry["said"][11:16]
-                value = "-" if entry["value"] is None else entry["value"]
-                line = f"    {said}  {value}  {entry['source_id']} [{_where(entry)}] \"{entry['quote']}\""
-                if not entry["current"]:
+                out.append(f"  {c['subject']} -> \"{c['target_name']}\"")
+            for en in c["timeline"]:
+                said = "undated" if en["said"] is None else en["said"][:10] + " " + en["said"][11:16]
+                value = "-" if en["value"] is None else str(en["value"])
+                if en["stated"] is not None:
+                    value += f" (corrected; stated {en['stated']})"
+                line = f"    {said}  {value}  {en['source_id']} [{_where(en)}] \"{en['quote']}\""
+                if not en["current"]:
                     line += "  (earlier version)"
-                lines.append(line)
-        blocks.append("".join(line + "\n" for line in lines))
-    sys.stdout.write("\n".join(blocks))
+                out.append(line)
+    return "\n".join(out) + "\n"
+
+
+# ---------------------------------------------------------------- main
+
+
+def main(argv, *, repo_root=".", now=None):
+    verb = argv[0]
+    try:
+        opts, names = _parse(verb, argv[1:])
+        if verb == "report":
+            since_d, until_d = _window(opts, now)
+        elif verb == "review":
+            below = _below(opts)
+    except _Usage:
+        sys.stderr.write(_USAGE[verb])
+        return 3
+
+    cfgmod = _load("fp-config", repo_root)
+    led = _load("fact-ledger", repo_root)
+    try:
+        workspace = cfgmod.find_workspace(opts.get("--workspace", "."))
+        config = cfgmod.load_config(workspace)
+    except cfgmod.ConfigError as e:
+        return _err(str(e), 3)
+    output = _get(config, "output")
+    if _get(output, "target") != "duckdb":
+        return _err(f"{verb} supports only the duckdb target", 3)
+    path = _get(output, "duckdb_path")
+    if not os.path.isfile(path):
+        return _err(f"no database at {path}; run factpull build first", 1)
+
+    as_json = "--json" in opts
+    try:
+        con = duckdb.connect(path, read_only=True)
+        try:
+            tables = _tables(con)
+            if not set(_REQUIRED) <= tables:
+                return _err(f"no claims in {path}; build with conversation or document sources first", 1)
+            norm = led.normalize
+            if verb == "review":
+                data = _load_data(con, tables, norm, False)
+                text = _review(data, below, as_json)
+            else:
+                ledger = led.read(os.path.join(workspace, ".factpull", "ledger"))
+                data = _load_data(con, tables, norm, verb == "history")
+                open_for = _open_lookup(con, ledger)
+                if verb == "report":
+                    text = _report(con, tables, data, norm, open_for, since_d, until_d, as_json)
+                else:
+                    text = _history(data, norm, open_for, names[0], opts.get("--type"), as_json)
+        finally:
+            con.close()
+    except _Fail as e:
+        return _err(str(e), 1)
+    except (duckdb.Error, led.LedgerError) as e:
+        return _err(_clean(e), 1)
+    sys.stdout.write(text)
     return 0
