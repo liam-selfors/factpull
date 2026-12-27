@@ -282,9 +282,12 @@ A claim's timeline has one entry per `observation` row with its
 `claim_key`, current or not: `value` (the observation's `value` for an
 attribute, its `target_name` for a relationship), `source_id`,
 `message_id`, `location`, `quote`, `said` (its said time in UTC written
-`YYYY-MM-DDTHH:MM:SSZ`, or `None`) and `current` (whether its run is
-current). The observation table's `value` and `target_name` columns
-are read for this verb only. Entries are ordered by said time (none
+`YYYY-MM-DDTHH:MM:SSZ`, or `None`), `current` (whether its run is
+current) and `stated` (the observation's `stated_value` when the table
+has `stated_value` and `correction_id` columns and its `correction_id`
+is not `None`: a correction changed what the source stated; else
+`None`). The observation table's `value`, `target_name`,
+`stated_value` and `correction_id` columns are read for this verb only. Entries are ordered by said time (none
 last), then `observation_id`. An entry whose `value`, `source_id`,
 `message_id` and `location` all equal an earlier entry's is dropped,
 and that earlier entry's `current` becomes true when the dropped one's
@@ -313,7 +316,9 @@ is one line:
 ```
 
 where `<said>` is the said time written `YYYY-MM-DD HH:MM` (UTC) or
-`undated`, `<value>` is `-` when `None`, and `  (earlier version)` is
+`undated`, `<value>` is `-` when `None` and is followed by
+` (corrected; stated <stated>)` when `stated` is not `None` (so
+`$48,000 (corrected; stated $84,000)`), and `  (earlier version)` is
 left out when the entry is current. Return 0.
 
 ## History JSON
