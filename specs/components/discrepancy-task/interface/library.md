@@ -84,7 +84,8 @@ ordered by `kind` in the order `unstable`, `value_conflict`,
 `superseded`, `low_support`, `dropped`, `contradiction`,
 `cross_source`, then by `discrepancy_id`.
 
-After the rows, unless `--kind` names another kind, come the readings
+After the rows, unless `--kind` names another kind, and only when
+`correction-ledger` `read(ledger_dir)` holds a record, come the readings
 corrections do not cover: one item per dict of `correction-ledger`
 `uncovered(ledger_dir, <every observation row as a dict by column>,
 <current, as in "Statements">)` (without `state.json`, the
