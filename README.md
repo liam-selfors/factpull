@@ -105,9 +105,10 @@ name. When several sources state it, it lists them (source, sender, date and
 quote) and asks you to name one with `--id`. Say what is wrong:
 `--source-wrong` (the source states the wrong value), `--misread` (the source
 is right and Factpull read it wrong) or `--not-a-fact`; without one it asks.
-`--missing` adds a fact a source states that wasn't extracted. For now an
-added fact shows in the `claim` and `observation` tables and in `factpull
-history`, not yet in its type's table. Each
+`--missing` adds a fact a source states that wasn't extracted: it shows in
+its type's table as if it had been read (a new column or row when needed),
+with provenance "entered by <you>", and conflicts with other statements like
+any reading. It stops applying when its quote is no longer in the source. Each
 correction records who made it (your login name, or `--actor`), when and
 why, and the next build applies it: the tables show the right value, the
 `observation` table keeps the value as stated beside it, provenance names the

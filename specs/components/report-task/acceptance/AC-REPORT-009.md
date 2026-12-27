@@ -33,4 +33,8 @@ When the same call is made
 Then stdout has the line '    2026-12-16 09:00  yellow (corrected; stated $84,000)  a.vtt [message a.vtt#2] "yellow"'
 And main(["history", "plastic case", "--json", "--workspace", w]) gives o2's timeline entry "stated": "$84,000" and the
   other entries "stated": None
+Given instead the database of the first case, with observation given a column entered_by VARCHAR, "person:liam" for
+  the correction:x9 row and NULL for the others
+Then the first call's stdout has a line that contains '  red (entered by person:liam)  a.vtt [message a.vtt#2] "Paint it red."'
+  and the yellow line as before
 ```
