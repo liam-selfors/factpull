@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:001ece93bd27417969aeb5e0171d56af656aa646f7ea36bd10b9ead22e1544e5
+# hotdocs-criterion: sha256:96225ace0be5e19d12475cccdb64db342b86e28bc24397279adcbaeca7973834
 import hashlib
 import json
 import os
@@ -21,11 +21,11 @@ def evidence():
     return {"source_id": "s", "location": {"start": 0, "end": 1}, "quote": "q", "confidence": 0.9}
 
 
-def fact(kind, attribute=None, value=None):
+def fact(kind, entity_type, entity_name, attribute=None, value=None):
     return {
         "kind": kind,
-        "entity_type": "decision",
-        "entity_name": "Case",
+        "entity_type": entity_type,
+        "entity_name": entity_name,
         "attribute": attribute,
         "value": value,
         "value_type": None,
@@ -37,9 +37,9 @@ def fact(kind, attribute=None, value=None):
 
 
 def extractions():
-    t2 = fact("attribute", "thickness", "2 cm")
-    t3 = fact("attribute", "thickness", "3 cm")
-    e1 = fact("entity")
+    t2 = fact("attribute", "decision", "Case", "thickness", "2 cm")
+    t3 = fact("attribute", "decision", "Case", "thickness", "3 cm")
+    e1 = fact("entity", "decision", "Case")
     x1 = {"source_id": "s", "pass_no": 1, "prompt_version": "p", "facts": [[e1, None], [t2, None]]}
     x2 = {"source_id": "s", "pass_no": 2, "prompt_version": "p", "facts": [[t3, None]]}
     return [x1, x2]
@@ -51,36 +51,8 @@ def append_event(ledger_dir, event):
         f.write(json.dumps(event, ensure_ascii=False, sort_keys=True) + "\n")
 
 
-def normalized_current(build):
-    cur = field(build, "current")
-    out = {}
-    for k, v in cur.items():
-        v = list(v)
-        res = v[1]
-        if res is not None:
-            res = dict(res)
-        out[k] = [v[0], res]
-    return out
-
-
-def normalized_fact_claims(build):
-    return [list(x) for x in field(build, "fact_claims")]
-
-
-def build(ledger_dir, repo_root, now):
-    return ledger_pipeline.record_and_detect(
-        extractions(), {"s": "h"}, ledger_dir=ledger_dir, model_name="m", now=now, repo_root=repo_root
-    )
-
-
-def test_ac_lpipe_010(tmp_path):
-    repo_root = tmp_path / "root"
-    repo_root.mkdir()
-    repo_root = str(repo_root)
-
-    # Case 1: resolved value_conflict gives current value and resolution.
-    d = str(tmp_path / "d")
-    append_event(d, {
+def first_event():
+    return {
         "event_id": "e0",
         "at": "2026-12-09T10:00:00Z",
         "discrepancy_id": discrepancy_id("value_conflict", KEY),
@@ -89,30 +61,56 @@ def test_ac_lpipe_010(tmp_path):
         "note": "checked",
         "value": "2.5 cm",
         "fingerprint": "2 cm|3 cm",
-    })
-    b1 = build(d, repo_root, "2026-12-09T11:00:00Z")
-    assert normalized_fact_claims(b1) == [["entity|decision|case", KEY], [KEY]]
-    assert normalized_current(b1) == {
+    }
+
+
+def normalize_current_entry(entry):
+    entry = list(entry)
+    return entry
+
+
+def test_fact_claims_and_resolved_current(tmp_path):
+    d = str(tmp_path / "d")
+    append_event(d, first_event())
+    build = ledger_pipeline.record_and_detect(
+        extractions(), {"s": "h"}, ledger_dir=d, model_name="m", now="2026-12-09T11:00:00Z"
+    )
+    fact_claims = [list(x) for x in field(build, "fact_claims")]
+    assert fact_claims == [["entity|decision|case", KEY], [KEY]]
+    current = {k: normalize_current_entry(v) for k, v in dict(field(build, "current")).items()}
+    assert current == {
         KEY: ["2.5 cm", {"actor": "person:reviewer", "at": "2026-12-09T10:00:00Z", "note": "checked"}]
     }
 
-    # Case 2: empty ledger directory, no resolution.
-    e = str(tmp_path / "e")
-    b2 = build(e, repo_root, "2026-12-09T11:00:00Z")
-    claim_batches = [b for b in field(b2, "batches") if field(b, "entity") == "claim"]
-    assert len(claim_batches) == 1
-    batch = claim_batches[0]
-    columns = list(field(batch, "columns"))
-    ki = columns.index("claim_key")
-    vi = columns.index("current_value")
-    rows = [r for r in field(batch, "rows") if r[ki] == KEY]
-    assert len(rows) == 1
-    expected_value = rows[0][vi]
-    cur2 = normalized_current(b2)
-    assert KEY in cur2
-    assert cur2[KEY] == [expected_value, None]
 
-    # Case 3: a later resolution on the superseded item wins.
+def test_empty_ledger_current_matches_claim_batch(tmp_path):
+    e = str(tmp_path / "e")
+    build = ledger_pipeline.record_and_detect(
+        extractions(), {"s": "h"}, ledger_dir=e, model_name="m", now="2026-12-09T11:00:00Z"
+    )
+    claim_batch = None
+    for batch in field(build, "batches"):
+        if field(batch, "entity") == "claim":
+            claim_batch = batch
+            break
+    assert claim_batch is not None
+    columns = list(field(claim_batch, "columns"))
+    key_i = columns.index("claim_key")
+    value_i = columns.index("current_value")
+    rows = [list(r) for r in field(claim_batch, "rows") if r[key_i] == KEY]
+    assert len(rows) == 1
+    expected_value = rows[0][value_i]
+    current = dict(field(build, "current"))
+    assert KEY in current
+    assert list(current[KEY]) == [expected_value, None]
+
+
+def test_later_resolution_on_superseded_wins(tmp_path):
+    d = str(tmp_path / "d")
+    append_event(d, first_event())
+    ledger_pipeline.record_and_detect(
+        extractions(), {"s": "h"}, ledger_dir=d, model_name="m", now="2026-12-09T11:00:00Z"
+    )
     append_event(d, {
         "event_id": "e1",
         "at": "2026-12-10T10:00:00Z",
@@ -123,7 +121,11 @@ def test_ac_lpipe_010(tmp_path):
         "value": "3 cm",
         "fingerprint": None,
     })
-    b3 = build(d, repo_root, "2026-12-10T11:00:00Z")
-    cur3 = normalized_current(b3)
-    assert KEY in cur3
-    assert cur3[KEY] == ["3 cm", {"actor": "person:ann", "at": "2026-12-10T10:00:00Z", "note": "invoice"}]
+    build = ledger_pipeline.record_and_detect(
+        extractions(), {"s": "h"}, ledger_dir=d, model_name="m", now="2026-12-10T11:00:00Z"
+    )
+    current = dict(field(build, "current"))
+    assert KEY in current
+    assert list(current[KEY]) == [
+        "3 cm", {"actor": "person:ann", "at": "2026-12-10T10:00:00Z", "note": "invoice"}
+    ]

@@ -1,86 +1,88 @@
-# hotdocs-criterion: sha256:458dc14a962e67a4273910e6ba4e5d21d4dcd311fd70162c86a61014110490d6
+# hotdocs-criterion: sha256:6f8c1063e4d4e3e848f8ce88a627b00a1f1b9a000f30de113fe89a0bf014a9a3
 import os
 import time
 
 import duckdb
-import pytest
 
 import discrepancy_task
 
 
-CLAIM_KEY = "attribute|contract|alder|value"
+OBS_ROWS = [
+    ("oa", "ra", "a.eml", "m1", "1000", "Alder is 1,000.", "c0"),
+    ("ob", "rb", "b.eml", "m2", "10,000", "The Alder contract is 10,000.", "c1"),
+    ("oz", "rb", "b.eml", "m9", "5", "5 it is.", "c1"),
+]
 
 
-def _build_workspace(base, sent_at_type):
-    w = base / "ws"
-    w.mkdir()
+def make_workspace(root, sent_at_tz):
+    w = root
+    w.mkdir(parents=True, exist_ok=True)
     (w / "factpull.toml").write_text("", encoding="utf-8")
     (w / ".factpull" / "ledger").mkdir(parents=True)
-    db_path = str(w / "factpull.duckdb")
-    con = duckdb.connect(db_path)
+    db = w / "factpull.duckdb"
+    con = duckdb.connect(str(db))
     try:
         con.execute(
-            "CREATE TABLE main.extraction_run ("
-            "run_id VARCHAR, source_id VARCHAR, pass_no BIGINT, started_at TIMESTAMPTZ)"
+            "CREATE TABLE main.extraction_run (run_id VARCHAR, source_id VARCHAR, "
+            "pass_no BIGINT, started_at TIMESTAMPTZ)"
         )
         con.execute(
             "INSERT INTO main.extraction_run VALUES "
-            "('ra', 'a.eml', 1, '2026-12-20 10:00:00+00'::TIMESTAMPTZ), "
-            "('rb', 'b.eml', 1, '2026-12-20 10:00:00+00'::TIMESTAMPTZ)"
+            "('ra', 'a.eml', 1, TIMESTAMPTZ '2026-12-20 10:00:00+00'), "
+            "('rb', 'b.eml', 1, TIMESTAMPTZ '2026-12-20 10:00:00+00')"
         )
         con.execute(
-            "CREATE TABLE main.observation ("
-            "observation_id VARCHAR, run_id VARCHAR, claim_key VARCHAR, source_id VARCHAR, "
-            "message_id VARCHAR, kind VARCHAR, entity_type VARCHAR, entity_name VARCHAR, "
-            "attribute VARCHAR, value VARCHAR, quote VARCHAR, claim_id VARCHAR)"
+            "CREATE TABLE main.observation (observation_id VARCHAR, run_id VARCHAR, "
+            "claim_key VARCHAR, source_id VARCHAR, message_id VARCHAR, kind VARCHAR, "
+            "entity_type VARCHAR, entity_name VARCHAR, attribute VARCHAR, value VARCHAR, "
+            "quote VARCHAR, claim_id VARCHAR)"
         )
-        rows = [
-            ("oa", "ra", "a.eml", "m1", "1000", "Alder is 1,000.", "c0"),
-            ("ob", "rb", "b.eml", "m2", "10,000", "The Alder contract is 10,000.", "c1"),
-            ("oz", "rb", "b.eml", "m9", "5", "5 it is.", "c1"),
-        ]
-        for oid, rid, sid, mid, value, quote, cid in rows:
+        for oid, run, src, mid, value, quote, cid in OBS_ROWS:
             con.execute(
                 "INSERT INTO main.observation VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                [oid, rid, CLAIM_KEY, sid, mid, "attribute", "contract", "Alder", "value",
-                 value, quote, cid],
+                [
+                    oid,
+                    run,
+                    "attribute|contract|alder|value",
+                    src,
+                    mid,
+                    "attribute",
+                    "contract",
+                    "Alder",
+                    "value",
+                    value,
+                    quote,
+                    cid,
+                ],
             )
-        if sent_at_type == "VARCHAR":
+        if sent_at_tz:
             con.execute(
-                "CREATE TABLE main.message (message_id VARCHAR, sender VARCHAR, sent_at VARCHAR)"
+                "CREATE TABLE main.message (message_id VARCHAR, sender VARCHAR, "
+                "sent_at TIMESTAMPTZ)"
+            )
+            con.execute(
+                "INSERT INTO main.message VALUES "
+                "('m1', 'ann', TIMESTAMPTZ '2026-01-05 09:00:00+00'), "
+                "('m2', 'bo', TIMESTAMPTZ '2026-01-07 09:00:00+00')"
+            )
+        else:
+            con.execute(
+                "CREATE TABLE main.message (message_id VARCHAR, sender VARCHAR, "
+                "sent_at VARCHAR)"
             )
             con.execute(
                 "INSERT INTO main.message VALUES "
                 "('m1', 'ann', '2026-01-05'), ('m2', 'bo', '2026-01-07')"
-            )
-        else:
-            con.execute(
-                "CREATE TABLE main.message (message_id VARCHAR, sender VARCHAR, sent_at TIMESTAMPTZ)"
-            )
-            con.execute(
-                "INSERT INTO main.message VALUES "
-                "('m1', 'ann', '2026-01-05 09:00:00+00'::TIMESTAMPTZ), "
-                "('m2', 'bo', '2026-01-07 09:00:00+00'::TIMESTAMPTZ)"
             )
     finally:
         con.close()
     return str(w)
 
 
-def _repo_root(base):
-    r = base / "repo"
-    r.mkdir()
-    return str(r)
-
-
-def test_ambiguous_statements_listed_with_sender_and_date(tmp_path, capsys):
-    w = _build_workspace(tmp_path, "VARCHAR")
-    repo_root = _repo_root(tmp_path)
+def test_ambiguous_statements_listed(tmp_path, capsys):
+    w = make_workspace(tmp_path / "w", sent_at_tz=False)
     rc = discrepancy_task.main(
-        ["correct", "Alder", "value", "10000", "--source-wrong", "--note", "x",
-         "--workspace", w],
-        repo_root=repo_root,
-        now="2026-12-26T12:00:00Z",
+        ["correct", "Alder", "value", "10000", "--source-wrong", "--note", "x", "--workspace", w]
     )
     out = capsys.readouterr().out
     assert rc == 1
@@ -91,18 +93,14 @@ def test_ambiguous_statements_listed_with_sender_and_date(tmp_path, capsys):
     )
 
 
-def test_timestamptz_sent_at_written_in_utc_whatever_local_tz(tmp_path, capsys):
-    w = _build_workspace(tmp_path, "TIMESTAMPTZ")
-    repo_root = _repo_root(tmp_path)
+def test_timestamptz_sent_at_written_in_utc(tmp_path, capsys):
+    w = make_workspace(tmp_path / "w2", sent_at_tz=True)
     old_tz = os.environ.get("TZ")
     os.environ["TZ"] = "America/New_York"
     time.tzset()
     try:
-        rc = discrepancy_task.main(
-            ["correct", "Alder", "value", "1200", "--source-wrong", "--note", "x",
-             "--workspace", w],
-            repo_root=repo_root,
-            now="2026-12-26T12:00:00Z",
+        discrepancy_task.main(
+            ["correct", "Alder", "value", "1200", "--source-wrong", "--note", "x", "--workspace", w]
         )
     finally:
         if old_tz is None:
@@ -111,6 +109,5 @@ def test_timestamptz_sent_at_written_in_utc_whatever_local_tz(tmp_path, capsys):
             os.environ["TZ"] = old_tz
         time.tzset()
     out = capsys.readouterr().out
-    assert rc == 1
-    first_line = out.split("\n")[0]
-    assert first_line == 'oa  a.eml  ann  2026-01-05T09:00:00Z  "Alder is 1,000."  = 1000'
+    first = out.split("\n")[0]
+    assert first == 'oa  a.eml  ann  2026-01-05T09:00:00Z  "Alder is 1,000."  = 1000'

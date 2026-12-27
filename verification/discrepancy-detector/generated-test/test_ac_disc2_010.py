@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:6a6a0305a91c38fded63cf66306fda2d5fce2a1e0d6ac715eee972e3a387bb01
+# hotdocs-criterion: sha256:c37ec0e59e16cde15cd001b4398ad81d6cba69083891483672287cbe05957ab4
 import hashlib
 import importlib.util
 import sys
@@ -19,29 +19,19 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _tool_root():
-    gen = next(p for p in Path(discrepancy_detector.__file__).resolve().parents if p.name == "gen")
-    return gen.parent
+def _gen_dir():
+    return next(p for p in Path(discrepancy_detector.__file__).resolve().parents if p.name == "gen")
 
 
-def _fact_ledger():
-    root = _tool_root()
-    base = root / "gen" / "fact-ledger"
-    path = base / "fact_ledger.py"
-    if not path.is_file():
-        path = base / "fact_ledger" / "__init__.py"
+def _load_fact_ledger():
+    base = _gen_dir() / "fact-ledger"
+    flat = base / "fact_ledger.py"
+    path = flat if flat.is_file() else base / "fact_ledger" / "__init__.py"
     existing = sys.modules.get("fact_ledger")
     if existing is not None and getattr(existing, "__file__", None):
-        try:
-            if Path(existing.__file__).resolve() == path.resolve():
-                return existing
-        except OSError:
-            pass
+        if Path(existing.__file__).resolve() == path.resolve():
+            return existing
     return load_module(str(path), "fact_ledger")
-
-
-def _did(kind, key):
-    return hashlib.sha256((kind + "|" + key).encode("utf-8")).hexdigest()[:16]
 
 
 def _fact(kind, entity_type, entity_name, attribute=None, value=None, value_type=None):
@@ -60,7 +50,9 @@ def _fact(kind, entity_type, entity_name, attribute=None, value=None, value_type
 
 
 def test_ac_disc2_010_cross_source_findings():
-    fl = _fact_ledger()
+    fl = _load_fact_ledger()
+    repo_root = str(_gen_dir().parent)
+
     rid = fl.run_id("m", "h", "m", "p", 1, "d1")
     run = {
         "run_id": rid,
@@ -71,31 +63,30 @@ def test_ac_disc2_010_cross_source_findings():
         "prompt_version": "p",
         "pass_no": 1,
         "output_digest": "d1",
-        "started_at": "2026-12-01T09:00:00Z",
+        "started_at": "2026-12-01T00:00:00Z",
     }
-    facts = [
-        _fact("attribute", "decision", "Case", "material", "Plastic", "string"),
-        _fact("entity", "risk", "Delay"),
-        _fact("entity", "decision", "Case"),
-    ]
-    observations = []
-    for f in facts:
-        observations.append({
-            "observation_id": fl.observation_id(rid, f),
+
+    f1 = _fact("attribute", "decision", "Case", "material", "Plastic", "string")
+    f2 = _fact("entity", "risk", "Delay")
+    f3 = _fact("entity", "decision", "Case")
+
+    def obs(fact):
+        return {
+            "observation_id": fl.observation_id(rid, fact),
             "run_id": rid,
-            "claim_key": fl.claim_key(f),
-            "fact": f,
+            "claim_key": fl.claim_key(fact),
+            "fact": fact,
             "message_id": None,
-        })
-    y1_id = observations[0]["observation_id"]
-    y2_id = observations[1]["observation_id"]
-    y3_id = observations[2]["observation_id"]
-    ledger = fl.Ledger(runs=[run], observations=observations, events=[])
+        }
+
+    y1, y2, y3 = obs(f1), obs(f2), obs(f3)
+    ledger = fl.Ledger(runs=[run], observations=[y1, y2, y3], events=[])
 
     K = "attribute|decision|case|material"
-    assert observations[0]["claim_key"] == K
+    assert y1["claim_key"] == K
 
-    cross = [
+    now = "2026-12-12T10:00:00Z"
+    cross_source = [
         {"claim_key": K, "source_id": "sources/spec.csv", "entity": "spec", "row": 1, "column": "choice",
          "value": "rubber", "confidence": 0.9},
         {"claim_key": K, "source_id": "sources/spec.csv", "entity": "spec", "row": 1, "column": "item",
@@ -110,12 +101,10 @@ def test_ac_disc2_010_cross_source_findings():
          "column": "status", "value": "none", "confidence": 0.9},
     ]
 
-    det = discrepancy_detector.detect(
-        ledger, {"m": "h"}, now="2026-12-12T10:00:00Z", cross_source=cross,
-        repo_root=str(_tool_root()),
-    )
+    result = discrepancy_detector.detect(ledger, {"m": "h"}, now=now, cross_source=cross_source,
+                                         repo_root=repo_root)
 
-    discs = list(field(det, "discrepancies"))
+    discs = list(field(result, "discrepancies"))
     assert len(discs) == 3
     for d in discs:
         assert field(d, "kind") == "cross_source"
@@ -123,13 +112,14 @@ def test_ac_disc2_010_cross_source_findings():
 
     first, second, third = discs
 
+    id1_key = K + "||sources/spec.csv#spec:1"
+    expected_id1 = discrepancy_detector.discrepancy_id("cross_source", id1_key)
+    assert expected_id1 == hashlib.sha256(("cross_source|" + id1_key).encode("utf-8")).hexdigest()[:16]
+
     assert field(first, "claim_key") == K
-    expected_id = _did("cross_source", K + "||sources/spec.csv#spec:1")
-    assert field(first, "discrepancy_id") == expected_id
-    assert field(first, "discrepancy_id") == discrepancy_detector.discrepancy_id(
-        "cross_source", K + "||sources/spec.csv#spec:1")
+    assert field(first, "discrepancy_id") == expected_id1
     assert list(field(first, "values")) == ['decision "Case": material = plastic', "spec row 1: choice = rubber"]
-    assert list(field(first, "observation_ids")) == [y1_id]
+    assert list(field(first, "observation_ids")) == [y1["observation_id"]]
     assert list(field(first, "source_ids")) == ["m", "sources/spec.csv"]
     assert field(first, "suggested_check") == (
         'The conversations say decision "Case": material = plastic; sources/spec.csv row 1 has '
@@ -138,12 +128,17 @@ def test_ac_disc2_010_cross_source_findings():
 
     assert field(second, "claim_key") == "entity|decision|case"
     assert list(field(second, "values")) == ['decision "Case"', "spec row 2: choice = metal"]
+    assert field(second, "discrepancy_id") == discrepancy_detector.discrepancy_id(
+        "cross_source", "entity|decision|case||sources/spec.csv#spec:2")
 
     assert field(third, "claim_key") == "entity|risk|delay"
     assert list(field(third, "values")) == ["plan row 3: status = none", 'risk "Delay"']
+    assert field(third, "discrepancy_id") == discrepancy_detector.discrepancy_id(
+        "cross_source", "entity|risk|delay||sources/plan.csv#plan:3")
 
-    events = list(field(det, "new_events"))
+    events = list(field(result, "new_events"))
     assert len(events) == 3
     for e in events:
         assert field(e, "action") == "opened"
-    assert [field(e, "discrepancy_id") for e in events] == [field(d, "discrepancy_id") for d in discs]
+    assert [field(e, "discrepancy_id") for e in events] == [
+        field(first, "discrepancy_id"), field(second, "discrepancy_id"), field(third, "discrepancy_id")]

@@ -1,6 +1,4 @@
-# hotdocs-criterion: sha256:48d7407d86ba952d8b60981d34ea988442ed4207582736bc25d5c5df63b6ac6f
-import os
-
+# hotdocs-criterion: sha256:8c060db3b27b6d997209e0113757e6dd5258ac343a7f3b729145ca2f1e67ab0e
 import ledger_pipeline
 
 
@@ -31,7 +29,7 @@ def make_fact(value, source_id):
     }
 
 
-def extractions():
+def make_extractions():
     c2 = make_fact("2000", "march.eml")
     c1 = make_fact("1000", "january.eml")
     return [
@@ -40,32 +38,32 @@ def extractions():
     ]
 
 
-def participants():
-    return [
-        {"participant_id": "ann@a.org", "display_name": "Ann Lee", "email": "ann@a.org", "handle": None},
-        {"participant_id": "ann@b.org", "display_name": "Ann Lee", "email": "ann@b.org", "handle": None},
-        {"participant_id": "bo@a.org", "display_name": "Bo", "email": "bo@a.org", "handle": None},
-    ]
-
+PARTICIPANTS = [
+    {"participant_id": "ann@a.org", "display_name": "Ann Lee", "email": "ann@a.org", "handle": None},
+    {"participant_id": "ann@b.org", "display_name": "Ann Lee", "email": "ann@b.org", "handle": None},
+    {"participant_id": "bo@a.org", "display_name": "Bo", "email": "bo@a.org", "handle": None},
+]
 
 CURRENT = {"march.eml": "h1", "january.eml": "h2"}
 
 
-def run(tmp_path, name, said):
-    d = os.path.join(str(tmp_path), name, "ledger")
-    os.makedirs(d)
-    repo_root = os.path.join(str(tmp_path), name, "repo")
-    os.makedirs(repo_root)
+def make_said(j1_speaker):
+    return {
+        "march.eml": {"m1": ["2024-03-04T10:00:00Z", "time", "ann@a.org"]},
+        "january.eml": {"j1": ["2024-01-15T09:00:00Z", "time", j1_speaker]},
+    }
+
+
+def run(d, said):
     kwargs = dict(
-        ledger_dir=d,
+        ledger_dir=str(d),
         model_name="m",
         now="2026-12-20T11:00:00Z",
-        participants=participants(),
-        repo_root=repo_root,
+        participants=PARTICIPANTS,
     )
     if said is not None:
         kwargs["said"] = said
-    return ledger_pipeline.record_and_detect(extractions(), dict(CURRENT), **kwargs)
+    return ledger_pipeline.record_and_detect(make_extractions(), dict(CURRENT), **kwargs)
 
 
 def batch_rows(build, entity):
@@ -73,7 +71,7 @@ def batch_rows(build, entity):
         if field(batch, "entity") == entity:
             columns = list(field(batch, "columns"))
             return [dict(zip(columns, row)) for row in field(batch, "rows")]
-    raise AssertionError("no batch for " + entity)
+    raise AssertionError("no batch for " + repr(entity))
 
 
 def claim_row(build):
@@ -82,15 +80,10 @@ def claim_row(build):
     return rows[0]
 
 
-def said_with(j1_speaker):
-    return {
-        "march.eml": {"m1": ["2024-03-04T10:00:00Z", "time", "ann@a.org"]},
-        "january.eml": {"j1": ["2024-01-15T09:00:00Z", "time", j1_speaker]},
-    }
-
-
-def test_same_party_two_addresses_is_one_speaker(tmp_path):
-    build = run(tmp_path, "one", said_with("ann@b.org"))
+def test_ac_lpipe_009_same_party_one_speaker(tmp_path):
+    d = tmp_path / "d1"
+    d.mkdir()
+    build = run(d, make_said("ann@b.org"))
     assert claim_row(build)["current_value"] == "2000"
     assert field(build, "open") == 0
     assert field(build, "accepted") == 1
@@ -101,15 +94,19 @@ def test_same_party_two_addresses_is_one_speaker(tmp_path):
     ), superseded[0]["suggested_check"]
 
 
-def test_different_party_speaker_is_value_conflict(tmp_path):
-    build = run(tmp_path, "two", said_with("bo@a.org"))
+def test_ac_lpipe_009_other_speaker_conflicts(tmp_path):
+    d = tmp_path / "d2"
+    d.mkdir()
+    build = run(d, make_said("bo@a.org"))
     assert claim_row(build)["current_value"] == "2000"
     assert field(build, "open") == 1
     assert dict(field(build, "open_by_kind")) == {"value_conflict": 1}
 
 
-def test_without_said_is_value_conflict(tmp_path):
-    build = run(tmp_path, "three", None)
+def test_ac_lpipe_009_without_said_conflicts(tmp_path):
+    d = tmp_path / "d3"
+    d.mkdir()
+    build = run(d, None)
     assert claim_row(build)["current_value"] == "1000"
     assert field(build, "open") == 1
     assert dict(field(build, "open_by_kind")) == {"value_conflict": 1}

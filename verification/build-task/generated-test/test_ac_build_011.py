@@ -1,8 +1,4 @@
-# hotdocs-criterion: sha256:6603ce2dd5306ca31645723f4bbfdaa563553a28b22cfc234e289c97b8d90c55
-"""AC-BUILD-011: a table-, tree- or log-reading error (invalid JSON) returns 3,
-prints `factpull: <message>` to stderr, and runs no dmt command."""
-
-import json
+# hotdocs-criterion: sha256:d52817051e5f9bb439d1acbe6be9036b5417d625e7c45a660ad8dc7e4a8c7620
 import os
 import stat
 import sys
@@ -10,47 +6,42 @@ import sys
 import build_task
 
 
-def _write_fake_dmt(tmp_path):
-    log_path = str(tmp_path / "dmt.log")
-    template_path = str(tmp_path / "template.duckdb")
-    script_path = tmp_path / "fake_dmt.py"
-    source = (
+def write_fake_dmt(tmp_path, log_path):
+    script = tmp_path / "fake_dmt.py"
+    src = (
         "#!" + sys.executable + "\n"
-        "import os\n"
-        "import shutil\n"
-        "import sys\n"
-        "LOG = " + repr(log_path) + "\n"
-        "TEMPLATE = " + repr(template_path) + "\n"
+        "import os, shutil, sys\n"
+        "log_path = " + repr(str(log_path)) + "\n"
+        "template = " + repr(str(tmp_path / "template.duckdb")) + "\n"
         "arg = sys.argv[1] if len(sys.argv) > 1 else ''\n"
-        "with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "    f.write(arg + '\\n')\n"
-        "if arg == 'apply' and os.path.exists(TEMPLATE):\n"
+        "with open(log_path, 'a', encoding='utf-8') as fh:\n"
+        "    fh.write(arg + '\\n')\n"
+        "if arg == 'apply' and os.path.exists(template):\n"
         "    target = None\n"
         "    if os.path.exists('profiles.yml'):\n"
-        "        with open('profiles.yml', encoding='utf-8') as pf:\n"
-        "            for line in pf:\n"
-        "                s = line.strip()\n"
-        "                if s.startswith('path:'):\n"
-        "                    target = s[len('path:'):].strip().strip(\"'\").strip('\"')\n"
+        "        for line in open('profiles.yml', encoding='utf-8'):\n"
+        "            s = line.strip()\n"
+        "            if s.startswith('path:'):\n"
+        "                target = s[len('path:'):].strip().strip('\\'\"')\n"
         "    if target:\n"
-        "        shutil.copyfile(TEMPLATE, target)\n"
+        "        shutil.copyfile(template, target)\n"
         "if arg == 'test':\n"
         "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
         "sys.exit(0)\n"
     )
-    script_path.write_text(source, encoding="utf-8")
-    mode = os.stat(script_path).st_mode
-    os.chmod(script_path, mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-    return str(script_path), log_path
+    script.write_text(src, encoding="utf-8")
+    script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return script
 
 
-def _make_workspace(tmp_path):
+def test_ac_build_011_invalid_json_returns_3_before_dmt(tmp_path, monkeypatch, capsys):
     w = tmp_path / "ws"
     sources = w / "sources"
     sources.mkdir(parents=True)
     (sources / "t.csv").write_text("id\n1\n", encoding="utf-8")
-    (sources / "bad.json").write_text('{"a": }', encoding="utf-8")
-    duckdb_path = str(tmp_path / "out.duckdb")
+    (sources / "bad.json").write_text("{\"a\": }", encoding="utf-8")
+
+    duckdb_path = tmp_path / "out.duckdb"
     toml = (
         "[sources]\n"
         "paths = [\"sources\"]\n"
@@ -59,26 +50,22 @@ def _make_workspace(tmp_path):
         "provider = \"none\"\n"
         "\n"
         "[output]\n"
-        "duckdb_path = " + json.dumps(duckdb_path) + "\n"
+        "duckdb_path = " + repr(str(duckdb_path)).replace("'", "\"") + "\n"
     )
     (w / "factpull.toml").write_text(toml, encoding="utf-8")
-    return str(w)
 
+    log_path = tmp_path / "dmt.log"
+    fake = write_fake_dmt(tmp_path, log_path)
+    monkeypatch.setenv("FACTPULL_DMT", str(fake))
 
-def test_ac_build_011_invalid_json_returns_3_without_dmt(tmp_path, monkeypatch, capsys):
-    dmt_path, log_path = _write_fake_dmt(tmp_path)
-    monkeypatch.setenv(build_task.DMT_ENV, dmt_path)
-    monkeypatch.setenv("FACTPULL_DMT", dmt_path)
-    w = _make_workspace(tmp_path)
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
 
-    code = build_task.main(["build", "--workspace", w], repo_root=str(tmp_path))
-
+    rc = build_task.main(["build", "--workspace", str(w)], repo_root=str(repo_root))
     captured = capsys.readouterr()
-    assert code == 3, (code, captured.out, captured.err)
-    assert captured.err.startswith("factpull: "), captured.err
-    assert "invalid JSON" in captured.err, captured.err
 
-    if os.path.exists(log_path):
-        with open(log_path, encoding="utf-8") as f:
-            content = f.read()
-        assert content == "", content
+    assert rc == 3
+    assert captured.err.startswith("factpull: ")
+    assert "invalid JSON" in captured.err
+    log_text = log_path.read_text(encoding="utf-8") if log_path.exists() else ""
+    assert log_text == ""

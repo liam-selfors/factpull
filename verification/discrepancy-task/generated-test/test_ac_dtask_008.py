@@ -1,16 +1,13 @@
-# hotdocs-criterion: sha256:badc3ab38a183a071658e9db45c54f453e8131402db9919944f1b1b095ff3d76
+# hotdocs-criterion: sha256:4e786208937a464bd579cb0a5f72d6010731b94b55b5a501150b283cfe04b34f
 import getpass
 import json
 import os
-from pathlib import Path
 
+import duckdb
 import pytest
 
 import discrepancy_task
 
-duckdb = pytest.importorskip("duckdb")
-
-NOW = "2026-12-26T00:00:00Z"
 
 USAGE = (
     "factpull: usage: factpull correct (NAME ATTRIBUTE [VALUE] | --id OBSERVATION_ID [VALUE] | "
@@ -20,22 +17,22 @@ USAGE = (
     "CORRECTION_ID --note NOTE\n"
 )
 
+NOW = "2026-12-27T12:00:00Z"
+
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _repo_root():
-    gen = next(p for p in Path(discrepancy_task.__file__).resolve().parents if p.name == "gen")
-    return str(gen.parent)
-
-
-def _build_workspace(root):
-    w = os.path.join(str(root), "ws")
-    os.makedirs(w)
-    with open(os.path.join(w, "factpull.toml"), "w", encoding="utf-8") as f:
-        f.write("")
-    db = os.path.join(w, "factpull.duckdb")
+def build_workspace(tmp_path):
+    w = tmp_path / "w"
+    w.mkdir()
+    (w / "factpull.toml").write_text("", encoding="utf-8")
+    (w / "sources").mkdir()
+    (w / "sources" / "a.eml").write_text("Alder is 1,000.\n", encoding="utf-8")
+    (w / "sources" / "b.eml").write_text("The Alder contract is 10,000.\n", encoding="utf-8")
+    (w / ".factpull" / "ledger").mkdir(parents=True)
+    db = str(w / "factpull.duckdb")
     con = duckdb.connect(db)
     con.execute(
         "CREATE TABLE extraction_run (run_id VARCHAR, source_id VARCHAR, pass_no INTEGER, "
@@ -43,102 +40,86 @@ def _build_workspace(root):
     )
     runs = [
         ("ra", "a.eml", 1, "2026-12-20 10:00:00+00"),
-        ("rb", "b.eml", 1, "2026-12-20 10:00:00+00"),
         ("rb0", "b.eml", 1, "2026-12-19 10:00:00+00"),
+        ("rb", "b.eml", 1, "2026-12-20 11:00:00+00"),
     ]
     for r in runs:
         con.execute("INSERT INTO extraction_run VALUES (?, ?, ?, CAST(? AS TIMESTAMPTZ))", list(r))
     con.execute(
         "CREATE TABLE observation (observation_id VARCHAR, run_id VARCHAR, claim_key VARCHAR, "
         "source_id VARCHAR, message_id VARCHAR, kind VARCHAR, entity_type VARCHAR, entity_name VARCHAR, "
-        "attribute VARCHAR, value VARCHAR, quote VARCHAR, claim_id VARCHAR, location VARCHAR, "
-        "confidence DOUBLE)"
+        "attribute VARCHAR, value VARCHAR, quote VARCHAR, claim_id VARCHAR)"
     )
-    ak = "attribute|contract|alder|value"
+    ck = "attribute|contract|alder|value"
     obs = [
-        ("oa", "ra", ak, "a.eml", "m1", "attribute", "contract", "Alder", "value", "1000",
+        ("oa", "ra", ck, "a.eml", "m1", "attribute", "contract", "Alder", "value", "1000",
          "Alder is 1,000.", "c1"),
-        ("ob", "rb", ak, "b.eml", "m2", "attribute", "contract", "Alder", "value", "10,000",
+        ("ob", "rb", ck, "b.eml", "m2", "attribute", "contract", "Alder", "value", "10,000",
          "The Alder contract is 10,000.", "c1"),
-        ("ob0", "rb0", ak, "b.eml", "m2", "attribute", "contract", "Alder", "value", "9000", "old", "c1"),
+        ("ob0", "rb0", ck, "b.eml", "m2", "attribute", "contract", "Alder", "value", "9000",
+         "old", "c1"),
         ("oe", "rb", "entity|contract|alder", "b.eml", "m2", "entity", "contract", "Alder", None, None,
          "Alder", "c5"),
         ("ox", "rb", "attribute|contract|brook|value", "b.eml", "m2", "attribute", "contract", "Brook",
          "value", "7", "Brook is 7.", "c6"),
-        ("oz", "rb", ak, "b.eml", "m9", "attribute", "contract", "Alder", "value", "5", "5 it is.", "c1"),
+        ("oz", "rb", ck, "b.eml", "m9", "attribute", "contract", "Alder", "value", "5", "5 it is.", "c1"),
     ]
     for o in obs:
-        con.execute(
-            "INSERT INTO observation VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 1.0)", list(o)
-        )
-    con.execute("CREATE TABLE message (message_id VARCHAR, sender VARCHAR, sent_at VARCHAR)")
-    con.execute("INSERT INTO message VALUES ('m1', 'ann', '2026-01-05')")
-    con.execute("INSERT INTO message VALUES ('m2', 'bo', '2026-01-07')")
+        con.execute("INSERT INTO observation VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", list(o))
+    con.execute(
+        "CREATE TABLE message (message_id VARCHAR, source_id VARCHAR, sender VARCHAR, sent_at VARCHAR)"
+    )
+    con.execute("INSERT INTO message VALUES ('m1', 'a.eml', 'ann', '2026-01-05')")
+    con.execute("INSERT INTO message VALUES ('m2', 'b.eml', 'bo', '2026-01-07')")
     con.execute(
         "CREATE TABLE claim (claim_key VARCHAR, kind VARCHAR, entity_type VARCHAR, entity_name VARCHAR, "
         "subject VARCHAR, target_name VARCHAR, current_value VARCHAR, support INTEGER, runs INTEGER)"
     )
     con.execute(
-        "CREATE TABLE discrepancy (discrepancy_id VARCHAR, kind VARCHAR, claim_key VARCHAR, status VARCHAR, "
-        "observed_values VARCHAR, source_ids VARCHAR, suggested_check VARCHAR, opened_at TIMESTAMPTZ, "
-        "entity_type VARCHAR, entity_name VARCHAR, subject VARCHAR, target_name VARCHAR, "
-        "current_value VARCHAR, support INTEGER, runs INTEGER)"
+        "CREATE TABLE discrepancy (discrepancy_id VARCHAR, kind VARCHAR, claim_key VARCHAR, "
+        "status VARCHAR, observed_values VARCHAR, source_ids VARCHAR, suggested_check VARCHAR, "
+        "opened_at TIMESTAMPTZ)"
     )
     con.execute("CREATE TABLE discrepancy_observation (discrepancy_id VARCHAR, observation_id VARCHAR)")
-    con.execute(
-        "CREATE TABLE factpull_provenance (entity VARCHAR, entity_key VARCHAR, field VARCHAR, "
-        "source_id VARCHAR, location VARCHAR, quote VARCHAR, confidence DOUBLE)"
-    )
     con.close()
-    return w
+    return str(w)
 
 
-def _corr_path(w):
-    return os.path.join(w, ".factpull", "ledger", "corrections.jsonl")
-
-
-def _snapshot(w):
-    p = _corr_path(w)
-    if not os.path.exists(p):
-        return None
-    with open(p, "rb") as f:
-        return f.read()
-
-
-def _records(w):
-    p = _corr_path(w)
-    if not os.path.exists(p):
-        return []
-    out = []
-    with open(p, encoding="utf-8") as f:
-        for line in f:
-            if line.strip():
-                out.append(json.loads(line))
+def ledger_snapshot(w):
+    d = os.path.join(w, ".factpull", "ledger")
+    out = {}
+    if os.path.isdir(d):
+        for name in sorted(os.listdir(d)):
+            p = os.path.join(d, name)
+            if os.path.isfile(p):
+                with open(p, "rb") as f:
+                    out[name] = f.read()
     return out
 
 
-def _main(argv, **kw):
-    kw.setdefault("now", NOW)
-    return discrepancy_task.main(argv, repo_root=_repo_root(), **kw)
+def corrections(w):
+    p = os.path.join(w, ".factpull", "ledger", "corrections.jsonl")
+    if not os.path.isfile(p):
+        return []
+    with open(p, encoding="utf-8") as f:
+        return [json.loads(line) for line in f if line.strip()]
 
 
-@pytest.fixture
-def w(tmp_path):
-    return _build_workspace(tmp_path)
-
-
-def test_several_statements_listed(w, capsys):
-    before = _snapshot(w)
-    rc = _main(["correct", "Alder", "value", "1200", "--source-wrong", "--note", "x", "--workspace", w])
+def test_ambiguous_name_lists_statements(tmp_path, capsys):
+    w = build_workspace(tmp_path)
+    before = ledger_snapshot(w)
+    rc = discrepancy_task.main(
+        ["correct", "Alder", "value", "1200", "--source-wrong", "--note", "x", "--workspace", w], now=NOW
+    )
     out = capsys.readouterr().out
     assert rc == 1
     assert out == (
         'oa  a.eml  ann  2026-01-05  "Alder is 1,000."  = 1000\n'
-        'ob  b.eml  bo  2026-01-07  "The Alder contract is 10,000."  = 10,000\n'
-        'oz  b.eml  -  -  "5 it is."  = 5\n'
-        'Name one: factpull correct --id oa ...\n'
+        + 'ob  b.eml  bo  2026-01-07  "The Alder contract is 10,000."  = 10,000\n'
+        + 'oz  b.eml  -  -  "5 it is."  = 5\n'
+        + "Name one: factpull correct --id oa ...\n"
     )
-    assert _snapshot(w) == before
+    assert ledger_snapshot(w) == before
 
 
 @pytest.mark.parametrize(
@@ -155,86 +136,107 @@ def test_several_statements_listed(w, capsys):
         ["correct", "--id", "ob", "--cell", "t", "k", "c", "5", "--source-wrong"],
     ],
 )
-def test_bad_combinations_usage(w, capsys, args):
-    before = _snapshot(w)
-    rc = _main(args + ["--note", "x", "--workspace", w])
+def test_usage_errors(tmp_path, capsys, args):
+    w = build_workspace(tmp_path)
+    before = ledger_snapshot(w)
+    rc = discrepancy_task.main(args + ["--note", "x", "--workspace", w], now=NOW)
     cap = capsys.readouterr()
     assert rc == 3
     assert cap.err == USAGE
     assert cap.out == ""
-    assert _snapshot(w) == before
+    assert ledger_snapshot(w) == before
 
 
-def test_missing_note_usage(w, capsys):
-    before = _snapshot(w)
-    rc = _main(["correct", "--id", "ob", "5", "--source-wrong", "--workspace", w])
+def test_missing_note_is_usage(tmp_path, capsys):
+    w = build_workspace(tmp_path)
+    before = ledger_snapshot(w)
+    rc = discrepancy_task.main(["correct", "--id", "ob", "5", "--source-wrong", "--workspace", w], now=NOW)
     cap = capsys.readouterr()
     assert rc == 3
     assert cap.err == USAGE
-    assert _snapshot(w) == before
+    assert cap.out == ""
+    assert ledger_snapshot(w) == before
 
 
-def test_every_statement_already_says(w, capsys):
-    before = _snapshot(w)
-    rc = _main(["correct", "Brook", "value", "7", "--source-wrong", "--note", "x", "--workspace", w])
+def test_every_statement_already_says(tmp_path, capsys):
+    w = build_workspace(tmp_path)
+    before = ledger_snapshot(w)
+    rc = discrepancy_task.main(
+        ["correct", "Brook", "value", "7", "--source-wrong", "--note", "x", "--workspace", w], now=NOW
+    )
     cap = capsys.readouterr()
     assert rc == 1
     assert cap.err == 'factpull: every statement of value for "Brook" already says 7\n'
-    assert _snapshot(w) == before
+    assert ledger_snapshot(w) == before
 
 
-def test_no_observation(w, capsys):
-    before = _snapshot(w)
-    rc = _main(["correct", "--id", "nope", "5", "--source-wrong", "--note", "x", "--workspace", w])
+def test_no_observation(tmp_path, capsys):
+    w = build_workspace(tmp_path)
+    before = ledger_snapshot(w)
+    rc = discrepancy_task.main(
+        ["correct", "--id", "nope", "5", "--source-wrong", "--note", "x", "--workspace", w], now=NOW
+    )
     cap = capsys.readouterr()
     assert rc == 1
     assert cap.err == "factpull: no observation nope\n"
-    assert _snapshot(w) == before
+    assert ledger_snapshot(w) == before
 
 
 def test_default_actor():
-    assert discrepancy_task.default_actor() == "person:" + getpass.getuser()
+    try:
+        expected = "person:" + getpass.getuser()
+    except Exception:
+        expected = "person:unknown"
+    assert discrepancy_task.default_actor() == expected
 
 
-def _liam_corrects(w, capsys):
-    rc = _main(["correct", "--id", "ob", "1200", "--source-wrong", "--actor", "person:liam",
-                "--note", "n", "--workspace", w])
+def test_other_actor_does_not_replace_and_flag_skips_ask(tmp_path, capsys):
+    w = build_workspace(tmp_path)
+    rc = discrepancy_task.main(
+        ["correct", "--id", "ob", "12000", "--source-wrong", "--actor", "person:liam", "--note", "n",
+         "--workspace", w],
+        now="2026-12-27T10:00:00Z",
+    )
     capsys.readouterr()
     assert rc == 0
-    assert len(_records(w)) == 1
+    before = corrections(w)
+    assert len(before) == 1
+    assert before[0]["actor"] == "person:liam"
 
-
-def test_other_person_does_not_replace(w, capsys):
-    _liam_corrects(w, capsys)
-    n = len(_records(w))
-    rc = _main(["correct", "--id", "ob", "1500", "--source-wrong", "--actor", "person:mia",
-                "--note", "y", "--workspace", w])
+    rc = discrepancy_task.main(
+        ["correct", "--id", "ob", "1500", "--source-wrong", "--actor", "person:mia", "--note", "y",
+         "--workspace", w],
+        now="2026-12-27T11:00:00Z",
+    )
     capsys.readouterr()
     assert rc == 0
-    new = _records(w)[n:]
+    after = corrections(w)
+    new = after[len(before):]
+    assert after[: len(before)] == before
     assert len(new) == 1
     assert new[0]["action"] == "corrected"
     assert new[0]["actor"] == "person:mia"
     assert not any(r["action"] == "withdrawn" for r in new)
 
-
-def test_verb_flag_means_ask_not_called(w, capsys):
-    _liam_corrects(w, capsys)
-    n = len(_records(w))
     calls = []
 
     def ask(q):
         calls.append(q)
         return "9"
 
-    rc = _main(["correct", "--id", "ob", "1500", "--source-wrong", "--note", "y", "--workspace", w],
-               ask=ask)
+    count = len(after)
+    rc = discrepancy_task.main(
+        ["correct", "--id", "ob", "1500", "--source-wrong", "--note", "y", "--workspace", w],
+        now="2026-12-27T12:00:00Z",
+        ask=ask,
+    )
     capsys.readouterr()
-    assert calls == []
     assert rc == 0
-    recs = _records(w)
-    corrected = [r for r in recs[n:] if r["action"] == "corrected"]
-    if corrected:
-        assert corrected[-1]["verb"] == "source_wrong"
-    else:
-        assert recs[-1]["verb"] == "source_wrong"
+    assert calls == []
+    final = corrections(w)
+    assert len(final) > count
+    last = final[-1]
+    assert last["action"] == "corrected"
+    assert last["verb"] == "source_wrong"
+    assert last["value"] == "1500"
+    assert last["actor"] == discrepancy_task.default_actor()
