@@ -21,7 +21,7 @@ Then the observations are oa only, and notes maps the claim key to "not a fact: 
 Given instead a record M in force: verb "missing", value "1500", actor "person:liam", correction_id "x3", target
   {"kind": "missing", "source_id": "a.eml", "message_id": "m1", "quote": "and 1,500 for phase two",
   "entity_type": "contract", "entity_name": "Alder", "attribute": "phase_two_value"}
-Then runs ends with a run "correction:x3" of kind "correction" for "a.eml" with content_hash "ha", model "person:liam",
+Then runs ends with a run "correction:x3" of kind "correction" for "a.eml" with content_hash "ha", model "correction",
   prompt_version "correction", pass_no 1, output_digest "x3" and started_at M's at, observations end
   with "correction:x3" (claim_key "attribute|contract|alder|phase_two_value", value "1500", entered_by "person:liam"),
   and M's status is "applied"

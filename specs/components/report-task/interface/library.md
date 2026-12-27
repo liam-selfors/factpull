@@ -79,8 +79,11 @@ one counts as having no rows.
 
 - **Current runs.** For each `source_id` of `extraction_run`, its
   latest run is its row with the latest `started_at` (ties: the largest
-  `run_id`). A run is current when its `content_hash`, `model_name` and
-  `prompt_version` equal those of the latest run of its source.
+  `run_id`) among those whose `kind`, when the table has that column, is not `correction` (a fact a person
+  added is not a reading). A run is current when its `content_hash`,
+  `model_name` and `prompt_version` equal those of the latest run of its
+  source, and a `correction` run when its `content_hash` equals that
+  run's.
 - **Current observations.** The `observation` rows whose `run_id` is a
   current run's.
 - **Current claims.** The `claim` rows whose `support` is greater than
