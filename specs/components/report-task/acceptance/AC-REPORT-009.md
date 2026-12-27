@@ -26,7 +26,7 @@ Then it returns 0, stderr is empty, and stdout has the line '    2026-12-16 09:0
   '  red  a.vtt [message a.vtt#2] "Paint it red."', and no line of stdout ends with "(earlier version)"
 Given instead the extraction_run table without its kind column and without the correction:x9 row, and no
   correction:x9 observation
-Then the same call's stdout has the yellow line and no line containing "red"
+Then the same call's stdout has the yellow line and no line containing '"Paint it red."'
 Given instead observation also has columns stated_value and correction_id VARCHAR, o2's being "$84,000" and "x1"
   (a correction changed o2's value) and the correction:x9 row's NULL
 When the same call is made

@@ -102,9 +102,9 @@ and are counted in the last line.
 A row's evidence is one item per `discrepancy_observation` row of its
 `discrepancy_id`, joined to its `observation` row, ordered by
 `observation_id`: `observation_id`, `source_id`, `message_id`,
-`location`, `quote`, `confidence` (a float) and `entered_by` (the
-observation's `entered_by` when the table has that column, else
-`None`: a person entered that statement). An item whose `source_id`,
+`location`, `quote`, `confidence` (a float) and `entered_by` (a
+person entered that statement), each `None` when the `observation`
+table lacks that column or the cell is null. An item whose `source_id`,
 `message_id`, `quote` and `entered_by` equal an earlier item's is
 dropped (two passes that read one statement are listed once), in text
 and JSON alike.
