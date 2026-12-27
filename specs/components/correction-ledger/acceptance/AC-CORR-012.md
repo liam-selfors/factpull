@@ -4,14 +4,21 @@ Covers: R-CORR-002
 Kind: generated-test
 
 ```gherkin
-Given the directory d of AC-CORR-006 (runs rb1, rb2 for "b.eml" with content_hash "hb", and correction x1 in force)
-And observation rows as in AC-CORR-006, after a person joined two facts, so their claim_key is "same|c1|c2":
-  c1 (run rb1, "Alder" "value", value "1000", stated_value "10,000", correction_id "x1", claim_key "same|c1|c2");
-  o2 (run rb2, "Alder contract" "contract_value", value "10,000", claim_key "same|c1|c2") (another reading of the
-    corrected sentence);
-  o9 (run rb2, source "b.eml", another message "m7", "Alder" "value", value "10,000", claim_key "same|c1|c2") (the other
-    fact joined in, from another message)
+Given a directory d whose runs.jsonl (fact-ledger form) holds runs rb1 and rb2 for "b.eml" (content_hash "hb", kind
+  "extraction", model "m", prompt_version "p", started_at "2026-12-20T10:00:00Z", pass_no 1 and 2), and whose
+  corrections.jsonl holds record C: correction_id "x1", action "corrected", actor "person:liam", at
+  "2026-12-26T10:00:00Z", note "per invoice", verb "source_wrong", value "1000", target {"kind": "statement",
+  "source_id": "b.eml", "message_id": "m2", "quote": "Alder is 10,000.", "stated_value": "10,000", "entity_name":
+  "Alder", "attribute": "value", "entity_type": None}
+And observation rows (dicts by the observation table's columns; kind "attribute", source_id "b.eml", entity_type
+  "contract", claim_key "same|c1|c2" (a person joined two facts), other columns None unless given), as
+  (observation_id, run_id, message_id, quote, entity_name, attribute, value, stated_value, correction_id):
+  ("c1", "rb1", "m2", "Alder is 10,000.", "Alder", "value", "1000", "10,000", "x1");
+  ("o2", "rb2", "m2", "Alder is 10,000.", "Alder contract", "contract_value", "10,000", None, None) (another reading of
+    the corrected sentence);
+  ("o9", "rb2", "m7", "Alder: 10,000", "Alder", "value", "10,000", None, None) (the other fact joined in, from another
+    message)
 When uncovered(d, rows, {"b.eml": "hb"}) is called
-Then it returns one dict, for o2 (a join keeps the warning for the corrected sentence, and does not extend it to the
-  other fact's statements)
+Then it returns one dict, whose correction_id is "x1" and observation_id "o2" (a join keeps the warning for the
+  corrected sentence, and does not extend it to the other fact's statements)
 ```
