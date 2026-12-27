@@ -57,3 +57,4 @@ None.
 ## Change log
 
 - Initial draft (2026-12-26).
+- A correction still applies when its sentence is quoted differently or its message has another id, and corrections about one statement are disputed however they are spelled, D22 (2026-12-26).

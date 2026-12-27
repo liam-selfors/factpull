@@ -26,7 +26,8 @@ Then its observations are oa, a copy of ob whose fact value is "1000", stated_va
   oc and od unchanged (oc is another attribute, od another message), and a copy of ob2 with value "1000",
   stated_value "10000" and correction_id "x1" (every pass's reading of the sentence is corrected)
 And with C's target entity_type "contract" instead, ob is corrected and ob2 is unchanged
-And its statuses are [status_row(C, "applied", None)] and its notes are {"attribute|contract|alder|value": "source corrected: x1"}
+And its statuses are [status_row(C, "applied", None)] and its notes are {"attribute|contract|alder|value": "source corrected: x1",
+  "attribute|project|alder|value": "source corrected: x1"} (ob2's claim key names a project)
 
 Given instead ob's and ob2's value "1000" and quote "The Alder contract is 1,000." (the file was fixed)
 Then apply gives C the status "not_applied" with reason "source_now_agrees", and ob unchanged

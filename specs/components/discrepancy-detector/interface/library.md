@@ -298,8 +298,8 @@ the claim's active observations' ids in ledger order, and `source_ids`
 the sorted distinct sources of those observations and the finding's
 `source_id`.
 
-After those, each entry of `disputes` gives one `correction_conflict`
-discrepancy: two people corrected one statement differently, and the
+After those, each entry of `disputes` whose `claim_key` is a claim of
+this detection gives one `correction_conflict` discrepancy: two people corrected one statement differently, and the
 later does not win. An entry is `{"claim_key", "source_id",
 "corrections"}`, `corrections` a list of `{"correction_id", "actor",
 "at", "note", "value"}` in order (`value` `None` for not a fact):
