@@ -1,7 +1,4 @@
-# hotdocs-criterion: sha256:5dc1b0129a41f88eeeb33a8eece46aa2625ed0cd28ed8762bbc7f25759413b73
-"""CS-MODEL-002: a workspace built from customers.csv with 3 rows answers
-"select count(*) from customers" with 3, using the real dmt."""
-
+# hotdocs-criterion: sha256:4561d4f9889cc73e7900d9a52085e462f24597befddcdd4f74e6e113c856ac8a
 import os
 import sys
 from pathlib import Path
@@ -16,64 +13,50 @@ def _tool_root():
 
 
 def _real_dmt():
-    # The real dmt: the file "dmt" in the folder of the running interpreter,
-    # links not resolved. When missing the test fails; it is never skipped.
     path = os.path.join(os.path.dirname(sys.executable), "dmt")
-    assert os.path.isfile(path), "real dmt not found at " + repr(path)
-    assert os.access(path, os.X_OK), "real dmt at " + repr(path) + " is not executable"
+    assert os.path.isfile(path), "the real dmt command is missing at " + path
+    assert os.access(path, os.X_OK), "the real dmt command is not executable at " + path
     return path
-
-
-def _make_workspace(tmp_path):
-    ws = tmp_path / "ws"
-    sources = ws / "sources"
-    sources.mkdir(parents=True)
-    duckdb_path = str(ws / "factpull.duckdb")
-    toml = (
-        "[sources]\n"
-        + "paths = [" + '"sources"' + "]\n"
-        + "\n"
-        + "[model]\n"
-        + "provider = " + '"none"' + "\n"
-        + "\n"
-        + "[output]\n"
-        + "target = " + '"duckdb"' + "\n"
-        + "duckdb_path = " + '"' + duckdb_path.replace("\\", "\\\\").replace('"', '\\"') + '"' + "\n"
-    )
-    (ws / "factpull.toml").write_text(toml, encoding="utf-8")
-    csv_text = (
-        "customer_id,name,email\n"
-        + "1,Ada,ada@example.com\n"
-        + "2,Bob,bob@example.com\n"
-        + "3,Cy,cy@example.com\n"
-    )
-    (sources / "customers.csv").write_text(csv_text, encoding="utf-8")
-    return ws, duckdb_path
 
 
 def test_cs_model_002_query_counts_built_rows(tmp_path, monkeypatch, capsys):
     dmt = _real_dmt()
     monkeypatch.setenv("FACTPULL_DMT", dmt)
+
+    ws = tmp_path / "ws"
+    (ws / "sources").mkdir(parents=True)
+    db_path = str(ws / "factpull.duckdb")
+    toml = (
+        "[sources]\n"
+        "paths = [\"sources\"]\n"
+        "\n"
+        "[model]\n"
+        "provider = \"none\"\n"
+        "\n"
+        "[output]\n"
+        "target = \"duckdb\"\n"
+        "duckdb_path = " + '"' + db_path.replace("\\", "\\\\") + '"' + "\n"
+    )
+    (ws / "factpull.toml").write_text(toml, encoding="utf-8")
+    (ws / "sources" / "customers.csv").write_text(
+        "customer_id,name,email\n"
+        "1,Ann,ann@example.com\n"
+        "2,Bob,bob@example.com\n"
+        "3,Cy,cy@example.com\n",
+        encoding="utf-8",
+    )
+
     root = _tool_root()
-    ws, duckdb_path = _make_workspace(tmp_path)
-    monkeypatch.chdir(str(ws))
+    monkeypatch.chdir(ws)
 
-    code = build_task.main(["build", "--workspace", str(ws)], repo_root=root)
+    code = build_task.main(["build"], repo_root=root)
     built = capsys.readouterr()
-    assert int(code or 0) == 0, (
-        "factpull build failed\nstdout:\n" + built.out + "\nstderr:\n" + built.err
-    )
-    assert os.path.isfile(duckdb_path), "no database after build at " + repr(duckdb_path)
+    assert code == 0, "build failed:\nSTDOUT:\n" + built.out + "\nSTDERR:\n" + built.err
+    assert os.path.isfile(db_path)
 
-    code = query_task.main(
-        ["query", "select count(*) from customers", "--workspace", str(ws)],
-        repo_root=root,
-    )
+    code = query_task.main(["query", "select count(*) from customers"], repo_root=root)
     out = capsys.readouterr()
-    assert int(code or 0) == 0, (
-        "factpull query failed\nstdout:\n" + out.out + "\nstderr:\n" + out.err
-    )
-    lines = out.out.splitlines()
-    # A header line with the column name, then the one row's value.
-    assert len(lines) == 2, "unexpected query output: " + repr(out.out)
-    assert lines[1] == "3", "expected 3, got: " + repr(out.out)
+    assert code == 0, "query failed: " + out.err
+    lines = [line for line in out.out.split("\n") if line != ""]
+    assert len(lines) == 2, out.out
+    assert lines[-1] == "3"
