@@ -25,6 +25,8 @@ Then it returns one dict: {"correction_id": "x1", "observation_id": "o2", "sourc
   Run: factpull correct --id o2 1000 --source-wrong --note "per invoice"', "command":
   'factpull correct --id o2 1000 --source-wrong --note "per invoice"'}
   (o3 is another claim, o4 states another value, and ox is not current)
+When a row o5, the same as o2 but with quote "Alder contract: 10000" and value "10000", is added after o4
+Then it returns two dicts, for o2 and then o5 (another quote of the same message, and the same value)
 When corrections.jsonl also holds a "withdrawn" record for x1
 Then uncovered returns []
 When C's verb is "not_a_fact" and its value None instead
