@@ -169,7 +169,7 @@ ACTOR` and `--workspace DIR`, one of these forms:
   entity's name;
 - `--id OBSERVATION_ID [VALUE]`: one statement, by an `observation`
   table id (for scripts and agents);
-- `--cell TABLE KEY COLUMN [VALUE]`: a table cell, by the per-type
+- `--cell TABLE KEY COLUMN VALUE`: a table cell, by the per-type
   table's name, the row's key and the column;
 - `--missing NAME ATTRIBUTE VALUE --type ENTITY_TYPE --source SOURCE
   --quote QUOTE [--message MESSAGE_ID]`: a fact the source states that
@@ -178,10 +178,13 @@ ACTOR` and `--workspace DIR`, one of these forms:
 
 and, except for `--missing` and `--withdraw`, at most one verb:
 `--source-wrong` (the source is wrong; VALUE required), `--misread`
-(Factpull misread the source; VALUE required; not for `--cell`) or
-`--not-a-fact` (no VALUE; not for `--cell`). A VALUE or NOTE that is
-empty or only whitespace counts as missing. Any other combination prints
-`factpull: usage: factpull correct (NAME ATTRIBUTE [VALUE] | --id OBSERVATION_ID [VALUE] | --cell TABLE KEY COLUMN [VALUE]) [--source-wrong | --misread | --not-a-fact] --note NOTE [--actor ACTOR] [--workspace DIR] | factpull correct --missing NAME ATTRIBUTE VALUE --type TYPE --source SOURCE --quote QUOTE [--message ID] --note NOTE | factpull correct --withdraw CORRECTION_ID --note NOTE\n`
+(Factpull misread the source; VALUE required) or `--not-a-fact` (no
+VALUE). `--cell` takes only `--source-wrong`: with `--misread` or
+`--not-a-fact` it prints `factpull: a table cell is corrected as wrong
+in the source: factpull correct --cell TABLE KEY COLUMN VALUE --note
+NOTE` to stderr and returns 3. A VALUE or NOTE that is empty or only
+whitespace counts as missing. Any other combination prints
+`factpull: usage: factpull correct (NAME ATTRIBUTE [VALUE] | --id OBSERVATION_ID [VALUE]) [--source-wrong | --misread | --not-a-fact] --note NOTE [--actor ACTOR] [--workspace DIR] | factpull correct --cell TABLE KEY COLUMN VALUE [--source-wrong] --note NOTE | factpull correct --missing NAME ATTRIBUTE VALUE --type TYPE --source SOURCE --quote QUOTE [--message ID] --note NOTE | factpull correct --withdraw CORRECTION_ID --note NOTE\n`
 to stderr and returns 3.
 
 **Without a verb**, `ask` is called (when `None`: when `sys.stdin.isatty()`,
@@ -261,9 +264,27 @@ Its target is `{"kind": "cell", "source_id", "table": TABLE, "row_key":
 KEY, "column": COLUMN, "stated_value": <its quote>}`: the cell as the
 source states it.
 
-**Missing.** The target is `{"kind": "missing", "source_id": SOURCE,
-"message_id": MESSAGE_ID or None, "quote": QUOTE, "entity_type": TYPE,
-"entity_name": NAME, "attribute": ATTRIBUTE}`.
+**Missing.** A fact can be added to a source read as messages (mail,
+chat, a transcript or a document): one with a row in the `conversation`
+table (`conversation_id`, `source_id`), whose `message` rows
+(`message_id`, `conversation_id`, `text`) hold its text. Before anything
+is recorded, it prints to stderr and returns 1, in this order:
+- SOURCE has no `conversation` row, but a `factpull_provenance` row
+  names it (a table): `factpull: <SOURCE> is a table; correct a cell of
+  it with factpull correct --cell TABLE KEY COLUMN VALUE`;
+- SOURCE has no `conversation` row: `factpull: <SOURCE> is not a source
+  of the last build; --missing takes mail, chat, a transcript or a
+  document`;
+- MESSAGE_ID is given and is not a `message_id` of SOURCE's
+  conversations: `factpull: no message <MESSAGE_ID> in <SOURCE>`;
+- QUOTE is not in the `text` of that message (without MESSAGE_ID, of any
+  message of SOURCE), both casefolded with each run of whitespace
+  written as one space: `factpull: <SOURCE> doesn't contain "<QUOTE>";
+  quote its own words`.
+A missing table counts as having no rows. The target is `{"kind":
+"missing", "source_id": SOURCE, "message_id": MESSAGE_ID or None,
+"quote": QUOTE, "entity_type": TYPE, "entity_name": NAME, "attribute":
+ATTRIBUTE}`.
 
 **Recording.** The record is `{"correction_id": correction_id(target,
 verb, value, actor), "at": now, "action": "corrected", "actor", "note",

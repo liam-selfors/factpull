@@ -5,6 +5,17 @@ All notable changes to Factpull are listed here. Factpull follows
 alpha (`0.1.0aN`), any release may change commands, `factpull.toml` or
 the tables it builds.
 
+## Unreleased
+
+### Changed
+- `factpull correct --missing` checks the source and quote when you enter
+  them: it names the kinds of source it takes, points to `--cell` for a
+  table, and refuses a quote the source doesn't contain or a message it
+  doesn't have (#68).
+- The usage line of `factpull correct` shows `--cell` with a required
+  value and only `--source-wrong`, and `--cell` with `--misread` or
+  `--not-a-fact` says how to correct a table cell (#66).
+
 ## 0.1.0a9 (2026-12-28)
 
 ### Added
