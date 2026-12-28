@@ -1,12 +1,15 @@
 {
-  "spec_bundle_hash": "sha256:486fda6805ffdb6f3c8e5731b6c96e725b54b0f0f4360b2dfd7ce1c65875bbaf",
+  "spec_bundle_hash": "sha256:64fde06dd68a42db86b91a4518d84fa7dc648b54adf27be7a24d8ab7106d9ec9",
   "spec_bundle_parts": {
-    "spec": "sha256:c6f9fcc8e19d25d9a0f729113725455ec61766f53a80e79a3ae7b2761cf69922",
+    "spec": "sha256:7f5545a16f5233829b93c61265234e16b8bd04eaec98e8a1a40c96fdac7536b1",
     "dependency_code": "sha256:da6f5c7384b98cd5fd5dc7de3876480e84fb505157028eec74439c6101f2002d"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
-  "retry_feedback": null,
+  "retry_feedback": [
+    "R-CMOD-002",
+    "R-CMOD-005"
+  ],
   "generation": {
     "mode": "single",
     "generator_version": "generator@3.2.0+v12",
@@ -15,12 +18,26 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 1,
+  "attempts": 2,
   "attempt_history": [
     {
       "number": 1,
-      "outcome": "passed",
+      "outcome": "verification_failed",
       "retry_feedback": [],
+      "error_category": null,
+      "failed_requirements": [
+        "R-CMOD-002",
+        "R-CMOD-005"
+      ],
+      "transcript_sha256": null
+    },
+    {
+      "number": 2,
+      "outcome": "passed",
+      "retry_feedback": [
+        "R-CMOD-002",
+        "R-CMOD-005"
+      ],
       "error_category": null,
       "failed_requirements": [],
       "transcript_sha256": null
@@ -36,8 +53,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-27T21:51:05Z",
-  "verification_run_id": "conv-modeler-attempt-1",
+  "generated_at": "2026-12-28T00:33:22Z",
+  "verification_run_id": "conv-modeler-attempt-2",
   "verification_report": {
     "component_id": "comp-conv-modeler",
     "criteria": [
@@ -94,6 +111,12 @@
         "covers": "R-CMOD-006",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-CMOD-010",
+        "covers": "R-CMOD-006",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -106,17 +129,18 @@
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.95,
+    "mutation_score": 0.9439252336448598,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 100,
-    "mutation_killed": 95,
+    "mutation_mutants": 107,
+    "mutation_killed": 101,
     "mutation_survivors": [
-      "conv_modeler.py:37: f and os.path.realpath(f) == path -> f or os.path.realpath(f) == path",
-      "conv_modeler.py:252: mid is not None and mid in messages -> mid is not None or mid in messages",
-      "conv_modeler.py:281: mid is not None and mid in messages -> mid is not None or mid in messages",
-      "conv_modeler.py:258: start is None -> start is not None",
-      "conv_modeler.py:184: n != pid and n != email -> n != pid or n != email"
+      "conv_modeler.py:28: existing is not None and os.path.realpath(getattr(existing, '__file__', None) or '') == path -> existing is not None or os.path.realpath(getattr(existing, '__file__', None) or '') == path",
+      "conv_modeler.py:258: s is None -> s is not None",
+      "conv_modeler.py:332: True -> False",
+      "conv_modeler.py:192: n != pid and n != email -> n != pid or n != email",
+      "conv_modeler.py:383: False -> True",
+      "conv_modeler.py:312: False -> True"
     ],
     "assets": [
       {
@@ -172,17 +196,17 @@
     "overall": "pass"
   },
   "license_scan": {
+    "component_id": "comp-conv-modeler",
+    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
+    "evaluated": false,
+    "reason": "no-reference-corpus",
+    "similarity_score": null,
     "block_threshold": null,
     "blocked": false,
-    "cache_hit": true,
-    "component_id": "comp-conv-modeler",
-    "evaluated": false,
-    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
     "matches": [],
-    "notification_delivery_error": null,
     "notified": false,
-    "reason": "no-reference-corpus",
-    "similarity_score": null
+    "notification_delivery_error": null,
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -280,15 +304,16 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/conv-modeler/conv_modeler.py": "sha256:a60409a9eddad3ebe7b7708e6c83d0b7ae5deb4437c9984bbd78bd63462d89ce",
-    "verification/conv-modeler/generated-test/test_ac_cmod_001.py": "sha256:153f4692760e8cb5ea6cfed975bda1c2e4bc7ae5ec4545ed0f47ae3bff0653cc",
-    "verification/conv-modeler/generated-test/test_ac_cmod_002.py": "sha256:b395eef5279e250ab8f624fd4696844bcdf70a6e7dea9c6353a59dbfb82cdb3b",
-    "verification/conv-modeler/generated-test/test_ac_cmod_003.py": "sha256:7d540d0e7a456967da89c1130ac387d89d8828bdcebbb91c43505519f57f9243",
-    "verification/conv-modeler/generated-test/test_ac_cmod_004.py": "sha256:487bce63dfa8a3262bf7c8714984c959d70474fbc07f5bc0122d7eeab7b8f674",
-    "verification/conv-modeler/generated-test/test_ac_cmod_005.py": "sha256:5533ff469efe3bc0c26094e8e11a0ba345e035d65acff46dd17c0bcfdab0b5bf",
-    "verification/conv-modeler/generated-test/test_ac_cmod_006.py": "sha256:22d656cf9e49043c3fb864bbafa4f878ba65f2518895446749f9df5e21474030",
-    "verification/conv-modeler/generated-test/test_ac_cmod_007.py": "sha256:7063d7da14ed5d2ec1bae71e0fb56a39e99a4714a0d11f296e126905d40dec6b",
-    "verification/conv-modeler/generated-test/test_ac_cmod_008.py": "sha256:6dcc002452876e34d6ea19423e2b8d0a15571fe4425c5715c75b04f34d7fa64e",
-    "verification/conv-modeler/generated-test/test_ac_cmod_009.py": "sha256:b811627b4903de5f723f338473e0ea90d8e9c3dd5a541b23885bbb133dcf62f6"
+    "gen/conv-modeler/conv_modeler.py": "sha256:56bebfa6fb60c86452a746a5bb3c064d3b51b7ac09a35cbb1681237c7fd6be50",
+    "verification/conv-modeler/generated-test/test_ac_cmod_001.py": "sha256:4f89fe0b2d5cdb9b2d83c049b9e6642349fd716ef7b88e4b50640dcec9fa4f2b",
+    "verification/conv-modeler/generated-test/test_ac_cmod_002.py": "sha256:e374de74df7691631f6956e375ef175a4957291124733ade8aa6ca436a4f7886",
+    "verification/conv-modeler/generated-test/test_ac_cmod_003.py": "sha256:52a8ad159933bd49ca7160a6d87308cf7de3f1f15b87435f19afcee8e3158e4e",
+    "verification/conv-modeler/generated-test/test_ac_cmod_004.py": "sha256:442dc1b350dd35c37b8ca2072a5327c21b20d4d350dc5abe5cd605e3096bfb11",
+    "verification/conv-modeler/generated-test/test_ac_cmod_005.py": "sha256:80d9a36485430e8c8fc2b389bf47d55fcff9d893ade65935ebbc2d49db6091e6",
+    "verification/conv-modeler/generated-test/test_ac_cmod_006.py": "sha256:2949142f19e99ada9dd3e83629fd21315bca7274ea794e0c9c588d2290322ece",
+    "verification/conv-modeler/generated-test/test_ac_cmod_007.py": "sha256:633cab122540575698d5410254789ec34bf7774cd358680605eb48a479d88b88",
+    "verification/conv-modeler/generated-test/test_ac_cmod_008.py": "sha256:31c9f62a1a52b91425d116f46d271e03fd06e5e1ea1c3d257299e9985d6baeb1",
+    "verification/conv-modeler/generated-test/test_ac_cmod_009.py": "sha256:07ed781533c73930a0cb7cdb0732057f3aceb67a056147134f3ec661457a205d",
+    "verification/conv-modeler/generated-test/test_ac_cmod_010.py": "sha256:32fedd6747c800b50d184bfe11d689be3d08b6a0a1c29527c100d1f9219aa906"
   }
 }
