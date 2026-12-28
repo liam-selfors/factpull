@@ -1,21 +1,23 @@
-# hotdocs-criterion: sha256:f6837a5db9ddb8421c595c4d829d6866e229c2f500f04a4e3489f8f1ba3b0176
+# hotdocs-criterion: sha256:efc5339d5085b26343b92b24f497bc7217897704e7544cc9c71b5360acdd7e35
 import json
-import os
 
 import duckdb
-import pytest
 
 import report_task
 
 
-def build_workspace(tmp_path):
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def _build_workspace(tmp_path):
     w = tmp_path / "w"
     w.mkdir()
     (w / "factpull.toml").write_text(
-        "[output]\n" + "duckdb_path = " + repr("factpull.duckdb") + "\n",
+        "[output]\n" + "duckdb_path = " + json.dumps("fp.duckdb") + "\n",
         encoding="utf-8",
     )
-    db_path = str(w / "factpull.duckdb")
+    db_path = str(w / "fp.duckdb")
     con = duckdb.connect(db_path)
     try:
         con.execute(
@@ -48,8 +50,8 @@ def build_workspace(tmp_path):
         )
         con.execute(
             "CREATE TABLE main.claim (claim_key VARCHAR, kind VARCHAR, entity_type VARCHAR, "
-            "entity_name VARCHAR, subject VARCHAR, target_name VARCHAR, current_value VARCHAR, "
-            "support BIGINT, first_seen TIMESTAMPTZ)"
+            "entity_name VARCHAR, subject VARCHAR, target_name VARCHAR, "
+            "current_value VARCHAR, support BIGINT, first_seen TIMESTAMPTZ)"
         )
         claims = [
             ("kc", "attribute", "project", "Project Alpha", "cost", None, "2000", 1),
@@ -76,7 +78,8 @@ def build_workspace(tmp_path):
         ]
         for o in observations:
             con.execute(
-                "INSERT INTO main.observation VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO main.observation VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, "
+                "CAST(? AS DECIMAL(4,3)))",
                 list(o),
             )
         con.execute(
@@ -85,65 +88,61 @@ def build_workspace(tmp_path):
         )
     finally:
         con.close()
-    assert not os.path.exists(str(w / ".factpull" / "ledger"))
+    assert not (w / ".factpull" / "ledger").exists()
     return str(w)
 
 
-@pytest.fixture
-def workspace(tmp_path):
-    return build_workspace(tmp_path)
+def test_ac_report_008_implied_entities_and_closest_names(tmp_path, capsys):
+    w = _build_workspace(tmp_path)
 
-
-def test_history_json_includes_implied_entity(workspace, capsys):
-    code = report_task.main(["history", "--json", "--workspace", workspace, "project alpha"])
+    # history --json "project alpha"
+    rc = report_task.main(["history", "--json", "--workspace", w, "project alpha"])
     out = capsys.readouterr()
-    assert code == 0, out.err
+    assert rc == 0, out.err
     items = json.loads(out.out)
     assert len(items) == 1
-    e = items[0]
-    assert e["claim_key"] == "entity|project|project alpha"
-    assert e["entity_type"] == "project"
-    assert e["name"] == "Project Alpha"
-    assert e["date"] == "2026-12-17"
-    assert e["date_source"] == "said"
-    assert e["replaced_by"] == []
-    assert e["open_discrepancies"] == []
-    assert len(e["claims"]) == 1
-    assert e["claims"][0]["claim_key"] == "kc"
-    assert e["claims"][0]["current_value"] == "2000"
+    ent = items[0]
+    assert field(ent, "claim_key") == "entity|project|project alpha"
+    assert field(ent, "entity_type") == "project"
+    assert field(ent, "name") == "Project Alpha"
+    assert field(ent, "date") == "2026-12-17"
+    assert field(ent, "date_source") == "said"
+    assert field(ent, "replaced_by") == []
+    assert field(ent, "open_discrepancies") == []
+    claims = field(ent, "claims")
+    assert len(claims) == 1
+    assert field(claims[0], "claim_key") == "kc"
+    assert field(claims[0], "current_value") == "2000"
 
-
-def test_report_json_includes_implied_decision_and_item(workspace, capsys):
-    code = report_task.main(
-        ["report", "--json", "--since", "2026-12-15", "--workspace", workspace],
+    # report --json
+    rc = report_task.main(
+        ["report", "--json", "--since", "2026-12-15", "--workspace", w],
         now="2026-12-21T12:00:00Z",
     )
     out = capsys.readouterr()
-    assert code == 0, out.err
+    assert rc == 0, out.err
     report = json.loads(out.out)
     decisions = report["decisions"]
     assert len(decisions) == 1
     d = decisions[0]
-    assert d["name"] == "Ship Friday"
-    assert d["date"] == "2026-12-16"
-    assert d["attributes"] == [{"name": "day", "value": "friday"}]
-    items = report["action_items"]
-    assert len(items) == 1
-    i = items[0]
-    assert i["name"] == "Send quote"
-    assert i["owner"] == "Ada"
-    assert i["due"] == "2026-12-30"
+    assert field(d, "name") == "Ship Friday"
+    assert field(d, "date") == "2026-12-16"
+    assert field(d, "attributes") == [{"name": "day", "value": "friday"}]
+    action_items = report["action_items"]
+    assert len(action_items) == 1
+    a = action_items[0]
+    assert field(a, "name") == "Send quote"
+    assert field(a, "owner") == "Ada"
+    assert field(a, "due") == "2026-12-30"
 
-
-def test_history_no_entity_names_closest(workspace, capsys):
-    code = report_task.main(["history", "--workspace", workspace, "Project Alfa"])
+    # history with a near-miss name
+    rc = report_task.main(["history", "--workspace", w, "Project Alfa"])
     out = capsys.readouterr()
-    assert code == 1
+    assert rc == 1
     assert out.err == "factpull: no entity named Project Alfa; closest: Project Alpha\n"
 
-
-def test_history_no_entity_no_close_names(workspace, capsys):
-    code = report_task.main(["history", "--workspace", workspace, "zzz"])
+    # history with no close names
+    rc = report_task.main(["history", "--workspace", w, "zzz"])
     out = capsys.readouterr()
-    assert code == 1
+    assert rc == 1
     assert out.err == "factpull: no entity named zzz\n"

@@ -1,38 +1,30 @@
-# hotdocs-criterion: sha256:1a907a8aece11fb8a012db2b6147809188017cf3a89b1ae9b18be01e91d12fbb
+# hotdocs-criterion: sha256:b22a9ed29a447b2e503bd9e60fad74dcae2a179b2a04b049227096772d45d173
 import json
-import os
+from pathlib import Path
 
 import duckdb
+import pytest
 
 import report_task
+
+
+NOW = "2026-12-27T00:00:00Z"
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-EXPECTED_DECISION_LINES = (
-    '- 2026-12-18 (first read)  Use nohup or tmux\n'
-    '    "use nohup" a.vtt [chars 0-9]\n'
-    '    also worded as: "run it in screen", "use tmux"\n'
-)
-
-EXPECTED_DECISION_LINES_NO_WORDINGS = (
-    '- 2026-12-18 (first read)  Use nohup or tmux\n'
-    '    "use nohup" a.vtt [chars 0-9]\n'
-)
-
-
 def _build_workspace(tmp_path):
-    ws = tmp_path / "ws"
-    ws.mkdir()
-    (ws / "factpull.toml").write_text(
-        "[output]\n" + "duckdb_path = " + json.dumps("fp.duckdb") + "\n",
+    w = tmp_path / "ws"
+    w.mkdir()
+    (w / "factpull.toml").write_text(
+        "[output]\n" + "duckdb_path = " + repr("factpull.duckdb") + "\n",
         encoding="utf-8",
     )
-    (ws / ".factpull" / "ledger").mkdir(parents=True)
-    db_path = str(ws / "fp.duckdb")
-    con = duckdb.connect(db_path)
+    (w / ".factpull" / "ledger").mkdir(parents=True)
+    db_path = w / "factpull.duckdb"
+    con = duckdb.connect(str(db_path))
     try:
         con.execute(
             "CREATE TABLE main.extraction_run (run_id VARCHAR, source_id VARCHAR, "
@@ -45,8 +37,8 @@ def _build_workspace(tmp_path):
         )
         con.execute(
             "CREATE TABLE main.claim (claim_key VARCHAR, kind VARCHAR, entity_type VARCHAR, "
-            "entity_name VARCHAR, subject VARCHAR, target_name VARCHAR, current_value VARCHAR, "
-            "support BIGINT, first_seen TIMESTAMPTZ)"
+            "entity_name VARCHAR, subject VARCHAR, target_name VARCHAR, "
+            "current_value VARCHAR, support BIGINT, first_seen TIMESTAMPTZ)"
         )
         con.execute(
             "INSERT INTO main.claim VALUES "
@@ -78,51 +70,47 @@ def _build_workspace(tmp_path):
         )
     finally:
         con.close()
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    return str(ws), db_path, str(repo_root)
+    return w, db_path
 
 
-def _decision_lines(stdout):
-    head = "Decisions (1)\n"
-    assert head in stdout, stdout
-    rest = stdout.split(head, 1)[1]
-    marker = "\nOpen action items ("
-    assert marker in rest, stdout
-    return rest.split(marker, 1)[0]
-
-
-NOW = "2026-12-27T12:00:00Z"
+def _decision_lines(out):
+    assert "Decisions (1)\n" in out
+    section = out.split("Decisions (1)\n", 1)[1]
+    assert "\nOpen action items" in section
+    return section.split("\nOpen action items", 1)[0]
 
 
 def test_ac_report_007_other_wordings(tmp_path, capsys):
-    ws, db_path, repo_root = _build_workspace(tmp_path)
+    w, db_path = _build_workspace(tmp_path)
+    ws = str(w)
 
     rc = report_task.main(
         ["report", "--since", "2026-12-18", "--until", "2026-12-18", "--workspace", ws],
-        repo_root=repo_root,
         now=NOW,
     )
-    out = capsys.readouterr()
-    assert rc == 0, out.err
-    assert _decision_lines(out.out) == EXPECTED_DECISION_LINES
+    captured = capsys.readouterr()
+    assert rc == 0, captured.err
+    assert _decision_lines(captured.out) == (
+        '- 2026-12-18 (first read)  Use nohup or tmux\n'
+        '    "use nohup" a.vtt [chars 0-9]\n'
+        '    also worded as: "run it in screen", "use tmux"\n'
+    )
 
     rc = report_task.main(
         ["report", "--json", "--since", "2026-12-18", "--until", "2026-12-18",
          "--workspace", ws],
-        repo_root=repo_root,
         now=NOW,
     )
-    out = capsys.readouterr()
-    assert rc == 0, out.err
-    report = json.loads(out.out)
+    captured = capsys.readouterr()
+    assert rc == 0, captured.err
+    report = json.loads(captured.out)
     decisions = report["decisions"]
     assert len(decisions) == 1
     decision = decisions[0]
     assert decision["also_worded_as"] == ["run it in screen", "use tmux"]
     assert list(decision.keys())[-1] == "also_worded_as"
 
-    con = duckdb.connect(db_path)
+    con = duckdb.connect(str(db_path))
     try:
         con.execute("DROP TABLE main.claim_value")
     finally:
@@ -130,11 +118,13 @@ def test_ac_report_007_other_wordings(tmp_path, capsys):
 
     rc = report_task.main(
         ["report", "--since", "2026-12-18", "--until", "2026-12-18", "--workspace", ws],
-        repo_root=repo_root,
         now=NOW,
     )
-    out = capsys.readouterr()
-    assert rc == 0, out.err
-    lines = _decision_lines(out.out)
+    captured = capsys.readouterr()
+    assert rc == 0, captured.err
+    lines = _decision_lines(captured.out)
     assert "also worded as" not in lines
-    assert lines == EXPECTED_DECISION_LINES_NO_WORDINGS
+    assert lines == (
+        '- 2026-12-18 (first read)  Use nohup or tmux\n'
+        '    "use nohup" a.vtt [chars 0-9]\n'
+    )
