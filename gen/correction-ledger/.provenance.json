@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:ba9fb96a630224bebdfc3efe9705d214a6e30166ca404c44c231eeb3a2c1a9e1",
+  "spec_bundle_hash": "sha256:77dee3ef1618ac3387eadd5a370b9edfe04ee72e42ae73030daacc59ffb1c549",
   "spec_bundle_parts": {
     "spec": "sha256:42e6f50dc65b97ee71fd131321f040f8676e5673b6db846aba82cb87f5ba2e04",
-    "dependency_code": "sha256:da6f5c7384b98cd5fd5dc7de3876480e84fb505157028eec74439c6101f2002d"
+    "dependency_code": "sha256:d15da5ef583673cb08bde77beb46c353b3ee717a2c642450e0ad27f46236516c"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-28T01:18:06Z",
+  "generated_at": "2026-12-28T05:58:13Z",
   "verification_run_id": "correction-ledger-attempt-1",
   "verification_report": {
     "component_id": "comp-correction-ledger",
@@ -188,17 +188,17 @@
     "overall": "pass"
   },
   "license_scan": {
-    "component_id": "comp-correction-ledger",
-    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
-    "evaluated": false,
-    "reason": "no-reference-corpus",
-    "similarity_score": null,
     "block_threshold": null,
     "blocked": false,
+    "cache_hit": true,
+    "component_id": "comp-correction-ledger",
+    "evaluated": false,
+    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
     "matches": [],
-    "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "notified": false,
+    "reason": "no-reference-corpus",
+    "similarity_score": null
   },
   "secret_scan": {
     "scope": "full",
