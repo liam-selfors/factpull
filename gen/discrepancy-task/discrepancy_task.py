@@ -1,5 +1,6 @@
-"""Discrepancy task: the `discrepancies`, `resolve` and `correct` verbs."""
+"""Discrepancy Task: the `discrepancies`, `resolve` and `correct` verbs."""
 
+import datetime
 import difflib
 import getpass
 import hashlib
@@ -8,8 +9,6 @@ import json
 import os
 import re
 import sys
-import types
-from datetime import datetime, timezone
 
 import duckdb
 
@@ -21,22 +20,7 @@ STATUS_BY_ACTION = {
     "closed": "closed",
 }
 
-DISCREPANCIES_USAGE = (
-    "factpull: usage: factpull discrepancies [--json] [--all] [--kind KIND] [--workspace DIR]\n"
-)
-RESOLVE_USAGE = (
-    "factpull: usage: factpull resolve ID (--value VALUE | --accept | --reopen) "
-    "[--note NOTE] [--actor ACTOR] [--workspace DIR]\n"
-)
-CORRECT_USAGE = (
-    "factpull: usage: factpull correct (NAME ATTRIBUTE [VALUE] | --id OBSERVATION_ID [VALUE] | "
-    "--cell TABLE KEY COLUMN [VALUE]) [--source-wrong | --misread | --not-a-fact] --note NOTE "
-    "[--actor ACTOR] [--workspace DIR] | factpull correct --missing NAME ATTRIBUTE VALUE --type TYPE "
-    "--source SOURCE --quote QUOTE [--message ID] --note NOTE | factpull correct --withdraw "
-    "CORRECTION_ID --note NOTE\n"
-)
-
-KIND_ORDER = {
+_KIND_ORDER = {
     k: i
     for i, k in enumerate(
         (
@@ -51,45 +35,80 @@ KIND_ORDER = {
     )
 }
 
-QUESTION = (
-    "What is wrong with it?\n"
-    "  1. The source is wrong\n"
-    "  2. Factpull misread the source\n"
-    "  3. It isn't a fact at all\n"
-    "Choose 1, 2 or 3: "
+_USAGE_DISCREPANCIES = (
+    "factpull: usage: factpull discrepancies [--json] [--all] [--kind KIND] [--workspace DIR]\n"
 )
-SAY_WHAT = (
-    "say what is wrong: --source-wrong VALUE (the source is wrong), --misread VALUE "
-    "(Factpull misread it) or --not-a-fact (it isn't a fact at all)"
+_USAGE_RESOLVE = (
+    "factpull: usage: factpull resolve ID (--value VALUE | --accept | --reopen) "
+    "[--note NOTE] [--actor ACTOR] [--workspace DIR]\n"
 )
-VERB_FLAGS = {"--source-wrong": "source_wrong", "--misread": "misread", "--not-a-fact": "not_a_fact"}
-CHOICES = {"1": "source_wrong", "2": "misread", "3": "not_a_fact"}
-RECORD_KEYS = ("correction_id", "at", "action", "actor", "note", "verb", "target", "value")
+_USAGE_CORRECT = (
+    "factpull: usage: factpull correct (NAME ATTRIBUTE [VALUE] | --id OBSERVATION_ID [VALUE] | "
+    "--cell TABLE KEY COLUMN [VALUE]) [--source-wrong | --misread | --not-a-fact] --note NOTE "
+    "[--actor ACTOR] [--workspace DIR] | factpull correct --missing NAME ATTRIBUTE VALUE --type TYPE "
+    "--source SOURCE --quote QUOTE [--message ID] --note NOTE | factpull correct --withdraw "
+    "CORRECTION_ID --note NOTE\n"
+)
+_QUESTION = (
+    "What is wrong with it?\n  1. The source is wrong\n  2. Factpull misread the source\n"
+    "  3. It isn't a fact at all\nChoose 1, 2 or 3: "
+)
+_SAY_WHAT = (
+    "factpull: say what is wrong: --source-wrong VALUE (the source is wrong), "
+    "--misread VALUE (Factpull misread it) or --not-a-fact (it isn't a fact at all)\n"
+)
+_ANSWERS = {"1": "source_wrong", "2": "misread", "3": "not_a_fact"}
+_RECORD_FIELDS = ("correction_id", "at", "action", "actor", "note", "verb", "target", "value")
+_EVIDENCE_KEYS = (
+    "observation_id",
+    "source_id",
+    "message_id",
+    "location",
+    "quote",
+    "confidence",
+    "entered_by",
+)
 
 
-# ---------------------------------------------------------------- helpers
+class _Fail(Exception):
+    def __init__(self, message, code):
+        super().__init__(message)
+        self.message = message
+        self.code = code
 
 
-def _g(obj, key):
-    return obj[key] if isinstance(obj, dict) else getattr(obj, key)
+# ---------------------------------------------------------------- loading
+
+
+def _get(obj, key):
+    if isinstance(obj, dict):
+        return obj.get(key)
+    return getattr(obj, key, None)
 
 
 def _tool_root():
     d = os.path.dirname(os.path.abspath(__file__))
-    while os.path.basename(d) != "gen" and os.path.dirname(d) != d:
-        d = os.path.dirname(d)
-    return os.path.dirname(d)
+    while True:
+        if os.path.basename(d) == "gen":
+            return os.path.dirname(d)
+        parent = os.path.dirname(d)
+        if parent == d:
+            return None
+        d = parent
 
 
 def _load(slug, repo_root):
     name = slug.replace("-", "_")
-    directory = os.path.join(repo_root, "gen", slug)
+    directory = os.path.join(os.path.abspath(repo_root), "gen", slug)
     if not os.path.isdir(directory):
-        directory = os.path.join(_tool_root(), "gen", slug)
-    path = os.path.realpath(os.path.join(directory, name + ".py"))
+        root = _tool_root()
+        if root is not None:
+            directory = os.path.join(root, "gen", slug)
+    path = os.path.join(directory, name + ".py")
+    real = os.path.realpath(path)
     existing = sys.modules.get(name)
-    existing_file = getattr(existing, "__file__", None)
-    if existing_file and os.path.realpath(existing_file) == path:
+    existing_file = getattr(existing, "__file__", None) if existing is not None else None
+    if existing_file and os.path.realpath(existing_file) == real:
         return existing
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
@@ -98,19 +117,201 @@ def _load(slug, repo_root):
     return module
 
 
-def _fail(message, code):
-    sys.stderr.write(f"factpull: {message}\n")
-    return code
+class _Mods:
+    def __init__(self, repo_root):
+        self.cfg = _load("fp-config", repo_root)
+        self.fl = _load("fact-ledger", repo_root)
+        self.dd = _load("discrepancy-detector", repo_root)
+        self.cl = _load("correction-ledger", repo_root)
 
 
-def _utcnow():
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+# ---------------------------------------------------------------- public helpers
 
 
-def _rows(con, table, cols="*"):
-    cur = con.execute(f'SELECT {cols} FROM main."{table}"')
-    names = [d[0] for d in cur.description]
-    return [dict(zip(names, r)) for r in cur.fetchall()]
+def default_actor() -> str:
+    try:
+        return "person:" + getpass.getuser()
+    except Exception:
+        return "person:unknown"
+
+
+def event_id(discrepancy_id: str, action: str, at: str) -> str:
+    text = discrepancy_id + "|" + action + "|" + at
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+# ---------------------------------------------------------------- arguments
+
+
+def _present(text):
+    return text is not None and text.strip() != ""
+
+
+def _parse_discrepancies(args):
+    p = {"json": False, "all": False, "kind": None, "workspace": None}
+    seen = set()
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in seen:
+            return None
+        seen.add(a)
+        if a in ("--json", "--all"):
+            p[a[2:]] = True
+            i += 1
+        elif a in ("--kind", "--workspace"):
+            if i + 1 >= len(args):
+                return None
+            p[a[2:]] = args[i + 1]
+            i += 2
+        else:
+            return None
+    return p
+
+
+def _parse_resolve(args):
+    p = {"id": None, "value": None, "note": None, "actor": None, "workspace": None}
+    seen = set()
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in seen:
+            return None
+        if a in ("--accept", "--reopen"):
+            seen.add(a)
+            i += 1
+        elif a in ("--value", "--note", "--actor", "--workspace"):
+            if i + 1 >= len(args):
+                return None
+            seen.add(a)
+            p[a[2:]] = args[i + 1]
+            i += 2
+        elif a.startswith("-") or p["id"] is not None:
+            return None
+        else:
+            p["id"] = a
+            i += 1
+    actions = [x for x in ("--value", "--accept", "--reopen") if x in seen]
+    if p["id"] is None or len(actions) != 1:
+        return None
+    p["action"] = {"--value": "resolved", "--accept": "accepted", "--reopen": "reopened"}[actions[0]]
+    return p
+
+
+_CORRECT_VALUE_OPTS = (
+    "--note",
+    "--actor",
+    "--workspace",
+    "--id",
+    "--withdraw",
+    "--type",
+    "--source",
+    "--quote",
+    "--message",
+)
+_CORRECT_FLAGS = ("--cell", "--missing", "--source-wrong", "--misread", "--not-a-fact")
+_VERB_FLAGS = {"--source-wrong": "source_wrong", "--misread": "misread", "--not-a-fact": "not_a_fact"}
+
+
+def _parse_correct(args):
+    opts = {}
+    flags = set()
+    pos = []
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in opts or a in flags:
+            return None
+        if a in _CORRECT_VALUE_OPTS:
+            if i + 1 >= len(args):
+                return None
+            opts[a] = args[i + 1]
+            i += 2
+        elif a in _CORRECT_FLAGS:
+            flags.add(a)
+            i += 1
+        elif a.startswith("-"):
+            return None
+        else:
+            pos.append(a)
+            i += 1
+    if not _present(opts.get("--note")):
+        return None
+    verbs = [_VERB_FLAGS[f] for f in _VERB_FLAGS if f in flags]
+    if len(verbs) > 1:
+        return None
+    verb = verbs[0] if verbs else None
+    p = {
+        "note": opts["--note"],
+        "actor": opts.get("--actor"),
+        "workspace": opts.get("--workspace"),
+        "verb": verb,
+        "pos": pos,
+    }
+    if "--withdraw" in opts:
+        if pos or flags or set(opts) - {"--note", "--actor", "--workspace", "--withdraw"}:
+            return None
+        p["form"] = "withdraw"
+        p["withdraw"] = opts["--withdraw"]
+        return p
+    if "--missing" in flags:
+        if (
+            flags != {"--missing"}
+            or "--id" in opts
+            or len(pos) != 3
+            or not _present(pos[2])
+            or any(o not in opts for o in ("--type", "--source", "--quote"))
+        ):
+            return None
+        p.update(
+            form="missing",
+            verb="missing",
+            value=pos[2].strip(),
+            target={
+                "kind": "missing",
+                "source_id": opts["--source"],
+                "message_id": opts.get("--message"),
+                "quote": opts["--quote"],
+                "entity_type": opts["--type"],
+                "entity_name": pos[0],
+                "attribute": pos[1],
+            },
+        )
+        return p
+    if any(o in opts for o in ("--type", "--source", "--quote", "--message")):
+        return None
+    if "--cell" in flags:
+        if "--id" in opts or len(pos) not in (3, 4) or verb in ("misread", "not_a_fact"):
+            return None
+        form, n, verb = "cell", 3, "source_wrong"
+    elif "--id" in opts:
+        if len(pos) > 1:
+            return None
+        form, n = "id", 0
+        p["id"] = opts["--id"]
+    else:
+        if len(pos) not in (2, 3):
+            return None
+        form, n = "name", 2
+    raw = pos[n] if len(pos) > n else None
+    value = raw.strip() if _present(raw) else None
+    if verb in ("source_wrong", "misread") and value is None:
+        return None
+    if verb == "not_a_fact" and value is not None:
+        return None
+    p.update(form=form, verb=verb, value=value)
+    return p
+
+
+# ---------------------------------------------------------------- database helpers
+
+
+def _squash(text):
+    return re.sub(r"\s*\n\s*", " ", text).strip()
+
+
+def _quote_ident(name):
+    return '"' + str(name).replace('"', '""') + '"'
 
 
 def _tables(con):
@@ -120,356 +321,268 @@ def _tables(con):
     return {r[0] for r in rows}
 
 
-def _canon(ctx, value):
-    return ctx.dd.canonical(ctx.fl.normalize(str(value)))
-
-
-def _stated(o):
-    sv = o.get("stated_value")
-    return o.get("value") if sv is None else sv
+def _rows(con, table):
+    cur = con.execute("SELECT * FROM main." + _quote_ident(table))
+    cols = [d[0] for d in cur.description]
+    return [dict(zip(cols, r)) for r in cur.fetchall()]
 
 
 def _state(workspace):
     path = os.path.join(workspace, ".factpull", "state.json")
-    if os.path.isfile(path):
-        with open(path, encoding="utf-8") as f:
-            return json.load(f)
-    return None
+    if not os.path.isfile(path):
+        return None
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)
 
 
-def _fingerprint(events, discrepancy_id, observed_values):
-    fps = [
-        _g(e, "fingerprint")
-        for e in events
-        if _g(e, "discrepancy_id") == discrepancy_id and _g(e, "fingerprint") is not None
-    ]
-    if fps:
-        return fps[-1]
-    return "|".join(str(observed_values).split(" / "))
+def _latest_runs(con):
+    rows = con.execute(
+        "SELECT run_id, source_id, pass_no, started_at FROM main.extraction_run"
+    ).fetchall()
+    best = {}
+    for run_id, source_id, pass_no, started_at in rows:
+        key = (source_id, pass_no)
+        if key not in best or started_at > best[key][1]:
+            best[key] = (run_id, started_at)
+    return {v[0] for v in best.values()}
 
 
-def _evidence(o):
+def _latest_hashes(con):
+    rows = con.execute(
+        "SELECT source_id, content_hash, started_at FROM main.extraction_run"
+    ).fetchall()
+    best = {}
+    for source_id, content_hash, started_at in rows:
+        if source_id not in best or started_at > best[source_id][1]:
+            best[source_id] = (content_hash, started_at)
+    return {k: v[0] for k, v in best.items()}
+
+
+def _evidence(observation_id, obs):
+    confidence = obs.get("confidence")
     return {
-        "observation_id": o.get("observation_id"),
-        "source_id": o.get("source_id"),
-        "message_id": o.get("message_id"),
-        "location": o.get("location"),
-        "quote": o.get("quote"),
-        "confidence": float(o.get("confidence")),
+        "observation_id": observation_id,
+        "source_id": obs.get("source_id"),
+        "message_id": obs.get("message_id"),
+        "location": obs.get("location"),
+        "quote": obs.get("quote"),
+        "confidence": None if confidence is None else float(confidence),
+        "entered_by": obs.get("entered_by"),
     }
 
 
-def default_actor():
-    try:
-        return "person:" + getpass.getuser()
-    except Exception:
-        return "person:unknown"
-
-
-def event_id(discrepancy_id, action, at):
-    text = f"{discrepancy_id}|{action}|{at}"
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
-
-
-# ---------------------------------------------------------------- arguments
-
-
-def _is_option(arg):
-    return arg.startswith("-") and not arg[1:2].isdigit()
-
-
-def _parse(args, flags, valued):
-    opts = {}
-    pos = []
-    i = 0
-    while i < len(args):
-        a = args[i]
-        if a in flags or a in valued:
-            if a in opts:
-                return None
-            if a in valued:
-                if i + 1 >= len(args):
-                    return None
-                opts[a] = args[i + 1]
-                i += 2
-            else:
-                opts[a] = True
-                i += 1
-        elif _is_option(a):
-            return None
-        else:
-            pos.append(a)
-            i += 1
-    return opts, pos
-
-
-def _parse_discrepancies(args):
-    p = _parse(args, {"--json", "--all"}, {"--kind", "--workspace"})
-    if p is None or p[1]:
-        return None
-    return p[0]
-
-
-def _parse_resolve(args):
-    p = _parse(args, {"--accept", "--reopen"}, {"--value", "--note", "--actor", "--workspace"})
-    if p is None:
-        return None
-    opts, pos = p
-    if len(pos) != 1 or sum(k in opts for k in ("--value", "--accept", "--reopen")) != 1:
-        return None
-    opts["id"] = pos[0]
-    return opts
-
-
-def _parse_correct(args):
-    p = _parse(
-        args,
-        {"--source-wrong", "--misread", "--not-a-fact", "--cell", "--missing"},
-        {
-            "--note",
-            "--actor",
-            "--workspace",
-            "--id",
-            "--type",
-            "--source",
-            "--quote",
-            "--message",
-            "--withdraw",
-        },
-    )
-    if p is None:
-        return None
-    opts, pos = p
-    note = opts.get("--note")
-    forms = [f for f in ("--id", "--cell", "--missing", "--withdraw") if f in opts]
-    verbs = [VERB_FLAGS[f] for f in VERB_FLAGS if f in opts]
-    extra = [f for f in ("--type", "--source", "--quote", "--message") if f in opts]
-    if note is None or not note.strip() or len(forms) > 1 or len(verbs) > 1:
-        return None
-    form = forms[0] if forms else "name"
-    verb = verbs[0] if verbs else None
-    out = {
-        "form": form,
-        "pos": pos,
-        "note": note,
-        "actor": opts.get("--actor"),
-        "--workspace": opts.get("--workspace"),
-        "id": opts.get("--id"),
-        "withdraw": opts.get("--withdraw"),
-        "type": opts.get("--type"),
-        "source": opts.get("--source"),
-        "quote": opts.get("--quote"),
-        "message": opts.get("--message"),
-        "verb": verb,
-        "value": None,
-    }
-    if form == "--missing":
-        ok = (
-            len(pos) == 3
-            and verb is None
-            and all(f in opts for f in ("--type", "--source", "--quote"))
-            and pos[2].strip() != ""
-        )
-        if not ok:
-            return None
-        out["value"] = pos[2].strip()
-        return out
-    if extra:
-        return None
-    if form == "--withdraw":
-        return out if not pos and verb is None else None
-    n = {"name": 2, "--id": 0, "--cell": 3}[form]
-    if len(pos) not in (n, n + 1):
-        return None
-    value = (pos[n].strip() if len(pos) > n else "") or None
-    if form == "--cell":
-        if verb not in (None, "source_wrong"):
-            return None
-        verb = "source_wrong"
-    if verb in ("source_wrong", "misread") and value is None:
-        return None
-    if verb == "not_a_fact" and value is not None:
-        return None
-    out["verb"] = verb
-    out["value"] = value
+def _dedupe(evidence):
+    seen = set()
+    out = []
+    for ev in evidence:
+        key = (ev["source_id"], ev["message_id"], ev["quote"], ev["entered_by"])
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(ev)
     return out
+
+
+def _utc(value):
+    if value is None:
+        return "-"
+    if isinstance(value, datetime.datetime):
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=datetime.timezone.utc)
+        return value.astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return str(value)
 
 
 # ---------------------------------------------------------------- main
 
 
 def main(argv, *, repo_root=".", now=None, ask=None):
-    argv = list(argv)
-    usage, parser, handler = _VERBS[argv[0]]
-    parsed = parser(argv[1:])
+    verb = argv[0]
+    if verb == "resolve":
+        parsed, usage = _parse_resolve(argv[1:]), _USAGE_RESOLVE
+    elif verb == "correct":
+        parsed, usage = _parse_correct(argv[1:]), _USAGE_CORRECT
+    else:
+        parsed, usage = _parse_discrepancies(argv[1:]), _USAGE_DISCREPANCIES
     if parsed is None:
         sys.stderr.write(usage)
         return 3
-    cfgm = _load("fp-config", repo_root)
+    if now is None:
+        now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    mods = _Mods(repo_root)
     try:
-        workspace = cfgm.find_workspace(parsed.get("--workspace") or os.getcwd())
-        config = cfgm.load_config(workspace)
-    except cfgm.ConfigError as exc:
-        return _fail(str(exc), 3)
-    output = _g(config, "output")
-    if _g(output, "target") != "duckdb":
-        return _fail("discrepancies supports only the duckdb target", 3)
-    path = _g(output, "duckdb_path")
+        return _run(verb, parsed, mods, repo_root, now, ask)
+    except _Fail as fail:
+        sys.stderr.write("factpull: " + fail.message + "\n")
+        return fail.code
+
+
+def _run(verb, p, m, repo_root, now, ask):
+    try:
+        workspace = m.cfg.find_workspace(p["workspace"] or ".")
+        config = m.cfg.load_config(workspace)
+    except m.cfg.ConfigError as e:
+        raise _Fail(str(e), 3)
+    output = _get(config, "output")
+    if _get(output, "target") != "duckdb":
+        raise _Fail("discrepancies supports only the duckdb target", 3)
+    path = _get(output, "duckdb_path")
     if not os.path.isfile(path):
-        return _fail(f"no database at {path}; run factpull build first", 1)
-    fl = _load("fact-ledger", repo_root)
-    cl = _load("correction-ledger", repo_root)
-    dd = _load("discrepancy-detector", repo_root)
-    ctx = types.SimpleNamespace(
-        workspace=workspace,
-        ledger_dir=os.path.join(workspace, ".factpull", "ledger"),
-        path=path,
-        fl=fl,
-        cl=cl,
-        dd=dd,
-        now=now if now is not None else _utcnow(),
-        ask=ask,
-        repo_root=repo_root,
-        con=None,
-        tables=set(),
-    )
+        raise _Fail("no database at %s; run factpull build first" % path, 1)
+    ledger_dir = os.path.join(workspace, ".factpull", "ledger")
     try:
         con = duckdb.connect(path, read_only=True)
         try:
-            ctx.con = con
-            ctx.tables = _tables(con)
-            return handler(ctx, parsed)
+            if verb == "resolve":
+                return _resolve(con, p, m, ledger_dir, path, now)
+            if verb == "correct":
+                return _correct(con, p, m, ledger_dir, workspace, now, ask)
+            return _discrepancies(con, p, m, ledger_dir, workspace, path, repo_root)
         finally:
             con.close()
-    except (duckdb.Error, fl.LedgerError) as exc:
-        return _fail(re.sub(r"\s*\n\s*", " ", str(exc)).strip(), 1)
-    except cl.CorrectionError as exc:
-        return _fail(str(exc), 1)
+    except (duckdb.Error, m.fl.LedgerError) as e:
+        raise _Fail(_squash(str(e)), 1)
+    except m.cl.CorrectionError as e:
+        raise _Fail(str(e), 1)
 
 
-def _no_table(ctx):
-    return _fail(
-        f"no discrepancies in {ctx.path}; build with conversation or document sources first", 1
-    )
+def _require_discrepancy_table(con, path):
+    if "discrepancy" not in _tables(con):
+        raise _Fail(
+            "no discrepancies in %s; build with conversation or document sources first" % path, 1
+        )
 
 
 # ---------------------------------------------------------------- discrepancies
 
 
-def _listing_current(ctx):
-    state = _state(ctx.workspace)
-    if state is not None:
-        return state
-    latest = {}
-    for r in _rows(ctx.con, "extraction_run", "source_id, started_at, content_hash"):
-        cur = latest.get(r["source_id"])
-        if cur is None or r["started_at"] >= cur["started_at"]:
-            latest[r["source_id"]] = r
-    return {s: r["content_hash"] for s, r in latest.items()}
-
-
-def _discrepancies(ctx, opts):
-    if "discrepancy" not in ctx.tables:
-        return _no_table(ctx)
-    disc = _rows(ctx.con, "discrepancy")
-    claims = {c["claim_key"]: c for c in _rows(ctx.con, "claim")}
-    obs_rows = _rows(ctx.con, "observation")
-    obs = {o["observation_id"]: o for o in obs_rows}
+def _discrepancies(con, p, m, ledger_dir, workspace, path, repo_root):
+    _require_discrepancy_table(con, path)
+    drows = _rows(con, "discrepancy")
+    claims = {}
+    for c in _rows(con, "claim"):
+        claims.setdefault(c.get("claim_key"), c)
+    obs_rows = _rows(con, "observation")
+    obs_by_id = {}
+    for o in obs_rows:
+        obs_by_id.setdefault(o.get("observation_id"), o)
     links = {}
-    for link in _rows(ctx.con, "discrepancy_observation"):
-        links.setdefault(link["discrepancy_id"], []).append(link["observation_id"])
-    events = _g(ctx.fl.read(ctx.ledger_dir), "events")
-    last = {}
-    for e in events:
-        last[_g(e, "discrepancy_id")] = _g(e, "action")
-    kind_filter = opts.get("--kind")
-    show_all = "--all" in opts
+    for r in _rows(con, "discrepancy_observation"):
+        links.setdefault(r.get("discrepancy_id"), []).append(r.get("observation_id"))
 
-    entries = []
-    ordered = sorted(
-        disc, key=lambda r: (KIND_ORDER.get(r["kind"], len(KIND_ORDER)), r["discrepancy_id"])
-    )
-    for row in ordered:
-        did = row["discrepancy_id"]
-        status = STATUS_BY_ACTION[last[did]] if did in last else row["status"]
-        if not show_all and status != "open":
-            continue
-        if kind_filter is not None and row["kind"] != kind_filter:
-            continue
-        claim = claims.get(row["claim_key"], {})
-        opened = row.get("opened_at")
-        item = {
-            "discrepancy_id": did,
-            "kind": row["kind"],
-            "status": status,
-            "claim_key": row["claim_key"],
-            "entity_type": claim.get("entity_type"),
-            "entity_name": claim.get("entity_name"),
-            "subject": claim.get("subject"),
-            "target_name": claim.get("target_name"),
-            "current_value": claim.get("current_value"),
-            "values": row["observed_values"].split(" / "),
-            "source_ids": row["source_ids"].split(", "),
-            "suggested_check": row["suggested_check"],
-            "opened_at": opened.isoformat() if opened is not None else None,
-            "support": int(claim.get("support")),
-            "runs": int(claim.get("runs")),
-            "evidence": [_evidence(obs[i]) for i in sorted(links.get(did, [])) if i in obs],
-        }
-        entries.append((item, row["observed_values"]))
+    ledger = m.fl.read(ledger_dir)
+    last_action = {}
+    for ev in _get(ledger, "events"):
+        last_action[_get(ev, "discrepancy_id")] = _get(ev, "action")
 
-    if kind_filter in (None, "uncovered_reading") and ctx.cl.read(ctx.ledger_dir):
-        current = _listing_current(ctx)
-        for u in ctx.cl.uncovered(ctx.ledger_dir, obs_rows, current, repo_root=ctx.repo_root):
-            oid = _g(u, "observation_id")
-            o = obs[oid]
-            value = str(_g(u, "value"))
-            item = {
-                "discrepancy_id": f"{_g(u, 'correction_id')}/{oid}",
-                "kind": "uncovered_reading",
-                "status": "open",
-                "claim_key": o.get("claim_key"),
-                "entity_type": _g(u, "entity_type"),
-                "entity_name": _g(u, "entity_name"),
-                "subject": _g(u, "attribute"),
-                "target_name": None,
-                "current_value": None,
-                "values": value.split(" / "),
-                "source_ids": [_g(u, "source_id")],
-                "suggested_check": _g(u, "message"),
-                "opened_at": None,
-                "support": 0,
-                "runs": 0,
-                "evidence": [_evidence(o)],
+    items = []
+    for d in drows:
+        row = dict(claims.get(d.get("claim_key"), {}))
+        row.update(d)
+        did = row.get("discrepancy_id")
+        if did in last_action:
+            status = STATUS_BY_ACTION[last_action[did]]
+        else:
+            status = row.get("status")
+        if not p["all"] and status != "open":
+            continue
+        if p["kind"] is not None and row.get("kind") != p["kind"]:
+            continue
+        evidence = [
+            _evidence(oid, obs_by_id.get(oid, {})) for oid in sorted(links.get(did, []))
+        ]
+        opened_at = row.get("opened_at")
+        items.append(
+            {
+                "discrepancy_id": did,
+                "kind": row.get("kind"),
+                "status": status,
+                "claim_key": row.get("claim_key"),
+                "entity_type": row.get("entity_type"),
+                "entity_name": row.get("entity_name"),
+                "subject": row.get("subject"),
+                "target_name": row.get("target_name"),
+                "current_value": row.get("current_value"),
+                "observed_values": row.get("observed_values"),
+                "values": str(row.get("observed_values")).split(" / "),
+                "source_ids": str(row.get("source_ids")).split(", "),
+                "suggested_check": row.get("suggested_check"),
+                "opened_at": None if opened_at is None else opened_at.isoformat(),
+                "support": int(row.get("support") or 0),
+                "runs": int(row.get("runs") or 0),
+                "evidence": _dedupe(evidence),
             }
-            entries.append((item, value))
+        )
+    items.sort(key=lambda it: (_KIND_ORDER.get(it["kind"], len(_KIND_ORDER)), it["discrepancy_id"]))
 
-    if "--json" in opts:
-        items = [item for item, _ in entries]
-        sys.stdout.write(json.dumps(items, ensure_ascii=False, indent=2) + "\n")
+    if p["kind"] is None or p["kind"] == "uncovered_reading":
+        if m.cl.read(ledger_dir):
+            current = _state(workspace)
+            if current is None:
+                current = _latest_hashes(con)
+            for u in m.cl.uncovered(ledger_dir, obs_rows, current, repo_root=repo_root):
+                oid = _get(u, "observation_id")
+                obs = obs_by_id.get(oid, {})
+                value = _get(u, "value")
+                items.append(
+                    {
+                        "discrepancy_id": "%s/%s" % (_get(u, "correction_id"), oid),
+                        "kind": "uncovered_reading",
+                        "status": "open",
+                        "claim_key": obs.get("claim_key"),
+                        "entity_type": _get(u, "entity_type"),
+                        "entity_name": _get(u, "entity_name"),
+                        "subject": _get(u, "attribute"),
+                        "target_name": None,
+                        "current_value": None,
+                        "observed_values": value,
+                        "values": str(value).split(" / "),
+                        "source_ids": [_get(u, "source_id")],
+                        "suggested_check": _get(u, "message"),
+                        "opened_at": None,
+                        "support": 0,
+                        "runs": 0,
+                        "evidence": [_evidence(oid, obs)],
+                    }
+                )
+
+    if p["json"]:
+        out = []
+        for it in items:
+            entry = {k: it[k] for k in it if k != "observed_values"}
+            entry["evidence"] = [{k: ev[k] for k in _EVIDENCE_KEYS} for ev in it["evidence"]]
+            out.append(entry)
+        sys.stdout.write(json.dumps(out, ensure_ascii=False, indent=2) + "\n")
         return 0
 
     lines = []
-    for item, observed in entries:
-        head = (
-            f'{item["discrepancy_id"]}  {item["kind"]}  {item["status"]}  '
-            f'{item["entity_type"]} "{item["entity_name"]}"'
+    for it in items:
+        first = '%s  %s  %s  %s "%s"' % (
+            it["discrepancy_id"],
+            it["kind"],
+            it["status"],
+            it["entity_type"],
+            it["entity_name"],
         )
-        if item["subject"] is not None:
-            head += f" {item['subject']}"
-        lines.append(head)
-        lines.append(f"  values: {observed}")
-        lines.append(f"  check: {item['suggested_check']}")
-        for ev in item["evidence"]:
-            where = (
-                f"message {ev['message_id']}" if ev["message_id"] is not None else ev["location"]
-            )
-            lines.append(f'  evidence: {ev["source_id"]} [{where}]: "{ev["quote"]}"')
-    n = len(entries)
-    tail = f"{n} discrepancy" if n == 1 else f"{n} discrepancies"
-    if show_all:
-        tail += " (all statuses)"
-    lines.append(tail)
+        if it["subject"] is not None:
+            first += " %s" % (it["subject"],)
+        lines.append(first)
+        lines.append("  values: %s" % (it["observed_values"],))
+        lines.append("  check: %s" % (it["suggested_check"],))
+        for ev in it["evidence"]:
+            if ev["message_id"] is not None:
+                where = "message %s" % (ev["message_id"],)
+            else:
+                where = ev["location"]
+            line = '  evidence: %s [%s]: "%s"' % (ev["source_id"], where, ev["quote"])
+            if ev["entered_by"] is not None:
+                line += "  (entered by %s)" % (ev["entered_by"],)
+            lines.append(line)
+    n = len(items)
+    last = "%d %s" % (n, "discrepancy" if n == 1 else "discrepancies")
+    if p["all"]:
+        last += " (all statuses)"
+    lines.append(last)
     sys.stdout.write("\n".join(lines) + "\n")
     return 0
 
@@ -477,313 +590,215 @@ def _discrepancies(ctx, opts):
 # ---------------------------------------------------------------- resolve
 
 
-def _resolve(ctx, opts):
-    if "discrepancy" not in ctx.tables:
-        return _no_table(ctx)
-    did = opts["id"]
-    rows = _rows(ctx.con, "discrepancy")
-    row = next((r for r in rows if r["discrepancy_id"] == did), None)
+def _resolve(con, p, m, ledger_dir, path, now):
+    _require_discrepancy_table(con, path)
+    drows = _rows(con, "discrepancy")
+    did = p["id"]
+    row = next((r for r in drows if r.get("discrepancy_id") == did), None)
     if row is None:
-        return _fail(f"no discrepancy {did}", 1)
-    value_kinds = ctx.dd.VALUE_KINDS
-    if "--value" in opts:
-        claim = next(
-            (c for c in _rows(ctx.con, "claim") if c["claim_key"] == row["claim_key"]), None
-        )
-        is_attr = claim is not None and claim["kind"] == "attribute"
-        if row["kind"] not in value_kinds or not is_attr:
-            msg = (
-                f"--value has no effect on this {row['kind']} discrepancy; "
-                "use --accept to confirm it or --reopen to reopen it"
+        raise _Fail("no discrepancy %s" % did, 1)
+    action = p["action"]
+    if action == "resolved":
+        value_kinds = tuple(m.dd.VALUE_KINDS)
+        claim_key = row.get("claim_key")
+        claim = next((c for c in _rows(con, "claim") if c.get("claim_key") == claim_key), None)
+        is_attribute = claim is not None and claim.get("kind") == "attribute"
+        if row.get("kind") not in value_kinds or not is_attribute:
+            message = (
+                "--value has no effect on this %s discrepancy; use --accept to confirm it "
+                "or --reopen to reopen it" % row.get("kind")
             )
-            other = next(
-                (
-                    r
-                    for r in rows
-                    if is_attr and r["claim_key"] == row["claim_key"] and r["kind"] in value_kinds
-                ),
-                None,
-            )
-            if other is not None:
-                msg += f", or set the value on {other['discrepancy_id']} ({other['kind']})"
-            return _fail(msg, 3)
-        action, value = "resolved", opts["--value"]
-    elif "--accept" in opts:
-        action, value = "accepted", None
-    else:
-        action, value = "reopened", None
-    events = _g(ctx.fl.read(ctx.ledger_dir), "events")
-    actor = opts["--actor"] if "--actor" in opts else default_actor()
+            if is_attribute:
+                other = next(
+                    (
+                        r
+                        for r in drows
+                        if r.get("claim_key") == claim_key and r.get("kind") in value_kinds
+                    ),
+                    None,
+                )
+                if other is not None:
+                    message += ", or set the value on %s (%s)" % (
+                        other.get("discrepancy_id"),
+                        other.get("kind"),
+                    )
+            raise _Fail(message, 3)
+
+    ledger = m.fl.read(ledger_dir)
+    fingerprint = None
+    for ev in _get(ledger, "events"):
+        if _get(ev, "discrepancy_id") == did and _get(ev, "fingerprint") is not None:
+            fingerprint = _get(ev, "fingerprint")
+    if fingerprint is None:
+        fingerprint = "|".join(str(row.get("observed_values")).split(" / "))
     event = {
-        "event_id": event_id(did, action, ctx.now),
-        "at": ctx.now,
+        "event_id": event_id(did, action, now),
+        "at": now,
         "discrepancy_id": did,
         "action": action,
-        "actor": actor,
-        "note": opts.get("--note"),
-        "value": value,
-        "fingerprint": _fingerprint(events, did, row["observed_values"]),
+        "actor": p["actor"] if p["actor"] is not None else default_actor(),
+        "note": p["note"],
+        "value": p["value"] if action == "resolved" else None,
+        "fingerprint": fingerprint,
     }
-    ctx.fl.append(ctx.ledger_dir, [], [], [event])
-    sys.stdout.write(f"Recorded {action} for {did}. The next build applies it.\n")
+    m.fl.append(ledger_dir, [], [], [event])
+    sys.stdout.write("Recorded %s for %s. The next build applies it.\n" % (action, did))
     return 0
 
 
 # ---------------------------------------------------------------- correct
 
 
-def _current_runs(ctx):
-    state = _state(ctx.workspace)
-    if state is not None:
-        runs = _g(ctx.fl.read(ctx.ledger_dir), "runs")
-        return set(ctx.dd.active_runs(runs, state))
-    latest = {}
-    for r in _rows(ctx.con, "extraction_run", "run_id, source_id, pass_no, started_at"):
-        key = (r["source_id"], r["pass_no"])
-        if key not in latest or r["started_at"] >= latest[key]["started_at"]:
-            latest[key] = r
-    return {r["run_id"] for r in latest.values()}
+def _stated(obs):
+    v = obs.get("stated_value")
+    return v if v is not None else obs.get("value")
 
 
-def _statements(ctx, cands):
-    norm = ctx.fl.normalize
+def _statements(observations, m):
+    norm = m.fl.normalize
+    canon = m.dd.canonical
     groups = {}
-    for i, o in enumerate(cands):
+    for o in observations:
         key = (
             o.get("source_id"),
             o.get("message_id"),
-            _canon(ctx, _stated(o)),
+            canon(norm(str(_stated(o)))),
             norm(o.get("entity_name")),
             norm(o.get("attribute")),
         )
-        groups.setdefault(key, []).append((i, o))
-    out = []
-    for group in groups.values():
-        by_run = {}
-        for _, o in group:
-            by_run.setdefault(o.get("run_id"), set()).add(norm(o.get("entity_type")))
-        if any(len(s) > 1 for s in by_run.values()):
-            sub = {}
-            for i, o in group:
-                sub.setdefault(norm(o.get("entity_type")), []).append((i, o))
-            out.extend((s, True) for s in sub.values())
+        groups.setdefault(key, []).append(o)
+    statements = []
+    for members in groups.values():
+        types_by_run = {}
+        for o in members:
+            types_by_run.setdefault(o.get("run_id"), set()).add(norm(o.get("entity_type")))
+        if any(len(t) > 1 for t in types_by_run.values()):
+            by_type = {}
+            for o in members:
+                by_type.setdefault(norm(o.get("entity_type")), []).append(o)
+            statements.extend((sub, True) for sub in by_type.values())
         else:
-            out.append((group, False))
-    out.sort(key=lambda s: s[0][0][0])
-    return [([o for _, o in group], split) for group, split in out]
+            statements.append((members, False))
+    return statements
 
 
-def _sent_at(value):
-    if value is None:
-        return "-"
-    if isinstance(value, datetime):
-        if value.tzinfo is None:
-            value = value.replace(tzinfo=timezone.utc)
-        return value.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    return str(value)
+def _value_text(value, m):
+    return m.dd.canonical(m.fl.normalize(str(value)))
 
 
-def _list_statements(ctx, kept):
-    messages = {}
-    if "message" in ctx.tables:
-        for r in _rows(ctx.con, "message", "message_id, sender, sent_at"):
-            if r["message_id"] is not None:
-                messages.setdefault(str(r["message_id"]), r)
-    lines = []
-    for group, _ in kept:
-        o = group[0]
-        m = messages.get(str(o.get("message_id")), {}) if o.get("message_id") is not None else {}
-        sender = m.get("sender")
-        sender = "-" if sender is None else str(sender)
-        lines.append(
-            f'{o["observation_id"]}  {o.get("source_id")}  {sender}  {_sent_at(m.get("sent_at"))}  '
-            f'"{o.get("quote")}"  = {_stated(o)}'
-        )
-    lines.append(f"Name one: factpull correct --id {kept[0][0][0]['observation_id']} ...")
-    sys.stdout.write("\n".join(lines) + "\n")
-    return 1
+def _same_target(a, b, m):
+    if _get(a, "kind") != _get(b, "kind"):
+        return False
+    if _get(a, "kind") != "statement":
+        return a == b
+    norm = m.fl.normalize
+    return (
+        _get(a, "source_id") == _get(b, "source_id")
+        and _get(a, "message_id") == _get(b, "message_id")
+        and _value_text(_get(a, "stated_value"), m) == _value_text(_get(b, "stated_value"), m)
+        and all(norm(_get(a, k)) == norm(_get(b, k)) for k in ("entity_name", "attribute", "entity_type"))
+    )
 
 
-def _find_statement(ctx, p):
-    rows = _rows(ctx.con, "observation")
-    current = _current_runs(ctx)
-    norm = ctx.fl.normalize
-
-    def live(o):
-        return o.get("run_id") in current and o.get("kind") == "attribute"
-
-    def name_attr(o):
-        return (norm(o.get("entity_name")), norm(o.get("attribute")))
-
-    if p["form"] == "--id":
-        hits = [o for o in rows if str(o["observation_id"]) == p["id"]]
-        if not hits:
-            return _fail(f"no observation {p['id']}", 1)
-        t = hits[0]
-        key = name_attr(t)
-        cands = [o for o in rows if o is t or (live(o) and name_attr(o) == key)]
-        group, split = next(s for s in _statements(ctx, cands) if any(o is t for o in s[0]))
-    else:
-        name, attribute = p["pos"][0], p["pos"][1]
-        key = (norm(name), norm(attribute))
-        cands = [o for o in rows if live(o) and name_attr(o) == key]
-        stmts = _statements(ctx, cands)
-        value = p["value"]
-        kept = stmts
-        if value is not None:
-            wanted = _canon(ctx, value)
-            kept = [s for s in stmts if _canon(ctx, _stated(s[0][0])) != wanted]
-        if not stmts:
-            msg = f'no statement of {attribute} for "{name}"'
-            names = list(dict.fromkeys(o["entity_name"] for o in rows if o.get("entity_name") is not None))
-            close = difflib.get_close_matches(name, names, n=5, cutoff=0.6)
-            if close:
-                msg += "; closest: " + ", ".join(close)
-            return _fail(msg, 1)
-        if not kept:
-            return _fail(f'every statement of {attribute} for "{name}" already says {value}', 1)
-        if len(kept) > 1:
-            return _list_statements(ctx, kept)
-        group, split = kept[0]
-    o = group[0]
-    target = {
-        "kind": "statement",
-        "source_id": o.get("source_id"),
-        "message_id": o.get("message_id"),
-        "quote": o.get("quote"),
-        "stated_value": _stated(o),
-        "entity_name": o.get("entity_name"),
-        "attribute": o.get("attribute"),
-        "entity_type": o.get("entity_type") if split else None,
-    }
-    return o, target
+def _record(rec, **changes):
+    out = {k: _get(rec, k) for k in _RECORD_FIELDS}
+    out.update(changes)
+    return out
 
 
-def _cell_target(ctx, table, key, column):
-    prov = ctx.con.execute(
-        "SELECT source_id, quote FROM main.factpull_provenance "
-        "WHERE entity = ? AND CAST(entity_key AS VARCHAR) = ? AND field = ?",
-        [table, key, column],
-    ).fetchall()
-    if not prov:
-        return _fail(f"no cell {column} in row {key} of {table}", 1)
-    first = ctx.con.execute(
-        "SELECT column_name FROM information_schema.columns "
-        "WHERE table_schema = 'main' AND table_name = ? ORDER BY ordinal_position LIMIT 1",
-        [table],
-    ).fetchall()
-    if [r[0] for r in first] == [f"{table}_key"]:
-        return _fail(
-            f"{table} has no key column, so its rows have no lasting name; "
-            "correct a table with a key column",
-            1,
-        )
-    return {
-        "kind": "cell",
-        "source_id": prov[0][0],
-        "table": table,
-        "row_key": key,
-        "column": column,
-        "stated_value": prov[0][1],
-    }
-
-
-def _tty_ask(question):
-    sys.stdout.write(question)
-    sys.stdout.flush()
-    return sys.stdin.readline().strip()
-
-
-def _ask_verb(ctx):
-    fn = ctx.ask
-    if fn is None and sys.stdin.isatty():
-        fn = _tty_ask
-    if fn is None:
-        return None
-    return CHOICES.get(str(fn(QUESTION)).strip())
-
-
-def _same_target(ctx, a, b):
-    if a.get("kind") == b["kind"] == "statement":
-        norm = ctx.fl.normalize
-
-        def key(t):
-            return (
-                t.get("source_id"),
-                t.get("message_id"),
-                _canon(ctx, t.get("stated_value")),
-                norm(t.get("entity_name")),
-                norm(t.get("attribute")),
-                norm(t.get("entity_type")),
-            )
-
-        return key(a) == key(b)
-    return a == b
-
-
-def _withdrawn(record, now, **over):
-    rec = {k: _g(record, k) for k in RECORD_KEYS}
-    rec["action"] = "withdrawn"
-    rec["at"] = now
-    rec.update(over)
-    return rec
-
-
-def _reopenings(ctx, target, value, actor, cid, first):
-    if first is None:
-        return [], []
-    events = _g(ctx.fl.read(ctx.ledger_dir), "events")
-    last = {}
-    for e in events:
-        last[_g(e, "discrepancy_id")] = e
-    observed = {}
-    if "discrepancy" in ctx.tables:
-        observed = {r["discrepancy_id"]: r["observed_values"] for r in _rows(ctx.con, "discrepancy")}
-    stated = _canon(ctx, target["stated_value"])
-    reopen, notes = [], []
-    for kind in ctx.dd.VALUE_KINDS:
-        did = ctx.dd.discrepancy_id(kind, first["claim_key"])
-        ev = last.get(did)
-        if ev is None or _g(ev, "action") != "resolved":
-            continue
-        resolved_value = _g(ev, "value")
-        if _canon(ctx, resolved_value) != stated:
-            continue
-        if value is not None and _canon(ctx, value) == _canon(ctx, resolved_value):
-            continue
-        reopen.append(
-            {
-                "event_id": event_id(did, "reopened", ctx.now),
-                "at": ctx.now,
-                "discrepancy_id": did,
-                "action": "reopened",
-                "actor": actor,
-                "note": f"corrected: {cid}",
-                "value": None,
-                "fingerprint": _fingerprint(events, did, observed.get(did, "")),
-            }
-        )
-        notes.append(f"The decision that the value is {resolved_value} no longer counts.\n")
-    return reopen, notes
-
-
-def _record(ctx, target, verb, value, actor, note, first):
-    cl = ctx.cl
-    force = cl.in_force(cl.read(ctx.ledger_dir))
-    cid = cl.correction_id(target, verb, value, actor)
-    if any(_g(r, "correction_id") == cid for r in force):
-        sys.stdout.write(f"Already recorded: {cid}.\n")
+def _correct(con, p, m, ledger_dir, workspace, now, ask):
+    actor = p["actor"] if p["actor"] is not None else default_actor()
+    note = p["note"]
+    if p["form"] == "withdraw":
+        cid = p["withdraw"]
+        forced = {_get(r, "correction_id"): r for r in m.cl.in_force(m.cl.read(ledger_dir))}
+        if cid not in forced:
+            raise _Fail("no correction %s in force" % cid, 1)
+        rec = _record(forced[cid], action="withdrawn", at=now, actor=actor, note=note)
+        m.cl.append(ledger_dir, [rec])
+        sys.stdout.write("Withdrew %s. The next build uses the statement as stated.\n" % cid)
         return 0
-    reopen, notes = _reopenings(ctx, target, value, actor, cid, first)
+
+    verb = p["verb"]
+    value = p["value"]
+    ledger = None
+    claim_key = None
+    if p["form"] == "missing":
+        target = p["target"]
+    elif p["form"] == "cell":
+        table, key, column = p["pos"][0], p["pos"][1], p["pos"][2]
+        cell = con.execute(
+            "SELECT * FROM main.factpull_provenance WHERE entity = ? AND entity_key = ? AND field = ?",
+            [table, key, column],
+        )
+        cols = [d[0] for d in cell.description]
+        found = cell.fetchone()
+        if found is None:
+            raise _Fail("no cell %s in row %s of %s" % (column, key, table), 1)
+        prov = dict(zip(cols, found))
+        first_col = con.execute("SELECT * FROM main." + _quote_ident(table) + " LIMIT 0").description[0][0]
+        if first_col == "%s_key" % table:
+            raise _Fail(
+                "%s has no key column, so its rows have no lasting name; correct a table with a key column"
+                % table,
+                1,
+            )
+        target = {
+            "kind": "cell",
+            "source_id": prov.get("source_id"),
+            "table": table,
+            "row_key": key,
+            "column": column,
+            "stated_value": prov.get("quote"),
+        }
+    else:
+        statement = _find_statement(con, p, m, ledger_dir, workspace, value)
+        if statement is None:
+            return 1
+        members, split = statement
+        first = members[0]
+        ledger = m.fl.read(ledger_dir)
+        claim_key = first.get("claim_key")
+        target = {
+            "kind": "statement",
+            "source_id": first.get("source_id"),
+            "message_id": first.get("message_id"),
+            "quote": first.get("quote"),
+            "stated_value": _stated(first),
+            "entity_name": first.get("entity_name"),
+            "attribute": first.get("attribute"),
+            "entity_type": first.get("entity_type") if split else None,
+        }
+
+    if verb is None:
+        fn = ask
+        if fn is None and sys.stdin.isatty():
+            fn = _terminal_ask
+        answer = fn(_QUESTION) if fn is not None else None
+        verb = _ANSWERS.get(answer)
+        if verb is None:
+            sys.stderr.write(_SAY_WHAT)
+            return 3
+        if verb != "not_a_fact" and value is None:
+            sys.stderr.write(_USAGE_CORRECT)
+            return 3
+    if verb == "not_a_fact":
+        value = None
+
+    cid = m.cl.correction_id(target, verb, value, actor)
+    forced = m.cl.in_force(m.cl.read(ledger_dir))
+    if any(_get(r, "correction_id") == cid for r in forced):
+        sys.stdout.write("Already recorded: %s.\n" % cid)
+        return 0
     records = [
-        _withdrawn(r, ctx.now)
-        for r in force
-        if _g(r, "actor") == actor and _same_target(ctx, _g(r, "target"), target)
+        _record(r, action="withdrawn", at=now)
+        for r in forced
+        if _get(r, "actor") == actor and _same_target(_get(r, "target"), target, m)
     ]
     records.append(
         {
             "correction_id": cid,
-            "at": ctx.now,
+            "at": now,
             "action": "corrected",
             "actor": actor,
             "note": note,
@@ -792,70 +807,133 @@ def _record(ctx, target, verb, value, actor, note, first):
             "value": value,
         }
     )
-    cl.append(ctx.ledger_dir, records)
-    if reopen:
-        ctx.fl.append(ctx.ledger_dir, [], [], reopen)
+
+    events = []
+    dropped_values = []
+    if target["kind"] == "statement":
+        last_event = {}
+        fingerprints = {}
+        for ev in _get(ledger, "events"):
+            did = _get(ev, "discrepancy_id")
+            last_event[did] = ev
+            if _get(ev, "fingerprint") is not None:
+                fingerprints[did] = _get(ev, "fingerprint")
+        stated = _value_text(target["stated_value"], m)
+        for kind in m.dd.VALUE_KINDS:
+            did = m.dd.discrepancy_id(kind, claim_key)
+            ev = last_event.get(did)
+            if (
+                ev is not None
+                and _get(ev, "action") == "resolved"
+                and _value_text(_get(ev, "value"), m) == stated
+                and (value is None or _value_text(value, m) != stated)
+            ):
+                events.append(
+                    {
+                        "event_id": event_id(did, "reopened", now),
+                        "at": now,
+                        "discrepancy_id": did,
+                        "action": "reopened",
+                        "actor": actor,
+                        "note": "corrected: %s" % cid,
+                        "value": None,
+                        "fingerprint": fingerprints.get(did),
+                    }
+                )
+                dropped_values.append(_get(ev, "value"))
+
+    m.cl.append(ledger_dir, records)
+    if events:
+        m.fl.append(ledger_dir, [], [], events)
+
     if target["kind"] == "cell":
-        what = f'{target["table"]} {target["row_key"]} {target["column"]} ({target["stated_value"]})'
+        what = "%s %s %s (%s)" % (target["table"], target["row_key"], target["column"], target["stated_value"])
     else:
-        what = f'{target["source_id"]} "{target["quote"]}"'
-    shown = value if value is not None else "not a fact"
-    sys.stdout.write(
-        f"Recorded {verb} {cid}: {what} now reads {shown}. The next build applies it.\n"
-        + "".join(notes)
+        what = '%s "%s"' % (target["source_id"], target["quote"])
+    out = "Recorded %s %s: %s now reads %s. The next build applies it.\n" % (
+        verb,
+        cid,
+        what,
+        value if value is not None else "not a fact",
     )
+    for v in dropped_values:
+        out += "The decision that the value is %s no longer counts.\n" % (v,)
+    sys.stdout.write(out)
     return 0
 
 
-def _withdraw(ctx, p, actor):
-    cl = ctx.cl
-    wid = p["withdraw"]
-    force = cl.in_force(cl.read(ctx.ledger_dir))
-    record = next((r for r in force if _g(r, "correction_id") == wid), None)
-    if record is None:
-        return _fail(f"no correction {wid} in force", 1)
-    cl.append(ctx.ledger_dir, [_withdrawn(record, ctx.now, actor=actor, note=p["note"])])
-    sys.stdout.write(f"Withdrew {wid}. The next build uses the statement as stated.\n")
-    return 0
+def _terminal_ask(question):
+    sys.stdout.write(question)
+    sys.stdout.flush()
+    return sys.stdin.readline().strip()
 
 
-def _correct(ctx, p):
-    actor = p["actor"] if p["actor"] is not None else default_actor()
-    if p["form"] == "--withdraw":
-        return _withdraw(ctx, p, actor)
-    verb, value = p["verb"], p["value"]
-    first = None
-    if p["form"] == "--missing":
-        target = {
-            "kind": "missing",
-            "source_id": p["source"],
-            "message_id": p["message"],
-            "quote": p["quote"],
-            "entity_type": p["type"],
-            "entity_name": p["pos"][0],
-            "attribute": p["pos"][1],
-        }
-        verb = "missing"
-    elif p["form"] == "--cell":
-        target = _cell_target(ctx, p["pos"][0], p["pos"][1], p["pos"][2])
-        if isinstance(target, int):
-            return target
+def _find_statement(con, p, m, ledger_dir, workspace, value):
+    norm = m.fl.normalize
+    observations = _rows(con, "observation")
+    state = _state(workspace)
+    if state is not None:
+        run_ids = set(m.dd.active_runs(_get(m.fl.read(ledger_dir), "runs"), state))
     else:
-        found = _find_statement(ctx, p)
-        if isinstance(found, int):
-            return found
-        first, target = found
-        if verb is None:
-            verb = _ask_verb(ctx)
-            if verb is None or (verb != "not_a_fact" and value is None):
-                return _fail(SAY_WHAT, 3)
-        if verb == "not_a_fact":
-            value = None
-    return _record(ctx, target, verb, value, actor, p["note"], first)
+        run_ids = _latest_runs(con)
+    current = [o for o in observations if o.get("kind") == "attribute" and o.get("run_id") in run_ids]
 
+    if p["form"] == "id":
+        oid = p["id"]
+        obs = next((o for o in observations if o.get("observation_id") == oid), None)
+        if obs is None:
+            raise _Fail("no observation %s" % oid, 1)
+        name, attribute = norm(obs.get("entity_name")), norm(obs.get("attribute"))
+        candidates = [
+            o
+            for o in current
+            if norm(o.get("entity_name")) == name and norm(o.get("attribute")) == attribute
+        ]
+        for members, split in _statements(candidates, m):
+            if any(o.get("observation_id") == oid for o in members):
+                return members, split
+        return [obs], False
 
-_VERBS = {
-    "discrepancies": (DISCREPANCIES_USAGE, _parse_discrepancies, _discrepancies),
-    "resolve": (RESOLVE_USAGE, _parse_resolve, _resolve),
-    "correct": (CORRECT_USAGE, _parse_correct, _correct),
-}
+    name_arg, attr_arg = p["pos"][0], p["pos"][1]
+    name, attribute = norm(name_arg), norm(attr_arg)
+    statements = _statements(
+        [o for o in current if norm(o.get("entity_name")) == name and norm(o.get("attribute")) == attribute],
+        m,
+    )
+    found_any = bool(statements)
+    if value is not None:
+        wanted = _value_text(value, m)
+        statements = [s for s in statements if _value_text(_stated(s[0][0]), m) != wanted]
+    if len(statements) == 1:
+        return statements[0]
+    if not statements:
+        if found_any:
+            raise _Fail('every statement of %s for "%s" already says %s' % (attr_arg, name_arg, value), 1)
+        message = 'no statement of %s for "%s"' % (attr_arg, name_arg)
+        names = []
+        for o in current:
+            n = o.get("entity_name")
+            if n is not None and n not in names:
+                names.append(n)
+        closest = difflib.get_close_matches(name_arg, names, n=5, cutoff=0.6)
+        if closest:
+            message += "; closest: " + ", ".join(closest)
+        raise _Fail(message, 1)
+
+    messages = {}
+    if "message" in _tables(con):
+        for r in _rows(con, "message"):
+            messages.setdefault(r.get("message_id"), r)
+    lines = []
+    for members, _split in statements:
+        first = members[0]
+        msg = messages.get(first.get("message_id")) if first.get("message_id") is not None else None
+        sender = "-" if msg is None or msg.get("sender") is None else str(msg.get("sender"))
+        sent_at = "-" if msg is None else _utc(msg.get("sent_at"))
+        lines.append(
+            '%s  %s  %s  %s  "%s"  = %s'
+            % (first.get("observation_id"), first.get("source_id"), sender, sent_at, first.get("quote"), _stated(first))
+        )
+    lines.append("Name one: factpull correct --id %s ..." % statements[0][0][0].get("observation_id"))
+    sys.stdout.write("\n".join(lines) + "\n")
+    return None
