@@ -108,7 +108,9 @@ is right and Factpull read it wrong) or `--not-a-fact`; without one it asks.
 `--missing` adds a fact a source states that wasn't extracted: it shows in
 its type's table as if it had been read (a new column or row when needed),
 with provenance "entered by <you>", and conflicts with other statements like
-any reading. It stops applying when its quote is no longer in the source. Each
+any reading. It takes mail, chat, a transcript or a document, and checks that
+the quote is in the source as you type it; a table's cells are corrected with
+`--cell`. It stops applying when its quote is no longer in the source. Each
 correction records who made it (your login name, or `--actor`), when and
 why, and the next build applies it: the tables show the right value, the
 `observation` table keeps the value as stated beside it, provenance names the

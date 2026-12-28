@@ -9,7 +9,11 @@ Given a workspace w whose DuckDB file (created by the test, schema main) has a t
     and factpull_provenance (entity, entity_key, field, source_id, location, quote VARCHAR, confidence DOUBLE) with rows
     ("contracts", "ALD-1", "value", "forecast.xlsx", "row 2, column value of sheet Sheet1", "10000", 1.0) and
     ("notes", "1", "text", "notes.csv", "line 2, column text", "hi", 1.0),
-  empty observation, extraction_run and message tables as in AC-DTASK-006, and an empty .factpull/ledger directory
+  empty tables observation (observation_id, run_id, claim_key, kind, entity_type, entity_name, attribute,
+    value, source_id, message_id, location, quote VARCHAR, confidence DOUBLE) and extraction_run (run_id, source_id
+    VARCHAR, pass_no BIGINT, started_at TIMESTAMP, content_hash VARCHAR), conversation (conversation_id, source_id VARCHAR) with
+    row ("c1", "a.eml"), message (message_id, conversation_id, sender, sent_at, text VARCHAR) with row ("m1", "c1",
+    "ann", "2026-01-05", "Alder costs 1,000 and 1,500 for phase two."), and an empty .factpull/ledger directory
 When main(["correct", "--cell", "contracts", "ALD-1", "value", "1000", "--note", "per invoice", "--workspace", w],
     now="2026-12-26T10:00:00Z") is called
 Then it returns 0 without asking, and records verb "source_wrong", value "1000" and target {"kind": "cell",
@@ -23,7 +27,8 @@ Then it returns 1 and stderr is "factpull: notes has no key column, so its rows 
   with a key column\n"
 When main(["correct", "--cell", "contracts", "ALD-1", "value", "1000", "--misread", "--note", "x", "--workspace", w])
   is called
-Then it returns 3 and stderr is the usage line
+Then it returns 3 and stderr is "factpull: a table cell is corrected as wrong in the source: factpull correct --cell
+  TABLE KEY COLUMN VALUE --note NOTE\n" (one line)
 
 When main(["correct", "--missing", "Alder", "phase_two_value", "1500", "--type", "contract", "--source", "a.eml",
     "--quote", "and 1,500 for phase two", "--note", "missed", "--workspace", w]) is called

@@ -1,6 +1,7 @@
-# hotdocs-criterion: sha256:fff54e0877976003a7d3a91df499528379a238cb84f4bc024642810c030f1da1
-import json
-import os
+# hotdocs-criterion: sha256:56cd81fe7f103c92482cab58184f0dc92f705534f0aff333b5db6420027ff2c5
+import importlib.util
+import sys
+from pathlib import Path
 
 import duckdb
 import pytest
@@ -8,38 +9,27 @@ import pytest
 import discrepancy_task
 
 
-EXPECTED_DEFAULT = (
-    'd2  unstable  open  risk "Yellow"\n  values: true\n  check: Seen in 1 of 2 passes.\n'
-    '  evidence: a.vtt [message a.vtt#9]: "yellow"\n'
-    'd1  value_conflict  open  decision "Case" material\n  values: plastic / rubber\n  check: Values differ.\n'
-    '  evidence: a.vtt [message a.vtt#3]: "Plastic."\n  evidence: b.docx [chars 5-11]: "rubber"\n2 discrepancies\n'
-)
+def load_module(path, module_name):
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
-def ledger_append_events(ledger_dir, events):
-    # fact-ledger append(ledger_dir, [], [], events): creates the directory and
-    # missing files, then adds each event as one JSON line (sort_keys, ensure_ascii=False).
-    os.makedirs(ledger_dir, exist_ok=True)
-    for name in ("runs.jsonl", "observations.jsonl", "audit.jsonl"):
-        path = os.path.join(ledger_dir, name)
-        if not os.path.exists(path):
-            with open(path, "w", encoding="utf-8"):
-                pass
-    with open(os.path.join(ledger_dir, "audit.jsonl"), "a", encoding="utf-8") as fh:
-        for event in events:
-            fh.write(json.dumps(event, ensure_ascii=False, sort_keys=True) + "\n")
+def _load_fact_ledger():
+    gen = next(p for p in Path(discrepancy_task.__file__).resolve().parents if p.name == "gen")
+    base = gen / "fact-ledger"
+    path = base / "fact_ledger.py" if (base / "fact_ledger.py").is_file() else base / "fact_ledger" / "__init__.py"
+    return load_module(str(path), "fact_ledger")
 
 
-@pytest.fixture
-def workspace(tmp_path):
-    w = tmp_path / "w"
+def _build_workspace(tmp_path):
+    w = tmp_path / "ws"
     w.mkdir()
-    (w / "factpull.toml").write_text(
-        "[output]\n" + "duckdb_path = " + json.dumps("factpull.duckdb") + "\n",
-        encoding="utf-8",
-    )
-    db = w / "factpull.duckdb"
-    con = duckdb.connect(str(db))
+    (w / "factpull.toml").write_text('[output]\nduckdb_path = "fp.duckdb"\n', encoding="utf-8")
+    db_path = w / "fp.duckdb"
+    con = duckdb.connect(str(db_path))
     try:
         con.execute(
             "CREATE TABLE main.claim (claim_key VARCHAR, kind VARCHAR, entity_type VARCHAR, "
@@ -47,12 +37,9 @@ def workspace(tmp_path):
             "support BIGINT, runs BIGINT)"
         )
         con.execute(
-            "INSERT INTO main.claim VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            ["k1", "attribute", "decision", "Case", "material", None, "plastic", 2, 2],
-        )
-        con.execute(
-            "INSERT INTO main.claim VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            ["k2", "entity", "risk", "Yellow", None, None, "true", 1, 2],
+            "INSERT INTO main.claim VALUES "
+            "('k1', 'attribute', 'decision', 'Case', 'material', NULL, 'plastic', 2, 2), "
+            "('k2', 'entity', 'risk', 'Yellow', NULL, NULL, 'true', 1, 2)"
         )
         con.execute(
             "CREATE TABLE main.discrepancy (discrepancy_id VARCHAR, kind VARCHAR, claim_key VARCHAR, "
@@ -60,20 +47,16 @@ def workspace(tmp_path):
             "opened_at TIMESTAMPTZ)"
         )
         con.execute(
-            "INSERT INTO main.discrepancy VALUES ('d1', 'value_conflict', 'k1', 'open', "
-            "'plastic / rubber', 'a.vtt, b.docx', 'Values differ.', TIMESTAMPTZ '2026-12-20 10:00:00+00')"
+            "INSERT INTO main.discrepancy VALUES "
+            "('d1', 'value_conflict', 'k1', 'open', 'plastic / rubber', 'a.vtt, b.docx', 'Values differ.', "
+            "TIMESTAMPTZ '2026-12-20 10:00:00+00'), "
+            "('d2', 'unstable', 'k2', 'open', 'true', 'a.vtt', 'Seen in 1 of 2 passes.', "
+            "TIMESTAMPTZ '2026-12-20 09:00:00+00'), "
+            "('d3', 'superseded', 'k1', 'accepted', 'plastic / rubber', 'a.vtt', 'Confirm.', NULL)"
         )
         con.execute(
-            "INSERT INTO main.discrepancy VALUES ('d2', 'unstable', 'k2', 'open', "
-            "'true', 'a.vtt', 'Seen in 1 of 2 passes.', TIMESTAMPTZ '2026-12-20 09:00:00+00')"
-        )
-        con.execute(
-            "INSERT INTO main.discrepancy VALUES ('d3', 'superseded', 'k1', 'accepted', "
-            "'plastic / rubber', 'a.vtt', 'Confirm.', NULL)"
-        )
-        con.execute(
-            "CREATE TABLE main.observation (observation_id VARCHAR, source_id VARCHAR, "
-            "message_id VARCHAR, location VARCHAR, quote VARCHAR, confidence DECIMAL(4,3))"
+            "CREATE TABLE main.observation (observation_id VARCHAR, source_id VARCHAR, message_id VARCHAR, "
+            "location VARCHAR, quote VARCHAR, confidence DECIMAL(4,3))"
         )
         con.execute(
             "INSERT INTO main.observation VALUES "
@@ -94,65 +77,73 @@ def workspace(tmp_path):
     return w
 
 
-def run(argv, capsys):
+def _run(capsys, argv):
     capsys.readouterr()
     code = discrepancy_task.main(argv)
     out, err = capsys.readouterr()
     return code, out, err
 
 
-def block_heads(out):
+def _block_first_lines(out):
     lines = out.splitlines()
     return [line for line in lines[:-1] if not line.startswith(" ")]
 
 
-def test_default_listing_text(workspace, capsys):
-    code, out, err = run(["discrepancies", "--workspace", str(workspace)], capsys)
+EXPECTED_DEFAULT = (
+    'd2  unstable  open  risk "Yellow"\n  values: true\n  check: Seen in 1 of 2 passes.\n'
+    '  evidence: a.vtt [message a.vtt#9]: "yellow"\n'
+    'd1  value_conflict  open  decision "Case" material\n  values: plastic / rubber\n  check: Values differ.\n'
+    '  evidence: a.vtt [message a.vtt#3]: "Plastic."\n  evidence: b.docx [chars 5-11]: "rubber"\n2 discrepancies\n'
+)
+
+
+def test_default_listing_exact(tmp_path, capsys):
+    w = _build_workspace(tmp_path)
+    code, out, err = _run(capsys, ["discrepancies", "--workspace", str(w)])
     assert code == 0
     assert err == ""
     assert out == EXPECTED_DEFAULT
 
 
-def test_kind_filter(workspace, capsys):
-    code, out, err = run(
-        ["discrepancies", "--kind", "value_conflict", "--workspace", str(workspace)], capsys
-    )
+def test_kind_filter(tmp_path, capsys):
+    w = _build_workspace(tmp_path)
+    code, out, err = _run(capsys, ["discrepancies", "--kind", "value_conflict", "--workspace", str(w)])
     assert code == 0
+    assert err == ""
     lines = out.splitlines()
     assert lines[0].startswith("d1  value_conflict  open")
     assert lines[-1] == "1 discrepancy"
 
 
-def test_status_from_ledger_event(workspace, capsys):
-    ledger_dir = str(workspace / ".factpull" / "ledger")
-    ledger_append_events(
-        ledger_dir,
-        [
-            {
-                "event_id": "e1",
-                "at": "2026-12-20T11:00:00Z",
-                "discrepancy_id": "d1",
-                "action": "resolved",
-                "actor": discrepancy_task.default_actor(),
-                "note": None,
-                "value": "plastic",
-                "fingerprint": "plastic|rubber",
-            }
-        ],
-    )
+def test_status_from_ledger_event(tmp_path, capsys):
+    w = _build_workspace(tmp_path)
+    fact_ledger = _load_fact_ledger()
+    ledger_dir = str(w / ".factpull" / "ledger")
+    fact_ledger.append(ledger_dir, [], [], [{
+        "event_id": "e1",
+        "at": "2026-12-20T11:00:00Z",
+        "discrepancy_id": "d1",
+        "action": "resolved",
+        "actor": discrepancy_task.default_actor(),
+        "note": None,
+        "value": "plastic",
+        "fingerprint": "plastic|rubber",
+    }])
 
-    code, out, err = run(["discrepancies", "--all", "--workspace", str(workspace)], capsys)
+    code, out, err = _run(capsys, ["discrepancies", "--all", "--workspace", str(w)])
     assert code == 0
-    heads = block_heads(out)
-    assert len(heads) == 3
-    assert heads[0].startswith("d2  unstable  open")
-    assert heads[1].startswith("d1  value_conflict  resolved")
-    assert heads[2].startswith("d3  superseded  accepted")
+    assert err == ""
+    firsts = _block_first_lines(out)
+    assert len(firsts) == 3
+    assert firsts[0].startswith("d2  unstable  open")
+    assert firsts[1].startswith("d1  value_conflict  resolved")
+    assert firsts[2].startswith("d3  superseded  accepted")
     assert out.splitlines()[-1] == "3 discrepancies (all statuses)"
 
-    code, out, err = run(["discrepancies", "--workspace", str(workspace)], capsys)
+    code, out, err = _run(capsys, ["discrepancies", "--workspace", str(w)])
     assert code == 0
-    heads = block_heads(out)
-    assert len(heads) == 1
-    assert heads[0].startswith("d2  unstable  open")
+    assert err == ""
+    firsts = _block_first_lines(out)
+    assert len(firsts) == 1
+    assert firsts[0].startswith("d2  ")
     assert out.splitlines()[-1] == "1 discrepancy"

@@ -1,9 +1,8 @@
-# hotdocs-criterion: sha256:f8593ee6d4421cbea37643dc05bfa01c4ec0be0f6a262f3821ed13034e8e5ddb
+# hotdocs-criterion: sha256:38436088cbcd840f79d74640847b70aeb6811b1750e16dad865bf74d6176d2fa
 import json
 import os
 
 import duckdb
-import pytest
 
 import discrepancy_task
 
@@ -13,14 +12,16 @@ def field(value, name):
 
 
 def _build_workspace(tmp_path):
-    w = tmp_path / "ws"
+    w = tmp_path / "w"
     w.mkdir()
+    db_path = w / "facts.duckdb"
     (w / "factpull.toml").write_text(
-        "[output]\n" + "duckdb_path = " + json.dumps("data.duckdb") + "\n",
+        "[output]\n"
+        "target = \"duckdb\"\n"
+        "duckdb_path = " + json.dumps(str(db_path)) + "\n",
         encoding="utf-8",
     )
-    db_path = str(w / "data.duckdb")
-    con = duckdb.connect(db_path)
+    con = duckdb.connect(str(db_path))
     try:
         con.execute(
             "CREATE TABLE main.claim (claim_key VARCHAR, kind VARCHAR, entity_type VARCHAR, "
@@ -37,17 +38,8 @@ def _build_workspace(tmp_path):
             "opened_at TIMESTAMPTZ)"
         )
         con.execute(
-            "INSERT INTO main.discrepancy VALUES (?, ?, ?, ?, ?, ?, ?, CAST(? AS TIMESTAMPTZ))",
-            [
-                "d1",
-                "value_conflict",
-                "k1",
-                "open",
-                "$48000 / 47000",
-                "m.mbox",
-                "Values differ.",
-                "2026-12-20 10:00:00+00",
-            ],
+            "INSERT INTO main.discrepancy VALUES ('d1', 'value_conflict', 'k1', 'open', "
+            "'$48000 / 47000', 'm.mbox', 'Values differ.', TIMESTAMPTZ '2026-12-20 10:00:00+00')"
         )
         con.execute(
             "CREATE TABLE main.observation (observation_id VARCHAR, source_id VARCHAR, "
@@ -60,11 +52,8 @@ def _build_workspace(tmp_path):
             ["o3", "m.mbox", "<m2>", "chars 50-70", "It is $48,000.", 0.9, None],
             ["o4", "m.mbox", "<m1>", None, "The budget is $48,000.", 1.0, "person:ann"],
         ]
-        for row in rows:
-            con.execute(
-                "INSERT INTO main.observation VALUES (?, ?, ?, ?, ?, CAST(? AS DECIMAL(4,3)), ?)",
-                row,
-            )
+        for r in rows:
+            con.execute("INSERT INTO main.observation VALUES (?, ?, ?, ?, ?, ?, ?)", r)
         con.execute(
             "CREATE TABLE main.discrepancy_observation (discrepancy_id VARCHAR, observation_id VARCHAR)"
         )
@@ -72,36 +61,28 @@ def _build_workspace(tmp_path):
             con.execute("INSERT INTO main.discrepancy_observation VALUES (?, ?)", ["d1", oid])
     finally:
         con.close()
-    assert not os.path.exists(str(w / ".factpull" / "ledger"))
+    assert not os.path.exists(os.path.join(str(w), ".factpull", "ledger"))
     return str(w)
 
 
-def test_ac_dtask_017_evidence_dedup_keeps_person_entered(tmp_path, capsys):
+def test_ac_dtask_017_evidence_dedup_and_entered_by(tmp_path, capsys):
     w = _build_workspace(tmp_path)
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
 
-    capsys.readouterr()
-    rc = discrepancy_task.main(
-        ["discrepancies", "--workspace", w], repo_root=str(repo_root)
-    )
+    rc = discrepancy_task.main(["discrepancies", "--workspace", w], repo_root=str(repo_root))
     out, err = capsys.readouterr()
-    expected = (
-        'd1  value_conflict  open  project "Lighthouse" budget\n'
-        "  values: $48000 / 47000\n"
-        "  check: Values differ.\n"
-        '  evidence: m.mbox [message <m1>]: "The budget is $48,000."\n'
-        '  evidence: m.mbox [message <m2>]: "It is $48,000."\n'
-        '  evidence: m.mbox [message <m1>]: "The budget is $48,000."  (entered by person:ann)\n'
-        "1 discrepancy\n"
-    )
     assert rc == 0
     assert err == ""
+    expected = (
+        'd1  value_conflict  open  project "Lighthouse" budget\n  values: $48000 / 47000\n  check: Values differ.\n'
+        '  evidence: m.mbox [message <m1>]: "The budget is $48,000."\n'
+        '  evidence: m.mbox [message <m2>]: "It is $48,000."\n'
+        '  evidence: m.mbox [message <m1>]: "The budget is $48,000."  (entered by person:ann)\n1 discrepancy\n'
+    )
     assert out == expected
 
-    rc = discrepancy_task.main(
-        ["discrepancies", "--json", "--workspace", w], repo_root=str(repo_root)
-    )
+    rc = discrepancy_task.main(["discrepancies", "--json", "--workspace", w], repo_root=str(repo_root))
     out, err = capsys.readouterr()
     assert rc == 0
     assert err == ""
