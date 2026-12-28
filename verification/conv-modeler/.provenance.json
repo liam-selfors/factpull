@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:64fde06dd68a42db86b91a4518d84fa7dc648b54adf27be7a24d8ab7106d9ec9",
+  "spec_bundle_hash": "sha256:b2287fc4960b1befd8975f23b3c00dd3a358418300c2dcf3fa71a8d6bb7976d7",
   "spec_bundle_parts": {
     "spec": "sha256:7f5545a16f5233829b93c61265234e16b8bd04eaec98e8a1a40c96fdac7536b1",
-    "dependency_code": "sha256:da6f5c7384b98cd5fd5dc7de3876480e84fb505157028eec74439c6101f2002d"
+    "dependency_code": "sha256:d15da5ef583673cb08bde77beb46c353b3ee717a2c642450e0ad27f46236516c"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -53,7 +53,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-28T00:33:22Z",
+  "generated_at": "2026-12-28T05:58:12Z",
   "verification_run_id": "conv-modeler-attempt-2",
   "verification_report": {
     "component_id": "comp-conv-modeler",
@@ -196,17 +196,17 @@
     "overall": "pass"
   },
   "license_scan": {
-    "component_id": "comp-conv-modeler",
-    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
-    "evaluated": false,
-    "reason": "no-reference-corpus",
-    "similarity_score": null,
     "block_threshold": null,
     "blocked": false,
+    "cache_hit": true,
+    "component_id": "comp-conv-modeler",
+    "evaluated": false,
+    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
     "matches": [],
-    "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "notified": false,
+    "reason": "no-reference-corpus",
+    "similarity_score": null
   },
   "secret_scan": {
     "scope": "full",
