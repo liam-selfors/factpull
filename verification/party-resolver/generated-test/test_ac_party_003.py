@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:1019ba210d6a4ccc6c33e72101ef360d026ea356d479616a3507699af190cc29
+# hotdocs-criterion: sha256:53e4769322b18a4619322b9107f706ef726bfe0fcf40943357c7bace0ad9b7b8
 import copy
 
 import party_resolver
@@ -15,7 +15,7 @@ ENTITIES = [
     {"entity_key": "4", "entity_type": "person", "name": "Dave Duran", "participant_id": None},
 ]
 
-RESPONSE = {
+REPLY = {
     "groups": [
         {"members": [2, 1], "confidence": 0.9},
         {"members": [3, 4], "confidence": 0.95},
@@ -38,12 +38,12 @@ def make_stub():
 
     def stub(*args, **kwargs):
         calls.append((args, dict(kwargs)))
-        return copy.deepcopy(RESPONSE)
+        return copy.deepcopy(REPLY)
 
     return stub, calls
 
 
-def test_ac_party_003_merge_call_and_groups():
+def test_ac_party_003_model_merge_groups():
     stub, calls = make_stub()
     build = party_resolver.resolve_parties(
         [], copy.deepcopy(ENTITIES), [], model="m", call=stub, cache_dir="c"
@@ -51,10 +51,13 @@ def test_ac_party_003_merge_call_and_groups():
 
     assert len(calls) == 1
     args, kwargs = calls[0]
-    assert args == (party_resolver.MERGE_PROMPT, EXPECTED_PROMPT, party_resolver.MERGE_SCHEMA)
+    assert len(args) == 3
+    assert args[0] == party_resolver.MERGE_PROMPT
+    assert args[1] == EXPECTED_PROMPT
+    assert args[2] == party_resolver.MERGE_SCHEMA
     assert kwargs == {"model": "m", "cache_dir": "c"}
 
-    parties = field(build, "parties")
+    parties = list(field(build, "parties"))
     assert len(parties) == 3
     assert field(parties[0], "name") == "George Wood"
     assert [field(m, "member_ref") for m in field(parties[0], "members")] == ["1", "2"]
@@ -65,9 +68,8 @@ def test_ac_party_003_merge_call_and_groups():
 def test_ac_party_003_no_model_no_call():
     stub, calls = make_stub()
     build = party_resolver.resolve_parties([], copy.deepcopy(ENTITIES), [], call=stub)
-
     assert calls == []
-    assert len(field(build, "parties")) == 4
+    assert len(list(field(build, "parties"))) == 4
 
 
 def test_ac_party_003_single_party_no_call():
@@ -75,6 +77,5 @@ def test_ac_party_003_single_party_no_call():
     build = party_resolver.resolve_parties(
         [], [copy.deepcopy(ENTITIES[0])], [], model="m", call=stub
     )
-
     assert calls == []
-    assert len(field(build, "parties")) == 1
+    assert len(list(field(build, "parties"))) == 1
