@@ -1,12 +1,9 @@
-# hotdocs-criterion: sha256:da705feec54e5c02b621e3c5fa25901a147c7482baf9ccab5c58b94f4f9c65a5
+# hotdocs-criterion: sha256:159f183e2a1cd36ee5d2addd935c4a41b575ac51534e4f3d9cd62192e05f2d9a
 import copy
 import dataclasses
 import importlib.util
-import os
 import sys
 from pathlib import Path
-
-import pytest
 
 import correction_ledger
 
@@ -30,22 +27,24 @@ class _LocalLedger:
     events: list
 
 
-def _find_fact_ledger_path():
+def _dep_path(slug):
+    module_name = slug.replace("-", "_")
     candidates = []
+    local = Path.cwd() / "gen" / slug
+    if local.is_dir():
+        candidates.append(local)
     try:
-        for p in Path(correction_ledger.__file__).resolve().parents:
-            if p.name == "gen":
-                candidates.append(p)
-                break
+        here = Path(correction_ledger.__file__).resolve()
+        gen = next((p for p in here.parents if p.name == "gen"), None)
     except Exception:
-        pass
-    candidates.append(Path(os.getcwd()) / "gen")
-    for gen in candidates:
-        base = gen / "fact-ledger"
-        flat = base / "fact_ledger.py"
+        gen = None
+    if gen is not None:
+        candidates.append(gen / slug)
+    for base in candidates:
+        flat = base / (module_name + ".py")
         if flat.is_file():
             return flat
-        pkg = base / "fact_ledger" / "__init__.py"
+        pkg = base / module_name / "__init__.py"
         if pkg.is_file():
             return pkg
     return None
@@ -53,12 +52,13 @@ def _find_fact_ledger_path():
 
 def _ledger_class():
     try:
-        path = _find_fact_ledger_path()
+        path = _dep_path("fact-ledger")
         if path is None:
             return _LocalLedger
+        path = path.resolve()
         existing = sys.modules.get("fact_ledger")
         if existing is not None and getattr(existing, "__file__", None):
-            if Path(existing.__file__).resolve() == path.resolve():
+            if Path(existing.__file__).resolve() == path:
                 return getattr(existing, "Ledger", _LocalLedger)
         module = load_module(str(path), "fact_ledger")
         return getattr(module, "Ledger", _LocalLedger)
@@ -66,42 +66,31 @@ def _ledger_class():
         return _LocalLedger
 
 
-def _normalize(text):
-    if text is None:
-        return ""
-    return " ".join(str(text).casefold().split())
-
-
-def _claim_key(fact):
-    return "|".join(
-        [
-            "attribute",
-            fact["entity_type"],
-            _normalize(fact["entity_name"]),
-            _normalize(fact["attribute"]),
-        ]
-    )
-
-
+SOURCE = "b.docx"
 CURRENT = {"b.docx": "hb"}
-QUOTE1 = "The Alder contract is 10,000."
+FIRST_QUOTE = "The Alder contract is 10,000."
 
 
-def _run(run_id, pass_no):
+def _claim_key(entity_type):
+    # fact-ledger claim_key for an attribute: attribute|<type>|<normalized name>|<normalized attribute>
+    return "attribute|" + entity_type + "|alder|value"
+
+
+def _run(pass_no):
     return {
-        "run_id": run_id,
+        "run_id": "run" + str(pass_no),
         "kind": "extraction",
-        "source_id": "b.docx",
+        "source_id": SOURCE,
         "content_hash": "hb",
         "model": "m",
         "prompt_version": "p",
         "pass_no": pass_no,
-        "output_digest": "d" + str(pass_no),
+        "output_digest": "digest" + str(pass_no),
         "started_at": "2026-12-20T10:00:00Z",
     }
 
 
-def _obs(observation_id, run_id, message_id, entity_type, quote, value="10,000"):
+def _obs(oid, run, message_id, entity_type, quote, value="10,000"):
     fact = {
         "kind": "attribute",
         "entity_type": entity_type,
@@ -112,40 +101,33 @@ def _obs(observation_id, run_id, message_id, entity_type, quote, value="10,000")
         "target_type": None,
         "target_name": None,
         "relation": None,
-        "evidence": {
-            "source_id": "b.docx",
-            "location": None,
-            "quote": quote,
-            "confidence": 0.9,
-        },
+        "evidence": {"source_id": SOURCE, "location": None, "quote": quote, "confidence": 0.9},
     }
-    key = _claim_key(fact)
     return {
-        "observation_id": observation_id,
-        "run_id": run_id,
-        "claim_key": key,
-        "claim_id": key,
+        "observation_id": oid,
+        "run_id": run["run_id"],
+        "claim_key": _claim_key(entity_type),
         "fact": fact,
         "message_id": message_id,
     }
 
 
-def _ledger(with_o4=False):
-    runs = [_run("r1", 1), _run("r2", 2)]
-    observations = [
-        _obs("o1", "r1", "b.docx#4", "contract", "The Alder contract is 10,000."),
-        _obs("o2", "r2", "b.docx#4", "project", "Alder contract is 10,000"),
-        _obs("o3", "r1", "b.docx#9", "contract", "Still 10,000 as far as I know."),
+def _build(with_o4=False):
+    r1 = _run(1)
+    r2 = _run(2)
+    obs = [
+        _obs("o1", r1, "b.docx#4", "contract", FIRST_QUOTE),
+        _obs("o2", r2, "b.docx#4", "project", "Alder contract is 10,000"),
+        _obs("o3", r1, "b.docx#9", "contract", "Still 10,000 as far as I know."),
     ]
     if with_o4:
-        observations.append(
-            _obs("o4", "r1", "b.docx#3", "contract", "Alder is 12,000.", value="12,000")
-        )
-    cls = _ledger_class()
-    return cls(runs=runs, observations=observations, events=[])
+        obs.append(_obs("o4", r1, "b.docx#3", "contract", "Alder is 12,000.", value="12,000"))
+    ledger_cls = _ledger_class()
+    ledger = ledger_cls(runs=[r1, r2], observations=obs, events=[])
+    return ledger, copy.deepcopy(obs)
 
 
-def _record(message_id="b.docx#4", quote=QUOTE1):
+def _record(message_id="b.docx#4", quote=FIRST_QUOTE):
     return {
         "correction_id": "x1",
         "at": "2026-12-26T10:00:00Z",
@@ -156,7 +138,7 @@ def _record(message_id="b.docx#4", quote=QUOTE1):
         "value": "1,000",
         "target": {
             "kind": "statement",
-            "source_id": "b.docx",
+            "source_id": SOURCE,
             "message_id": message_id,
             "quote": quote,
             "stated_value": "10,000",
@@ -167,91 +149,80 @@ def _record(message_id="b.docx#4", quote=QUOTE1):
     }
 
 
-def _by_id(observations):
+def _by_id(applied):
     out = {}
-    for o in observations:
+    for o in field(applied, "observations"):
         out[field(o, "observation_id")] = o
     return out
 
 
-def _get(obs, name):
-    if isinstance(obs, dict) and name in obs:
-        return obs[name]
-    if not isinstance(obs, dict) and hasattr(obs, name):
-        return getattr(obs, name)
-    fact = field(obs, "fact")
+def _extra(o, name):
+    if isinstance(o, dict) and name in o:
+        return o[name]
+    if not isinstance(o, dict) and hasattr(o, name):
+        return getattr(o, name)
+    fact = field(o, "fact")
     return field(fact, name)
 
 
-def _assert_corrected(obs):
-    assert field(field(obs, "fact"), "value") == "1,000"
-    assert _get(obs, "stated_value") == "10,000"
-    assert _get(obs, "correction_id") == "x1"
+def _assert_corrected(o):
+    assert field(field(o, "fact"), "value") == "1,000"
+    assert _extra(o, "stated_value") == "10,000"
+    assert _extra(o, "correction_id") == "x1"
 
 
-def _run_apply(ledger, record, tmp_path):
-    ledger_before = copy.deepcopy((ledger.runs, ledger.observations, ledger.events))
-    record_before = copy.deepcopy(record)
-    applied = correction_ledger.apply(ledger, dict(CURRENT), [record])
-    assert (ledger.runs, ledger.observations, ledger.events) == ledger_before
-    assert record == record_before
-    return applied, ledger_before[1]
+def _assert_unchanged(o, original):
+    if isinstance(o, dict):
+        assert dict(o) == original
+    else:
+        assert o == original
 
 
-def _single_status(applied):
+def _status(applied):
     statuses = list(field(applied, "statuses"))
     assert len(statuses) == 1
-    row = statuses[0]
-    assert field(row, "correction_id") == "x1"
-    return row
+    return field(statuses[0], "status"), field(statuses[0], "reason")
 
 
-def test_exact_statement_applied_to_every_pass_reading(tmp_path):
-    ledger = _ledger()
-    applied, original = _run_apply(ledger, _record(), tmp_path)
-    out = _by_id(field(applied, "observations"))
-    orig = _by_id(original)
-    _assert_corrected(out["o1"])
-    _assert_corrected(out["o2"])
-    assert out["o3"] == orig["o3"]
-    row = _single_status(applied)
-    assert field(row, "status") == "applied"
-    assert field(row, "reason") is None
+def test_exact_quote_applies_to_every_pass_reading():
+    ledger, original = _build()
+    applied = correction_ledger.apply(ledger, dict(CURRENT), [_record()])
+    obs = _by_id(applied)
+    _assert_corrected(obs["o1"])
+    _assert_corrected(obs["o2"])
+    _assert_unchanged(obs["o3"], original[2])
+    assert _status(applied) == ("applied", None)
 
 
-def test_quote_changed_still_applies(tmp_path):
-    ledger = _ledger()
-    applied, original = _run_apply(
-        ledger, _record(quote="The contract with Alder is 10,000."), tmp_path
-    )
-    out = _by_id(field(applied, "observations"))
-    orig = _by_id(original)
-    _assert_corrected(out["o1"])
-    _assert_corrected(out["o2"])
-    assert out["o3"] == orig["o3"]
-    row = _single_status(applied)
-    assert field(row, "status") == "applied"
-    assert field(row, "reason") == "quote_changed"
+def test_quote_changed():
+    ledger, original = _build()
+    rec = _record(quote="The contract with Alder is 10,000.")
+    applied = correction_ledger.apply(ledger, dict(CURRENT), [rec])
+    obs = _by_id(applied)
+    _assert_corrected(obs["o1"])
+    _assert_corrected(obs["o2"])
+    _assert_unchanged(obs["o3"], original[2])
+    assert _status(applied) == ("applied", "quote_changed")
 
 
-def test_message_changed_applies_to_same_quote_only(tmp_path):
-    ledger = _ledger()
-    applied, original = _run_apply(ledger, _record(message_id="b.docx#3"), tmp_path)
-    out = _by_id(field(applied, "observations"))
-    orig = _by_id(original)
-    _assert_corrected(out["o1"])
-    assert out["o2"] == orig["o2"]
-    assert out["o3"] == orig["o3"]
-    row = _single_status(applied)
-    assert field(row, "status") == "applied"
-    assert field(row, "reason") == "message_changed"
+def test_message_changed():
+    ledger, original = _build()
+    rec = _record(message_id="b.docx#3")
+    applied = correction_ledger.apply(ledger, dict(CURRENT), [rec])
+    obs = _by_id(applied)
+    _assert_corrected(obs["o1"])
+    _assert_unchanged(obs["o2"], original[1])
+    _assert_unchanged(obs["o3"], original[2])
+    assert _status(applied) == ("applied", "message_changed")
 
 
-def test_source_now_states_other_value_not_applied(tmp_path):
-    ledger = _ledger(with_o4=True)
-    applied, original = _run_apply(ledger, _record(message_id="b.docx#3"), tmp_path)
-    observations = list(field(applied, "observations"))
-    assert observations == list(original)
-    row = _single_status(applied)
-    assert field(row, "status") == "not_applied"
-    assert field(row, "reason") == "source_now_states 12000"
+def test_source_now_states_other_value():
+    ledger, original = _build(with_o4=True)
+    rec = _record(message_id="b.docx#3")
+    applied = correction_ledger.apply(ledger, dict(CURRENT), [rec])
+    result = list(field(applied, "observations"))
+    assert len(result) == len(original)
+    obs = _by_id(applied)
+    for orig in original:
+        _assert_unchanged(obs[orig["observation_id"]], orig)
+    assert _status(applied) == ("not_applied", "source_now_states 12000")

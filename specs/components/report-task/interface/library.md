@@ -79,8 +79,11 @@ one counts as having no rows.
 
 - **Current runs.** For each `source_id` of `extraction_run`, its
   latest run is its row with the latest `started_at` (ties: the largest
-  `run_id`). A run is current when its `content_hash`, `model_name` and
-  `prompt_version` equal those of the latest run of its source.
+  `run_id`) among those whose `kind`, when the table has that column, is not `correction` (a fact a person
+  added is not a reading). A run is current when its `content_hash`,
+  `model_name` and `prompt_version` equal those of the latest run of its
+  source, and a `correction` run when its `content_hash` equals that
+  run's.
 - **Current observations.** The `observation` rows whose `run_id` is a
   current run's.
 - **Current claims.** The `claim` rows whose `support` is greater than
@@ -279,9 +282,14 @@ A claim's timeline has one entry per `observation` row with its
 `claim_key`, current or not: `value` (the observation's `value` for an
 attribute, its `target_name` for a relationship), `source_id`,
 `message_id`, `location`, `quote`, `said` (its said time in UTC written
-`YYYY-MM-DDTHH:MM:SSZ`, or `None`) and `current` (whether its run is
-current). The observation table's `value` and `target_name` columns
-are read for this verb only. Entries are ordered by said time (none
+`YYYY-MM-DDTHH:MM:SSZ`, or `None`), `current` (whether its run is
+current) and `stated` (the observation's `stated_value` when the table
+has `stated_value` and `correction_id` columns and its `correction_id`
+is not `None`: a correction changed what the source stated; else
+`None`) and `entered_by` (the observation's `entered_by` when the table
+has that column, else `None`: a person entered the statement). The
+observation table's `value`, `target_name`, `stated_value`,
+`correction_id` and `entered_by` columns are read for this verb only. Entries are ordered by said time (none
 last), then `observation_id`. An entry whose `value`, `source_id`,
 `message_id` and `location` all equal an earlier entry's is dropped,
 and that earlier entry's `current` becomes true when the dropped one's
@@ -310,7 +318,10 @@ is one line:
 ```
 
 where `<said>` is the said time written `YYYY-MM-DD HH:MM` (UTC) or
-`undated`, `<value>` is `-` when `None`, and `  (earlier version)` is
+`undated`, `<value>` is `-` when `None` and is followed by
+` (corrected; stated <stated>)` when `stated` is not `None` (so
+`$48,000 (corrected; stated $84,000)`), or by ` (entered by
+<entered_by>)` when `entered_by` is not `None`, and `  (earlier version)` is
 left out when the entry is current. Return 0.
 
 ## History JSON

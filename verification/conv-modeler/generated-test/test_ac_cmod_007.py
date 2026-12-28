@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:7ce81d56abc85188865c7426e1b58d5fb9c6b9cc46d0a6d33d93d46ef087781b
+# hotdocs-criterion: sha256:3e9fd02beffaa8a18b94af40755dc29f29ce61f86d902ff454febafb6efb0992
 import importlib.util
 import sys
 import types
@@ -19,7 +19,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _load_fp_records():
+def _fp_records():
     gen = next(p for p in Path(conv_modeler.__file__).resolve().parents if p.name == "gen")
     base = gen / "fp-records"
     flat = base / "fp_records.py"
@@ -31,7 +31,7 @@ def _load_fp_records():
                 return existing
         except OSError:
             pass
-    return load_module(str(path), "fp_records")
+    return load_module(path, "fp_records")
 
 
 def _participant(pid, display_name, email, handle):
@@ -53,67 +53,45 @@ def _conversation(cid, participants):
 
 
 def _batch(batches, name):
-    found = [b for b in batches if field(b, "entity") == name]
-    assert len(found) == 1, name
-    return found[0]
+    matches = [b for b in batches if field(b, "entity") == name]
+    assert len(matches) == 1, name
+    return matches[0]
 
 
 def test_ac_cmod_007(tmp_path):
-    fp_records = _load_fp_records()
-
+    fp = _fp_records()
     c1 = _conversation("c1", [_participant("lk@x", "lk@x", "lk@x", None)])
     c2 = _conversation("c2", [_participant("lk@x", "Louise Kitchen", None, "lk")])
-
-    fact = fp_records.fact_from_dict(
-        {
-            "kind": "entity",
-            "entity_type": "person",
-            "entity_name": "louise kitchen",
-            "attribute": None,
-            "value": None,
-            "value_type": None,
-            "target_type": None,
-            "target_name": None,
-            "relation": None,
-            "evidence": {
-                "source_id": "s",
-                "location": {
-                    "row": None,
-                    "column": None,
-                    "pointer": None,
-                    "start": 0,
-                    "end": 1,
-                    "page": None,
-                },
-                "quote": "L",
-                "confidence": 0.9,
-            },
-        }
+    fact = fp.Fact(
+        kind="entity",
+        entity_type="person",
+        entity_name="louise kitchen",
+        evidence=fp.Evidence(
+            source_id="s",
+            location=fp.Location(start=0, end=1),
+            quote="L",
+            confidence=0.9,
+        ),
     )
     facts = [(fact, None)]
 
     model, batches = conv_modeler.model_conversations(
         [c1, c2], facts, repo_root=str(tmp_path)
     )
-    batches = list(batches)
 
-    participant = _batch(batches, "participant")
-    assert [list(r) for r in field(participant, "rows")] == [
-        ["lk@x", "Louise Kitchen", "lk@x", "lk"]
-    ]
+    participant_rows = [list(r) for r in field(_batch(batches, "participant"), "rows")]
+    assert participant_rows == [["lk@x", "Louise Kitchen", "lk@x", "lk"]]
 
-    entity = _batch(batches, "entity")
-    assert [list(r) for r in field(entity, "rows")] == [
-        ["1", "person", "louise kitchen", "lk@x"]
-    ]
+    entity_rows = [list(r) for r in field(_batch(batches, "entity"), "rows")]
+    assert entity_rows == [["1", "person", "louise kitchen", "lk@x"]]
 
     entity_types = field(model, "entity_types")
     person = [e for e in entity_types if field(e, "name") == "person"]
     assert len(person) == 1
     person = person[0]
-    fields = {field(f, "name"): f for f in field(person, "fields")}
-    assert field(fields["entity_key"], "nullable") is False
-    assert field(fields["name"], "nullable") is False
+    fields_by_name = {field(f, "name"): f for f in field(person, "fields")}
+    assert field(fields_by_name["entity_key"], "nullable") is False
+    assert field(fields_by_name["name"], "nullable") is False
     assert list(field(person, "primary_key")) == ["entity_key"]
 
     rels = [r for r in field(model, "relationships") if field(r, "name") == "person_entity_key"]

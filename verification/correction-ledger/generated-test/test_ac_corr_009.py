@@ -1,7 +1,7 @@
-# hotdocs-criterion: sha256:7d14e03f587c65345e3cc9f2855d6a72f0bcecb968a431f761da88251077c612
+# hotdocs-criterion: sha256:9f3c65c2bf98c717840126c32b11942fb5fd019f76b4a2f050ef0ed9afd14698
 import json
-import os
 import shlex
+from pathlib import Path
 
 import correction_ledger
 
@@ -10,81 +10,65 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def write_jsonl(path, records):
+def _write_jsonl(path, records):
     with open(path, "w", encoding="utf-8") as fh:
         for record in records:
             fh.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
 
 
-def make_run(run_id, pass_no):
-    return {
-        "run_id": run_id,
-        "kind": "extraction",
-        "source_id": "b.eml",
-        "content_hash": "hb",
-        "model": "m",
-        "prompt_version": "p",
-        "pass_no": pass_no,
-        "output_digest": "digest-" + run_id,
-        "started_at": "2026-12-20T10:00:00Z",
+def _row(**given):
+    row = {
+        "observation_id": None,
+        "run_id": None,
+        "claim_key": None,
+        "kind": None,
+        "source_id": None,
+        "message_id": None,
+        "entity_type": None,
+        "entity_name": None,
+        "attribute": None,
+        "value": None,
+        "value_type": None,
+        "target_type": None,
+        "target_name": None,
+        "relation": None,
+        "quote": None,
+        "location": None,
+        "confidence": None,
+        "stated_value": None,
+        "correction_id": None,
+        "entered_by": None,
     }
-
-
-OBSERVATION_COLUMNS = (
-    "observation_id",
-    "run_id",
-    "claim_key",
-    "kind",
-    "source_id",
-    "message_id",
-    "quote",
-    "entity_type",
-    "entity_name",
-    "attribute",
-    "value",
-    "stated_value",
-    "correction_id",
-    "value_type",
-    "target_type",
-    "target_name",
-    "relation",
-    "confidence",
-    "location",
-    "entered_by",
-)
-
-
-def make_row(**given):
-    row = {name: None for name in OBSERVATION_COLUMNS}
-    row.update(
-        {
-            "kind": "attribute",
-            "source_id": "b.eml",
-            "message_id": "m2",
-            "quote": "Alder is owned by Bo.",
-            "claim_key": "K",
-            "entity_type": "contract",
-        }
-    )
     row.update(given)
     return row
 
 
 def test_ac_corr_009_command_quotes_value_and_note(tmp_path):
-    d = str(tmp_path / "ledger")
-    os.makedirs(d)
+    d = tmp_path / "d"
+    d.mkdir()
+    runs = []
+    for run_id, pass_no in (("r1", 1), ("r2", 2)):
+        runs.append({
+            "run_id": run_id,
+            "kind": "extraction",
+            "source_id": "b.eml",
+            "content_hash": "hb",
+            "model": "m",
+            "prompt_version": "p",
+            "pass_no": pass_no,
+            "output_digest": "digest-" + run_id,
+            "started_at": "2026-12-20T10:00:00Z",
+        })
+    _write_jsonl(d / "runs.jsonl", runs)
 
-    write_jsonl(os.path.join(d, "runs.jsonl"), [make_run("r1", 1), make_run("r2", 2)])
-
-    note = 'she said "yes"'
-    record = {
+    correction = {
         "correction_id": "x1",
         "at": "2026-12-26T10:00:00Z",
         "action": "corrected",
         "actor": "person:ann",
         "verb": "source_wrong",
         "value": "Jane Smith",
-        "note": note,
+        "note": 'she said "yes"',
         "target": {
             "kind": "statement",
             "source_id": "b.eml",
@@ -96,45 +80,31 @@ def test_ac_corr_009_command_quotes_value_and_note(tmp_path):
             "entity_type": None,
         },
     }
-    write_jsonl(os.path.join(d, correction_ledger.FILE), [record])
+    _write_jsonl(d / correction_ledger.FILE, [correction])
 
-    c1 = make_row(
-        observation_id="c1",
-        run_id="r1",
-        entity_name="Alder",
-        attribute="owner",
-        value="Jane Smith",
-        stated_value="Bo",
-        correction_id="x1",
-    )
-    o2 = make_row(
-        observation_id="o2",
-        run_id="r2",
-        entity_name="Alder contract",
-        attribute="owned_by",
-        value="bo",
-    )
+    common = {
+        "kind": "attribute",
+        "source_id": "b.eml",
+        "message_id": "m2",
+        "quote": "Alder is owned by Bo.",
+        "claim_key": "K",
+        "entity_type": "contract",
+    }
+    c1 = _row(observation_id="c1", run_id="r1", entity_name="Alder", attribute="owner",
+              value="Jane Smith", stated_value="Bo", correction_id="x1", **common)
+    o2 = _row(observation_id="o2", run_id="r2", entity_name="Alder contract",
+              attribute="owned_by", value="bo", **common)
 
-    result = correction_ledger.uncovered(d, [c1, o2], {"b.eml": "hb"}, repo_root=os.getcwd())
-
+    result = correction_ledger.uncovered(str(d), [c1, o2], {"b.eml": "hb"},
+                                         repo_root=str(tmp_path))
+    result = list(result)
     assert len(result) == 1
+
+    expected = ("factpull correct --id o2 " + shlex.quote("Jane Smith")
+                + " --source-wrong --note " + shlex.quote('she said "yes"'))
     command = field(result[0], "command")
-
-    expected = (
-        "factpull correct --id o2 "
-        + shlex.quote("Jane Smith")
-        + " --source-wrong --note "
-        + shlex.quote(note)
-    )
     assert command == expected
-
     assert shlex.split(command) == [
-        "factpull",
-        "correct",
-        "--id",
-        "o2",
-        "Jane Smith",
-        "--source-wrong",
-        "--note",
+        "factpull", "correct", "--id", "o2", "Jane Smith", "--source-wrong", "--note",
         'she said "yes"',
     ]

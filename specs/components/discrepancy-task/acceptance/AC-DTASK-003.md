@@ -24,9 +24,9 @@ Then it returns 0 and stdout is exactly json.dumps(items, ensure_ascii=False, in
     "values": ["plastic", "rubber"], "source_ids": ["a.vtt", "b.docx"], "suggested_check": "Values differ.",
     "opened_at": <the opened_at value read back from DuckDB>.isoformat(), "support": 2, "runs": 2,
     "evidence": [{"observation_id": "o1", "source_id": "a.vtt", "message_id": "a.vtt#3", "location": "chars 0-7",
-                  "quote": "Plastic.", "confidence": 0.9},
+                  "quote": "Plastic.", "confidence": 0.9, "entered_by": None},
                  {"observation_id": "o2", "source_id": "b.docx", "message_id": None, "location": "chars 5-11",
-                  "quote": "rubber", "confidence": 0.8}]}]
+                  "quote": "rubber", "confidence": 0.8, "entered_by": None}]}]
 And the keys of items[0] and of each evidence dict are in exactly the order shown
 
 When main(["discrepancies", "--json", "--kind", "dropped", "--workspace", w]) is called

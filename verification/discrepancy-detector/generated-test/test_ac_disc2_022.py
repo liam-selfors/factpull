@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:f2e53e14f6d21854a9f1005baf314f5c16f2817e090c1ceeccdc750a0acc373d
+# hotdocs-criterion: sha256:8ae55948cdcf0fb470a2fde3ab500919c9beb75bfea652b2150991df75df9254
 import dataclasses
 import hashlib
 import importlib.util
@@ -8,10 +8,6 @@ import sys
 from pathlib import Path
 
 import discrepancy_detector
-
-
-NOW = "2026-12-20T11:00:00Z"
-STARTED = "2026-12-20T10:00:00Z"
 
 
 def load_module(path, module_name):
@@ -26,71 +22,63 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _candidate_gen_dirs():
-    out = []
-    try:
-        for p in Path(discrepancy_detector.__file__).resolve().parents:
-            if p.name == "gen":
-                out.append(p)
-                break
-    except Exception:
-        pass
-    cwd_gen = Path(os.getcwd()) / "gen"
-    if cwd_gen.is_dir():
-        out.append(cwd_gen)
-    return out
-
-
-def _find_fact_ledger_path():
-    for gen in _candidate_gen_dirs():
-        base = gen / "fact-ledger"
-        if (base / "fact_ledger.py").is_file():
-            return base / "fact_ledger.py"
-        if (base / "fact_ledger" / "__init__.py").is_file():
-            return base / "fact_ledger" / "__init__.py"
-    return None
-
-
-_FL_CACHE = []
-
-
-def _fact_ledger():
-    if _FL_CACHE:
-        return _FL_CACHE[0]
-    module = None
-    path = _find_fact_ledger_path()
-    if path is not None:
-        existing = sys.modules.get("fact_ledger")
-        if existing is not None and getattr(existing, "__file__", None):
-            try:
-                if Path(existing.__file__).resolve() == path.resolve():
-                    module = existing
-            except OSError:
-                pass
-        if module is None:
-            try:
-                module = load_module(str(path), "fact_ledger")
-            except Exception:
-                module = None
-    _FL_CACHE.append(module)
-    return module
-
-
-@dataclasses.dataclass
-class _LocalLedger:
+@dataclasses.dataclass(eq=True)
+class _FallbackLedger:
     runs: list
     observations: list
     events: list
 
 
-def make_ledger(runs, observations, events):
-    fl = _fact_ledger()
-    if fl is not None and hasattr(fl, "Ledger"):
-        return fl.Ledger(runs=runs, observations=observations, events=events)
-    return _LocalLedger(runs=runs, observations=observations, events=events)
+_LEDGER_CLASS = []
 
 
-# Local implementations exactly as the fact-ledger interface documents them.
+def _candidate_ledger_paths():
+    paths = []
+    bases = [Path(os.getcwd()) / "gen" / "fact-ledger"]
+    try:
+        for p in Path(discrepancy_detector.__file__).resolve().parents:
+            if p.name == "gen":
+                bases.append(p / "fact-ledger")
+                break
+    except Exception:
+        pass
+    for base in bases:
+        flat = base / "fact_ledger.py"
+        pkg = base / "fact_ledger" / "__init__.py"
+        if flat.is_file():
+            paths.append(flat)
+        elif pkg.is_file():
+            paths.append(pkg)
+    return paths
+
+
+def ledger_class():
+    if _LEDGER_CLASS:
+        return _LEDGER_CLASS[0]
+    cls = None
+    for path in _candidate_ledger_paths():
+        try:
+            existing = sys.modules.get("fact_ledger")
+            if existing is not None and getattr(existing, "__file__", None) and \
+                    Path(existing.__file__).resolve() == path.resolve():
+                mod = existing
+            else:
+                mod = load_module(str(path), "fact_ledger")
+            cls = getattr(mod, "Ledger", None)
+            if cls is not None:
+                break
+        except Exception:
+            cls = None
+    if cls is None:
+        cls = _FallbackLedger
+    _LEDGER_CLASS.append(cls)
+    return cls
+
+
+def _sha16(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
 def normalize(text):
     if text is None:
         return ""
@@ -98,46 +86,41 @@ def normalize(text):
 
 
 def claim_key(fact):
-    kind = fact["kind"]
-    if kind == "entity":
-        parts = ["entity", fact["entity_type"], normalize(fact["entity_name"])]
-    elif kind == "attribute":
-        parts = ["attribute", fact["entity_type"], normalize(fact["entity_name"]),
-                 normalize(fact["attribute"])]
-    else:
-        parts = ["relationship", fact["entity_type"], normalize(fact["entity_name"]),
-                 normalize(fact["relation"]), fact["target_type"], normalize(fact["target_name"])]
-    return "|".join(parts)
+    return "|".join(["attribute", fact["entity_type"], normalize(fact["entity_name"]),
+                     normalize(fact["attribute"])])
 
 
 def run_id(source_id, content_hash, model, prompt_version, pass_no, output_digest):
-    text = "|".join([source_id, content_hash, model, prompt_version, str(pass_no), output_digest])
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+    return _sha16("|".join([source_id, content_hash, model, prompt_version, str(pass_no), output_digest]))
 
 
 def observation_id(rid, fact):
-    text = rid + "|" + json.dumps(fact, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+    return _sha16(rid + "|" + json.dumps(fact, sort_keys=True, separators=(",", ":"), ensure_ascii=False))
 
 
-def make_run(source_id, content_hash, started_at=STARTED, digest=None):
-    digest = digest or ("digest-" + source_id)
-    rid = run_id(source_id, content_hash, "m", "p", 1, digest)
+MODEL = "m"
+PROMPT = "p"
+STARTED = "2026-12-20T10:00:00Z"
+NOW = "2026-12-20T11:00:00Z"
+
+
+def make_run(source_id, content_hash, started_at=STARTED):
+    rid = run_id(source_id, content_hash, MODEL, PROMPT, 1, "digest-" + source_id)
     return {
         "run_id": rid,
         "kind": "extract",
         "source_id": source_id,
         "content_hash": content_hash,
-        "model": "m",
-        "prompt_version": "p",
+        "model": MODEL,
+        "prompt_version": PROMPT,
         "pass_no": 1,
-        "output_digest": digest,
+        "output_digest": "digest-" + source_id,
         "started_at": started_at,
     }
 
 
-def make_obs(run, message_id, entity_name, value):
-    fact = {
+def make_fact(source_id, entity_name, value):
+    return {
         "kind": "attribute",
         "entity_type": "contract",
         "entity_name": entity_name,
@@ -148,12 +131,16 @@ def make_obs(run, message_id, entity_name, value):
         "target_name": None,
         "relation": None,
         "evidence": {
-            "source_id": run["source_id"],
-            "location": None,
+            "source_id": source_id,
+            "location": {"start": 0, "end": 1},
             "quote": "q",
             "confidence": 0.9,
         },
     }
+
+
+def make_obs(run, entity_name, value, message_id):
+    fact = make_fact(run["source_id"], entity_name, value)
     return {
         "observation_id": observation_id(run["run_id"], fact),
         "run_id": run["run_id"],
@@ -163,180 +150,181 @@ def make_obs(run, message_id, entity_name, value):
     }
 
 
-def key_of(entity_name):
-    return claim_key({"kind": "attribute", "entity_type": "contract",
-                      "entity_name": entity_name, "attribute": "value"})
-
-
-ALDER = key_of("Alder")
-BROOK = key_of("Brook")
+ALDER_KEY = "attribute|contract|alder|value"
+BROOK_KEY = "attribute|contract|brook|value"
 
 
 def v_id():
-    return discrepancy_detector.discrepancy_id("value_conflict", ALDER)
+    return discrepancy_detector.discrepancy_id("value_conflict", ALDER_KEY)
 
 
-def base_said():
-    return {
-        "a.eml": {"m1": ["2026-01-05T09:00:00Z", "time", "ann"]},
-        "b.eml": {"m2": ["2026-01-07T09:00:00Z", "time", "bo"]},
-        "c.eml": {"m3": ["2026-01-08T09:00:00Z", "time", "cy"],
-                  "m4": ["2026-01-09T09:00:00Z", "time", "di"]},
-    }
-
-
-def base_current():
-    return {"a.eml": "ha", "b.eml": "hb", "c.eml": "hc"}
-
-
-def build(a_value="1,000", b_value="10,000"):
-    ra = make_run("a.eml", "ha")
-    rb = make_run("b.eml", "hb")
-    rc = make_run("c.eml", "hc")
-    oa = make_obs(ra, "m1", "Alder", a_value)
-    ob = make_obs(rb, "m2", "Alder", b_value)
-    oc = make_obs(rc, "m3", "Brook", "2,500")
-    od = make_obs(rc, "m4", "Brook", "2500")
-    return [ra, rb, rc], [oa, ob, oc, od], ra
-
-
-def events_with(fingerprint):
-    vid = v_id()
+def make_events(fingerprint):
+    V = v_id()
     return [
-        {"event_id": "e000000000000001", "at": "2026-12-20T10:05:00Z", "discrepancy_id": vid,
-         "action": "opened", "actor": "rule:detector", "note": None, "value": None,
-         "fingerprint": "1,000|10,000"},
-        {"event_id": "e000000000000002", "at": "2026-12-20T10:10:00Z", "discrepancy_id": vid,
-         "action": "resolved", "actor": "person:liam", "note": None, "value": "1,000",
-         "fingerprint": fingerprint},
+        {
+            "event_id": "e-opened",
+            "at": "2026-12-20T10:05:00Z",
+            "discrepancy_id": V,
+            "action": "opened",
+            "actor": "rule:detector",
+            "note": None,
+            "value": None,
+            "fingerprint": fingerprint,
+        },
+        {
+            "event_id": "e-resolved",
+            "at": "2026-12-20T10:10:00Z",
+            "discrepancy_id": V,
+            "action": "resolved",
+            "actor": "person:liam",
+            "note": None,
+            "value": "1,000",
+            "fingerprint": fingerprint,
+        },
     ]
 
 
-def run_detect(runs, observations, events, current=None, said=None):
-    ledger = make_ledger(runs, observations, events)
-    return discrepancy_detector.detect(
-        ledger,
-        current if current is not None else base_current(),
-        now=NOW,
-        said=said if said is not None else base_said(),
-    )
+def build(a_value="1,000", b_value="10,000", events=(), extra_a=None, with_e=None):
+    ra = make_run("a.eml", "ha")
+    rb = make_run("b.eml", "hb")
+    rc = make_run("c.eml", "hc")
+    runs = [ra, rb, rc]
+    obs = [
+        make_obs(ra, "Alder", a_value, "m1"),
+        make_obs(rb, "Alder", b_value, "m2"),
+        make_obs(rc, "Brook", "2,500", "m3"),
+        make_obs(rc, "Brook", "2500", "m4"),
+    ]
+    if extra_a is not None:
+        obs.append(make_obs(ra, "Alder", extra_a, "m1"))
+    current = {"a.eml": "ha", "b.eml": "hb", "c.eml": "hc"}
+    said = {
+        "a.eml": {"m1": ["2026-01-05T09:00:00Z", "time", "ann"]},
+        "b.eml": {"m2": ["2026-01-07T09:00:00Z", "time", "bo"]},
+        "c.eml": {
+            "m3": ["2026-01-08T09:00:00Z", "time", "cy"],
+            "m4": ["2026-01-09T09:00:00Z", "time", "di"],
+        },
+    }
+    oe = None
+    if with_e is not None:
+        re_ = make_run("e.eml", "he", "2026-12-20T10:30:00Z")
+        runs.append(re_)
+        oe = make_obs(re_, "Alder", with_e, "m5")
+        obs.append(oe)
+        current["e.eml"] = "he"
+        said["e.eml"] = {"m5": ["2026-02-01T09:00:00Z", "time", "eve"]}
+    Ledger = ledger_class()
+    ledger = Ledger(runs=runs, observations=obs, events=list(events))
+    detection = discrepancy_detector.detect(ledger, current, now=NOW, said=said)
+    return detection, oe
 
 
-def claim(detection, key):
+def claim_of(detection, key):
     found = [c for c in field(detection, "claims") if field(c, "claim_key") == key]
-    assert len(found) == 1
+    assert len(found) == 1, found
     return found[0]
 
 
-def claim_values(detection, key):
+def values_of(detection, key):
     return [field(v, "value") for v in field(detection, "values") if field(v, "claim_key") == key]
 
 
-def discs(detection, kind=None, did=None, key=None):
-    out = []
-    for d in field(detection, "discrepancies"):
-        if kind is not None and field(d, "kind") != kind:
-            continue
-        if did is not None and field(d, "discrepancy_id") != did:
-            continue
-        if key is not None and field(d, "claim_key") != key:
-            continue
-        out.append(d)
-    return out
+def disc_by_id(detection, did):
+    return [d for d in field(detection, "discrepancies") if field(d, "discrepancy_id") == did]
 
 
-def v_events(detection, action=None):
-    vid = v_id()
-    return [e for e in field(detection, "new_events")
-            if field(e, "discrepancy_id") == vid and (action is None or field(e, "action") == action)]
+def events_for(detection, did):
+    return [e for e in field(detection, "new_events") if field(e, "discrepancy_id") == did]
 
 
-def test_no_events_conflict_and_grouped_numbers():
-    runs, obs, _ = build()
-    det = run_detect(runs, obs, [])
-    assert claim_values(det, ALDER) == ["1000", "10000"]
-    assert field(claim(det, ALDER), "current_value") == "10000"
-    v = discs(det, kind="value_conflict", key=ALDER)
-    assert len(v) == 1
-    assert field(v[0], "discrepancy_id") == v_id()
-    assert field(v[0], "status") == "open"
-    assert field(v[0], "values") == ["1000", "10000"]
-    assert claim_values(det, BROOK) == ["2500"]
-    assert discs(det, kind="value_conflict", key=BROOK) == []
+def test_no_events_separator_spellings_are_one_value():
+    detection, _ = build()
+    V = v_id()
+    alder = claim_of(detection, ALDER_KEY)
+    assert values_of(detection, ALDER_KEY) == ["1000", "10000"]
+    assert field(alder, "current_value") == "10000"
+    vs = disc_by_id(detection, V)
+    assert len(vs) == 1
+    assert field(vs[0], "kind") == "value_conflict"
+    assert field(vs[0], "status") == "open"
+    assert list(field(vs[0], "values")) == ["1000", "10000"]
+
+    claim_of(detection, BROOK_KEY)
+    assert values_of(detection, BROOK_KEY) == ["2500"]
+    brook_conflicts = [
+        d for d in field(detection, "discrepancies")
+        if field(d, "claim_key") == BROOK_KEY and field(d, "kind") == "value_conflict"
+    ]
+    assert brook_conflicts == []
 
 
-def test_saved_resolution_with_separators_holds():
-    runs, obs, _ = build()
-    det = run_detect(runs, obs, events_with("1,000|10,000"))
-    v = discs(det, did=v_id())
-    assert len(v) == 1
-    assert field(v[0], "status") == "resolved"
-    assert v_events(det) == []
-    assert field(claim(det, ALDER), "current_value") == "1,000"
+def test_saved_grouped_fingerprint_keeps_resolution():
+    detection, _ = build(events=make_events("1,000|10,000"))
+    V = v_id()
+    vs = disc_by_id(detection, V)
+    assert len(vs) == 1
+    assert field(vs[0], "status") == "resolved"
+    assert events_for(detection, V) == []
+    assert field(claim_of(detection, ALDER_KEY), "current_value") == "1,000"
 
 
-def test_saved_fingerprint_other_order_holds():
-    runs, obs, _ = build()
-    det = run_detect(runs, obs, events_with("10,000|1,000"))
-    v = discs(det, did=v_id())
-    assert len(v) == 1
-    assert field(v[0], "status") == "resolved"
-    assert v_events(det) == []
+def test_saved_fingerprint_in_other_order_matches():
+    detection, _ = build(events=make_events("10,000|1,000"))
+    V = v_id()
+    vs = disc_by_id(detection, V)
+    assert len(vs) == 1
+    assert field(vs[0], "status") == "resolved"
+    assert events_for(detection, V) == []
 
 
-def test_saved_fingerprint_different_values_reopens():
-    runs, obs, _ = build()
-    det = run_detect(runs, obs, events_with("1,000|12,000"))
-    assert len(v_events(det, "reopened")) == 1
+def test_saved_fingerprint_with_other_values_reopens():
+    detection, _ = build(events=make_events("1,000|12,000"))
+    V = v_id()
+    reopened = [e for e in events_for(detection, V) if field(e, "action") == "reopened"]
+    assert len(reopened) == 1
 
 
-def test_saved_fingerprint_with_duplicate_spellings_holds():
-    runs, obs, ra = build(a_value="1000", b_value="5000")
-    extra = make_obs(ra, "m1", "Alder", "1,000")
-    det = run_detect(runs, obs + [extra], events_with("1,000|1000|5000"))
-    v = discs(det, did=v_id())
-    assert len(v) == 1
-    assert field(v[0], "status") == "resolved"
-    assert v_events(det) == []
+def test_saved_fingerprint_with_duplicate_spellings_matches():
+    detection, _ = build(
+        a_value="1000", b_value="5000", events=make_events("1,000|1000|5000"), extra_a="1,000"
+    )
+    V = v_id()
+    vs = disc_by_id(detection, V)
+    assert len(vs) == 1
+    assert field(vs[0], "status") == "resolved"
+    assert events_for(detection, V) == []
 
 
-def test_conflict_only_from_spelling_is_gone():
-    runs, obs, _ = build(a_value="1,000", b_value="1000")
-    det = run_detect(runs, obs, events_with("1,000|1000"))
-    assert discs(det, did=v_id()) == []
-    assert v_events(det) == []
-    assert field(claim(det, ALDER), "current_value") == "1,000"
+def test_conflict_resolved_only_by_spelling_goes_quietly():
+    detection, _ = build(b_value="1000", events=make_events("1,000|1000"))
+    V = v_id()
+    assert disc_by_id(detection, V) == []
+    assert events_for(detection, V) == []
+    assert field(claim_of(detection, ALDER_KEY), "current_value") == "1,000"
 
 
-def test_values_containing_bar_match_literally():
-    runs, obs, _ = build(a_value="a|b", b_value="c")
-    det = run_detect(runs, obs, events_with("a|b|c"))
-    v = discs(det, did=v_id())
-    assert len(v) == 1
-    assert field(v[0], "status") == "resolved"
-    assert v_events(det) == []
+def test_values_containing_bar_match_saved_fingerprint():
+    detection, _ = build(a_value="a|b", b_value="c", events=make_events("a|b|c"))
+    V = v_id()
+    vs = disc_by_id(detection, V)
+    assert len(vs) == 1
+    assert field(vs[0], "status") == "resolved"
+    assert events_for(detection, V) == []
 
 
-def _with_e(e_value):
-    runs, obs, _ = build()
-    re_run = make_run("e.eml", "he", started_at="2026-12-20T10:30:00Z")
-    oe = make_obs(re_run, "m5", "Alder", e_value)
-    said = base_said()
-    said["e.eml"] = {"m5": ["2026-02-01T09:00:00Z", "time", "eve"]}
-    current = base_current()
-    current["e.eml"] = "he"
-    det = run_detect(runs + [re_run], obs + [oe], events_with("1,000|10,000"),
-                     current=current, said=said)
-    return det, oe
-
-
-def test_newer_statement_of_resolved_value_other_spelling_does_not_reopen():
-    det, _ = _with_e("1000")
-    assert v_events(det, "reopened") == []
+def test_newer_statement_of_resolved_value_in_other_spelling_does_not_reopen():
+    detection, _ = build(events=make_events("1,000|10,000"), with_e="1000")
+    V = v_id()
+    reopened = [e for e in events_for(detection, V) if field(e, "action") == "reopened"]
+    assert reopened == []
 
 
 def test_newer_statement_of_other_value_reopens():
-    det, oe = _with_e("1,200")
-    reopened = v_events(det, "reopened")
+    detection, oe = build(events=make_events("1,000|10,000"), with_e="1,200")
+    V = v_id()
+    reopened = [e for e in events_for(detection, V) if field(e, "action") == "reopened"]
     assert len(reopened) == 1
-    assert field(reopened[0], "fingerprint").endswith("|after " + oe["observation_id"])
+    fp = field(reopened[0], "fingerprint")
+    assert isinstance(fp, str)
+    assert fp.endswith("|after " + oe["observation_id"])

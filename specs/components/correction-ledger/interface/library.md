@@ -9,7 +9,7 @@ read(ledger_dir: str) -> list[dict]
 append(ledger_dir: str, records: list[dict]) -> None
 correction_id(target: dict, verb: str, value: str | None, actor: str) -> str
 in_force(records: list[dict]) -> list[dict]
-apply(ledger, current: dict[str, str], records: list[dict], *, repo_root: str = ".") -> Applied
+apply(ledger, current: dict[str, str], records: list[dict], *, texts: dict | None = None, repo_root: str = ".") -> Applied
 status_row(record: dict, status: str, reason: str | None) -> dict
 uncovered(ledger_dir: str, observations: list[dict], current: dict[str, str], *, repo_root: str = ".") -> list[dict]
 entity_type(*, name: str = "correction", repo_root: str = ".") -> EntityType
@@ -124,11 +124,16 @@ export changed its message ids.
   ledger order; the value written as compared, `canonical(normalize(...))`,
   so `12,000` gives `source_now_states 12000`); else `statement_gone`.
 
-A `missing` correction in force whose `source_id` is in `current` is
+A `missing` correction in force whose `source_id` is in `current`,
+and whose quote is in `texts[(source_id, message_id)]`, else
+`texts[(source_id, None)]` (casefolded, whitespace runs as one space;
+true without `texts` or either key), is
 `applied`: one run `{"run_id": "correction:<id>", "kind": "correction",
-"source_id", "content_hash": current[source], "model": None,
-"prompt_version": None, "pass_no": 1, "output_digest": None,
-"started_at": <its at>}` and one observation `{"observation_id":
+"source_id", "content_hash": current[source], "model": "correction",
+"prompt_version": "correction", "pass_no": 1, "output_digest": <id>,
+"started_at": <its at>}` (every field set, as the `extraction_run` table
+needs; no model read it, and who entered the fact is the observation's
+`entered_by`) and one observation `{"observation_id":
 "correction:<id>", "run_id", "claim_key", "fact", "message_id",
 "correction_id": <id>, "entered_by": <its actor>}` are added, the fact
 an attribute fact with the target's `entity_type`, `entity_name`,
@@ -155,20 +160,25 @@ those whose `run_id` is in `discrepancy-detector` `active_runs(<fact-ledger
 read(ledger_dir)>.runs, current)`. For each current row `c` with a
 `correction_id` that has a record in force in `read(ledger_dir)`
 (whose last `corrected` record is `r`), each current row `o` without a
-`correction_id`, of kind `attribute`, with `c`'s `claim_key`,
-`source_id` and `message_id` (and `quote`, when `message_id` is
-`None`), whatever its quote otherwise, as a correction covers every
-quote of one message, and whose value equals `c`'s `stated_value` as
-values, gives one dict, in order of `c` then `o` (each `o` once
-per correction id): `{"correction_id", "observation_id": <o's>,
+`correction_id`, of kind `attribute`, with `c`'s `source_id` and
+`message_id`, whose value equals `c`'s `stated_value` as values, and
+that either has `c`'s `claim_key` (whatever its quote, as a correction
+covers every quote of one message) or is about the same words, gives
+one dict, in order of `c` then `o` (each `o` once per correction id).
+Two rows are *about the same words* when one's `quote` contains the
+other's, each with every run of whitespace written as one space and
+casefolded, or when both have a `location` `chars <start>-<end>` and
+the two ranges intersect. When `message_id` is `None`, `o` must be about
+the same words. So the same number read from another sentence of the
+message stays silent. The dict is `{"correction_id", "observation_id": <o's>,
 "source_id", "entity_type", "entity_name", "attribute", "value": <o's
 value as stated>, "message", "command"}`, with `command` `factpull
 correct --id <o's observation_id> <r's value> --<r's verb with _ as -> --note
 "<r's note>"` (no value for `not_a_fact`; the value as `shlex.quote`
 writes it, and so the note, in place of the double quotes, when it holds
 `"`, `\`, `$`, a backtick or a line break) and `message` `correction <id>
-doesn't cover another reading of the same sentence: <entity_type>
-"<entity_name>" <attribute> <value>. Run: <command>`.
+doesn't cover it: another reading in the same message states <value>:
+<entity_type> "<entity_name>" <attribute>. Run: <command>`.
 
 ## The correction table
 

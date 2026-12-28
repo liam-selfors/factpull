@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:fd1878b01a0448803d23c8d0632299cf90172b340211b2294b28170482069bb3",
+  "spec_bundle_hash": "sha256:14c87664cfbb469300fbfe8921ff7ca9358c8c158de81c287f18fd906dfc85dc",
   "spec_bundle_parts": {
-    "spec": "sha256:2ff95d2f3aff5872690bc54027b065b5981134f18e725b3a645e4a7d38a2d4fd",
+    "spec": "sha256:66e83cc357dc59a2c3ac1cef2706e99f3f60d17c35fcc7bd8e7bd95b75b03dc8",
     "dependency_code": "sha256:b66980616fdfb54e4d26865764575efa054b3d6f6f9238eabe51a79eb1380b33"
   },
   "model_pin": "claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-24T09:02:33Z",
+  "generated_at": "2026-12-28T02:59:49Z",
   "verification_run_id": "report-task-attempt-1",
   "verification_report": {
     "component_id": "comp-report-task",
@@ -88,6 +88,12 @@
         "covers": "R-REPORT-005",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-REPORT-009",
+        "covers": "R-REPORT-004",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -99,19 +105,25 @@
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.951048951048951,
+    "mutation_score": 0.9289617486338798,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 143,
-    "mutation_killed": 136,
+    "mutation_mutants": 183,
+    "mutation_killed": 170,
     "mutation_survivors": [
-      "report_task.py:55: os.path.realpath(existing_file) == path -> os.path.realpath(existing_file) != path",
-      "report_task.py:98: True -> False",
-      "report_task.py:270: True -> False",
-      "report_task.py:413: c['kind'] == 'relationship' and c['pair'][0] == 'decision' and (c['nsubject'] == 'supersedes') -> c['kind'] == 'relationship' or c['pair'][0] == 'decision' or c['nsubject'] == 'supersedes'",
-      "report_task.py:589: seen[key]['current'] or obs['current'] -> seen[key]['current'] and obs['current']",
-      "report_task.py:93: i + 1 -> i - 1",
-      "report_task.py:257: False -> True"
+      "report_task.py:53: mod is not None and os.path.realpath(getattr(mod, '__file__', None) or '') == real -> mod is not None or os.path.realpath(getattr(mod, '__file__', None) or '') == real",
+      "report_task.py:53: mod is not None -> mod is None",
+      "report_task.py:53: os.path.realpath(getattr(mod, '__file__', None) or '') == real -> os.path.realpath(getattr(mod, '__file__', None) or '') != real",
+      "report_task.py:172: 'stated_value' in have and 'correction_id' in have -> 'stated_value' in have or 'correction_id' in have",
+      "report_task.py:307: o['_said'] or 0 -> o['_said'] and 0",
+      "report_task.py:87: True -> False",
+      "report_task.py:343: c['kind'] == 'relationship' and c['_pair'][0] == 'decision' and (c['_subject'] == 'supersedes') -> c['kind'] == 'relationship' or c['_pair'][0] == 'decision' or c['_subject'] == 'supersedes'",
+      "report_task.py:488: seen[k][0]['current'] or e['current'] -> seen[k][0]['current'] and e['current']",
+      "report_task.py:592: '%s supports only the duckdb target' % verb -> '%s supports only the duckdb target' // verb",
+      "report_task.py:53: getattr(mod, '__file__', None) or '' -> getattr(mod, '__file__', None) and ''",
+      "report_task.py:335: False -> True",
+      "report_task.py:599: True -> False",
+      "report_task.py:82: i + 1 -> i - 1"
     ],
     "assets": [
       {
@@ -208,7 +220,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 130
+        "line": 129
       }
     ],
     "digests": [
@@ -275,14 +287,15 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/report-task/report_task.py": "sha256:5bd5c0048ca1ed110f3b60eca3792fe1c864ccb9a9847df5ff5a46280f81c2eb",
-    "verification/report-task/generated-test/test_ac_report_001.py": "sha256:80177d47c4b93d6a8568ba9240badf183a07d96b303ad501dc759516810659df",
-    "verification/report-task/generated-test/test_ac_report_002.py": "sha256:821a5e55e6e0a76e95135c86c10eef100e383e4e77057f7968ab72727123336b",
-    "verification/report-task/generated-test/test_ac_report_003.py": "sha256:79da8418a182d709df7572f1f2eaeea0ac850ebda0ae8580d6b97a42a7be4946",
-    "verification/report-task/generated-test/test_ac_report_004.py": "sha256:1317c817ddb69eec8d57038eb554183fb6742e2a3da54ead843d1c16aaaf4eea",
-    "verification/report-task/generated-test/test_ac_report_005.py": "sha256:ddf82d639ec91271764980dfe7df196af8d17fb9f3d68e79821b68349ebc55d1",
-    "verification/report-task/generated-test/test_ac_report_006.py": "sha256:39db5c56a65617af56f026be2a436bf3f040a07afb4d20952c4298d8a5b56412",
-    "verification/report-task/generated-test/test_ac_report_007.py": "sha256:e3e7f2a9aee93ea129eeae380a933008e57f54f6ca8406cb4b980988646084b1",
-    "verification/report-task/generated-test/test_ac_report_008.py": "sha256:ac16371bd1117681466becc502cddadad4506f5af63dc9bc8659e673ab1df2b3"
+    "gen/report-task/report_task.py": "sha256:4d68657c38f811a398d1f5fec1492fd939138f686e7130d156a017d30bd296de",
+    "verification/report-task/generated-test/test_ac_report_001.py": "sha256:0e9df5eaa804c9e88f16c6d9d51cec284d5b1875480f592ca44eece7b3550574",
+    "verification/report-task/generated-test/test_ac_report_002.py": "sha256:002099f09e92c0b21181aa21f41dceca946feb243b1e3da2111bb723f8a7331f",
+    "verification/report-task/generated-test/test_ac_report_003.py": "sha256:90a4e722c322fa41fb4896e0bc5da7ed69aa184fb41039a9fed5551271a50c1a",
+    "verification/report-task/generated-test/test_ac_report_004.py": "sha256:69a81409223b8164d61e694c46f6e70ce1a2b777ba75e5449b2a95ae9c6111eb",
+    "verification/report-task/generated-test/test_ac_report_005.py": "sha256:0dc3222981c3dd6dd3b416049387a5dc4a8dfe458932cd460c95a54e08d0a178",
+    "verification/report-task/generated-test/test_ac_report_006.py": "sha256:d120562016d83171347c76b09e36e7bcc735b439a16601ec73da1c030a8f5e5d",
+    "verification/report-task/generated-test/test_ac_report_007.py": "sha256:9ca7416d77bc764a47c6dfda9afcecb6123e4c4adb896bb39e06a12592b05499",
+    "verification/report-task/generated-test/test_ac_report_008.py": "sha256:9256fd82d065b6b0ee1221bf842f9486d1e3d08b04dd52b801848c532d1d254d",
+    "verification/report-task/generated-test/test_ac_report_009.py": "sha256:9c8ced33b725f3130f01cf88161a8617d4d82366e0a922d75b022df285fc4196"
   }
 }

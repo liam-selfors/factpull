@@ -1,6 +1,6 @@
-# hotdocs-criterion: sha256:f686bc458b9eb8ef7237bcec1f3f4fc359f7ab744ba0e033a153c2aab18b8c18
+# hotdocs-criterion: sha256:5269d34820150315610048c52af528e8c622a339e5d30e5a5c44ef2ae046391c
 import json
-import os
+from pathlib import Path
 
 import duckdb
 
@@ -8,14 +8,14 @@ import report_task
 
 
 def _build_workspace(tmp_path):
-    w = tmp_path / "ws"
+    w = tmp_path / "w"
     w.mkdir()
     (w / "factpull.toml").write_text(
         "[output]\n" + "duckdb_path = " + json.dumps("facts.duckdb") + "\n",
         encoding="utf-8",
     )
-    db_path = str(w / "facts.duckdb")
-    con = duckdb.connect(db_path)
+    db_path = w / "facts.duckdb"
+    con = duckdb.connect(str(db_path))
     try:
         con.execute(
             "CREATE TABLE main.extraction_run (run_id VARCHAR, source_id VARCHAR, "
@@ -41,13 +41,12 @@ def _build_workspace(tmp_path):
             "CREATE TABLE main.conversation (conversation_id VARCHAR, started_at TIMESTAMPTZ)"
         )
         con.execute(
-            "INSERT INTO main.conversation VALUES "
-            "('c1', TIMESTAMPTZ '2026-12-01 08:00:00+00')"
+            "INSERT INTO main.conversation VALUES ('c1', TIMESTAMPTZ '2026-12-01 08:00:00+00')"
         )
         con.execute(
             "CREATE TABLE main.claim (claim_key VARCHAR, kind VARCHAR, entity_type VARCHAR, "
-            "entity_name VARCHAR, subject VARCHAR, target_name VARCHAR, "
-            "current_value VARCHAR, support BIGINT, first_seen TIMESTAMPTZ)"
+            "entity_name VARCHAR, subject VARCHAR, target_name VARCHAR, current_value VARCHAR, "
+            "support BIGINT, first_seen TIMESTAMPTZ)"
         )
         claims = [
             ("ki1", "entity", "action_item", "Send the quote", None, None, "true", 1),
@@ -98,44 +97,28 @@ def _build_workspace(tmp_path):
         )
     finally:
         con.close()
-    assert not os.path.exists(os.path.join(str(w), ".factpull", "ledger"))
+    assert not (w / ".factpull" / "ledger").exists()
     return str(w)
 
 
-def _repo_root(tmp_path):
-    rr = tmp_path / "repo_root"
-    rr.mkdir()
-    return str(rr)
-
-
-def test_ac_report_003_text_report(tmp_path, capsys):
+def test_ac_report_003(tmp_path, capsys):
     w = _build_workspace(tmp_path)
-    rr = _repo_root(tmp_path)
-    capsys.readouterr()
-    rc = report_task.main(
-        ["report", "--workspace", w], repo_root=rr, now="2026-12-21T12:00:00Z"
-    )
+
+    rc = report_task.main(["report", "--workspace", w], now="2026-12-21T12:00:00Z")
     out, err = capsys.readouterr()
     assert rc == 0
     assert err == ""
-    expected = (
-        "Decisions and open action items, 2026-12-15 to 2026-12-21\n\nDecisions (0)\n- none\n\n"
-        "Open action items (3, 1 overdue)\n"
+    expected_text = (
+        'Decisions and open action items, 2026-12-15 to 2026-12-21\n\nDecisions (0)\n- none\n\n'
+        'Open action items (3, 1 overdue)\n'
         '- Send the quote  owner: Sam  due: 2026-12-18  OVERDUE  NEW\n    "quote" a.vtt [message m2]\n'
         '- Print labels  owner: Ana  due: 2027-01-05  status: blocked  NEW\n    "labels" a.vtt [message m6]\n'
-        "    open discrepancies: x2\n"
+        '    open discrepancies: x2\n'
         '- Book the room  owner: -  due: -\n    "room" a.vtt [message m5]\n'
     )
-    assert out == expected
+    assert out == expected_text
 
-
-def test_ac_report_003_json_report_until(tmp_path, capsys):
-    w = _build_workspace(tmp_path)
-    rr = _repo_root(tmp_path)
-    capsys.readouterr()
-    rc = report_task.main(
-        ["report", "--json", "--until", "2026-12-16", "--workspace", w], repo_root=rr
-    )
+    rc = report_task.main(["report", "--json", "--until", "2026-12-16", "--workspace", w])
     out, err = capsys.readouterr()
     assert rc == 0
     assert err == ""
@@ -171,19 +154,13 @@ def test_ac_report_003_json_report_until(tmp_path, capsys):
     assert first == expected_first
     assert list(first["evidence"][0].keys()) == list(expected_first["evidence"][0].keys())
 
-
-def test_ac_report_003_empty_window(tmp_path, capsys):
-    w = _build_workspace(tmp_path)
-    rr = _repo_root(tmp_path)
-    capsys.readouterr()
     rc = report_task.main(
-        ["report", "--since", "2026-11-01", "--until", "2026-11-07", "--workspace", w],
-        repo_root=rr,
+        ["report", "--since", "2026-11-01", "--until", "2026-11-07", "--workspace", w]
     )
     out, err = capsys.readouterr()
     assert rc == 0
     assert err == ""
     assert out == (
-        "Decisions and open action items, 2026-11-01 to 2026-11-07\n\nDecisions (0)\n- none\n\n"
-        "Open action items (0)\n- none\n"
+        'Decisions and open action items, 2026-11-01 to 2026-11-07\n\nDecisions (0)\n- none\n\n'
+        'Open action items (0)\n- none\n'
     )

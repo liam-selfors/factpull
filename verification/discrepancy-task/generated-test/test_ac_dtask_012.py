@@ -1,7 +1,7 @@
-# hotdocs-criterion: sha256:15878c01cb43661a9ae9fd58d569f6c6641279d2566b5b357e613a1329d9e559
+# hotdocs-criterion: sha256:71d7a73819c13fc389ed694de312486b5bbe55fd9aa4e1911caf475eff21fa3f
 import hashlib
 import json
-from pathlib import Path
+import os
 
 import duckdb
 import pytest
@@ -17,31 +17,44 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def discrepancy_id(kind, claim_key):
-    return hashlib.sha256((kind + "|" + claim_key).encode("utf-8")).hexdigest()[:16]
+def sha16(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
-D = discrepancy_id("value_conflict", CLAIM_KEY)
+def detector_discrepancy_id(kind, claim_key):
+    return sha16(kind + "|" + claim_key)
 
 
-def _event_id(did, action, at):
-    return hashlib.sha256((did + "|" + action + "|" + at).encode("utf-8")).hexdigest()[:16]
+D = detector_discrepancy_id("value_conflict", CLAIM_KEY)
 
 
-def _build_workspace(tmp_path, events):
+def make_event(action, at, actor, value, fingerprint):
+    return {
+        "event_id": sha16(D + "|" + action + "|" + at),
+        "at": at,
+        "discrepancy_id": D,
+        "action": action,
+        "actor": actor,
+        "note": None,
+        "value": value,
+        "fingerprint": fingerprint,
+    }
+
+
+def make_workspace(tmp_path, events):
     w = tmp_path / "ws"
     w.mkdir()
     (w / "factpull.toml").write_text("", encoding="utf-8")
-    db_path = w / "factpull.duckdb"
-    con = duckdb.connect(str(db_path))
+    db_path = str(w / "factpull.duckdb")
+    con = duckdb.connect(db_path)
     try:
         con.execute(
             "CREATE TABLE main.extraction_run (run_id VARCHAR, source_id VARCHAR, "
             "pass_no INTEGER, started_at TIMESTAMPTZ)"
         )
         con.execute(
-            "INSERT INTO main.extraction_run VALUES "
-            "('rb', 'b.eml', 1, TIMESTAMPTZ '2026-12-20 10:00:00+00')"
+            "INSERT INTO main.extraction_run VALUES (?, ?, ?, CAST(? AS TIMESTAMPTZ))",
+            ["rb", "b.eml", 1, "2026-12-20 10:00:00+00"],
         )
         con.execute(
             "CREATE TABLE main.observation (observation_id VARCHAR, run_id VARCHAR, "
@@ -52,79 +65,94 @@ def _build_workspace(tmp_path, events):
         con.execute(
             "INSERT INTO main.observation VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
-                "ob", "rb", CLAIM_KEY, "b.eml", "m2", "attribute", "contract",
-                "Alder", "value", "10,000", "The Alder contract is 10,000.", "c1",
+                "ob",
+                "rb",
+                CLAIM_KEY,
+                "b.eml",
+                "m2",
+                "attribute",
+                "contract",
+                "Alder",
+                "value",
+                "10,000",
+                "The Alder contract is 10,000.",
+                "c1",
             ],
-        )
-        # An empty discrepancy table, so the database reads as a built one.
-        con.execute(
-            "CREATE TABLE main.discrepancy (discrepancy_id VARCHAR, kind VARCHAR, "
-            "claim_key VARCHAR, status VARCHAR, entity_type VARCHAR, entity_name VARCHAR, "
-            "subject VARCHAR, observed_values VARCHAR, source_ids VARCHAR, "
-            "suggested_check VARCHAR, opened_at TIMESTAMPTZ, support INTEGER, runs INTEGER)"
         )
     finally:
         con.close()
     ledger = w / ".factpull" / "ledger"
     ledger.mkdir(parents=True)
-    with open(ledger / "audit.jsonl", "w", encoding="utf-8") as f:
-        for e in events:
-            f.write(json.dumps(e, ensure_ascii=False, sort_keys=True) + "\n")
+    with open(ledger / "audit.jsonl", "w", encoding="utf-8") as fh:
+        for ev in events:
+            fh.write(json.dumps(ev, ensure_ascii=False, sort_keys=True) + "\n")
     return w, ledger
 
 
-def _ev(action, at, actor, value, fingerprint, note=None):
-    return {
-        "event_id": _event_id(D, action, at),
-        "at": at,
-        "discrepancy_id": D,
-        "action": action,
-        "actor": actor,
-        "note": note,
-        "value": value,
-        "fingerprint": fingerprint,
-    }
-
-
-def _read_lines(path):
+def read_audit(ledger):
+    path = ledger / "audit.jsonl"
     if not path.exists():
         return []
-    return [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
+    out = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            out.append(json.loads(line))
+    return out
 
 
-def _run(w):
+def read_corrections(ledger):
+    path = ledger / "corrections.jsonl"
+    if not path.exists():
+        return []
+    out = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            out.append(json.loads(line))
+    return out
+
+
+def run_correct(w):
     return discrepancy_task.main(
         [
-            "correct", "Alder", "value", "1000", "--source-wrong",
-            "--note", "per invoice", "--actor", "person:bo",
-            "--workspace", str(w),
+            "correct",
+            "Alder",
+            "value",
+            "1000",
+            "--source-wrong",
+            "--note",
+            "per invoice",
+            "--actor",
+            "person:bo",
+            "--workspace",
+            str(w),
         ],
         now=NOW,
     )
 
 
-def test_correction_reopens_resolution_resting_on_statement(tmp_path, capsys):
-    events = [
-        _ev("opened", "2026-12-20T10:05:00Z", "rule:detector", None, "1000|10000"),
-        _ev("resolved", "2026-12-21T10:00:00Z", "person:ann", "10000", "1000|10000"),
-    ]
-    w, ledger = _build_workspace(tmp_path, events)
-    before = _read_lines(ledger / "audit.jsonl")
+OPENED = make_event("opened", "2026-12-20T10:05:00Z", "rule:detector", None, "1000|10000")
 
-    rc = _run(w)
+
+def test_correction_reopens_decision_resting_on_statement(tmp_path, capsys):
+    resolved = make_event("resolved", "2026-12-21T10:00:00Z", "person:ann", "10000", "1000|10000")
+    w, ledger = make_workspace(tmp_path, [OPENED, resolved])
+    before = read_audit(ledger)
+
+    rc = run_correct(w)
     out = capsys.readouterr().out
 
     assert rc == 0
-    corrections = _read_lines(ledger / "corrections.jsonl")
-    recorded = [r for r in corrections if r["action"] == "corrected"]
-    assert len(recorded) == 1
-    cid = recorded[0]["correction_id"]
-
-    after = _read_lines(ledger / "audit.jsonl")
+    after = read_audit(ledger)
     assert after[: len(before)] == before
     new = after[len(before):]
     assert len(new) == 1
-    assert new[0] == {
+
+    corrections = read_corrections(ledger)
+    corrected = [r for r in corrections if r.get("action") == "corrected"]
+    assert len(corrected) >= 1
+    cid = corrected[-1]["correction_id"]
+
+    expected = {
         "event_id": discrepancy_task.event_id(D, "reopened", NOW),
         "at": NOW,
         "discrepancy_id": D,
@@ -134,41 +162,37 @@ def test_correction_reopens_resolution_resting_on_statement(tmp_path, capsys):
         "value": None,
         "fingerprint": "1000|10000",
     }
+    assert new[0] == expected
+    assert expected["event_id"] == sha16(D + "|reopened|" + NOW)
 
     lines = out.splitlines()
     assert len(lines) == 2
     assert lines[1] == "The decision that the value is 10000 no longer counts."
 
 
-def test_resolution_to_corrected_value_is_not_reopened(tmp_path, capsys):
-    events = [
-        _ev("opened", "2026-12-20T10:05:00Z", "rule:detector", None, "1000|10000"),
-        _ev("resolved", "2026-12-21T10:00:00Z", "person:ann", "1000", "1000|10000"),
-    ]
-    w, ledger = _build_workspace(tmp_path, events)
-    before = _read_lines(ledger / "audit.jsonl")
+def test_decision_not_resting_on_statement_is_not_reopened(tmp_path, capsys):
+    resolved = make_event("resolved", "2026-12-21T10:00:00Z", "person:ann", "1000", "1000|10000")
+    w, ledger = make_workspace(tmp_path, [OPENED, resolved])
+    before = read_audit(ledger)
 
-    rc = _run(w)
+    rc = run_correct(w)
     out = capsys.readouterr().out
 
     assert rc == 0
-    after = _read_lines(ledger / "audit.jsonl")
+    after = read_audit(ledger)
     assert after == before
     assert len(out.splitlines()) == 1
 
 
-def test_already_reopened_resolution_gets_no_event(tmp_path, capsys):
-    events = [
-        _ev("opened", "2026-12-20T10:05:00Z", "rule:detector", None, "1000|10000"),
-        _ev("resolved", "2026-12-21T10:00:00Z", "person:ann", "10000", "1000|10000"),
-        _ev("reopened", "2026-12-22T10:00:00Z", "rule:detector", None, "1000|10000"),
-    ]
-    w, ledger = _build_workspace(tmp_path, events)
-    before = _read_lines(ledger / "audit.jsonl")
+def test_already_reopened_decision_is_not_reopened_again(tmp_path, capsys):
+    resolved = make_event("resolved", "2026-12-21T10:00:00Z", "person:ann", "10000", "1000|10000")
+    reopened = make_event("reopened", "2026-12-22T10:00:00Z", "person:ann", None, "1000|10000")
+    w, ledger = make_workspace(tmp_path, [OPENED, resolved, reopened])
+    before = read_audit(ledger)
 
-    rc = _run(w)
+    rc = run_correct(w)
     capsys.readouterr()
 
     assert rc == 0
-    after = _read_lines(ledger / "audit.jsonl")
+    after = read_audit(ledger)
     assert after == before

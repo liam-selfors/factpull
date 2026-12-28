@@ -152,7 +152,12 @@ value* is `str(value)` (booleans as `true`/`false`).
     `correction`, its row's `location` is followed by `; corrected
     <correction_id> by <actor> at <at>`, and its `quote` stays the
     source's (so the row shows what the source stated and who corrected
-    it).
+    it); when that `correction` has `"added": True` (a person added the
+    fact, which no extraction found), by `; entered by <actor> at <at>
+    (<correction_id>)` instead. In this choice a fact with an added
+    correction counts as said before every fact without one, so when an
+    extraction later finds the same value the cell shows one value, with
+    the extracted fact's provenance.
 
 All typed table fields are `string`, so every value fits its column.
 

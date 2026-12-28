@@ -1,8 +1,5 @@
-# hotdocs-criterion: sha256:5ef2eacc2c706c12c92897508cd34d3a6473cfc4bba7a98f3ee7bd33d66f050f
-import importlib.util
-import sys
-from pathlib import Path
-from types import SimpleNamespace
+# hotdocs-criterion: sha256:504322f6664bbcd64ff564ae7c5fd75f07bead3131b3b85363a09da50adf1e88
+import dataclasses
 
 import discrepancy_detector
 
@@ -11,78 +8,44 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def load_module(path, module_name):
-    spec = importlib.util.spec_from_file_location(module_name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    spec.loader.exec_module(module)
-    return module
+@dataclasses.dataclass(eq=True)
+class Ledger:
+    runs: list
+    observations: list
+    events: list
 
 
-def _fact_ledger():
-    gen = None
-    for p in Path(discrepancy_detector.__file__).resolve().parents:
-        if p.name == "gen":
-            gen = p
-            break
-    if gen is None:
-        return None
-    base = gen / "fact-ledger"
-    flat = base / "fact_ledger.py"
-    pkg = base / "fact_ledger" / "__init__.py"
-    path = flat if flat.is_file() else (pkg if pkg.is_file() else None)
-    if path is None:
-        return None
-    existing = sys.modules.get("fact_ledger")
-    if existing is not None and getattr(existing, "__file__", None):
-        try:
-            if Path(existing.__file__).resolve() == path.resolve():
-                return existing
-        except Exception:
-            pass
-    return load_module(str(path), "fact_ledger")
-
-
-FL = _fact_ledger()
-
-
-def norm(t):
-    if t is None:
+def _normalize(text):
+    if text is None:
         return ""
-    return " ".join(t.casefold().split())
+    return " ".join(str(text).casefold().split())
 
 
-def claim_key_of(fact):
-    if FL is not None:
-        return FL.claim_key(fact)
-    return "|".join(["attribute", fact["entity_type"], norm(fact["entity_name"]), norm(fact["attribute"])])
-
-
-def make_ledger(runs, observations, events):
-    if FL is not None and hasattr(FL, "Ledger"):
-        return FL.Ledger(runs=runs, observations=observations, events=events)
-    return SimpleNamespace(runs=runs, observations=observations, events=events)
+def _claim_key(fact):
+    return "|".join(
+        ["attribute", fact["entity_type"], _normalize(fact["entity_name"]), _normalize(fact["attribute"])]
+    )
 
 
 STARTED = "2026-12-20T10:00:00Z"
 NOW = "2026-12-20T11:00:00Z"
 
 
-def run(rid, source, h):
+def make_run(run_id, source_id, content_hash):
     return {
-        "run_id": rid,
+        "run_id": run_id,
         "kind": "extract",
-        "source_id": source,
-        "content_hash": h,
+        "source_id": source_id,
+        "content_hash": content_hash,
         "model": "m",
         "prompt_version": "p",
         "pass_no": 1,
-        "output_digest": "d-" + rid,
+        "output_digest": "d-" + run_id,
         "started_at": STARTED,
     }
 
 
-def fact(source, value):
+def make_fact(source_id, value):
     return {
         "kind": "attribute",
         "entity_type": "project",
@@ -93,78 +56,79 @@ def fact(source, value):
         "target_type": None,
         "target_name": None,
         "relation": None,
-        "evidence": {
-            "source_id": source,
-            "location": {"start": 0, "end": 1},
-            "quote": "q",
-            "confidence": 0.9,
-        },
+        "evidence": {"source_id": source_id, "location": None, "quote": "q", "confidence": 0.9},
     }
 
 
-def obs(oid, rid, source, mid, value):
-    f = fact(source, value)
+def make_obs(obs_id, run_id, source_id, value, message_id):
+    fact = make_fact(source_id, value)
     return {
-        "observation_id": oid,
-        "run_id": rid,
-        "claim_key": claim_key_of(f),
-        "fact": f,
-        "message_id": mid,
+        "observation_id": obs_id,
+        "run_id": run_id,
+        "claim_key": _claim_key(fact),
+        "fact": fact,
+        "message_id": message_id,
     }
 
 
-KEY = claim_key_of(fact("march.eml", "2000"))
+CLAIM_KEY = _claim_key(make_fact("march.eml", "2000"))
 
+
+def first_ledger():
+    runs = [make_run("r1", "march.eml", "h1"), make_run("r2", "january.eml", "h2")]
+    obs = [
+        make_obs("o1", "r1", "march.eml", "2000", "m1"),
+        make_obs("o2", "r2", "january.eml", "1000", "j1"),
+    ]
+    return Ledger(runs=runs, observations=obs, events=[])
+
+
+def third_ledger():
+    runs = [
+        make_run("r1", "march.eml", "h1"),
+        make_run("r2", "january.eml", "h2"),
+        make_run("r3", "notes.txt", "h3"),
+    ]
+    obs = [
+        make_obs("o1", "r1", "march.eml", "2000", "m1"),
+        make_obs("o2", "r2", "january.eml", "1000", "j1"),
+        make_obs("o3", "r3", "notes.txt", "1500", None),
+    ]
+    return Ledger(runs=runs, observations=obs, events=[])
+
+
+CURRENT = {"march.eml": "h1", "january.eml": "h2"}
+CURRENT3 = {"march.eml": "h1", "january.eml": "h2", "notes.txt": "h3"}
 SAID = {
     "march.eml": {"m1": ["2024-03-04T10:00:00Z", "time", "pA"]},
     "january.eml": {"j1": ["2024-01-15T09:00:00Z", "time", "pA"]},
 }
 
 
-def first_ledger():
-    runs = [run("r1", "march.eml", "h1"), run("r2", "january.eml", "h2")]
-    observations = [
-        obs("o1", "r1", "march.eml", "m1", "2000"),
-        obs("o2", "r2", "january.eml", "j1", "1000"),
-    ]
-    return make_ledger(runs, observations, []), {"march.eml": "h1", "january.eml": "h2"}
+def run_detect(ledger, current, said):
+    return discrepancy_detector.detect(ledger, current, now=NOW, said=said)
 
 
-def third_ledger():
-    runs = [
-        run("r1", "march.eml", "h1"),
-        run("r2", "january.eml", "h2"),
-        run("r3", "notes.txt", "h3"),
-    ]
-    observations = [
-        obs("o1", "r1", "march.eml", "m1", "2000"),
-        obs("o2", "r2", "january.eml", "j1", "1000"),
-        obs("o3", "r3", "notes.txt", None, "1500"),
-    ]
-    return make_ledger(runs, observations, []), {"march.eml": "h1", "january.eml": "h2", "notes.txt": "h3"}
-
-
-def claim(det):
-    matches = [c for c in field(det, "claims") if field(c, "claim_key") == KEY]
+def the_claim(detection):
+    matches = [c for c in field(detection, "claims") if field(c, "claim_key") == CLAIM_KEY]
     assert len(matches) == 1
     return matches[0]
 
 
-def discs(det, kind=None):
-    out = [d for d in field(det, "discrepancies") if field(d, "claim_key") == KEY]
+def discs(detection, kind=None):
+    out = [d for d in field(detection, "discrepancies") if field(d, "claim_key") == CLAIM_KEY]
     if kind is not None:
         out = [d for d in out if field(d, "kind") == kind]
     return out
 
 
-def all_kinds(det):
-    return [field(d, "kind") for d in field(det, "discrepancies")]
+def all_kinds(detection):
+    return [field(d, "kind") for d in field(detection, "discrepancies")]
 
 
-def test_same_speaker_later_value_is_superseded():
-    ledger, current = first_ledger()
-    det = discrepancy_detector.detect(ledger, current, now=NOW, said=SAID)
-    assert field(claim(det), "current_value") == "2000"
+def test_change_by_same_speaker_is_superseded():
+    det = run_detect(first_ledger(), CURRENT, SAID)
+    assert field(the_claim(det), "current_value") == "2000"
     assert "value_conflict" not in all_kinds(det)
     sup = discs(det, "superseded")
     assert len(sup) == 1
@@ -177,20 +141,18 @@ def test_same_speaker_later_value_is_superseded():
     )
 
 
-def test_without_said_runs_tie_and_conflict():
-    ledger, current = first_ledger()
-    det = discrepancy_detector.detect(ledger, current, now=NOW, said=None)
-    assert field(claim(det), "current_value") == "1000"
+def test_without_said_is_value_conflict():
+    det = run_detect(first_ledger(), CURRENT, None)
+    assert field(the_claim(det), "current_value") == "1000"
     vc = discs(det, "value_conflict")
     assert len(vc) == 1
     assert field(vc[0], "status") == "open"
     assert list(field(vc[0], "values")) == ["1000", "2000"]
 
 
-def test_undated_statement_never_replaces_dated_one():
-    ledger, current = third_ledger()
-    det = discrepancy_detector.detect(ledger, current, now=NOW, said=SAID)
-    assert field(claim(det), "current_value") == "2000"
+def test_undated_statement_never_replaces_dated():
+    det = run_detect(third_ledger(), CURRENT3, SAID)
+    assert field(the_claim(det), "current_value") == "2000"
     vc = discs(det, "value_conflict")
     assert len(vc) == 1
     d = vc[0]
@@ -203,37 +165,34 @@ def test_undated_statement_never_replaces_dated_one():
 
 
 def test_same_month_is_same_time():
-    ledger, current = first_ledger()
     said = {
         "march.eml": {"m1": ["2024-03-04T10:00:00Z", "time", "pA"]},
         "january.eml": {"j1": ["2024-03-01T00:00:00Z", "month", "pA"]},
     }
-    det = discrepancy_detector.detect(ledger, current, now=NOW, said=said)
+    det = run_detect(first_ledger(), CURRENT, said)
     vc = discs(det, "value_conflict")
     assert len(vc) == 1
     assert field(vc[0], "status") == "open"
     assert list(field(vc[0], "values")) == ["1000", "2000"]
-    assert field(claim(det), "current_value") == "1000"
+    assert field(the_claim(det), "current_value") == "1000"
 
 
 def test_same_minute_is_same_time():
-    ledger, current = first_ledger()
     said = {
         "march.eml": {"m1": ["2024-03-04T10:00:59Z", "time", "pA"]},
         "january.eml": {"j1": ["2024-03-04T10:00:01Z", "time", "pA"]},
     }
-    det = discrepancy_detector.detect(ledger, current, now=NOW, said=said)
+    det = run_detect(first_ledger(), CURRENT, said)
     vc = discs(det, "value_conflict")
     assert len(vc) == 1
     assert field(vc[0], "status") == "open"
 
 
 def test_next_minute_is_later():
-    ledger, current = first_ledger()
     said = {
         "march.eml": {"m1": ["2024-03-04T10:01:00Z", "time", "pA"]},
         "january.eml": {"j1": ["2024-03-04T10:00:59Z", "time", "pA"]},
     }
-    det = discrepancy_detector.detect(ledger, current, now=NOW, said=said)
+    det = run_detect(first_ledger(), CURRENT, said)
     assert "value_conflict" not in all_kinds(det)
-    assert field(claim(det), "current_value") == "2000"
+    assert field(the_claim(det), "current_value") == "2000"

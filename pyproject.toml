@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "factpull"
-version = "0.1.0a8"
+version = "0.1.0a9"
 description = "Pull facts from structured, semi-structured and unstructured sources into a working dmt data model."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -40,7 +40,7 @@ dependencies = [
 postgres = ["psycopg[binary]>=3.2"]
 # faster-whisper 1.2.1 passes av.open(metadata_errors=...), which PyAV 19 removed.
 audio = ["faster-whisper>=1.1", "av<19"]
-dev = ["hotdocs>=0.1.0a7"]
+dev = ["hotdocs>=0.1.0a9"]
 
 [project.urls]
 Homepage = "https://biformlabs.ai/lab/factpull/"

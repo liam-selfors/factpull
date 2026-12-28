@@ -1,10 +1,17 @@
-# hotdocs-criterion: sha256:6f8c1063e4d4e3e848f8ce88a627b00a1f1b9a000f30de113fe89a0bf014a9a3
+# hotdocs-criterion: sha256:da6e729d85d84a08b679c5843f554a066f8fe51933ba31ac5e25e9e747551977
 import os
 import time
+from pathlib import Path
 
 import duckdb
+import pytest
 
 import discrepancy_task
+
+
+def _repo_root():
+    gen = next(p for p in Path(discrepancy_task.__file__).resolve().parents if p.name == "gen")
+    return str(gen.parent)
 
 
 OBS_ROWS = [
@@ -14,13 +21,12 @@ OBS_ROWS = [
 ]
 
 
-def make_workspace(root, sent_at_tz):
+def _make_workspace(root, sent_at_tz):
     w = root
     w.mkdir(parents=True, exist_ok=True)
     (w / "factpull.toml").write_text("", encoding="utf-8")
     (w / ".factpull" / "ledger").mkdir(parents=True)
-    db = w / "factpull.duckdb"
-    con = duckdb.connect(str(db))
+    con = duckdb.connect(str(w / "factpull.duckdb"))
     try:
         con.execute(
             "CREATE TABLE main.extraction_run (run_id VARCHAR, source_id VARCHAR, "
@@ -41,24 +47,13 @@ def make_workspace(root, sent_at_tz):
             con.execute(
                 "INSERT INTO main.observation VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
-                    oid,
-                    run,
-                    "attribute|contract|alder|value",
-                    src,
-                    mid,
-                    "attribute",
-                    "contract",
-                    "Alder",
-                    "value",
-                    value,
-                    quote,
-                    cid,
+                    oid, run, "attribute|contract|alder|value", src, mid, "attribute",
+                    "contract", "Alder", "value", value, quote, cid,
                 ],
             )
         if sent_at_tz:
             con.execute(
-                "CREATE TABLE main.message (message_id VARCHAR, sender VARCHAR, "
-                "sent_at TIMESTAMPTZ)"
+                "CREATE TABLE main.message (message_id VARCHAR, sender VARCHAR, sent_at TIMESTAMPTZ)"
             )
             con.execute(
                 "INSERT INTO main.message VALUES "
@@ -67,22 +62,23 @@ def make_workspace(root, sent_at_tz):
             )
         else:
             con.execute(
-                "CREATE TABLE main.message (message_id VARCHAR, sender VARCHAR, "
-                "sent_at VARCHAR)"
+                "CREATE TABLE main.message (message_id VARCHAR, sender VARCHAR, sent_at VARCHAR)"
             )
             con.execute(
-                "INSERT INTO main.message VALUES "
-                "('m1', 'ann', '2026-01-05'), ('m2', 'bo', '2026-01-07')"
+                "INSERT INTO main.message VALUES ('m1', 'ann', '2026-01-05'), ('m2', 'bo', '2026-01-07')"
             )
     finally:
         con.close()
     return str(w)
 
 
-def test_ambiguous_statements_listed(tmp_path, capsys):
-    w = make_workspace(tmp_path / "w", sent_at_tz=False)
+def test_ambiguous_statements_listed_and_nothing_recorded(tmp_path, capsys):
+    w = _make_workspace(tmp_path / "ws", sent_at_tz=False)
+    capsys.readouterr()
     rc = discrepancy_task.main(
-        ["correct", "Alder", "value", "10000", "--source-wrong", "--note", "x", "--workspace", w]
+        ["correct", "Alder", "value", "10000", "--source-wrong", "--note", "x", "--workspace", w],
+        repo_root=_repo_root(),
+        now="2026-12-27T12:00:00Z",
     )
     out = capsys.readouterr().out
     assert rc == 1
@@ -91,23 +87,32 @@ def test_ambiguous_statements_listed(tmp_path, capsys):
         + 'oz  b.eml  -  -  "5 it is."  = 5\n'
         + "Name one: factpull correct --id oa ...\n"
     )
+    ledger = Path(w) / ".factpull" / "ledger"
+    assert not (ledger / "corrections.jsonl").exists() or (
+        (ledger / "corrections.jsonl").read_text(encoding="utf-8").strip() == ""
+    )
 
 
+@pytest.mark.skipif(not hasattr(time, "tzset"), reason="time.tzset unavailable")
 def test_timestamptz_sent_at_written_in_utc(tmp_path, capsys):
-    w = make_workspace(tmp_path / "w2", sent_at_tz=True)
+    w = _make_workspace(tmp_path / "ws", sent_at_tz=True)
     old_tz = os.environ.get("TZ")
     os.environ["TZ"] = "America/New_York"
     time.tzset()
     try:
-        discrepancy_task.main(
-            ["correct", "Alder", "value", "1200", "--source-wrong", "--note", "x", "--workspace", w]
+        capsys.readouterr()
+        rc = discrepancy_task.main(
+            ["correct", "Alder", "value", "1200", "--source-wrong", "--note", "x", "--workspace", w],
+            repo_root=_repo_root(),
+            now="2026-12-27T12:00:00Z",
         )
+        out = capsys.readouterr().out
     finally:
         if old_tz is None:
             os.environ.pop("TZ", None)
         else:
             os.environ["TZ"] = old_tz
         time.tzset()
-    out = capsys.readouterr().out
-    first = out.split("\n")[0]
-    assert first == 'oa  a.eml  ann  2026-01-05T09:00:00Z  "Alder is 1,000."  = 1000'
+    assert rc == 1
+    first_line = out.split("\n")[0]
+    assert first_line == 'oa  a.eml  ann  2026-01-05T09:00:00Z  "Alder is 1,000."  = 1000'

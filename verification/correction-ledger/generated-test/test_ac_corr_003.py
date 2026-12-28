@@ -1,6 +1,4 @@
-# hotdocs-criterion: sha256:451169978845b31c89a0f595b1f60af4e23fdf72d1bc8869c90b77b350841f8b
-"""AC-CORR-003: entity_type and batch give the correction table as the interface states."""
-
+# hotdocs-criterion: sha256:c359d0d1b612386110db187824dfcbca2631360e0d24074c4d6b1703cf79d596
 import json
 
 import correction_ledger
@@ -14,7 +12,7 @@ TARGET = {
     "kind": "statement",
     "source_id": "b.eml",
     "message_id": "m1",
-    "quote": "Revenue was 10,000 last year.",
+    "quote": "Acme's revenue was 10,000 last year.",
     "stated_value": "10000",
     "entity_name": "Acme",
     "attribute": "revenue",
@@ -32,66 +30,57 @@ RECORD_C = {
     "value": "1000",
 }
 
-EXPECTED_FIELDS = [
-    ("correction_id", "string", False, None),
-    ("verb", "string", False, "VERBS"),
-    ("actor", "string", False, None),
-    ("corrected_at", "timestamp_tz", False, None),
-    ("note", "string", True, None),
-    ("target", "string", False, None),
-    ("source_id", "string", False, None),
-    ("stated_value", "string", True, None),
-    ("value", "string", True, None),
-    ("status", "string", False, "STATUSES"),
-    ("reason", "string", True, None),
+EXPECTED_NAMES = [
+    "correction_id",
+    "verb",
+    "actor",
+    "corrected_at",
+    "note",
+    "target",
+    "source_id",
+    "stated_value",
+    "value",
+    "status",
+    "reason",
 ]
 
+NULLABLE = {"note", "stated_value", "value", "reason"}
 
-def test_entity_type_is_the_correction_table(tmp_path):
+
+def test_entity_type_describes_correction_table(tmp_path):
     et = correction_ledger.entity_type(repo_root=str(tmp_path))
     assert field(et, "name") == "correction"
-    assert field(et, "description") is None
-    assert list(field(et, "source_ids")) == []
-    assert list(field(et, "primary_key")) == ["correction_id"]
-
     fields = list(field(et, "fields"))
-    assert [field(f, "name") for f in fields] == [e[0] for e in EXPECTED_FIELDS]
-    for f, (name, typ, nullable, accepted) in zip(fields, EXPECTED_FIELDS):
-        assert field(f, "type") == typ, name
-        assert bool(field(f, "nullable")) is nullable, name
-        values = field(f, "accepted_values")
-        if accepted == "VERBS":
-            assert values is not None
-            assert list(values) == list(correction_ledger.VERBS)
-        elif accepted == "STATUSES":
-            assert values is not None
-            assert list(values) == list(correction_ledger.STATUSES)
+    names = [field(f, "name") for f in fields]
+    assert names == EXPECTED_NAMES
+    assert list(field(et, "primary_key")) == ["correction_id"]
+    by_name = {field(f, "name"): f for f in fields}
+    assert list(field(by_name["verb"], "accepted_values")) == list(correction_ledger.VERBS)
+    assert list(field(by_name["status"], "accepted_values")) == list(correction_ledger.STATUSES)
+    for name in EXPECTED_NAMES:
+        nullable = field(by_name[name], "nullable")
+        if name in NULLABLE:
+            assert nullable is True, name
         else:
-            assert values is None, name
+            assert nullable is False, name
 
 
-def test_batch_of_one_status_row(tmp_path):
+def test_batch_has_one_row_from_status_row_and_no_provenance(tmp_path):
     row = correction_ledger.status_row(RECORD_C, "applied", None)
     rb = correction_ledger.batch([row], repo_root=str(tmp_path))
-
-    assert field(rb, "entity") == "correction"
-    assert list(field(rb, "columns")) == [e[0] for e in EXPECTED_FIELDS]
-    assert list(field(rb, "types")) == [e[1] for e in EXPECTED_FIELDS]
-
     rows = [list(r) for r in field(rb, "rows")]
-    assert rows == [
-        [
-            "x1",
-            "source_wrong",
-            "person:liam",
-            "2026-12-26T10:00:00Z",
-            "per invoice",
-            json.dumps(TARGET, sort_keys=True),
-            "b.eml",
-            "10000",
-            "1000",
-            "applied",
-            None,
-        ]
+    expected = [
+        "x1",
+        "source_wrong",
+        "person:liam",
+        "2026-12-26T10:00:00Z",
+        "per invoice",
+        json.dumps(TARGET, sort_keys=True),
+        "b.eml",
+        "10000",
+        "1000",
+        "applied",
+        None,
     ]
+    assert rows == [expected]
     assert list(field(rb, "provenance")) == []

@@ -1,11 +1,15 @@
-# hotdocs-criterion: sha256:33ac92b5935a58f7b0dc5c55c3436d72a8698bc01bc4f7f183b3da0e68d4471b
+# hotdocs-criterion: sha256:5e9eb9ccf2800032197b9957e21b0a485b51e4147db59bdb4f1dcb48ad463a8c
 import hashlib
 import json
+import os
 
-import duckdb
+import pytest
 
 import discrepancy_task
 
+duckdb = pytest.importorskip("duckdb")
+
+NOW = "2026-12-27T10:00:00Z"
 
 USAGE = (
     "factpull: usage: factpull correct (NAME ATTRIBUTE [VALUE] | --id OBSERVATION_ID [VALUE] | "
@@ -15,13 +19,7 @@ USAGE = (
     "CORRECTION_ID --note NOTE\n"
 )
 
-NOW = "2026-12-27T10:00:00Z"
 QUOTE = "The Alder contract is 10,000."
-CLAIM_KEY = "attribute|contract|alder|value"
-
-
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def correction_id(target, verb, value, actor):
@@ -65,167 +63,161 @@ def run_record(run_id, pass_no):
         "model": "m",
         "prompt_version": "p",
         "pass_no": pass_no,
-        "output_digest": "d" + str(pass_no),
+        "output_digest": "d-" + run_id,
         "started_at": "2026-12-20T10:00:00Z",
     }
 
 
-def write_jsonl(path, records):
-    with open(path, "w", encoding="utf-8") as fh:
-        for r in records:
-            fh.write(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n")
+def obs_row(observation_id, run_id, quote, corr_id):
+    return (
+        observation_id, run_id, "attribute|contract|alder|value", "b.eml", "m2", "attribute",
+        "contract", "Alder", "value", "1000", "10,000", corr_id, quote, "c1",
+    )
 
 
-def read_jsonl(path):
-    out = []
-    with open(path, encoding="utf-8") as fh:
-        for line in fh:
-            if line.strip():
-                out.append(json.loads(line))
-    return out
-
-
-def build(tmp_path, corrections, with_r2=False):
-    w = tmp_path / "w"
+def make_workspace(tmp_path, name, corrections, two_runs=False):
+    w = tmp_path / name
     ledger = w / ".factpull" / "ledger"
     ledger.mkdir(parents=True)
     (w / "factpull.toml").write_text("", encoding="utf-8")
     (w / ".factpull" / "state.json").write_text(json.dumps({"b.eml": "hb"}), encoding="utf-8")
     runs = [run_record("r1", 1)]
-    if with_r2:
+    if two_runs:
         runs.append(run_record("r2", 2))
-    write_jsonl(ledger / "runs.jsonl", runs)
-    write_jsonl(ledger / "corrections.jsonl", corrections)
-
-    x_cid = correction_record(statement_target())["correction_id"]
-    con = duckdb.connect(str(w / "factpull.duckdb"))
-    try:
-        con.execute(
-            "CREATE TABLE main.extraction_run (run_id VARCHAR, kind VARCHAR, source_id VARCHAR, "
-            "content_hash VARCHAR, model VARCHAR, prompt_version VARCHAR, pass_no INTEGER, "
-            "output_digest VARCHAR, started_at VARCHAR)"
-        )
+    with open(ledger / "runs.jsonl", "w", encoding="utf-8") as f:
         for r in runs:
-            con.execute(
-                "INSERT INTO main.extraction_run VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                [r["run_id"], r["kind"], r["source_id"], r["content_hash"], r["model"],
-                 r["prompt_version"], r["pass_no"], r["output_digest"], r["started_at"]],
-            )
+            f.write(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n")
+    with open(ledger / "corrections.jsonl", "w", encoding="utf-8") as f:
+        for r in corrections:
+            f.write(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n")
+
+    corr_id = corrections[0]["correction_id"] if corrections else correction_record(statement_target())["correction_id"]
+    db = str(w / "factpull.duckdb")
+    con = duckdb.connect(db)
+    con.execute(
+        "CREATE TABLE main.extraction_run (run_id VARCHAR, kind VARCHAR, source_id VARCHAR, "
+        "content_hash VARCHAR, model VARCHAR, prompt_version VARCHAR, pass_no INTEGER, "
+        "output_digest VARCHAR, started_at VARCHAR)"
+    )
+    for r in runs:
         con.execute(
-            "CREATE TABLE main.observation (observation_id VARCHAR, run_id VARCHAR, claim_key VARCHAR, "
-            "source_id VARCHAR, message_id VARCHAR, kind VARCHAR, entity_type VARCHAR, "
-            "entity_name VARCHAR, attribute VARCHAR, value VARCHAR, stated_value VARCHAR, "
-            "correction_id VARCHAR, quote VARCHAR, claim_id VARCHAR)"
+            "INSERT INTO main.extraction_run VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [r["run_id"], r["kind"], r["source_id"], r["content_hash"], r["model"],
+             r["prompt_version"], r["pass_no"], r["output_digest"], r["started_at"]],
         )
-        obs = [("ob", "r1", QUOTE)]
-        if with_r2:
-            obs.append(("ob2", "r2", "Alder contract is 10,000"))
-        for oid, rid, quote in obs:
-            con.execute(
-                "INSERT INTO main.observation VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                [oid, rid, CLAIM_KEY, "b.eml", "m2", "attribute", "contract", "Alder", "value",
-                 "1000", "10,000", x_cid, quote, "c1"],
-            )
-        con.execute(
-            "CREATE TABLE main.claim (claim_key VARCHAR, kind VARCHAR, entity_type VARCHAR, "
-            "entity_name VARCHAR, subject VARCHAR, target_name VARCHAR, current_value VARCHAR, "
-            "support INTEGER, runs INTEGER)"
-        )
-        con.execute(
-            "INSERT INTO main.claim VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            [CLAIM_KEY, "attribute", "contract", "Alder", "value", None, "1000", 1, 1],
-        )
-        con.execute(
-            "CREATE TABLE main.discrepancy (discrepancy_id VARCHAR, kind VARCHAR, claim_key VARCHAR, "
-            "status VARCHAR, entity_type VARCHAR, entity_name VARCHAR, subject VARCHAR, "
-            "observed_values VARCHAR, source_ids VARCHAR, suggested_check VARCHAR, "
-            "opened_at TIMESTAMP, support INTEGER, runs INTEGER)"
-        )
-        con.execute(
-            "CREATE TABLE main.discrepancy_observation (discrepancy_id VARCHAR, observation_id VARCHAR)"
-        )
-    finally:
-        con.close()
-    return w, ledger / "corrections.jsonl"
+    con.execute(
+        "CREATE TABLE main.observation (observation_id VARCHAR, run_id VARCHAR, claim_key VARCHAR, "
+        "source_id VARCHAR, message_id VARCHAR, kind VARCHAR, entity_type VARCHAR, entity_name VARCHAR, "
+        "attribute VARCHAR, value VARCHAR, stated_value VARCHAR, correction_id VARCHAR, quote VARCHAR, "
+        "claim_id VARCHAR)"
+    )
+    rows = [obs_row("ob", "r1", QUOTE, corr_id)]
+    if two_runs:
+        rows.append(obs_row("ob2", "r2", "Alder contract is 10,000", corr_id))
+    for row in rows:
+        con.execute("INSERT INTO main.observation VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", list(row))
+    con.close()
+    return w
+
+
+def read_corrections(w):
+    path = w / ".factpull" / "ledger" / "corrections.jsonl"
+    out = []
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            if line.strip():
+                out.append(json.loads(line))
+    return out
+
+
+def no_ask(question):
+    raise AssertionError("ask must not be called when a verb is given")
 
 
 def test_already_recorded_then_replaced(tmp_path, capsys):
     x = correction_record(statement_target())
-    w, cpath = build(tmp_path, [x])
-    capsys.readouterr()
+    w = make_workspace(tmp_path, "w1", [x])
+
     rc = discrepancy_task.main(
         ["correct", "Alder", "value", "1000", "--source-wrong", "--note", "per invoice", "--workspace", str(w)],
-        now=NOW,
+        now=NOW, ask=no_ask,
     )
     out = capsys.readouterr()
     assert rc == 0, out.err
     assert out.out == "Already recorded: " + x["correction_id"] + ".\n"
-    assert len(read_jsonl(cpath)) == 1
+    assert len(read_corrections(w)) == 1
 
     rc = discrepancy_task.main(
         ["correct", "Alder", "value", " 1,500 ", "--source-wrong", "--note", "amended", "--workspace", str(w)],
-        now=NOW,
+        now=NOW, ask=no_ask,
     )
     out = capsys.readouterr()
     assert rc == 0, out.err
-    records = read_jsonl(cpath)
+    records = read_corrections(w)
     assert len(records) == 3
     assert records[0] == x
-    withdrawn, corrected = records[1], records[2]
+    withdrawn = records[1]
     assert withdrawn["action"] == "withdrawn"
     assert withdrawn["correction_id"] == x["correction_id"]
+    corrected = records[2]
     assert corrected["action"] == "corrected"
     assert corrected["value"] == "1,500"
     assert corrected["verb"] == "source_wrong"
     assert corrected["target"] == x["target"]
+    assert corrected["correction_id"] != x["correction_id"]
 
 
 def test_two_quotes_of_one_message_are_one_statement(tmp_path, capsys):
-    w, cpath = build(tmp_path, [], with_r2=True)
-    capsys.readouterr()
+    w = make_workspace(tmp_path, "w2", [], two_runs=True)
+
     rc = discrepancy_task.main(
         ["correct", "Alder", "value", "1000", "--source-wrong", "--note", "per invoice", "--workspace", str(w)],
-        now=NOW,
+        now=NOW, ask=no_ask,
     )
     out = capsys.readouterr()
-    assert rc == 0, out.out + out.err
-    records = read_jsonl(cpath)
+    assert rc == 0, out.err + out.out
+    records = read_corrections(w)
     assert len(records) == 1
     assert records[0]["action"] == "corrected"
     assert records[0]["target"]["quote"] == QUOTE
 
 
-def test_id_replaces_correction_about_one_statement(tmp_path, capsys):
+def test_by_id_replaces_correction_about_one_statement(tmp_path, capsys):
     y = correction_record(statement_target(quote="Alder: 10,000", entity_name="ALDER"))
-    w, cpath = build(tmp_path, [y])
-    capsys.readouterr()
+    w = make_workspace(tmp_path, "w3", [y])
+
     rc = discrepancy_task.main(
         ["correct", "--id", "ob", "1500", "--source-wrong", "--note", "amended", "--workspace", str(w)],
-        now=NOW,
+        now=NOW, ask=no_ask,
     )
     out = capsys.readouterr()
     assert rc == 0, out.err
-    records = read_jsonl(cpath)
+    records = read_corrections(w)
     assert len(records) == 3
     assert records[0] == y
     assert records[1]["action"] == "withdrawn"
     assert records[1]["correction_id"] == y["correction_id"]
     assert records[2]["action"] == "corrected"
-    assert records[2]["correction_id"] != y["correction_id"]
+    assert records[2]["value"] == "1500"
 
 
-def test_blank_value_or_note_is_usage_error(tmp_path, capsys):
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["correct", "--id", "ob", "  ", "--source-wrong", "--note", "x"],
+        ["correct", "--id", "ob", "5", "--source-wrong", "--note", " "],
+    ],
+)
+def test_blank_value_or_note_is_usage_error(tmp_path, capsys, argv):
     x = correction_record(statement_target())
-    w, cpath = build(tmp_path, [x])
-    before = cpath.read_bytes()
-    for argv in (
-        ["correct", "--id", "ob", "  ", "--source-wrong", "--note", "x", "--workspace", str(w)],
-        ["correct", "--id", "ob", "5", "--source-wrong", "--note", " ", "--workspace", str(w)],
-    ):
-        capsys.readouterr()
-        rc = discrepancy_task.main(argv, now=NOW)
-        out = capsys.readouterr()
-        assert rc == 3
-        assert out.err == USAGE
-        assert out.out == ""
-        assert cpath.read_bytes() == before
+    w = make_workspace(tmp_path, "w4", [x])
+    path = w / ".factpull" / "ledger" / "corrections.jsonl"
+    before = path.read_bytes()
+
+    rc = discrepancy_task.main(argv + ["--workspace", str(w)], now=NOW, ask=no_ask)
+    out = capsys.readouterr()
+    assert rc == 3
+    assert out.err == USAGE
+    assert path.read_bytes() == before
+    assert not os.path.exists(w / ".factpull" / "ledger" / "audit.jsonl") or \
+        (w / ".factpull" / "ledger" / "audit.jsonl").read_text(encoding="utf-8").strip() == ""

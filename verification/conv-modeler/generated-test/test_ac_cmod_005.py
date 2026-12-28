@@ -1,5 +1,4 @@
-# hotdocs-criterion: sha256:c320d14f23b509d0b6dfc50487fbc48f64484e860a8e3cff8509e1165fb941c6
-"""AC-CMOD-005: fixed tables' nullability, accepted values, relationships and keys."""
+# hotdocs-criterion: sha256:4ab8d5fae7bb570109fd9ef1947f4a70543588722107edf3ba287fb556bd425d
 import types
 
 import conv_modeler
@@ -9,7 +8,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-NULLABLE = {
+NULLABLE_TRUE = {
     ("conversation", "title"),
     ("conversation", "started_at"),
     ("participant", "email"),
@@ -29,7 +28,7 @@ NULLABLE = {
     ("entity", "participant_id"),
 }
 
-RELATIONSHIPS = [
+EXPECTED_RELATIONSHIPS = [
     ("conversation_participant_conversation_id", "conversation_participant", ["conversation_id"],
      "conversation", ["conversation_id"], False),
     ("conversation_participant_participant_id", "conversation_participant", ["participant_id"],
@@ -42,7 +41,7 @@ RELATIONSHIPS = [
     ("entity_link_to_entity_key", "entity_link", ["to_entity_key"], "entity", ["entity_key"], False),
 ]
 
-PRIMARY_KEYS = {
+EXPECTED_PRIMARY_KEYS = {
     "conversation": ["conversation_id"],
     "participant": ["participant_id"],
     "conversation_participant": ["conversation_id", "participant_id"],
@@ -53,7 +52,7 @@ PRIMARY_KEYS = {
 }
 
 
-def _model(tmp_path):
+def _model():
     c1 = types.SimpleNamespace(
         conversation_id="c1",
         source_id="s",
@@ -63,35 +62,39 @@ def _model(tmp_path):
         participants=[],
         messages=[],
     )
-    result = conv_modeler.model_conversations([c1], [], repo_root=str(tmp_path))
+    result = conv_modeler.model_conversations([c1], [])
     model, _batches = result
     return model
 
 
-def test_fixed_tables_nullability_accepted_values_relationships_and_keys(tmp_path):
-    model = _model(tmp_path)
+def test_ac_cmod_005_fixed_tables_schema():
+    model = _model()
     entity_types = list(field(model, "entity_types"))
     names = [field(et, "name") for et in entity_types]
-    for fixed in conv_modeler.FIXED:
-        assert fixed in names
+    for name in EXPECTED_PRIMARY_KEYS:
+        assert name in names, name
 
-    seen_nullable = set()
+    seen_nullable_true = set()
     for et in entity_types:
         et_name = field(et, "name")
         for f in field(et, "fields"):
             f_name = field(f, "name")
             nullable = field(f, "nullable")
-            expected = (et_name, f_name) in NULLABLE
+            expected = (et_name, f_name) in NULLABLE_TRUE
             assert nullable is expected, (et_name, f_name, nullable)
             if nullable:
-                seen_nullable.add((et_name, f_name))
+                seen_nullable_true.add((et_name, f_name))
 
             accepted = field(f, "accepted_values")
             if (et_name, f_name) == ("conversation", "medium"):
                 assert list(accepted) == ["email", "chat", "meeting", "document"]
             else:
                 assert accepted is None, (et_name, f_name, accepted)
-    assert seen_nullable == NULLABLE
+    assert seen_nullable_true == NULLABLE_TRUE
+
+    # conversation.medium must exist
+    conv = next(et for et in entity_types if field(et, "name") == "conversation")
+    assert "medium" in [field(f, "name") for f in field(conv, "fields")]
 
     rels = [
         (
@@ -104,10 +107,9 @@ def test_fixed_tables_nullability_accepted_values_relationships_and_keys(tmp_pat
         )
         for r in field(model, "relationships")
     ]
-    assert rels == RELATIONSHIPS
-    for rel in rels:
-        assert rel[5] is (rel[0] in ("fact_message_id", "entity_participant_id"))
+    assert rels == EXPECTED_RELATIONSHIPS
 
-    by_name = {field(et, "name"): et for et in entity_types}
-    for et_name, pk in PRIMARY_KEYS.items():
-        assert list(field(by_name[et_name], "primary_key")) == pk
+    for et in entity_types:
+        et_name = field(et, "name")
+        if et_name in EXPECTED_PRIMARY_KEYS:
+            assert list(field(et, "primary_key")) == EXPECTED_PRIMARY_KEYS[et_name], et_name

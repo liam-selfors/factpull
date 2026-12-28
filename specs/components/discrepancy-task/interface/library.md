@@ -56,8 +56,9 @@ code given:
   target`, 3;
 - no file at `output.duckdb_path`: `no database at <path>; run factpull
   build first`, 1;
-- the database has no `discrepancy` table: `no discrepancies in <path>;
-  build with conversation or document sources first`, 1;
+- `discrepancies` or `resolve`, and the database has no `discrepancy`
+  table: `no discrepancies in <path>; build with conversation or document
+  sources first`, 1 (`correct` does not need that table);
 - `resolve` with an `ID` that is not a `discrepancy_id` of the
   `discrepancy` table: `no discrepancy <ID>`, 1;
 - `resolve --value` on a discrepancy where a value has no effect: its
@@ -107,7 +108,12 @@ and are counted in the last line.
 A row's evidence is one item per `discrepancy_observation` row of its
 `discrepancy_id`, joined to its `observation` row, ordered by
 `observation_id`: `observation_id`, `source_id`, `message_id`,
-`location`, `quote` and `confidence` (a float).
+`location`, `quote`, `confidence` (a float) and `entered_by` (a
+person entered that statement), each `None` when the `observation`
+table lacks that column or the cell is null. An item whose `source_id`,
+`message_id`, `quote` and `entered_by` equal an earlier item's is
+dropped (two passes that read one statement are listed once), in text
+and JSON alike.
 
 ## Text output
 
@@ -121,7 +127,8 @@ For each listed row, in order:
 ```
 
 with one `evidence:` line per evidence item, where `<where>` is
-`message <message_id>` when it has one, else its `location`. A
+`message <message_id>` when it has one, else its `location`, and a line
+of an item with `entered_by` ends with `  (entered by <entered_by>)`. A
 `subject` that is not `None` is added to the first line as ` <subject>`
 after the closing quote. Then a last line: `<n> discrepancies` when
 `--all` is not given, `<n> discrepancies (all statuses)` when it is

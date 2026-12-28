@@ -1,12 +1,13 @@
 {
-  "spec_bundle_hash": "sha256:7e169258b1260fbb372083e0acc8a2cb2a605b1ad09c8474c97fae0a8bd9b349",
+  "spec_bundle_hash": "sha256:dc29e7957cae8b7e8711f476ea18335d02210b869ab92e4576d619faaf2add1e",
   "spec_bundle_parts": {
-    "spec": "sha256:8e3774765d46116c860338eee0fe348ee221bfe1872d9be58cdaa3a97f9365d6",
-    "dependency_code": "sha256:5549397143b9796d48397031f3f26e988aaa5f9c0cb7f4261a874f66704c9c04"
+    "spec": "sha256:c828778f51f1ccf28f2456563ebd8ee411e126004f7d3edf5b3cabfc0956cffc",
+    "dependency_code": "sha256:6b8767fbf8d6d08621c778cbe7a1e1b800b2af0ed6e7d9b345613679664535ee"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
   "retry_feedback": [
+    "R-DTASK-002",
     "R-DTASK-005"
   ],
   "generation": {
@@ -17,7 +18,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 2,
+  "attempts": 3,
   "attempt_history": [
     {
       "number": 1,
@@ -31,8 +32,22 @@
     },
     {
       "number": 2,
+      "outcome": "verification_failed",
+      "retry_feedback": [
+        "R-DTASK-005"
+      ],
+      "error_category": null,
+      "failed_requirements": [
+        "R-DTASK-002",
+        "R-DTASK-005"
+      ],
+      "transcript_sha256": null
+    },
+    {
+      "number": 3,
       "outcome": "passed",
       "retry_feedback": [
+        "R-DTASK-002",
         "R-DTASK-005"
       ],
       "error_category": null,
@@ -50,8 +65,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-27T20:46:46Z",
-  "verification_run_id": "discrepancy-task-attempt-2",
+  "generated_at": "2026-12-28T03:31:20Z",
+  "verification_run_id": "discrepancy-task-attempt-3",
   "verification_report": {
     "component_id": "comp-discrepancy-task",
     "criteria": [
@@ -101,7 +116,13 @@
         "id": "AC-DTASK-008",
         "covers": "R-DTASK-005",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-DTASK-009",
@@ -126,6 +147,12 @@
         "covers": "R-DTASK-005",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-DTASK-017",
+        "covers": "R-DTASK-002",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -137,30 +164,37 @@
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.8922155688622755,
+    "mutation_score": 0.8983739837398373,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 167,
-    "mutation_killed": 149,
+    "mutation_mutants": 246,
+    "mutation_killed": 221,
     "mutation_survivors": [
-      "discrepancy_task.py:699: fn is None and sys.stdin.isatty() -> fn is None or sys.stdin.isatty()",
-      "discrepancy_task.py:92: os.path.realpath(existing_file) == path -> os.path.realpath(existing_file) != path",
-      "discrepancy_task.py:366: cur is None or r['started_at'] >= cur['started_at'] -> cur is None and r['started_at'] >= cur['started_at']",
-      "discrepancy_task.py:493: claim is not None and claim['kind'] == 'attribute' -> claim is not None or claim['kind'] == 'attribute'",
-      "discrepancy_task.py:699: fn is None -> fn is not None",
-      "discrepancy_task.py:144: _g(e, 'discrepancy_id') == discrepancy_id and _g(e, 'fingerprint') is not None -> _g(e, 'discrepancy_id') == discrepancy_id or _g(e, 'fingerprint') is not None",
-      "discrepancy_task.py:280: not pos and verb is None -> not pos or verb is None",
-      "discrepancy_task.py:366: cur is None -> cur is not None",
-      "discrepancy_task.py:366: r['started_at'] >= cur['started_at'] -> r['started_at'] < cur['started_at']",
-      "discrepancy_task.py:752: value is not None -> value is None",
-      "discrepancy_task.py:196: True -> False",
-      "discrepancy_task.py:337: True -> False",
-      "discrepancy_task.py:850: verb is None or (verb != 'not_a_fact' and value is None) -> verb is None and (verb != 'not_a_fact' and value is None)",
-      "discrepancy_task.py:191: i + 1 -> i - 1",
-      "discrepancy_task.py:624: o is t -> o is not t",
-      "discrepancy_task.py:624: live(o) and name_attr(o) == key -> live(o) or name_attr(o) == key",
-      "discrepancy_task.py:449: False -> True",
-      "discrepancy_task.py:850: value is None -> value is not None"
+      "discrepancy_task.py:696: _get(a, 'source_id') == _get(b, 'source_id') and _get(a, 'message_id') == _get(b, 'message_id') and (_value_text(_get(a, 'stated_value'), m) == _value_text(_get(b, 'stated_value'), m)) and all((norm(_get(a, k)) == norm(_get(b, k)) for k in ('entity_name', 'attribute', 'entity_type'))) -> _get(a, 'source_id') == _get(b, 'source_id') or _get(a, 'message_id') == _get(b, 'message_id') or _value_text(_get(a, 'stated_value'), m) == _value_text(_get(b, 'stated_value'), m) or all((norm(_get(a, k)) == norm(_get(b, k)) for k in ('entity_name', 'attribute', 'entity_type')))",
+      "discrepancy_task.py:110: existing is not None -> existing is None",
+      "discrepancy_task.py:111: os.path.realpath(existing_file) == real -> os.path.realpath(existing_file) != real",
+      "discrepancy_task.py:223: a in opts or a in flags -> a in opts and a in flags",
+      "discrepancy_task.py:252: pos or flags or set(opts) - {'--note', '--actor', '--workspace', '--withdraw'} -> pos and flags and set(opts) - {'--note', '--actor', '--workspace', '--withdraw'}",
+      "discrepancy_task.py:356: source_id not in best or started_at > best[source_id][1] -> source_id not in best and started_at > best[source_id][1]",
+      "discrepancy_task.py:518: p['kind'] == 'uncovered_reading' -> p['kind'] != 'uncovered_reading'",
+      "discrepancy_task.py:605: claim is not None and claim.get('kind') == 'attribute' -> claim is not None or claim.get('kind') == 'attribute'",
+      "discrepancy_task.py:630: _get(ev, 'discrepancy_id') == did and _get(ev, 'fingerprint') is not None -> _get(ev, 'discrepancy_id') == did or _get(ev, 'fingerprint') is not None",
+      "discrepancy_task.py:691: False -> True",
+      "discrepancy_task.py:693: a == b -> a != b",
+      "discrepancy_task.py:775: fn is None and sys.stdin.isatty() -> fn is None or sys.stdin.isatty()",
+      "discrepancy_task.py:356: source_id not in best -> source_id in best",
+      "discrepancy_task.py:356: started_at > best[source_id][1] -> started_at <= best[source_id][1]",
+      "discrepancy_task.py:775: fn is None -> fn is not None",
+      "discrepancy_task.py:782: value is None -> value is not None",
+      "discrepancy_task.py:895: False -> True",
+      "discrepancy_task.py:226: i + 1 -> i - 1",
+      "discrepancy_task.py:434: True -> False",
+      "discrepancy_task.py:890: norm(o.get('entity_name')) == name and norm(o.get('attribute')) == attribute -> norm(o.get('entity_name')) == name or norm(o.get('attribute')) == attribute",
+      "discrepancy_task.py:163: i + 1 -> i - 1",
+      "discrepancy_task.py:184: i + 1 -> i - 1",
+      "discrepancy_task.py:829: value is None -> value is not None",
+      "discrepancy_task.py:555: False -> True",
+      "discrepancy_task.py:616: r.get('claim_key') == claim_key and r.get('kind') in value_kinds -> r.get('claim_key') == claim_key or r.get('kind') in value_kinds"
     ],
     "assets": [
       {
@@ -324,18 +358,19 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/discrepancy-task/discrepancy_task.py": "sha256:d6bd481af4caf4cfceabf036fbad28fb0a4c0631feeb580b24a765803cdb9add",
-    "verification/discrepancy-task/generated-test/test_ac_dtask_001.py": "sha256:203d11b8b02bcadc633559345c6d2baaa6e9cb55ff69351d86b6baa36146a7a9",
-    "verification/discrepancy-task/generated-test/test_ac_dtask_002.py": "sha256:e2153fedf09b6ffff8fd62383ccdcba9647838762045ee1aa4673e3b604a3b81",
-    "verification/discrepancy-task/generated-test/test_ac_dtask_003.py": "sha256:fbebbcc900a34b04921654584659d5a397304b0f580972f4074980424684b6ce",
-    "verification/discrepancy-task/generated-test/test_ac_dtask_004.py": "sha256:c2354a4a8f3d4e35a2e86d6e444e8b9cd717d7c29c974cd21ef2425e270bd4b1",
-    "verification/discrepancy-task/generated-test/test_ac_dtask_005.py": "sha256:90ca5b5fb7f880133d29eb6d7dce268c93f29efce6a599041ffe5e160eab9998",
-    "verification/discrepancy-task/generated-test/test_ac_dtask_006.py": "sha256:a1b2d199d224d20354c22d2f7660aef6be9990d46ed9b8d55c2f6fd86cbb966f",
-    "verification/discrepancy-task/generated-test/test_ac_dtask_007.py": "sha256:ec373170fb66b66dfb852120f79ad1c976c2f7cd8900bb6fa1e97561f44b45dc",
-    "verification/discrepancy-task/generated-test/test_ac_dtask_008.py": "sha256:37c90be7b73c7f6b2a01994a9991a253b57c33b95c1423be91a680cf8f391be4",
-    "verification/discrepancy-task/generated-test/test_ac_dtask_009.py": "sha256:42e46cb358f808bb8a8b86ce6fb37538cedd0f5835e03540974bba1460cda97f",
-    "verification/discrepancy-task/generated-test/test_ac_dtask_010.py": "sha256:916a1fac4d8dcb5899ac9468674050da817b07a2b4b7a6314b33c1b90655f266",
-    "verification/discrepancy-task/generated-test/test_ac_dtask_011.py": "sha256:3fd003afbabb5923d8a943666fef88e2e5970cb55830be980804e039d5910fbe",
-    "verification/discrepancy-task/generated-test/test_ac_dtask_012.py": "sha256:ec8d7003cd0f7add4ed77c8d1072f987432ee1274ec7d9f12f78eac2f8bb7d13"
+    "gen/discrepancy-task/discrepancy_task.py": "sha256:9c61f05dab3d541292a4a44ef36c68e45ec749f0de4bc9ad8c3bc0ab094d30b5",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_001.py": "sha256:8bf4c25cb97170c0ea4f50e261327d856147adaa2c8b9fa656a8f2b04b928535",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_002.py": "sha256:2fb9a03c14ab71eaa3394c58642e9ed8d7bfa9b61bf14f5695d0699606c41196",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_003.py": "sha256:dc30bd1439f3914346c8e4b658e7677690003de11a59473bd54718174ee71d51",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_004.py": "sha256:f7b4f435b4437effd10a82cb68921e34699899852f08514550a96361e557bc81",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_005.py": "sha256:2cc7a7cb0951c2a5db901eae42a8efd4a75c86077133d8928b2cc816e6bf47c4",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_006.py": "sha256:296b59592fd2d78ca60c55c04c5273e654c6eb6440e63b4ad706c7f437f059c0",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_007.py": "sha256:a8e74ee766537e185502068df8995f37f3ffe906ae7093f7137b32beb2d1a611",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_008.py": "sha256:782fdc6efa97324d614f71361f83314c9487dbda7599511c276772d6d6a4b310",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_009.py": "sha256:7dd0045ebe37c7230de8f00f604f30e37cb335603b168f1c8577664b6e3f5563",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_010.py": "sha256:fad3732d8cc2ab93f7ba5054b91d09f4d2dd388e07e13d146cb8836095ce6f46",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_011.py": "sha256:d96e48acb37df868e9d9226545c3386b81fe730ff685b83449aa3d3d440d2056",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_012.py": "sha256:631c28dc1421f4c529ba34ec3f1f71611b519b4ff0c78246314cfb4ffaceb4ee",
+    "verification/discrepancy-task/generated-test/test_ac_dtask_017.py": "sha256:5e3023a9d90bc5df842ded5d97a8433d36b95878d00a1a15e38cbfe4f91de601"
   }
 }

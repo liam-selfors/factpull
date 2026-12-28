@@ -1,7 +1,5 @@
-# hotdocs-criterion: sha256:b3a710e1ab351804fae2e77a5beeb1d9980cc0f7d81fe44e725d23aeb3e00fd3
-# AC-DISC2-011 (Covers: R-DISC2-005)
-# canonical rewrites dates, grouped numbers and numbers with units into one
-# spelling; MONTHS maps month words to month numbers.
+# hotdocs-criterion: sha256:113e8dcef84ca8aa6dde01b1b42d7da90708210232fa5e3c96f72963f3ba1d2c
+import pytest
 
 import discrepancy_detector
 
@@ -62,20 +60,17 @@ CASES = [
 ]
 
 
-def test_canonical_returns_expected_spellings_in_order():
-    inputs = [text for text, _ in CASES]
-    expected = [result for _, result in CASES]
-    actual = [discrepancy_detector.canonical(text) for text in inputs]
-    mismatches = [
-        (text, want, got)
-        for text, want, got in zip(inputs, expected, actual)
-        if want != got
-    ]
-    assert mismatches == [], mismatches
-    assert actual == expected
+@pytest.mark.parametrize("text,expected", CASES)
+def test_canonical_case(text, expected):
+    assert discrepancy_detector.canonical(text) == expected
 
 
-def test_months_mapping():
+def test_canonical_in_order():
+    results = [discrepancy_detector.canonical(text) for text, _ in CASES]
+    assert results == [expected for _, expected in CASES]
+
+
+def test_months():
     months = discrepancy_detector.MONTHS
     assert months["january"] == 1
     assert months["sept"] == 9
