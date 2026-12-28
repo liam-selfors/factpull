@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:f93aecc8209d8c20f483f263c6b0d20f91b7f56f29a22d8707b36bcf3d262b94",
+  "spec_bundle_hash": "sha256:cff3586500b7b2c12566b192aed17cfff1e560605df18eec8f2d9c9690baa660",
   "spec_bundle_parts": {
-    "spec": "sha256:439d6cbfd910130aea65ce382b935ab088dcfe85d1a4f2420577e3045c921675",
-    "dependency_code": "sha256:d438cd76c86773667d7b7d308a44fcc56c35fd71e9e01a8c2b790e42120a8cd4"
+    "spec": "sha256:1fc9239697c9f1276c221470ffdc55b11bfdbb1ae005e77c5bda7b5bd2fb6a0f",
+    "dependency_code": "sha256:8f9917e517a39c8e47146ee53bcb713d48f0fde2764eb4d1668441bceeb400a9"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-27T18:44:43Z",
+  "generated_at": "2026-12-28T03:32:16Z",
   "verification_run_id": "table-ingest-attempt-1",
   "verification_report": {
     "component_id": "comp-table-ingest",
