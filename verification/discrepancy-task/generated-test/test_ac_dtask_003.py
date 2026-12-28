@@ -1,25 +1,22 @@
-# hotdocs-criterion: sha256:f11d7be20a2f2c2212ee7a853aa7cabaf435b001691d4b2168c68ef038914638
+# hotdocs-criterion: sha256:102feddacd9b1a44954ac1a8618f8d79f41d1023a1beb869d22493cf8f67f8bc
+"""AC-DTASK-003: `discrepancies --json --kind` lists the matching rows as JSON."""
+
 import json
-import os
 
 import duckdb
+import pytest
 
 import discrepancy_task
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-def _build_workspace(tmp_path):
-    w = tmp_path / "ws"
+def _make_workspace(tmp_path):
+    w = tmp_path / "w"
     w.mkdir()
-    db_path = w / "facts.duckdb"
     (w / "factpull.toml").write_text(
-        "[output]\n" + "target = " + json.dumps("duckdb") + "\n"
-        + "duckdb_path = " + json.dumps(str(db_path)) + "\n",
+        "[output]\n" + "duckdb_path = " + json.dumps("factpull.duckdb") + "\n",
         encoding="utf-8",
     )
+    db_path = w / "factpull.duckdb"
     con = duckdb.connect(str(db_path))
     try:
         con.execute(
@@ -58,36 +55,46 @@ def _build_workspace(tmp_path):
             "CREATE TABLE main.observation (observation_id VARCHAR, source_id VARCHAR, "
             "message_id VARCHAR, location VARCHAR, quote VARCHAR, confidence DECIMAL(4,3))"
         )
-        con.execute("INSERT INTO main.observation VALUES ('o1', 'a.vtt', 'a.vtt#3', 'chars 0-7', 'Plastic.', 0.9)")
-        con.execute("INSERT INTO main.observation VALUES ('o2', 'b.docx', NULL, 'chars 5-11', 'rubber', 0.8)")
-        con.execute("INSERT INTO main.observation VALUES ('o3', 'a.vtt', 'a.vtt#9', 'chars 9-15', 'yellow', 0.6)")
+        con.execute(
+            "INSERT INTO main.observation VALUES "
+            "('o1', 'a.vtt', 'a.vtt#3', 'chars 0-7', 'Plastic.', 0.9), "
+            "('o2', 'b.docx', NULL, 'chars 5-11', 'rubber', 0.8), "
+            "('o3', 'a.vtt', 'a.vtt#9', 'chars 9-15', 'yellow', 0.6)"
+        )
         con.execute(
             "CREATE TABLE main.discrepancy_observation (discrepancy_id VARCHAR, observation_id VARCHAR)"
         )
-        for d, o in [("d1", "o2"), ("d1", "o1"), ("d2", "o3"), ("d3", "o1")]:
-            con.execute("INSERT INTO main.discrepancy_observation VALUES (?, ?)", [d, o])
+        con.execute(
+            "INSERT INTO main.discrepancy_observation VALUES "
+            "('d1', 'o2'), ('d1', 'o1'), ('d2', 'o3'), ('d3', 'o1')"
+        )
     finally:
         con.close()
+    return w, db_path
 
+
+def _read_opened_at(db_path, discrepancy_id):
     con = duckdb.connect(str(db_path), read_only=True)
     try:
-        opened_at = con.execute(
-            "SELECT opened_at FROM main.discrepancy WHERE discrepancy_id = 'd1'"
+        return con.execute(
+            "SELECT opened_at FROM main.discrepancy WHERE discrepancy_id = ?",
+            [discrepancy_id],
         ).fetchone()[0]
     finally:
         con.close()
-    return w, opened_at
 
 
-def test_ac_dtask_003_json_listing_filtered_by_kind(tmp_path, capsys):
-    w, opened_at = _build_workspace(tmp_path)
-    assert not os.path.exists(os.path.join(str(w), ".factpull", "ledger"))
+def test_discrepancies_json_kind_filter(tmp_path, capsys):
+    w, db_path = _make_workspace(tmp_path)
+    assert not (w / ".factpull" / "ledger").exists()
 
-    rc = discrepancy_task.main(
+    opened_at = _read_opened_at(db_path, "d1")
+
+    code = discrepancy_task.main(
         ["discrepancies", "--json", "--kind", "value_conflict", "--workspace", str(w)]
     )
     out = capsys.readouterr().out
-    assert rc == 0
+    assert code == 0
 
     items = [
         {
@@ -131,14 +138,19 @@ def test_ac_dtask_003_json_listing_filtered_by_kind(tmp_path, capsys):
     expected = json.dumps(items, ensure_ascii=False, indent=2) + "\n"
     assert out == expected
 
+    # Key order: exact string equality above already checks it; check explicitly too.
     parsed = json.loads(out)
     assert list(parsed[0].keys()) == list(items[0].keys())
     for got, want in zip(parsed[0]["evidence"], items[0]["evidence"]):
         assert list(got.keys()) == list(want.keys())
 
-    rc2 = discrepancy_task.main(
+
+def test_discrepancies_json_kind_with_no_rows(tmp_path, capsys):
+    w, _ = _make_workspace(tmp_path)
+
+    code = discrepancy_task.main(
         ["discrepancies", "--json", "--kind", "dropped", "--workspace", str(w)]
     )
-    out2 = capsys.readouterr().out
-    assert rc2 == 0
-    assert out2 == "[]\n"
+    out = capsys.readouterr().out
+    assert code == 0
+    assert out == "[]\n"

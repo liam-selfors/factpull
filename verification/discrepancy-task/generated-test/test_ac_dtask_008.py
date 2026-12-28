@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:a7fc317ef7279a12d97bd9c646fd242642673adf736709a7163e0f008b349557
+# hotdocs-criterion: sha256:060e2818bfc311c1af94946b5ea810d4cdb479caf37c84a4fa9fcb80dbddee2d
 import getpass
 import json
 import os
@@ -9,100 +9,103 @@ import pytest
 import discrepancy_task
 
 
-NOW = "2026-12-27T00:00:00Z"
-
-USAGE = (
-    "factpull: usage: factpull correct (NAME ATTRIBUTE [VALUE] | --id OBSERVATION_ID [VALUE] | "
-    "--cell TABLE KEY COLUMN [VALUE]) [--source-wrong | --misread | --not-a-fact] --note NOTE "
-    "[--actor ACTOR] [--workspace DIR] | factpull correct --missing NAME ATTRIBUTE VALUE --type TYPE "
-    "--source SOURCE --quote QUOTE [--message ID] --note NOTE | factpull correct --withdraw "
-    "CORRECTION_ID --note NOTE\n"
+CORRECT_USAGE = (
+    "factpull: usage: factpull correct (NAME ATTRIBUTE [VALUE] | --id OBSERVATION_ID [VALUE]) "
+    "[--source-wrong | --misread | --not-a-fact] --note NOTE [--actor ACTOR] [--workspace DIR] | "
+    "factpull correct --cell TABLE KEY COLUMN VALUE [--source-wrong] --note NOTE | "
+    "factpull correct --missing NAME ATTRIBUTE VALUE --type TYPE --source SOURCE --quote QUOTE "
+    "[--message ID] --note NOTE | factpull correct --withdraw CORRECTION_ID --note NOTE\n"
 )
-
-ALDER_KEY = "attribute|contract|alder|value"
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def build_workspace(tmp_path):
-    w = tmp_path / "ws"
-    w.mkdir()
-    (w / "factpull.toml").write_text("", encoding="utf-8")
-    (w / ".factpull").mkdir()
-    db_path = str(w / "factpull.duckdb")
-    con = duckdb.connect(db_path)
-    con.execute(
-        "CREATE TABLE extraction_run (run_id VARCHAR, source_id VARCHAR, content_hash VARCHAR, "
-        "pass_no INTEGER, started_at TIMESTAMPTZ)"
-    )
-    runs = [
-        ("ra", "a.eml", "ha", 1, "2026-12-20 09:00:00+00"),
-        ("rb0", "b.eml", "hb0", 1, "2026-12-19 10:00:00+00"),
-        ("rb", "b.eml", "hb", 1, "2026-12-20 10:00:00+00"),
-    ]
-    for r in runs:
-        con.execute("INSERT INTO extraction_run VALUES (?, ?, ?, ?, CAST(? AS TIMESTAMPTZ))", list(r))
-    con.execute(
-        "CREATE TABLE observation (observation_id VARCHAR, run_id VARCHAR, claim_key VARCHAR, "
-        "source_id VARCHAR, message_id VARCHAR, kind VARCHAR, entity_type VARCHAR, entity_name VARCHAR, "
-        "attribute VARCHAR, value VARCHAR, quote VARCHAR, claim_id VARCHAR)"
-    )
-    observations = [
-        ("oa", "ra", ALDER_KEY, "a.eml", "m1", "attribute", "contract", "Alder", "value", "1000",
-         "Alder is 1,000.", "c1"),
-        ("ob", "rb", ALDER_KEY, "b.eml", "m2", "attribute", "contract", "Alder", "value", "10,000",
-         "The Alder contract is 10,000.", "c1"),
-        ("ob0", "rb0", ALDER_KEY, "b.eml", "m2", "attribute", "contract", "Alder", "value", "9000",
-         "old", "c1"),
-        ("oe", "rb", "entity|contract|alder", "b.eml", "m2", "entity", "contract", "Alder", None, None,
-         "Alder", "c5"),
-        ("ox", "rb", "attribute|contract|brook|value", "b.eml", "m2", "attribute", "contract", "Brook",
-         "value", "7", "Brook is 7.", "c6"),
-        ("oz", "rb", ALDER_KEY, "b.eml", "m9", "attribute", "contract", "Alder", "value", "5",
-         "5 it is.", "c1"),
-    ]
-    for o in observations:
-        con.execute("INSERT INTO observation VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", list(o))
-    con.execute(
-        "CREATE TABLE message (message_id VARCHAR, source_id VARCHAR, sender VARCHAR, sent_at VARCHAR)"
-    )
-    con.execute("INSERT INTO message VALUES ('m1', 'a.eml', 'ann', '2026-01-05')")
-    con.execute("INSERT INTO message VALUES ('m2', 'b.eml', 'bo', '2026-01-07')")
-    con.close()
-    return str(w)
+def _build_db(path):
+    con = duckdb.connect(path)
+    try:
+        con.execute(
+            "CREATE TABLE main.extraction_run (run_id VARCHAR, source_id VARCHAR, pass_no BIGINT, "
+            "started_at TIMESTAMPTZ)"
+        )
+        for run_id, source_id, pass_no, started_at in [
+            ("ra", "a.eml", 1, "2026-12-20 10:00:00+00"),
+            ("rb", "b.eml", 1, "2026-12-20 10:00:00+00"),
+            ("rb0", "b.eml", 1, "2026-12-19 10:00:00+00"),
+        ]:
+            con.execute(
+                "INSERT INTO main.extraction_run VALUES (?, ?, ?, CAST(? AS TIMESTAMPTZ))",
+                [run_id, source_id, pass_no, started_at],
+            )
+        con.execute(
+            "CREATE TABLE main.observation (observation_id VARCHAR, run_id VARCHAR, claim_key VARCHAR, "
+            "source_id VARCHAR, message_id VARCHAR, kind VARCHAR, entity_type VARCHAR, entity_name VARCHAR, "
+            "attribute VARCHAR, value VARCHAR, quote VARCHAR, claim_id VARCHAR)"
+        )
+        rows = [
+            ("oa", "ra", "attribute|contract|alder|value", "a.eml", "m1", "attribute", "contract", "Alder",
+             "value", "1000", "Alder is 1,000.", "c0"),
+            ("ob", "rb", "attribute|contract|alder|value", "b.eml", "m2", "attribute", "contract", "Alder",
+             "value", "10,000", "The Alder contract is 10,000.", "c1"),
+            ("ob0", "rb0", "attribute|contract|alder|value", "b.eml", "m2", "attribute", "contract", "Alder",
+             "value", "9000", "old", "c1"),
+            ("oe", "rb", "entity|contract|alder", "b.eml", "m2", "entity", "contract", "Alder", None, None,
+             "Alder", "c5"),
+            ("ox", "rb", "attribute|contract|brook|value", "b.eml", "m2", "attribute", "contract", "Brook",
+             "value", "7", "Brook is 7.", "c6"),
+            ("oz", "rb", "attribute|contract|alder|value", "b.eml", "m9", "attribute", "contract", "Alder",
+             "value", "5", "5 it is.", "c1"),
+        ]
+        for row in rows:
+            con.execute(
+                "INSERT INTO main.observation VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", list(row)
+            )
+        con.execute("CREATE TABLE main.message (message_id VARCHAR, sender VARCHAR, sent_at VARCHAR)")
+        con.execute("INSERT INTO main.message VALUES (?, ?, ?)", ["m1", "ann", "2026-01-05"])
+        con.execute("INSERT INTO main.message VALUES (?, ?, ?)", ["m2", "bo", "2026-01-07"])
+    finally:
+        con.close()
 
 
-def ledger_dir(w):
-    return os.path.join(w, ".factpull", "ledger")
+@pytest.fixture
+def w(tmp_path):
+    ws = tmp_path / "w"
+    ws.mkdir()
+    (ws / "factpull.toml").write_text("", encoding="utf-8")
+    (ws / ".factpull" / "ledger").mkdir(parents=True)
+    _build_db(str(ws / "factpull.duckdb"))
+    assert not (ws / ".factpull" / "state.json").exists()
+    return str(ws)
 
 
-def snapshot(w):
-    d = ledger_dir(w)
-    out = {}
-    if os.path.isdir(d):
-        for name in sorted(os.listdir(d)):
-            p = os.path.join(d, name)
-            if os.path.isfile(p):
-                with open(p, "rb") as f:
-                    out[name] = f.read()
+def _ledger_snapshot(w):
+    ledger = os.path.join(w, ".factpull", "ledger")
+    snap = {}
+    for root, _dirs, files in os.walk(ledger):
+        for name in files:
+            p = os.path.join(root, name)
+            with open(p, "rb") as fh:
+                snap[os.path.relpath(p, ledger)] = fh.read()
+    return snap
+
+
+def _corrections(w):
+    p = os.path.join(w, ".factpull", "ledger", "corrections.jsonl")
+    if not os.path.exists(p):
+        return []
+    out = []
+    with open(p, encoding="utf-8") as fh:
+        for line in fh:
+            if line.strip():
+                out.append(json.loads(line))
     return out
 
 
-def correction_records(w):
-    p = os.path.join(ledger_dir(w), "corrections.jsonl")
-    if not os.path.exists(p):
-        return []
-    with open(p, encoding="utf-8") as f:
-        return [json.loads(line) for line in f if line.strip()]
-
-
-def test_ambiguous_name_lists_current_attribute_statements(tmp_path, capsys):
-    w = build_workspace(tmp_path)
-    before = snapshot(w)
+def test_several_statements_listed_in_table_order(w, capsys):
+    before = _ledger_snapshot(w)
     rc = discrepancy_task.main(
-        ["correct", "Alder", "value", "1200", "--source-wrong", "--note", "x", "--workspace", w], now=NOW
+        ["correct", "Alder", "value", "1200", "--source-wrong", "--note", "x", "--workspace", w]
     )
     out = capsys.readouterr().out
     assert rc == 1
@@ -112,7 +115,7 @@ def test_ambiguous_name_lists_current_attribute_statements(tmp_path, capsys):
         + 'oz  b.eml  -  -  "5 it is."  = 5\n'
         + "Name one: factpull correct --id oa ...\n"
     )
-    assert snapshot(w) == before
+    assert _ledger_snapshot(w) == before
 
 
 USAGE_CASES = [
@@ -128,114 +131,94 @@ USAGE_CASES = [
 ]
 
 
-@pytest.mark.parametrize("argv", USAGE_CASES)
-def test_bad_combinations_print_usage(tmp_path, capsys, argv):
-    w = build_workspace(tmp_path)
-    before = snapshot(w)
-    rc = discrepancy_task.main(argv + ["--note", "x", "--workspace", w], now=NOW)
+@pytest.mark.parametrize("args", USAGE_CASES)
+def test_bad_combinations_print_usage(w, capsys, args):
+    before = _ledger_snapshot(w)
+    rc = discrepancy_task.main(list(args) + ["--note", "x", "--workspace", w])
     captured = capsys.readouterr()
     assert rc == 3
-    assert captured.err == USAGE
+    assert captured.err == CORRECT_USAGE
     assert captured.out == ""
-    assert snapshot(w) == before
+    assert _ledger_snapshot(w) == before
 
 
-def test_missing_note_prints_usage(tmp_path, capsys):
-    w = build_workspace(tmp_path)
-    before = snapshot(w)
-    rc = discrepancy_task.main(["correct", "--id", "ob", "5", "--source-wrong", "--workspace", w], now=NOW)
+def test_missing_note_prints_usage(w, capsys):
+    before = _ledger_snapshot(w)
+    rc = discrepancy_task.main(["correct", "--id", "ob", "5", "--source-wrong", "--workspace", w])
     captured = capsys.readouterr()
     assert rc == 3
-    assert captured.err == USAGE
+    assert captured.err == CORRECT_USAGE
     assert captured.out == ""
-    assert snapshot(w) == before
+    assert _ledger_snapshot(w) == before
 
 
-def test_every_statement_already_says_value(tmp_path, capsys):
-    w = build_workspace(tmp_path)
-    before = snapshot(w)
+def test_every_statement_already_says_value(w, capsys):
+    before = _ledger_snapshot(w)
     rc = discrepancy_task.main(
-        ["correct", "Brook", "value", "7", "--source-wrong", "--note", "x", "--workspace", w], now=NOW
+        ["correct", "Brook", "value", "7", "--source-wrong", "--note", "x", "--workspace", w]
     )
     captured = capsys.readouterr()
     assert rc == 1
     assert captured.err == 'factpull: every statement of value for "Brook" already says 7\n'
-    assert snapshot(w) == before
+    assert _ledger_snapshot(w) == before
 
 
-def test_unknown_observation_id(tmp_path, capsys):
-    w = build_workspace(tmp_path)
-    before = snapshot(w)
+def test_unknown_observation_id(w, capsys):
+    before = _ledger_snapshot(w)
     rc = discrepancy_task.main(
-        ["correct", "--id", "nope", "5", "--source-wrong", "--note", "x", "--workspace", w], now=NOW
+        ["correct", "--id", "nope", "5", "--source-wrong", "--note", "x", "--workspace", w]
     )
     captured = capsys.readouterr()
     assert rc == 1
     assert captured.err == "factpull: no observation nope\n"
-    assert snapshot(w) == before
+    assert _ledger_snapshot(w) == before
 
 
 def test_default_actor():
-    try:
-        expected = "person:" + getpass.getuser()
-    except Exception:
-        expected = "person:unknown"
-    assert discrepancy_task.default_actor() == expected
+    assert discrepancy_task.default_actor() == "person:" + getpass.getuser()
 
 
-def test_other_persons_correction_is_not_replaced(tmp_path, capsys):
-    w = build_workspace(tmp_path)
+def test_other_actor_correction_and_verb_flag_skips_ask(w, capsys):
     rc = discrepancy_task.main(
-        ["correct", "--id", "ob", "1200", "--source-wrong", "--actor", "person:liam", "--note", "n",
+        ["correct", "--id", "ob", "12000", "--source-wrong", "--actor", "person:liam", "--note", "n",
          "--workspace", w],
-        now="2026-12-26T00:00:00Z",
+        now="2026-12-26T10:00:00Z",
     )
     capsys.readouterr()
     assert rc == 0
-    first = correction_records(w)
-    assert len(first) == 1
-    assert first[0]["actor"] == "person:liam"
-    assert first[0]["action"] == "corrected"
 
+    before = _corrections(w)
     rc = discrepancy_task.main(
         ["correct", "--id", "ob", "1500", "--source-wrong", "--actor", "person:mia", "--note", "y",
-         "--workspace", w],
-        now=NOW,
+         "--workspace", w]
     )
     capsys.readouterr()
     assert rc == 0
-    records = correction_records(w)
-    new = records[len(first):]
+    after = _corrections(w)
+    assert after[: len(before)] == before
+    new = after[len(before):]
     assert len(new) == 1
     assert new[0]["action"] == "corrected"
     assert new[0]["actor"] == "person:mia"
-    assert not any(r["action"] == "withdrawn" for r in records)
+    assert not any(r.get("action") == "withdrawn" for r in after)
 
-
-def test_verb_from_flag_does_not_ask(tmp_path, capsys):
-    w = build_workspace(tmp_path)
-    discrepancy_task.main(
-        ["correct", "--id", "ob", "1200", "--source-wrong", "--actor", "person:liam", "--note", "n",
-         "--workspace", w],
-        now="2026-12-26T00:00:00Z",
-    )
-    capsys.readouterr()
-    before = correction_records(w)
     calls = []
 
-    def ask(q):
-        calls.append(q)
+    def ask(question):
+        calls.append(question)
         return "9"
 
+    before = _corrections(w)
     rc = discrepancy_task.main(
         ["correct", "--id", "ob", "1500", "--source-wrong", "--note", "y", "--workspace", w],
-        now=NOW,
         ask=ask,
     )
     capsys.readouterr()
     assert calls == []
     assert rc == 0
-    records = correction_records(w)
-    corrected = [r for r in records[len(before):] if r["action"] == "corrected"]
+    after = _corrections(w)
+    new = after[len(before):]
+    corrected = [r for r in new if r.get("action") == "corrected"]
     assert len(corrected) == 1
     assert corrected[0]["verb"] == "source_wrong"
+    assert corrected[0]["value"] == "1500"

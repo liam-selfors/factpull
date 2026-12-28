@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:f82b630b5ab33e36196e6c7959cb37cb7ac7b6ce2da418bf7fe284414389c52c
+# hotdocs-criterion: sha256:80390532254dc6201c859acd8d62c2e292211a78b34402461abec1a40d90aaf8
 import hashlib
 import json
 import os
@@ -9,13 +9,7 @@ import pytest
 import discrepancy_task
 
 
-CORRECT_USAGE = (
-    "factpull: usage: factpull correct (NAME ATTRIBUTE [VALUE] | --id OBSERVATION_ID [VALUE] | "
-    "--cell TABLE KEY COLUMN [VALUE]) [--source-wrong | --misread | --not-a-fact] --note NOTE "
-    "[--actor ACTOR] [--workspace DIR] | factpull correct --missing NAME ATTRIBUTE VALUE --type TYPE "
-    "--source SOURCE --quote QUOTE [--message ID] --note NOTE | factpull correct --withdraw "
-    "CORRECTION_ID --note NOTE\n"
-)
+NOW = "2026-12-26T10:00:00Z"
 
 
 def field(value, name):
@@ -23,17 +17,33 @@ def field(value, name):
 
 
 def expected_correction_id(target, verb, value, actor):
-    text = "correction|" + json.dumps([target, verb, value, actor], sort_keys=True, ensure_ascii=False)
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+    payload = "correction|" + json.dumps([target, verb, value, actor], sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
+
+
+def read_records(ledger_dir):
+    path = os.path.join(ledger_dir, "corrections.jsonl")
+    if not os.path.exists(path):
+        return []
+    out = []
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            if line.strip():
+                out.append(json.loads(line))
+    return out
 
 
 @pytest.fixture
 def workspace(tmp_path):
     w = tmp_path / "ws"
     w.mkdir()
-    (w / "factpull.toml").write_text("", encoding="utf-8")
-    (w / ".factpull" / "ledger").mkdir(parents=True)
-    con = duckdb.connect(str(w / "factpull.duckdb"))
+    (w / "factpull.toml").write_text(
+        '[output]\ntarget = "duckdb"\nduckdb_path = "factpull.duckdb"\n', encoding="utf-8"
+    )
+    ledger = w / ".factpull" / "ledger"
+    ledger.mkdir(parents=True)
+    db_path = str(w / "factpull.duckdb")
+    con = duckdb.connect(db_path)
     try:
         con.execute("CREATE TABLE main.contracts (contract_id VARCHAR, value VARCHAR)")
         con.execute("INSERT INTO main.contracts VALUES ('ALD-1', '10000')")
@@ -44,9 +54,12 @@ def workspace(tmp_path):
             "source_id VARCHAR, location VARCHAR, quote VARCHAR, confidence DOUBLE)"
         )
         con.execute(
-            "INSERT INTO main.factpull_provenance VALUES "
-            "('contracts', 'ALD-1', 'value', 'forecast.xlsx', 'row 2, column value of sheet Sheet1', '10000', 1.0), "
-            "('notes', '1', 'text', 'notes.csv', 'line 2, column text', 'hi', 1.0)"
+            "INSERT INTO main.factpull_provenance VALUES (?, ?, ?, ?, ?, ?, ?)",
+            ["contracts", "ALD-1", "value", "forecast.xlsx", "row 2, column value of sheet Sheet1", "10000", 1.0],
+        )
+        con.execute(
+            "INSERT INTO main.factpull_provenance VALUES (?, ?, ?, ?, ?, ?, ?)",
+            ["notes", "1", "text", "notes.csv", "line 2, column text", "hi", 1.0],
         )
         con.execute(
             "CREATE TABLE main.observation (observation_id VARCHAR, run_id VARCHAR, claim_key VARCHAR, "
@@ -54,51 +67,48 @@ def workspace(tmp_path):
             "source_id VARCHAR, message_id VARCHAR, location VARCHAR, quote VARCHAR, confidence DOUBLE)"
         )
         con.execute(
-            "CREATE TABLE main.extraction_run (run_id VARCHAR, kind VARCHAR, source_id VARCHAR, "
-            "content_hash VARCHAR, model VARCHAR, prompt_version VARCHAR, pass_no BIGINT, "
-            "output_digest VARCHAR, started_at TIMESTAMPTZ)"
+            "CREATE TABLE main.extraction_run (run_id VARCHAR, source_id VARCHAR, pass_no BIGINT, "
+            "started_at TIMESTAMP, content_hash VARCHAR)"
+        )
+        con.execute("CREATE TABLE main.conversation (conversation_id VARCHAR, source_id VARCHAR)")
+        con.execute("INSERT INTO main.conversation VALUES ('c1', 'a.eml')")
+        con.execute(
+            "CREATE TABLE main.message (message_id VARCHAR, conversation_id VARCHAR, sender VARCHAR, "
+            "sent_at VARCHAR, text VARCHAR)"
         )
         con.execute(
-            "CREATE TABLE main.message (message_id VARCHAR, source_id VARCHAR, sender VARCHAR, "
-            "sent_at TIMESTAMPTZ, text VARCHAR)"
+            "INSERT INTO main.message VALUES (?, ?, ?, ?, ?)",
+            ["m1", "c1", "ann", "2026-01-05", "Alder costs 1,000 and 1,500 for phase two."],
         )
     finally:
         con.close()
-    return str(w)
+    return str(w), str(ledger)
 
 
-def ledger_records(w):
-    path = os.path.join(w, ".factpull", "ledger", "corrections.jsonl")
-    if not os.path.exists(path):
-        return []
-    with open(path, encoding="utf-8") as f:
-        return [json.loads(line) for line in f if line.strip()]
+def test_ac_dtask_007_correct_cells_missing_and_withdraw(workspace, capsys):
+    w, ledger = workspace
+    asked = []
 
-
-class Asker:
-    def __init__(self):
-        self.calls = []
-
-    def __call__(self, question):
-        self.calls.append(question)
+    def ask(question):
+        asked.append(question)
         return "1"
 
+    actor = discrepancy_task.default_actor()
 
-def test_cell_correction_recorded(workspace, capsys):
-    w = workspace
-    ask = Asker()
+    # 1. A cell correction: always source_wrong, never asks.
+    capsys.readouterr()
     rc = discrepancy_task.main(
         ["correct", "--cell", "contracts", "ALD-1", "value", "1000", "--note", "per invoice", "--workspace", w],
-        now="2026-12-26T10:00:00Z",
+        now=NOW,
         ask=ask,
     )
-    out, err = capsys.readouterr()
-    assert rc == 0, err
-    assert ask.calls == []
-    records = ledger_records(w)
+    out = capsys.readouterr()
+    assert rc == 0, out.err
+    assert asked == []
+    records = read_records(ledger)
     assert len(records) == 1
     rec = records[0]
-    expected_target = {
+    cell_target = {
         "kind": "cell",
         "source_id": "forecast.xlsx",
         "table": "contracts",
@@ -108,63 +118,55 @@ def test_cell_correction_recorded(workspace, capsys):
     }
     assert rec["verb"] == "source_wrong"
     assert rec["value"] == "1000"
-    assert rec["target"] == expected_target
+    assert rec["target"] == cell_target
     assert rec["action"] == "corrected"
-    assert rec["at"] == "2026-12-26T10:00:00Z"
+    assert rec["at"] == NOW
+    assert rec["actor"] == actor
     assert rec["note"] == "per invoice"
-    cid = rec["correction_id"]
-    assert cid == expected_correction_id(expected_target, "source_wrong", "1000", rec["actor"])
-    assert out == (
-        "Recorded source_wrong " + cid
-        + ": contracts ALD-1 value (10000) now reads 1000. The next build applies it.\n"
+    cid = expected_correction_id(cell_target, "source_wrong", "1000", actor)
+    assert rec["correction_id"] == cid
+    assert out.out == (
+        "Recorded source_wrong " + cid + ": contracts ALD-1 value (10000) now reads 1000. "
+        "The next build applies it.\n"
     )
 
-
-def test_cell_not_found(workspace, capsys):
-    w = workspace
+    # 2. No such cell.
     rc = discrepancy_task.main(
         ["correct", "--cell", "contracts", "ALD-9", "value", "1000", "--note", "x", "--workspace", w],
-        ask=Asker(),
+        ask=ask,
     )
-    out, err = capsys.readouterr()
+    out = capsys.readouterr()
     assert rc == 1
-    assert err == "factpull: no cell value in row ALD-9 of contracts\n"
-    assert out == ""
-    assert ledger_records(w) == []
+    assert out.err == "factpull: no cell value in row ALD-9 of contracts\n"
+    assert len(read_records(ledger)) == 1
 
-
-def test_cell_table_without_key_column(workspace, capsys):
-    w = workspace
+    # 3. A table without a key column.
     rc = discrepancy_task.main(
         ["correct", "--cell", "notes", "1", "text", "ho", "--note", "x", "--workspace", w],
-        ask=Asker(),
+        ask=ask,
     )
-    out, err = capsys.readouterr()
+    out = capsys.readouterr()
     assert rc == 1
-    assert err == (
+    assert out.err == (
         "factpull: notes has no key column, so its rows have no lasting name; "
         "correct a table with a key column\n"
     )
-    assert out == ""
-    assert ledger_records(w) == []
+    assert len(read_records(ledger)) == 1
 
-
-def test_cell_with_misread_is_usage_error(workspace, capsys):
-    w = workspace
+    # 4. --cell with --misread.
     rc = discrepancy_task.main(
         ["correct", "--cell", "contracts", "ALD-1", "value", "1000", "--misread", "--note", "x", "--workspace", w],
-        ask=Asker(),
+        ask=ask,
     )
-    out, err = capsys.readouterr()
+    out = capsys.readouterr()
     assert rc == 3
-    assert err == CORRECT_USAGE
-    assert out == ""
-    assert ledger_records(w) == []
+    assert out.err == (
+        "factpull: a table cell is corrected as wrong in the source: "
+        "factpull correct --cell TABLE KEY COLUMN VALUE --note NOTE\n"
+    )
+    assert len(read_records(ledger)) == 1
 
-
-def test_missing_fact_recorded(workspace, capsys):
-    w = workspace
-    ask = Asker()
+    # 5. A missing fact.
     rc = discrepancy_task.main(
         [
             "correct", "--missing", "Alder", "phase_two_value", "1500", "--type", "contract",
@@ -173,13 +175,12 @@ def test_missing_fact_recorded(workspace, capsys):
         ],
         ask=ask,
     )
-    out, err = capsys.readouterr()
-    assert rc == 0, err
-    assert ask.calls == []
-    records = ledger_records(w)
-    assert len(records) == 1
-    rec = records[0]
-    expected_target = {
+    out = capsys.readouterr()
+    assert rc == 0, out.err
+    records = read_records(ledger)
+    assert len(records) == 2
+    mrec = records[-1]
+    missing_target = {
         "kind": "missing",
         "source_id": "a.eml",
         "message_id": None,
@@ -188,26 +189,26 @@ def test_missing_fact_recorded(workspace, capsys):
         "entity_name": "Alder",
         "attribute": "phase_two_value",
     }
-    assert rec["verb"] == "missing"
-    assert rec["value"] == "1500"
-    assert rec["target"] == expected_target
-    assert rec["action"] == "corrected"
-    cid = rec["correction_id"]
-    assert cid == expected_correction_id(expected_target, "missing", "1500", rec["actor"])
-    assert out == (
-        "Recorded missing " + cid
-        + ': a.eml "and 1,500 for phase two" now reads 1500. The next build applies it.\n'
+    assert mrec["verb"] == "missing"
+    assert mrec["value"] == "1500"
+    assert mrec["target"] == missing_target
+    assert mrec["action"] == "corrected"
+    assert mrec["actor"] == actor
+    assert mrec["note"] == "missed"
+    mid = expected_correction_id(missing_target, "missing", "1500", actor)
+    assert mrec["correction_id"] == mid
+    assert out.out == (
+        "Recorded missing " + mid + ': a.eml "and 1,500 for phase two" now reads 1500. '
+        "The next build applies it.\n"
     )
 
-
-def test_withdraw_unknown(workspace, capsys):
-    w = workspace
+    # 6. Withdrawing an unknown correction.
     rc = discrepancy_task.main(
         ["correct", "--withdraw", "nope", "--note", "x", "--workspace", w],
-        ask=Asker(),
+        ask=ask,
     )
-    out, err = capsys.readouterr()
+    out = capsys.readouterr()
     assert rc == 1
-    assert err == "factpull: no correction nope in force\n"
-    assert out == ""
-    assert ledger_records(w) == []
+    assert out.err == "factpull: no correction nope in force\n"
+    assert len(read_records(ledger)) == 2
+    assert asked == []
