@@ -18,11 +18,21 @@
           "id": "CS-FACT-003",
           "kind": "generated-test",
           "result": "pass"
+        },
+        {
+          "id": "CS-FACT-004",
+          "kind": "generated-test",
+          "result": "pass"
+        },
+        {
+          "id": "CS-FACT-005",
+          "kind": "generated-test",
+          "result": "pass"
         }
       ]
     }
   },
-  "content_hash": "sha256:8ae50761f947cf52dd222762b7646de7b655e8a77eea5e2afe8a37867764a92d",
+  "content_hash": "sha256:87a8746eff94ccd6e50edcea7583c9fd139f7fbc786e3829a60122f080608496",
   "environment": {
     "lockfile_sha256": null,
     "versions": {

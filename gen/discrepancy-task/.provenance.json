@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:7e169258b1260fbb372083e0acc8a2cb2a605b1ad09c8474c97fae0a8bd9b349",
+  "spec_bundle_hash": "sha256:bf3194a819c529c6651a212f3c12373438e1ef72dab26ba94aa8858a8fbeaac8",
   "spec_bundle_parts": {
-    "spec": "sha256:8e3774765d46116c860338eee0fe348ee221bfe1872d9be58cdaa3a97f9365d6",
-    "dependency_code": "sha256:5549397143b9796d48397031f3f26e988aaa5f9c0cb7f4261a874f66704c9c04"
+    "spec": "sha256:fb0a4c66de8c1019bb7303efbaee39cdc7a412dbe0a03957c3b2a678a22c3d26",
+    "dependency_code": "sha256:a27d8f0cc036f1c695161032a0e23ca2c0df3b9629bae647e00cbf68f5958a47"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -50,7 +50,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-27T20:46:46Z",
+  "generated_at": "2026-12-27T22:51:58Z",
   "verification_run_id": "discrepancy-task-attempt-2",
   "verification_report": {
     "component_id": "comp-discrepancy-task",
@@ -216,17 +216,17 @@
     "overall": "pass"
   },
   "license_scan": {
-    "component_id": "comp-discrepancy-task",
-    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
-    "evaluated": false,
-    "reason": "no-reference-corpus",
-    "similarity_score": null,
     "block_threshold": null,
     "blocked": false,
+    "cache_hit": true,
+    "component_id": "comp-discrepancy-task",
+    "evaluated": false,
+    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
     "matches": [],
-    "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "notified": false,
+    "reason": "no-reference-corpus",
+    "similarity_score": null
   },
   "secret_scan": {
     "scope": "full",

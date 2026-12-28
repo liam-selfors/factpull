@@ -83,6 +83,9 @@ Given a workspace whose config sets the model provider to "anthropic" with passe
   "Project Alpha costs 2000", "confidence": 0.9}], "groups": [], "links": []}}' and exits 0
   And no reader, pipeline, loader or party component is replaced by a fake
   And the real dmt command, found as in CS-FACT-003, with no fake dmt
+  And every "factpull" command below is this repository's code, called in process: "factpull build" is gen/build-task's
+  main(["build", ...]) and "factpull correct" is gen/discrepancy-task's main(["correct", ...]), each with "--workspace"
+  and the workspace (no installed factpull program is run)
 When "factpull build" runs, then (each command run with its arguments as a list, so the quotes below only group words)
   "factpull correct --missing Lighthouse owner Mina --type project --source
   sources/box.mbox --message '<m1@x.org>' --quote 'Mina owns the Lighthouse project.' --note seen" runs, then
@@ -104,7 +107,8 @@ Covers: P-PULL-FACTS
 Kind: generated-test
 
 ```gherkin
-Given the workspace, script and real dmt of CS-FACT-004, built once with "factpull build"
+Given the workspace, script and real dmt of CS-FACT-004, built once with "factpull build", every "factpull" command
+  run in process as CS-FACT-004 states
 When "factpull correct Alpha cost 2500 --misread --note 'it says 2500'" runs and then "factpull build" runs
 Then both exit 0, the "project" table's row "Alpha" has cost 2500, its "claim" row (entity_name "Alpha", subject
   "cost") has current_value "2500", the observation of that claim has value "2500" and stated_value "2000", and the
