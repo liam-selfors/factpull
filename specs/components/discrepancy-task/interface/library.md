@@ -51,8 +51,9 @@ code given:
   target`, 3;
 - no file at `output.duckdb_path`: `no database at <path>; run factpull
   build first`, 1;
-- the database has no `discrepancy` table: `no discrepancies in <path>;
-  build with conversation or document sources first`, 1;
+- `discrepancies` or `resolve`, and the database has no `discrepancy`
+  table: `no discrepancies in <path>; build with conversation or document
+  sources first`, 1 (`correct` does not need that table);
 - `resolve` with an `ID` that is not a `discrepancy_id` of the
   `discrepancy` table: `no discrepancy <ID>`, 1;
 - `resolve --value` on a discrepancy where a value has no effect: its
