@@ -8,7 +8,8 @@ One module file, `ledger_pipeline.py`.
 record_and_detect(extractions: list[dict], current: dict[str, str], *, ledger_dir: str, model_name: str | None,
                   now: str, reserved: list[str] = (), match_model: str | None = None, call=None,
                   cache_dir: str | None = None, participants: list[dict] = (), entities: list[dict] = (),
-                  tables: list[dict] = (), said: dict | None = None, repo_root: str = ".") -> LedgerBuild
+                  tables: list[dict] = (), said: dict | None = None, correct=None,
+                  repo_root: str = ".") -> LedgerBuild
 output_digest(facts: list) -> str
 LEDGER_TABLES: tuple[str, ...]
 ```
@@ -22,9 +23,7 @@ the `fp-records` `to_dict` form and `message_id` a string or `None`.
 `now` is a UTC time `YYYY-MM-DDTHH:MM:SSZ`. `fact-ledger`,
 `claim-identity`, `claim-matcher`, `discrepancy-detector`,
 `ledger-modeler`, `party-resolver` and `cross-checker` are reached through
-dependency loading with `repo_root` (from `<repo_root>/gen/<slug>/` when
-it exists, else from the tool root, the parent of the `gen` directory
-holding `ledger_pipeline.py`).
+dependency loading with `repo_root`.
 
 `LEDGER_TABLES` is `ledger-modeler`'s `FIXED` followed by
 `party-resolver`'s `FIXED`, written out as a literal tuple equal to
@@ -68,6 +67,14 @@ ensure_ascii=False)`.
    claim) and `claim_id` added as `ids.ids[<its observation_id>]`. So a
    claim keeps its key, and its discrepancies their ids, when a later
    pass or run names it differently. `RegistryError` is not caught.
+3b. Corrections, only when `correct` is not `None`: `applied =
+   correct(ledger)`, an object with attributes `runs`, `observations`,
+   `statuses`, `notes` and `disputes` (`conversation-pipeline` passes
+   `correction-ledger`'s `apply` over the ledger directory's
+   corrections); `ledger` is replaced by a
+   `fact-ledger` `Ledger` with `applied.runs`, `applied.observations` and
+   the same `events`. So every later step sees the corrected statements;
+   the ledger files keep them as stated.
 4. `matched = claim-matcher canonicalize(ledger, current,
    model=match_model, cache_dir=cache_dir, vetoes=vetoes)` with `vetoes`
    a new empty list, passing `call=call` only when `call` is not `None`.
@@ -92,7 +99,9 @@ ensure_ascii=False)`.
    reserved=<reserved followed by ledger-modeler's FIXED>)` (passing
    `call` only when given); then `detection = discrepancy-detector
    detect(matched, current, now=now, contradictions=pairs,
-   judgments=judgments, said=<said by party>, names=<names>)`. The ledger files keep the
+   judgments=judgments, said=<said by party>, names=<names>,
+   closing_notes=<applied.notes>, disputes=<applied.disputes>)` (`{}` and
+   `[]` without `correct`). The ledger files keep the
    observations as recorded; matching is redone on every build.
 4a. `findings = cross-checker find_cross_source(detection.claims, tables,
    party.parties, model=match_model, cache_dir=cache_dir,
@@ -102,7 +111,8 @@ ensure_ascii=False)`.
    `call` only when given). When `findings` is not empty, `detection`
    is replaced by `detect(matched, current, now=now,
    contradictions=pairs, cross_source=findings, judgments=judgments,
-   said=<said by party>, names=<names>)`.
+   said=<said by party>, names=<names>, closing_notes=<applied.notes>,
+   disputes=<applied.disputes>)`.
 5. `append(ledger_dir, [], [], detection.new_events)`; the ledger used
    from here on is `matched` with `detection.new_events` added to the
    end of its events.

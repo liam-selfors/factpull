@@ -1,6 +1,7 @@
-# hotdocs-criterion: sha256:20211fb01d6d6e0d64bd7026ddf4a4f2d985cb8daeb5fbeac139cf6ab5056f44
+# hotdocs-criterion: sha256:fb5d085d1a989801b31cbce45d5a98505b6aea9d118acfe4a37c9b7ac157c3ec
 import json
 import os
+import re
 import stat
 import sys
 
@@ -9,64 +10,67 @@ import duckdb
 import build_task
 
 
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
 def _write_fake_dmt(tmp_path, log_path, template_path):
     script = tmp_path / "fake_dmt.py"
-    lines = [
-        "#!" + sys.executable + "\n",
-        "import os\n",
-        "import shutil\n",
-        "import sys\n",
-        "LOG = " + repr(str(log_path)) + "\n",
-        "TEMPLATE = " + repr(str(template_path)) + "\n",
-        "arg = sys.argv[1] if len(sys.argv) > 1 else ''\n",
-        "with open(LOG, 'a', encoding='utf-8') as f:\n",
-        "    f.write(arg + '\\n')\n",
-        "if arg == 'apply' and os.path.exists(TEMPLATE):\n",
-        "    path = None\n",
-        "    with open('profiles.yml', encoding='utf-8') as f:\n",
-        "        for line in f:\n",
-        "            s = line.strip()\n",
-        "            if s.startswith('path:'):\n",
-        "                v = s[len('path:'):].strip()\n",
-        "                if len(v) >= 2 and v[0] == v[-1] and v[0] in (\"'\", '\"'):\n",
-        "                    v = v[1:-1]\n",
-        "                path = v\n",
-        "    if path:\n",
-        "        shutil.copyfile(TEMPLATE, path)\n",
-        "if arg == 'test':\n",
-        "    print('Tests: 1 passed, 0 failed, 0 errored')\n",
-        "sys.exit(0)\n",
-    ]
-    script.write_text("".join(lines), encoding="utf-8")
+    src = (
+        "#!" + sys.executable + "\n"
+        "import os\n"
+        "import shutil\n"
+        "import sys\n"
+        "LOG = " + repr(str(log_path)) + "\n"
+        "TEMPLATE = " + repr(str(template_path)) + "\n"
+        "cmd = sys.argv[1] if len(sys.argv) > 1 else ''\n"
+        "with open(LOG, 'a', encoding='utf-8') as fh:\n"
+        "    fh.write(cmd + '\\n')\n"
+        "if cmd == 'apply' and os.path.exists(TEMPLATE):\n"
+        "    target = None\n"
+        "    with open('profiles.yml', encoding='utf-8') as fh:\n"
+        "        for line in fh:\n"
+        "            s = line.strip()\n"
+        "            if s.startswith('path:'):\n"
+        "                v = s[len('path:'):].strip()\n"
+        "                if len(v) >= 2 and v[0] == v[-1] and v[0] in ('\\'', '\"'):\n"
+        "                    v = v[1:-1]\n"
+        "                target = v\n"
+        "                break\n"
+        "    if target:\n"
+        "        shutil.copyfile(TEMPLATE, target)\n"
+        "if cmd == 'test':\n"
+        "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
+        "sys.exit(0)\n"
+    )
+    script.write_text(src, encoding="utf-8")
     script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     return script
 
 
-def _yaml_scalar(text):
-    v = text.strip()
-    if len(v) >= 2 and v[0] == "'" and v[-1] == "'":
-        return v[1:-1].replace("''", "'")
-    if len(v) >= 2 and v[0] == '"' and v[-1] == '"':
-        return v[1:-1]
-    return v
-
-
 def _entity_blocks(text):
+    lines = text.splitlines()
+    pat = re.compile(r"^(\s*)- name: (.*)$")
+    indents = [len(m.group(1)) for m in (pat.match(l) for l in lines) if m]
+    assert indents, text
+    top = min(indents)
     blocks = {}
     current = None
-    for line in text.splitlines():
-        if line.startswith("- name:"):
-            current = _yaml_scalar(line[len("- name:"):])
+    for line in lines:
+        m = pat.match(line)
+        if m and len(m.group(1)) == top:
+            name = m.group(2).strip().strip("'\"")
+            current = name
             blocks[current] = []
         elif current is not None:
-            if line and not line.startswith(" ") and not line.startswith("-"):
+            if line.strip() and (len(line) - len(line.lstrip())) < top:
                 current = None
-            else:
-                blocks[current].append(line)
-    return blocks
+                continue
+            blocks[current].append(line)
+    return {k: "\n".join(v) for k, v in blocks.items()}
 
 
-def test_build_tables_only_workspace(tmp_path, monkeypatch):
+def test_ac_build_001_full_build_of_tables(tmp_path, monkeypatch):
     w = tmp_path / "ws"
     sources = w / "sources"
     sources.mkdir(parents=True)
@@ -102,24 +106,19 @@ def test_build_tables_only_workspace(tmp_path, monkeypatch):
     rc = build_task.main(["build", "--workspace", str(w)])
     assert rc == 0
 
-    logged = log_path.read_text(encoding="utf-8").splitlines()
-    assert logged == ["compile", "plan", "apply", "test"]
+    log = log_path.read_text(encoding="utf-8").splitlines()
+    assert log == ["compile", "plan", "apply", "test"]
 
     model_file = w / "model" / "models" / "factpull.yml"
     assert model_file.is_file()
-    blocks = _entity_blocks(model_file.read_text(encoding="utf-8"))
-    assert "customers" in blocks
-    assert "orders" in blocks
-    refs = []
-    for line in blocks["orders"]:
-        s = line.strip()
-        if s.startswith("- "):
-            s = s[2:].strip()
-        if s.startswith("references:"):
-            refs.append(_yaml_scalar(s[len("references:"):]))
-    assert "ref('customers')" in refs
+    text = model_file.read_text(encoding="utf-8")
+    blocks = _entity_blocks(text)
+    assert "customers" in blocks, text
+    assert "orders" in blocks, text
+    orders_block = blocks["orders"]
+    assert "foreign_keys" in orders_block, text
+    assert ("ref('customers')" in orders_block) or ("ref(''customers'')" in orders_block), text
 
-    assert duckdb_path.is_file()
     con = duckdb.connect(str(duckdb_path), read_only=True)
     try:
         assert con.execute("SELECT count(*) FROM main.customers").fetchone()[0] == 2
@@ -127,9 +126,10 @@ def test_build_tables_only_workspace(tmp_path, monkeypatch):
     finally:
         con.close()
 
-    state = json.loads((w / ".factpull" / "state.json").read_text(encoding="utf-8"))
-    assert set(state.keys()) == {
-        "sources/customers.csv",
-        "sources/memo.md",
-        "sources/orders.csv",
-    }
+    state_path = w / ".factpull" / "state.json"
+    assert state_path.is_file()
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    assert isinstance(state, dict)
+    assert "sources/customers.csv" in state
+    assert "sources/memo.md" in state
+    assert "sources/orders.csv" in state

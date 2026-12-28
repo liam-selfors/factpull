@@ -65,6 +65,12 @@ per-type tables (such as `project`) show one value:
 2. otherwise the newest statement, by the date of the message or meeting that
    made it. Within one file, the one said last counts.
 
+Values written differently but equal count as one: dates in any of the usual
+spellings, and numbers with or without thousands separators (`1,000` and
+`1000`). The `claim` and `claim_value` tables hold the compared value
+(`2026-01-05`, `1000`); the per-type tables and provenance hold the source's
+own spelling.
+
 Statements without a date, with a date that can't be right (in the future, or
 before 1990), or worded as a past figure ("used to be 1000", "instead of 1000")
 never replace a dated value.
@@ -83,6 +89,41 @@ To settle one, run `factpull resolve ID --value VALUE --note "why"`; the next
 build shows that value, and its provenance names your decision. A rebuild can
 change cells even when no source changed, when the rules that choose them
 change between releases; the changelog says when.
+
+### Correcting what a source says
+
+When a source is wrong, say so; the source file isn't changed:
+
+```
+factpull correct "Project Alpha" cost 1800 --source-wrong --note "per invoice"
+factpull correct --cell contracts ALD-1 value 1000 --note "signed copy says 1,000"
+factpull correct --withdraw ID --note "the forecast was right"
+```
+
+`factpull correct NAME ATTRIBUTE VALUE` finds the statement by the entity's
+name. When several sources state it, it lists them (source, sender, date and
+quote) and asks you to name one with `--id`. Say what is wrong:
+`--source-wrong` (the source states the wrong value), `--misread` (the source
+is right and Factpull read it wrong) or `--not-a-fact`; without one it asks.
+`--missing` adds a fact a source states that wasn't extracted. For now an
+added fact shows in the `claim` and `observation` tables and in `factpull
+history`, not yet in its type's table. Each
+correction records who made it (your login name, or `--actor`), when and
+why, and the next build applies it: the tables show the right value, the
+`observation` table keeps the value as stated beside it, provenance names the
+correction, and a conflict it settles closes with "source corrected". The
+`correction` table lists every correction and whether it still applies: when
+the source is later fixed, or now states something else, the build says so
+instead of applying it. When two people correct one statement differently,
+neither applies until one is withdrawn. Table cells can be corrected in
+tables that have a key column.
+
+A value you type is shown as you typed it, and a correction still applies when
+the source is read again and its sentence is quoted another way, or when an
+edit above it moved its paragraph. A cell correction that its column can't hold,
+or one of the key column, isn't applied, and the build says why. If you had
+earlier set the same wrong value with `factpull resolve --value`, correcting its
+source reopens that decision.
 
 Facts named differently (a "deadline" in one mail, a "due date" in another)
 are matched into one claim. Each claim keeps a durable name, `group_id` in

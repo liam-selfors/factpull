@@ -1,0 +1,300 @@
+{
+  "spec_bundle_hash": "sha256:10117ef6b65aac51e553e73418456c16bbc257308f2a790fcf19d484649956df",
+  "spec_bundle_parts": {
+    "spec": "sha256:44ff3e256df09a42e62140d115e37c5da670ab646499a2c477c4d6fb5c99dda0",
+    "dependency_code": "sha256:da6f5c7384b98cd5fd5dc7de3876480e84fb505157028eec74439c6101f2002d"
+  },
+  "model_pin": "claude-opus-5-5",
+  "prompt_version": "v12",
+  "retry_feedback": null,
+  "generation": {
+    "mode": "single",
+    "generator_version": "generator@3.2.0+v12",
+    "transcript_sha256": null,
+    "turns": 1,
+    "tool_calls": 0,
+    "isolation": null
+  },
+  "attempts": 1,
+  "attempt_history": [
+    {
+      "number": 1,
+      "outcome": "passed",
+      "retry_feedback": [],
+      "error_category": null,
+      "failed_requirements": [],
+      "transcript_sha256": null
+    }
+  ],
+  "pipeline_version": "v1",
+  "gate_versions": {
+    "compiler": "criterion-compiler@1.0.0",
+    "generated_test": "generated_test@3.0.0",
+    "verifier": "verifier-orchestrator@5.0.0",
+    "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
+    "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
+    "generator": "generator@3.2.0+v12"
+  },
+  "provenance_hit": false,
+  "generated_at": "2026-12-27T22:39:43Z",
+  "verification_run_id": "correction-ledger-attempt-1",
+  "verification_report": {
+    "component_id": "comp-correction-ledger",
+    "criteria": [
+      {
+        "id": "AC-CORR-001",
+        "covers": "R-CORR-001",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-CORR-002",
+        "covers": "R-CORR-002",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-CORR-003",
+        "covers": "R-CORR-003",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-CORR-004",
+        "covers": "R-CORR-002",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-CORR-005",
+        "covers": "R-CORR-002",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-CORR-006",
+        "covers": "R-CORR-002",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-CORR-007",
+        "covers": "R-CORR-002",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-CORR-008",
+        "covers": "R-CORR-002",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-CORR-009",
+        "covers": "R-CORR-002",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-CORR-013",
+        "covers": "R-CORR-002",
+        "kind": "generated-test",
+        "result": "pass"
+      }
+    ],
+    "requirement_results": {
+      "R-CORR-001": "pass",
+      "R-CORR-002": "pass",
+      "R-CORR-003": "pass"
+    },
+    "interface_drift": false,
+    "interface_drift_findings": [],
+    "mutation_score": 0.9385964912280702,
+    "mutation_error": null,
+    "mutation_threshold": 0.8,
+    "mutation_mutants": 114,
+    "mutation_killed": 107,
+    "mutation_survivors": [
+      "correction_ledger.py:368: qa in qb or qb in qa -> qa in qb and qb in qa",
+      "correction_ledger.py:72: mod is not None -> mod is None",
+      "correction_ledger.py:72: os.path.realpath(mod.__file__) == path -> os.path.realpath(mod.__file__) != path",
+      "correction_ledger.py:256: ta['source_id'] == tb['source_id'] and ta['message_id'] == tb['message_id'] and (val(ta['stated_value']) == val(tb['stated_value'])) and (norm(ta['entity_name']) == norm(tb['entity_name'])) and (norm(ta['attribute']) == norm(tb['attribute'])) and (norm(ta['entity_type']) == norm(tb['entity_type'])) -> ta['source_id'] == tb['source_id'] or ta['message_id'] == tb['message_id'] or val(ta['stated_value']) == val(tb['stated_value']) or (norm(ta['entity_name']) == norm(tb['entity_name'])) or (norm(ta['attribute']) == norm(tb['attribute'])) or (norm(ta['entity_type']) == norm(tb['entity_type']))",
+      "correction_ledger.py:370: a.get('location') or '' -> a.get('location') and ''",
+      "correction_ledger.py:111: False -> True",
+      "correction_ledger.py:272: ai + 1 -> ai - 1"
+    ],
+    "assets": [
+      {
+        "kind": "python",
+        "path": ".",
+        "definition_sha256": null,
+        "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
+        "versions": {
+          "python": "3.14.10",
+          "packages": {
+            "anyio": "4.16.0",
+            "av": "18.1.1",
+            "beautifulsoup4": "4.15.0",
+            "click": "8.5.1",
+            "ctranslate2": "4.9.4",
+            "duckdb": "2.0.0",
+            "et-xmlfile": "2.0.0",
+            "faster-whisper": "1.2.1",
+            "filelock": "4.7.0",
+            "flatbuffers": "26.12.11",
+            "fsspec": "2026.9.0",
+            "h11": "0.16.0",
+            "hf-xet": "1.8.2",
+            "httpcore2": "2.18.1",
+            "httpx2": "2.18.1",
+            "huggingface-hub": "2.8.0",
+            "idna": "3.22",
+            "iniconfig": "2.3.1",
+            "lxml": "6.2.1",
+            "numpy": "2.5.5",
+            "onnxruntime": "1.32.0",
+            "openpyxl": "3.1.5",
+            "packaging": "26.4",
+            "pluggy": "1.7.0",
+            "protobuf": "7.37.1",
+            "psycopg": "3.3.10",
+            "pygments": "2.21.0",
+            "pypdf": "7.4.2",
+            "pytest": "9.2.0",
+            "python-docx": "1.2.0",
+            "pyyaml": "6.0.3",
+            "soupsieve": "4.1.6",
+            "tokenizers": "0.23.3",
+            "tqdm": "4.70.2",
+            "truststore": "0.10.5",
+            "typing-extensions": "4.16.0"
+          }
+        },
+        "lockfile_sha256": null
+      }
+    ],
+    "drivers": [],
+    "overall": "pass"
+  },
+  "license_scan": {
+    "component_id": "comp-correction-ledger",
+    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
+    "evaluated": false,
+    "reason": "no-reference-corpus",
+    "similarity_score": null,
+    "block_threshold": null,
+    "blocked": false,
+    "matches": [],
+    "notified": false,
+    "notification_delivery_error": null,
+    "cache_hit": false
+  },
+  "secret_scan": {
+    "scope": "full",
+    "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
+    "flagged": false,
+    "matches": [],
+    "allowed": [
+      {
+        "file": "specs/components/fact-ledger/acceptance/AC-LED-003.md",
+        "line": 14,
+        "rule_id": "Hex High Entropy String"
+      },
+      {
+        "file": "specs/components/ledger-pipeline/acceptance/AC-LPIPE-001.md",
+        "line": 27,
+        "rule_id": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/fact-ledger/generated-test/test_ac_led_003.py",
+        "line": 59,
+        "rule_id": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/fp-records/generated-test/test_ac_rec_007.py",
+        "line": 54,
+        "rule_id": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
+        "line": 129,
+        "rule_id": "Hex High Entropy String"
+      }
+    ],
+    "digests": [
+      {
+        "file": "verification/fp-records/generated-test/test_ac_rec_005.py",
+        "line": 45,
+        "rule_id": "Hex High Entropy String"
+      }
+    ],
+    "unused_allowlist_entries": [],
+    "notified": false,
+    "notification_delivery_error": null,
+    "cache_hit": true
+  },
+  "assets": [
+    {
+      "kind": "python",
+      "path": ".",
+      "definition_sha256": null,
+      "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
+      "versions": {
+        "python": "3.14.10",
+        "packages": {
+          "anyio": "4.16.0",
+          "av": "18.1.1",
+          "beautifulsoup4": "4.15.0",
+          "click": "8.5.1",
+          "ctranslate2": "4.9.4",
+          "duckdb": "2.0.0",
+          "et-xmlfile": "2.0.0",
+          "faster-whisper": "1.2.1",
+          "filelock": "4.7.0",
+          "flatbuffers": "26.12.11",
+          "fsspec": "2026.9.0",
+          "h11": "0.16.0",
+          "hf-xet": "1.8.2",
+          "httpcore2": "2.18.1",
+          "httpx2": "2.18.1",
+          "huggingface-hub": "2.8.0",
+          "idna": "3.22",
+          "iniconfig": "2.3.1",
+          "lxml": "6.2.1",
+          "numpy": "2.5.5",
+          "onnxruntime": "1.32.0",
+          "openpyxl": "3.1.5",
+          "packaging": "26.4",
+          "pluggy": "1.7.0",
+          "protobuf": "7.37.1",
+          "psycopg": "3.3.10",
+          "pygments": "2.21.0",
+          "pypdf": "7.4.2",
+          "pytest": "9.2.0",
+          "python-docx": "1.2.0",
+          "pyyaml": "6.0.3",
+          "soupsieve": "4.1.6",
+          "tokenizers": "0.23.3",
+          "tqdm": "4.70.2",
+          "truststore": "0.10.5",
+          "typing-extensions": "4.16.0"
+        }
+      },
+      "lockfile_sha256": null
+    }
+  ],
+  "drivers": [],
+  "code_files": {
+    "gen/correction-ledger/correction_ledger.py": "sha256:076570eab646b6c46d5877f66668b20d05970467d24926207dbedd7ca15e0fdf",
+    "verification/correction-ledger/generated-test/test_ac_corr_001.py": "sha256:e7c09605857d4b1aee611bc07bd9531402618e22cc8c20c661b7dbeb6f2c13aa",
+    "verification/correction-ledger/generated-test/test_ac_corr_002.py": "sha256:d872fef2a3bce61696729d368ce65074efd0e8802aba06101894f6c6014e8cdf",
+    "verification/correction-ledger/generated-test/test_ac_corr_003.py": "sha256:7ba74684a42bf4b8dd81c75295bcc02455c69b767cc014196576e61ed872fc2e",
+    "verification/correction-ledger/generated-test/test_ac_corr_004.py": "sha256:6187499b050997b84d906d6447a615c4c75e908c1ba07813a3905ad60aef65bc",
+    "verification/correction-ledger/generated-test/test_ac_corr_005.py": "sha256:c25ce4dc69869cd34ac04a76d71b26e717d045626e7ff32315ccaaf98f5452f0",
+    "verification/correction-ledger/generated-test/test_ac_corr_006.py": "sha256:9eea73c1a9417796b343b7fc87fe6b8a6dc3f0e8c9eb46102366c0a4c74778d8",
+    "verification/correction-ledger/generated-test/test_ac_corr_007.py": "sha256:baabb53b248a34288878c97fb11feb866372420d652126361371d6ff60d09bfb",
+    "verification/correction-ledger/generated-test/test_ac_corr_008.py": "sha256:328abbf69ef65bdaa8d915c577a2f56fc8351775c55b8123f49976403b40e031",
+    "verification/correction-ledger/generated-test/test_ac_corr_009.py": "sha256:e812ffd917cc25632e73d9a3d3a498691d9efb51cef0a5badbde1ee92d7315e5",
+    "verification/correction-ledger/generated-test/test_ac_corr_013.py": "sha256:03a29c4a2c9c1d5bad09758d47543a9f7dc46a9ce1597cabb1ba7fee8923cbd9"
+  }
+}

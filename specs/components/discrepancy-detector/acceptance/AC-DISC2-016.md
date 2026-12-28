@@ -13,7 +13,7 @@ Given a Ledger (fact-ledger) with one pass-1 run per source, model "m", prompt_v
 When detect(ledger, current, now="2026-12-20T11:00:00Z",
     said={"a": {"a1": ["2024-03-04T10:00:00Z", "time", "pA"]}, "b": {"b1": ["2024-06-01T10:00:00Z", "time", "pA"]}}) is called
 Then the claim's current_value is "2000" (o2 is marked past, so it counts as undated)
-And the claim gives a ("value_conflict", "open") discrepancy with suggested_check ending "(b has no date)"
+And the claim gives a ("value_conflict", "open") discrepancy with suggested_check ending "(b gives it as a past figure)"
 
 Given each of these quotes for o2 in turn, with o2's value as given, and o1 unchanged
 Then the claim's current_value is as listed:

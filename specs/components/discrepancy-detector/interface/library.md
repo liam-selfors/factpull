@@ -7,19 +7,18 @@ One module file, `discrepancy_detector.py`.
 ```
 detect(ledger, current: dict[str, str], *, now: str, contradictions: list = (), cross_source: list = (),
        judgments: dict | None = None, said: dict | None = None, names: dict | None = None,
-       repo_root: str = ".") -> Detection
+       closing_notes: dict | None = None, disputes: list = (), repo_root: str = ".") -> Detection
 VALUE_KINDS = ("value_conflict", "superseded", "low_support")
 discrepancy_id(kind: str, claim_key: str) -> str
+active_runs(runs: list[dict], current: dict[str, str]) -> set[str]
 canonical(text: str) -> str
 MONTHS: dict[str, int]
-KINDS = ("unstable", "value_conflict", "superseded", "low_support", "dropped", "contradiction", "cross_source")
+KINDS = ("unstable", "value_conflict", "superseded", "low_support", "dropped", "contradiction", "cross_source",
+         "correction_conflict")
 ```
 
 `ledger` is a `fact-ledger` `Ledger`; `normalize` and `claim_key` are
-`fact-ledger`'s, reached through dependency loading with `repo_root`
-(from `<repo_root>/gen/fact-ledger/` when it exists, else from the tool
-root, the parent of the `gen` directory holding
-`discrepancy_detector.py`). An observation's `fact` is a dict in the `fp-records` `to_dict` form;
+`fact-ledger`'s, reached through dependency loading with `repo_root`. An observation's `fact` is a dict in the `fp-records` `to_dict` form;
 its `evidence` is `{"source_id", "location", "quote", "confidence"}`,
 of which the detector reads only `quote`, `confidence` and `location`'s
 `start` (a `location` or `start` that is absent or `null` counts as
@@ -32,7 +31,9 @@ workspace to its content hash. `now` is a UTC time `YYYY-MM-DDTHH:MM:SSZ`.
 - `Detection`: `claims`, `values`, `discrepancies`, `new_events` (lists).
 - `Claim`: `claim_key`, `kind`, `entity_type`, `entity_name`, `subject`
   (the attribute or relation, else `None`), `target_name`,
-  `current_value`, `support`, `runs`, `first_seen`, `last_seen`.
+  `current_value`, `support`, `runs`, `first_seen`, `last_seen`,
+  `entered` (the number of its active observations that a person entered,
+  those holding `entered_by`; default 0).
 - `ClaimValue`: `claim_key`, `value`, `observations`, `first_seen`,
   `last_seen`.
 - `Discrepancy`: `discrepancy_id`, `kind`, `claim_key`, `status`,
@@ -43,8 +44,12 @@ workspace to its content hash. `now` is a UTC time `YYYY-MM-DDTHH:MM:SSZ`.
 
 A run is active when `current[run.source_id] == run.content_hash` and
 its `(model, prompt_version)` equals that of the active-hash run of the
-same source with the latest `started_at` (ties: later in the ledger).
-An observation is active when its run is active. An observation's
+same source with the latest `started_at` (ties: later in the ledger),
+leaving runs of `kind` `correction` out of that choice; a run of `kind`
+`correction` is active when its `content_hash` equals
+`current[run.source_id]`.
+An observation is active when its run is active. `active_runs(runs,
+current)` is the set of `run_id`s of the active ones of `runs`. An observation's
 subject entity claim key is its `entity_key` when it has one (as
 `claim-matcher` adds), else `claim_key` of the entity fact
 `{"kind": "entity", "entity_type": <its entity_type>, "entity_name":
@@ -52,7 +57,10 @@ subject entity claim key is its `entity_key` when it has one (as
 is its `target_key` when it has one, else `claim_key` of the entity
 fact for its `target_type` and `target_name`. A claim's subject and
 target entities are those of its first active observation. A claim's group runs
-are the active runs of the source(s) of its active observations.
+are the active runs of the source(s) of its active observations, leaving
+out runs whose `kind` is `correction` (a fact a person entered is not a
+pass of the source). Such a run still counts in the `support` of its own
+claim, and `entered` says how many of those a person entered.
 
 ## Said times
 
@@ -119,12 +127,9 @@ observations' runs. The
    `None`, among the events of the ids `discrepancy_id(kind,
    claim_key)` for each `kind` in `VALUE_KINDS` whose last event is
    `resolved`, or that is the claim's `value_conflict` while it is
-   detected because it is reopened by a newer statement (see "Status
-   and audit events"; its first event may then be `opened`, when the
-   resolution was made on another item). It holds whether or not that kind is detected for the claim
-   now (a person's value outlives a change of rule that no longer calls
-   it a conflict), and a value resolved on any of these items counts, so
-   when several carry one, the latest wins;
+   detected because it is reopened by a newer statement (its first
+   event may then be `opened`). It holds whether or not that kind is
+   detected for the claim now;
 2. otherwise, including after another reopening, when `judgments` holds
    the claim key with verdict `same` and a `value` that is not `None`,
    `canonical(normalize(value))`;
@@ -148,9 +153,7 @@ active observation of the claim gives the value of its observation said
 last instead. *Said last* is the observation with the latest said time
 (dated observations after undated ones); among those at the same time,
 or all undated, the one with the largest evidence `start`; ties going
-to the one later in the ledger. So within one source the last thing
-said counts, by its time before its place in the text (a mailbox is
-not always in date order), and what a replaced decision said does not.
+to the one later in the ledger.
 
 A claim's *source values*: for each source of its group runs, the
 standing value given by most of that source's active runs that give
@@ -165,9 +168,12 @@ smallest.
 
 ## Canonical values
 
-`canonical(text)` rewrites a whole value that is a date, or a number
-with a unit, into one spelling, so equal values written differently
-compare equal. `text` is already normalized (casefolded, single spaces).
+`canonical(text)` rewrites a whole value that is a date, a grouped
+number, or a number with a unit into one spelling, so equal values
+written differently compare equal; it is for comparison only, and shown
+values keep the source's spelling. `text` is already normalized. A
+*grouped number* matches `-?[1-9]\d{0,2}(,\d{3})+(\.\d+)?`; written
+*plainly*, its commas are removed.
 `MONTHS` maps `january` to `december` to 1 to 12, and also `jan`,
 `feb`, `mar`, `apr`, `jun`, `jul`, `aug`, `sep`, `sept`, `oct`, `nov`
 and `dec`. A month word may end with `.`; a day may end with `st`,
@@ -181,10 +187,13 @@ form the whole text matches gives the result:
    <year>` or `<day> <month>, <year>`: `YYYY-MM-DD`.
 4. `<month> <year>` or `<month>, <year>`: `YYYY-MM`.
 5. A number (digits, optionally a `-` before and a `.` and digits
-   after) followed, with or without one space, by a unit of letters or
-   `%` that is not a multiplier (`k`, `m`, `mm`, `b`, `bn`, `mn`, which
-   in business text can mean thousands, millions or billions and are
-   kept as written): `<number> <unit>`.
+   after, or a grouped number) followed, with or without one space, by
+   a unit of letters or `%` that is not a multiplier (`k`, `m`, `mm`,
+   `b`, `bn`, `mn`, which in business text can mean thousands, millions
+   or billions and are kept as written): `<number> <unit>`, the number
+   written plainly.
+6. A grouped number, optionally after one `$`, `€` or `£`: the sign,
+   then the number written plainly (`$1,000` gives `$1000`).
 
 Months and days are written with two digits. A date form whose month
 or day is not a real calendar date (`datetime.date` refuses it) is not
@@ -289,6 +298,22 @@ the claim's active observations' ids in ledger order, and `source_ids`
 the sorted distinct sources of those observations and the finding's
 `source_id`.
 
+After those, each entry of `disputes` whose `claim_key` is a claim of
+this detection gives one `correction_conflict` discrepancy: two people corrected one statement differently, and the
+later does not win. An entry is `{"claim_key", "source_id",
+"corrections"}`, `corrections` a list of `{"correction_id", "actor",
+"at", "note", "value"}` in order (`value` `None` for not a fact):
+`claim_key` its claim key, `discrepancy_id`
+`discrepancy_id("correction_conflict", claim_key + "||" + "|".join(<the
+correction ids>))`, `values` the sorted distinct values (`not a fact` for
+`None`), `observation_ids` the claim's active observations of that
+source in ledger order, `source_ids` `[source_id]`, and suggested check
+`<actor> corrected this to <value> on <date of at> (<note>); ...`, one
+part per correction in order joined by `; `, then `. Settle it: withdraw
+one with factpull correct --withdraw ID.`, with `not a fact` for a value
+of `None` and ` (<note>)` left out when the note is `None`. Its events
+follow the rules below like any other kind.
+
 `discrepancy_id(kind, claim_key)` is the first 16 hex characters of
 the SHA-256 of `kind + "|" + claim_key`. `values` are the distinct
 active values, sorted; `observation_ids` the active observations' ids in
@@ -302,8 +327,9 @@ first active observation's quote and `<s>` its source id:
   whose observations with that value include an impossibly dated one,
   by ` (<source> has an impossible date <time>)` with the earliest such
   observation's `time`, and else, for each other source of an undated
-  source value that differs from the newest value, by ` (<source> has
-  no date)`. When the claim has a rival statement and is not reopened
+  source value that differs from the newest value, by ` (<source> gives
+  it as a past figure)` when that source's observations with that value
+  are all dated and marked past, else by ` (<source> has no date)`. When the claim has a rival statement and is not reopened
   by a newer statement, it is instead
   `Different speakers give different values: <entries>. Showing the
   newest. It may have changed, one may be wrong, or they may be about
@@ -328,7 +354,7 @@ first active observation's quote and `<s>` its source id:
   the latest to the earliest (ties: smallest value first), each with
   the said time's date of its observation said last, the others joined
   by `, `; `<label>` is the label of the newest value's observation said
-  last. So the check says what was said, not that the thing changed.
+  last.
 - `low_support`: `One weak sighting (confidence <c>). Confirm "<q>" in <s>.`, with `<c>` the observation's confidence written with `str` (`0.6`).
 - `dropped`: `Seen in every pass of the previous version of <s> but in none of the current one. Check whether "<q>" was removed or missed.`
 - `contradiction`: `These claims disagree: <first's label> / <second's label>. Check which one holds now.`
@@ -344,7 +370,10 @@ detected discrepancy:
 - whose last event is `closed`: a new `reopened` event; status `open`.
 - whose last event is `resolved` or `accepted` with a fingerprint that
   is not `null` and differs from the current one: a new `reopened`
-  event; status `open`. Otherwise the status is that action.
+  event; status `open`. Otherwise the status is that action. A saved
+  fingerprint also matches when `canonical` of each of its `|` parts
+  (a last part starting `after ` kept as is, last), the others' distinct
+  results sorted, joined by `|` gives the current one.
 - otherwise: status `open`, no new event.
 
 An attribute claim's `value_conflict` is *reopened by a newer
@@ -354,17 +383,19 @@ run's `started_at` is later than the resolution's `at`, whose said time is later
 than the said time of every dated observation of the claim whose
 run's `started_at` is not later than that `at` (any said time counts
 when none of them is dated; an undated observation never reopens), and
-whose value differs from the resolution's `value`. It is then detected,
+whose value differs from `canonical(normalize(<the resolution's value>))`. It is then detected,
 with the fingerprint `"|".join(values) + "|after " + <that
 observation's observation_id>` (the latest such observation, ties: the
-one later in the ledger), so it differs from the resolved one and gets
-a `reopened` event as above; while its status is `open` the claim's
+one later in the ledger), so it gets a `reopened` event as above; while its status is `open` the claim's
 `current_value` stays the resolution's value.
 
 `opened_at` is the `at` of its latest `opened` or `reopened` event (a
 new one included). A discrepancy id whose last event is `opened` or
 `reopened` and that is not detected now gets a `closed` event, note
-`no longer observed`. New events have `at` `now`, the current
+`no longer observed`, or, when `closing_notes` (`None` counts as `{}`)
+holds its `claim_key`, or else `claim_key(<fact>)` of an observation
+whose claim key is its `claim_key`, that note (such as `source corrected: <id>`): a
+correction made it go, and the record says so. New events have `at` `now`, the current
 fingerprint (for `closed`, `null`), `note` and `value` `null` unless
 stated, and `event_id` the first 16 hex characters of the SHA-256 of
 `discrepancy_id + "|" + action + "|" + now`; they are returned in the

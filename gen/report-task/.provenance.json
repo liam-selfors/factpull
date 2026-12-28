@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:fd1878b01a0448803d23c8d0632299cf90172b340211b2294b28170482069bb3",
+  "spec_bundle_hash": "sha256:d2ce6d6ab6a94b6cbb3b64bbe35400fe9f24c046cbeda1435f06f1bb0ea038c2",
   "spec_bundle_parts": {
-    "spec": "sha256:2ff95d2f3aff5872690bc54027b065b5981134f18e725b3a645e4a7d38a2d4fd",
+    "spec": "sha256:741de57be01899785d55923edea13114ccf065b53a96232be0b1aeaf7f6fdc8c",
     "dependency_code": "sha256:b66980616fdfb54e4d26865764575efa054b3d6f6f9238eabe51a79eb1380b33"
   },
   "model_pin": "claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-24T09:02:33Z",
+  "generated_at": "2026-12-27T22:46:26Z",
   "verification_run_id": "report-task-attempt-1",
   "verification_report": {
     "component_id": "comp-report-task",
@@ -88,6 +88,12 @@
         "covers": "R-REPORT-005",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-REPORT-009",
+        "covers": "R-REPORT-004",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -99,19 +105,25 @@
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.951048951048951,
+    "mutation_score": 0.9115646258503401,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 143,
-    "mutation_killed": 136,
+    "mutation_mutants": 147,
+    "mutation_killed": 134,
     "mutation_survivors": [
-      "report_task.py:55: os.path.realpath(existing_file) == path -> os.path.realpath(existing_file) != path",
-      "report_task.py:98: True -> False",
-      "report_task.py:270: True -> False",
-      "report_task.py:413: c['kind'] == 'relationship' and c['pair'][0] == 'decision' and (c['nsubject'] == 'supersedes') -> c['kind'] == 'relationship' or c['pair'][0] == 'decision' or c['nsubject'] == 'supersedes'",
-      "report_task.py:589: seen[key]['current'] or obs['current'] -> seen[key]['current'] and obs['current']",
-      "report_task.py:93: i + 1 -> i - 1",
-      "report_task.py:257: False -> True"
+      "report_task.py:60: mod is not None -> mod is None",
+      "report_task.py:61: os.path.realpath(mod_file) == path -> os.path.realpath(mod_file) != path",
+      "report_task.py:108: o['said'] or _MIN -> o['said'] and _MIN",
+      "report_task.py:260: 'stated_value' in ocols and 'correction_id' in ocols -> 'stated_value' in ocols or 'correction_id' in ocols",
+      "report_task.py:158: True -> False",
+      "report_task.py:402: c['kind'] == 'relationship' and c['_nt'] == 'decision' and (c['_ns'] == 'supersedes') -> c['kind'] == 'relationship' or c['_nt'] == 'decision' or c['_ns'] == 'supersedes'",
+      "report_task.py:152: i + 1 -> i - 1",
+      "report_task.py:668: True -> False",
+      "report_task.py:456: False -> True",
+      "report_task.py:522: False -> True",
+      "report_task.py:572: seen[k]['current'] or o['current'] -> seen[k]['current'] and o['current']",
+      "report_task.py:606: False -> True",
+      "report_task.py:435: group < 2 -> group >= 2"
     ],
     "assets": [
       {
@@ -208,7 +220,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 130
+        "line": 129
       }
     ],
     "digests": [
@@ -275,14 +287,15 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/report-task/report_task.py": "sha256:5bd5c0048ca1ed110f3b60eca3792fe1c864ccb9a9847df5ff5a46280f81c2eb",
-    "verification/report-task/generated-test/test_ac_report_001.py": "sha256:80177d47c4b93d6a8568ba9240badf183a07d96b303ad501dc759516810659df",
-    "verification/report-task/generated-test/test_ac_report_002.py": "sha256:821a5e55e6e0a76e95135c86c10eef100e383e4e77057f7968ab72727123336b",
-    "verification/report-task/generated-test/test_ac_report_003.py": "sha256:79da8418a182d709df7572f1f2eaeea0ac850ebda0ae8580d6b97a42a7be4946",
-    "verification/report-task/generated-test/test_ac_report_004.py": "sha256:1317c817ddb69eec8d57038eb554183fb6742e2a3da54ead843d1c16aaaf4eea",
-    "verification/report-task/generated-test/test_ac_report_005.py": "sha256:ddf82d639ec91271764980dfe7df196af8d17fb9f3d68e79821b68349ebc55d1",
-    "verification/report-task/generated-test/test_ac_report_006.py": "sha256:39db5c56a65617af56f026be2a436bf3f040a07afb4d20952c4298d8a5b56412",
-    "verification/report-task/generated-test/test_ac_report_007.py": "sha256:e3e7f2a9aee93ea129eeae380a933008e57f54f6ca8406cb4b980988646084b1",
-    "verification/report-task/generated-test/test_ac_report_008.py": "sha256:ac16371bd1117681466becc502cddadad4506f5af63dc9bc8659e673ab1df2b3"
+    "gen/report-task/report_task.py": "sha256:b1f53f38d084625697af34c40b6cc71267ef4e9c9849819e1bb465f03319fd5e",
+    "verification/report-task/generated-test/test_ac_report_001.py": "sha256:0f231207b8d667ac982b4071c4f217ba8235784e0f797451b1896dab92b605d9",
+    "verification/report-task/generated-test/test_ac_report_002.py": "sha256:dcc80a5a90bec3450131f7fb360c439faf2198d9893c215921314759a1b07939",
+    "verification/report-task/generated-test/test_ac_report_003.py": "sha256:f85f2329c20c86ceb66822a63b0209feb58f9f4c761024a29f46b733d9a28596",
+    "verification/report-task/generated-test/test_ac_report_004.py": "sha256:1dd19b1508c26304ea15480bbc7460685d7ec96a9ca455858be5542e48ac678d",
+    "verification/report-task/generated-test/test_ac_report_005.py": "sha256:9ddbc6391008e726f7d998d7bce45580f0afef7151590ba69716eb747558b6c5",
+    "verification/report-task/generated-test/test_ac_report_006.py": "sha256:f8b6747c310e3c8c20bf4f36a599db9cc239cb5c78575a73b6a1cfb4b53e1ffe",
+    "verification/report-task/generated-test/test_ac_report_007.py": "sha256:d7f60a26e82b2f6c3f589155475b3928d48b20c9828913c8902979176c9b6d62",
+    "verification/report-task/generated-test/test_ac_report_008.py": "sha256:aef8f40c0b8d4d3cc6832519d5dbf802982e49801250974084c199c44a3c6f83",
+    "verification/report-task/generated-test/test_ac_report_009.py": "sha256:da3e8fece00574711cc513a1087cbd0921ffd2b6cb9fac8b6edb4922d244196e"
   }
 }

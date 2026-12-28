@@ -1,14 +1,12 @@
 {
-  "spec_bundle_hash": "sha256:4283f17fe97416681023bbdd46c834b35f6e20335b80a760c33bf18e4da3cbd4",
+  "spec_bundle_hash": "sha256:64a35c0cbc6a7b267eeb08456b2a7b3e17003c6b4d4e89b3f15a32fe32a3904d",
   "spec_bundle_parts": {
-    "spec": "sha256:36f7e60aed9cc33078e0d372c201d6fc2279e74b519909e45ac0a23d7bf78d41",
-    "dependency_code": "sha256:4042ac28ce4135f02ee981be6dcfd913469ee5c2eb7b90baf15fed0193d7afe0"
+    "spec": "sha256:6e045ce7016866d3b12ad7f9ceba0e08011666cfca4edf986cf60934b70c5944",
+    "dependency_code": "sha256:0313fbda516905968b9e0903ff5ac2349c707980addc180089e1a0c89ec5feab"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
-  "retry_feedback": [
-    "R-CPIPE-005"
-  ],
+  "retry_feedback": null,
   "generation": {
     "mode": "single",
     "generator_version": "generator@3.2.0+v12",
@@ -17,24 +15,12 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 2,
+  "attempts": 1,
   "attempt_history": [
     {
       "number": 1,
-      "outcome": "verification_failed",
-      "retry_feedback": [],
-      "error_category": null,
-      "failed_requirements": [
-        "R-CPIPE-005"
-      ],
-      "transcript_sha256": null
-    },
-    {
-      "number": 2,
       "outcome": "passed",
-      "retry_feedback": [
-        "R-CPIPE-005"
-      ],
+      "retry_feedback": [],
       "error_category": null,
       "failed_requirements": [],
       "transcript_sha256": null
@@ -50,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-26T01:24:55Z",
-  "verification_run_id": "conversation-pipeline-attempt-2",
+  "generated_at": "2026-12-27T22:47:57Z",
+  "verification_run_id": "conversation-pipeline-attempt-1",
   "verification_report": {
     "component_id": "comp-conversation-pipeline",
     "criteria": [
@@ -132,6 +118,12 @@
         "covers": "R-CPIPE-008",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-CPIPE-014",
+        "covers": "R-CPIPE-008",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -146,16 +138,18 @@
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.9,
+    "mutation_score": 0.88,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 40,
-    "mutation_killed": 36,
+    "mutation_mutants": 50,
+    "mutation_killed": 44,
     "mutation_survivors": [
+      "conversation_pipeline.py:63: existing is not None -> existing is None",
       "conversation_pipeline.py:22: True -> False",
-      "conversation_pipeline.py:57: existing is not None -> existing is None",
-      "conversation_pipeline.py:58: os.path.realpath(existing.__file__) == path -> os.path.realpath(existing.__file__) != path",
-      "conversation_pipeline.py:190: time is None -> time is not None"
+      "conversation_pipeline.py:65: existing_file and os.path.realpath(existing_file) == path -> existing_file or os.path.realpath(existing_file) == path",
+      "conversation_pipeline.py:65: os.path.realpath(existing_file) == path -> os.path.realpath(existing_file) != path",
+      "conversation_pipeline.py:267: i < len(fact_corrections) and j < len(fact_corrections[i]) -> i < len(fact_corrections) or j < len(fact_corrections[i])",
+      "conversation_pipeline.py:222: sent_at is not None -> sent_at is None"
     ],
     "assets": [
       {
@@ -252,7 +246,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 150
+        "line": 129
       }
     ],
     "digests": [
@@ -319,19 +313,20 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/conversation-pipeline/conversation_pipeline.py": "sha256:2d6c516c0280285de18aa1ebeb96c7daf08eb023f39c3a4fb45d8b362736d3cc",
-    "verification/conversation-pipeline/generated-test/test_ac_cpipe_001.py": "sha256:f7e0655e50a205b17f33c69880ed7d9384396618419a2f59654ab82ed19193f8",
-    "verification/conversation-pipeline/generated-test/test_ac_cpipe_002.py": "sha256:0ca24d24bf9fd025d4a21d29a09030e70083a8def6ca67aa74826a504bf62111",
-    "verification/conversation-pipeline/generated-test/test_ac_cpipe_003.py": "sha256:5165d0e44162f119726057b72fc56b6d4c74be38e294cc99810b048aa19d8b91",
-    "verification/conversation-pipeline/generated-test/test_ac_cpipe_004.py": "sha256:f6d1c1393ee60943d1483df9f4f5c54987ca3e3268997f2ba4729c85c61e9ba6",
-    "verification/conversation-pipeline/generated-test/test_ac_cpipe_005.py": "sha256:e6918b893b15b4cd3a3ad6ac0fc83c5db08de8d5725adb905680677a6f4bdf17",
-    "verification/conversation-pipeline/generated-test/test_ac_cpipe_006.py": "sha256:6803a1328c5c6f632c9c8a21ae893b0ed00e914e767653b9823bced89418e84e",
-    "verification/conversation-pipeline/generated-test/test_ac_cpipe_007.py": "sha256:3fab9fc5a95fac9e08695bc5605f4ebc9f292546b619a712b981e5340e85bbf6",
-    "verification/conversation-pipeline/generated-test/test_ac_cpipe_008.py": "sha256:1398f733af755d8875fce159d4afe9fb979d4f3a73d242c9223152177903edfc",
-    "verification/conversation-pipeline/generated-test/test_ac_cpipe_009.py": "sha256:e6b365814a8c3f0b196a616ede5e15b40ad2af7d8d496a35e6c8344b323d3650",
-    "verification/conversation-pipeline/generated-test/test_ac_cpipe_010.py": "sha256:b031e81fdc70ced43ab1781b706a8a449f777f008f6f6945f4992cc565be901e",
-    "verification/conversation-pipeline/generated-test/test_ac_cpipe_011.py": "sha256:8f2feb5ebc3a95a746eff3cef4aa11d51f63fd929793051429f8e6a2c8336d24",
-    "verification/conversation-pipeline/generated-test/test_ac_cpipe_012.py": "sha256:e7bb2d1b9feec3eb592aae07b0510cde99b5486ecad7008137c172fd6eeb9b62",
-    "verification/conversation-pipeline/generated-test/test_ac_cpipe_013.py": "sha256:6dfd24d46544d9e3fb4174d26b8d36ef1170a3e5c968fad51407833af1822e2a"
+    "gen/conversation-pipeline/conversation_pipeline.py": "sha256:4b52b9c8e8dc548b8a96566b5c2d16e702ba15b0583756ed4c1529527282d6d2",
+    "verification/conversation-pipeline/generated-test/test_ac_cpipe_001.py": "sha256:d25ff67d3c327aa03705fe6e29549acfbc18476447b9e1b93cfd2ad5937e5717",
+    "verification/conversation-pipeline/generated-test/test_ac_cpipe_002.py": "sha256:c805886fa3591face28e60c9097961f1d63899074338528431e16c52ab1b263c",
+    "verification/conversation-pipeline/generated-test/test_ac_cpipe_003.py": "sha256:655f926ceca78249bc57b2c7f7ff4509670650b410c66c2911b7b48e7fcaeccf",
+    "verification/conversation-pipeline/generated-test/test_ac_cpipe_004.py": "sha256:88e2112367b5baac02eebcdc7fdf2ad6dac2cf634a595bce036bb269f1a13496",
+    "verification/conversation-pipeline/generated-test/test_ac_cpipe_005.py": "sha256:e0b12113b1900eea9f7779825ee4b0416f35007adb78e72f692d6c9ea1475133",
+    "verification/conversation-pipeline/generated-test/test_ac_cpipe_006.py": "sha256:145f373f257135e668dab4fd75865d10b40ddb145eefcbc9c4b8af3131faf62f",
+    "verification/conversation-pipeline/generated-test/test_ac_cpipe_007.py": "sha256:de8d78c35fd413ffa31a92306450e0426af5a824fef59f278707ccac22666e9a",
+    "verification/conversation-pipeline/generated-test/test_ac_cpipe_008.py": "sha256:013857d21b149dc0e71b968446fc38fcc043a208176d0b94fe025aeeea958d77",
+    "verification/conversation-pipeline/generated-test/test_ac_cpipe_009.py": "sha256:73ae5771dd729f206e9042007620feb00770497a2aeb484cd6a82e872ffdb3d5",
+    "verification/conversation-pipeline/generated-test/test_ac_cpipe_010.py": "sha256:3fc00a395f4caecd0adedd86c4e38942e93de64aadc47733874cf5e28b4fff38",
+    "verification/conversation-pipeline/generated-test/test_ac_cpipe_011.py": "sha256:0bca46badab93557529863a02bc4490945c00e55f81634c679717d23b6e1502c",
+    "verification/conversation-pipeline/generated-test/test_ac_cpipe_012.py": "sha256:94afefb369211e751f9a921271e8818d5ccc02f842967139422904c2e4e30ae1",
+    "verification/conversation-pipeline/generated-test/test_ac_cpipe_013.py": "sha256:f883eed88edfd71d0a640fd90e2c80777d690bfcb8931f8aed8773abe9e1cd66",
+    "verification/conversation-pipeline/generated-test/test_ac_cpipe_014.py": "sha256:460dfdc1d9b78928a2dc95eebdffc0ef9170d1951644ea76ca9c8cc0b8511c6c"
   }
 }

@@ -19,6 +19,7 @@ order:
 | query | query-task | Run a SQL query against the built database |
 | discrepancies | discrepancy-task | List open discrepancies with their evidence |
 | resolve | discrepancy-task | Record a decision about a discrepancy |
+| correct | discrepancy-task | Correct what a source states, or undo a correction |
 | report | report-task | Decisions this week and open action items |
 | review | report-task | List claims stated with low confidence |
 | history | report-task | Show every value an entity's claims have had |

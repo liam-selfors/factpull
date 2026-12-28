@@ -1,5 +1,4 @@
-# hotdocs-criterion: sha256:3d75bb30ff327395a33ea3eb602c855e6f2257509559f68b516b7abbe86403ba
-import hashlib
+# hotdocs-criterion: sha256:f59c818df0bcc0d924eb0857b4185f5dda0b23fce2df748385b4662e0a2fd879
 import importlib.util
 import inspect
 import sys
@@ -25,8 +24,9 @@ def _gen_dir():
 
 
 def _load_dependency(slug):
+    gen = _gen_dir()
     module_name = slug.replace("-", "_")
-    base = _gen_dir() / slug
+    base = gen / slug
     flat = base / (module_name + ".py")
     path = flat if flat.is_file() else base / module_name / "__init__.py"
     existing = sys.modules.get(module_name)
@@ -36,46 +36,42 @@ def _load_dependency(slug):
     return load_module(str(path), module_name)
 
 
-def _entity_types_for(tables, fp_records):
-    result = []
-    for profile in field(tables, "profiles"):
-        name = field(profile, "name")
-        pk = list(field(profile, "primary_key"))
-        fields = []
-        if not pk:
-            fields.append(fp_records.Field(name=name + "_key", type="bigint", nullable=False))
-        for col in field(profile, "columns"):
-            fields.append(fp_records.Field(name=field(col, "name"), type="string"))
-        result.append(
-            fp_records.EntityType(
-                name=name,
-                primary_key=pk if pk else [name + "_key"],
-                fields=fields,
-            )
-        )
-    return result
-
-
-def test_ac_ting_002_table_batches_surrogate_key_and_lazy_provenance(tmp_path):
+def test_ac_ting_002_table_batches_surrogate_key_rows_and_lazy_provenance(tmp_path):
+    gen = _gen_dir()
+    repo_root = str(gen.parent)
     fp_records = _load_dependency("fp-records")
-    repo_root = str(tmp_path)
 
     sources_dir = tmp_path / "sources"
     sources_dir.mkdir()
     csv_path = sources_dir / "events.csv"
-    data = "what,who\n\nopen,Ada\nclose,\n".encode("utf-8")
-    csv_path.write_bytes(data)
+    csv_path.write_bytes("what,who\n\nopen,Ada\nclose,\n".encode("utf-8"))
 
     source = fp_records.Source(
         source_id="sources/events.csv",
         kind="table",
         path=str(csv_path),
-        content_hash=hashlib.sha256(data).hexdigest(),
+        content_hash="0" * 64,
         media_type="text/csv",
     )
 
     tables = table_ingest.read_tables([source], repo_root=repo_root)
-    entity_types = _entity_types_for(tables, fp_records)
+
+    entity_types = []
+    for profile in field(tables, "profiles"):
+        name = field(profile, "name")
+        primary_key = list(field(profile, "primary_key"))
+        fields = []
+        if not primary_key:
+            fields.append(fp_records.Field(name=name + "_key", type="bigint"))
+        for column in field(profile, "columns"):
+            fields.append(fp_records.Field(name=field(column, "name"), type="string"))
+        entity_types.append(
+            fp_records.EntityType(
+                name=name,
+                fields=fields,
+                primary_key=primary_key if primary_key else [name + "_key"],
+            )
+        )
 
     batches = table_ingest.table_batches(entity_types, tables, repo_root=repo_root)
 
@@ -93,7 +89,6 @@ def test_ac_ting_002_table_batches_surrogate_key_and_lazy_provenance(tmp_path):
     assert inspect.isgenerator(provenance)
 
     rows = list(provenance)
-    assert len(rows) == 3
     got = [
         (
             field(p, "entity"),

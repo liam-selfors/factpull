@@ -1,5 +1,4 @@
-# hotdocs-criterion: sha256:531d8634bb14e24cf714856470cdff44e53f1e623554c3d3de897a0a5c032976
-import json
+# hotdocs-criterion: sha256:28f013f9407c21dec7586861578ab61420964337a1a23d70905ceb02034c3181
 import os
 import stat
 import sys
@@ -9,55 +8,45 @@ import duckdb
 import build_task
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-def make_fake_dmt(tmp_path):
-    log_path = tmp_path / "dmt.log"
-    template_path = tmp_path / "template.duckdb"
-    script = tmp_path / "fake_dmt"
-    text = (
+def _write_fake_dmt(tmp_path):
+    log_path = str(tmp_path / "dmt.log")
+    template = str(tmp_path / "template.duckdb")
+    script = tmp_path / "fake_dmt.py"
+    src = (
         "#!" + sys.executable + "\n"
         "import os\n"
         "import shutil\n"
         "import sys\n"
-        "LOG = " + repr(str(log_path)) + "\n"
-        "TEMPLATE = " + repr(str(template_path)) + "\n"
-        "args = sys.argv[1:]\n"
-        "first = args[0] if args else ''\n"
-        "with open(LOG, 'a', encoding='utf-8') as fh:\n"
-        "    fh.write(first + '\\n')\n"
-        "def profile_path():\n"
-        "    with open('profiles.yml', encoding='utf-8') as fh:\n"
-        "        for line in fh:\n"
+        "LOG = " + repr(log_path) + "\n"
+        "TEMPLATE = " + repr(template) + "\n"
+        "arg = sys.argv[1] if len(sys.argv) > 1 else ''\n"
+        "with open(LOG, 'a', encoding='utf-8') as f:\n"
+        "    f.write(arg + '\\n')\n"
+        "if arg == 'apply' and os.path.exists(TEMPLATE):\n"
+        "    path = None\n"
+        "    with open('profiles.yml', encoding='utf-8') as f:\n"
+        "        for line in f:\n"
         "            s = line.strip()\n"
         "            if s.startswith('path:'):\n"
-        "                v = s[len('path:'):].strip()\n"
-        "                if len(v) >= 2 and v[0] == \"'\" and v[-1] == \"'\":\n"
-        "                    v = v[1:-1].replace(\"''\", \"'\")\n"
-        "                elif len(v) >= 2 and v[0] == '\"' and v[-1] == '\"':\n"
-        "                    import json\n"
-        "                    v = json.loads(v)\n"
-        "                return v\n"
-        "    return None\n"
-        "if first == 'apply' and os.path.exists(TEMPLATE):\n"
-        "    target = profile_path()\n"
-        "    if target:\n"
-        "        shutil.copyfile(TEMPLATE, target)\n"
-        "if first == 'test':\n"
+        "                path = s[len('path:'):].strip()\n"
+        "                if len(path) >= 2 and path[0] == path[-1] and path[0] in ('\"', \"'\"):\n"
+        "                    path = path[1:-1]\n"
+        "    if path:\n"
+        "        shutil.copyfile(TEMPLATE, path)\n"
+        "if arg == 'test':\n"
         "    print('Tests: 1 passed, 0 failed, 0 errored')\n"
         "sys.exit(0)\n"
     )
-    script.write_text(text, encoding="utf-8")
-    script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-    return script, log_path
+    script.write_text(src, encoding="utf-8")
+    os.chmod(str(script), os.stat(str(script)).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return str(script), log_path
 
 
-def make_workspace(tmp_path):
-    w = tmp_path / "ws"
-    (w / "sources").mkdir(parents=True)
-    db_path = tmp_path / "factpull.duckdb"
+def test_ac_build_002_table_batches_loaded_with_provenance(tmp_path, monkeypatch):
+    workspace = tmp_path / "w"
+    (workspace / "sources").mkdir(parents=True)
+    (workspace / "sources" / "events.csv").write_bytes(b"what,who\nopen,Ada\nclose,\n")
+    duckdb_path = str(tmp_path / "out.duckdb")
     toml = (
         "[sources]\n"
         "paths = [\"sources\"]\n"
@@ -66,43 +55,29 @@ def make_workspace(tmp_path):
         "provider = \"none\"\n"
         "\n"
         "[output]\n"
-        "duckdb_path = " + json.dumps(str(db_path)) + "\n"
+        "duckdb_path = " + repr(duckdb_path).replace("'", "\"") + "\n"
     )
-    (w / "factpull.toml").write_text(toml, encoding="utf-8")
-    with open(w / "sources" / "events.csv", "w", encoding="utf-8", newline="") as fh:
-        fh.write("what,who\nopen,Ada\nclose,\n")
-    return w, db_path
+    # repr of a plain path without quotes/backslashes is safe as a TOML basic string
+    (workspace / "factpull.toml").write_text(toml, encoding="utf-8")
 
-
-def make_template(tmp_path):
-    template = tmp_path / "template.duckdb"
-    con = duckdb.connect(str(template))
+    template = str(tmp_path / "template.duckdb")
+    con = duckdb.connect(template)
     try:
-        con.execute(
-            "CREATE TABLE main.events (events_key BIGINT, what VARCHAR, who VARCHAR)"
-        )
-        con.execute("CHECKPOINT")
+        con.execute("CREATE TABLE main.events (events_key BIGINT, what VARCHAR, who VARCHAR)")
     finally:
         con.close()
-    return template
 
+    dmt, log_path = _write_fake_dmt(tmp_path)
+    monkeypatch.setenv("FACTPULL_DMT", dmt)
 
-def test_ac_build_002_table_batches_and_provenance(tmp_path, monkeypatch):
-    w, db_path = make_workspace(tmp_path)
-    make_template(tmp_path)
-    script, log_path = make_fake_dmt(tmp_path)
-    monkeypatch.setenv("FACTPULL_DMT", str(script))
+    code = build_task.main(["build", "--workspace", str(workspace)])
+    assert code == 0
 
-    rc = build_task.main(["build", "--workspace", str(w)])
+    assert os.path.exists(log_path)
+    with open(log_path, encoding="utf-8") as f:
+        assert "apply" in f.read().split()
 
-    assert rc == 0
-
-    assert log_path.exists()
-    logged = log_path.read_text(encoding="utf-8").split()
-    assert "apply" in logged
-
-    assert db_path.exists()
-    con = duckdb.connect(str(db_path), read_only=True)
+    con = duckdb.connect(duckdb_path, read_only=True)
     try:
         rows = con.execute(
             "SELECT events_key, what, who FROM main.events ORDER BY events_key"
@@ -114,16 +89,8 @@ def test_ac_build_002_table_batches_and_provenance(tmp_path, monkeypatch):
     finally:
         con.close()
 
-    assert [tuple(r) for r in rows] == [(1, "open", "Ada"), (2, "close", None)]
-
+    assert rows == [(1, "open", "Ada"), (2, "close", None)]
     assert len(prov) == 3
-    expected = (
-        "events",
-        "1",
-        "who",
-        "sources/events.csv",
-        "line 2, column who",
-        "Ada",
-        1.0,
-    )
-    assert expected in [tuple(r) for r in prov]
+    expected = ("events", "1", "who", "sources/events.csv", "line 2, column who", "Ada", 1.0)
+    matching = [r for r in prov if tuple(r) == expected]
+    assert len(matching) == 1, prov

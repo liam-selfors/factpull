@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:2228c6048a2866683555499b85395e1424182c3f94830f0e93b8cc910b29b042
+# hotdocs-criterion: sha256:18c596f8c5152022b3b7118258b8944fc4da293f0cb0bf190feaf601dc81ed3f
 import hashlib
 import os
 import types
@@ -18,78 +18,84 @@ def _write_mbox(path):
     for n in range(1, 14):
         body = "Fred owns the launch plan." if n == 12 else "Note " + str(n) + "."
         parts.append(
-            "From ada@x Mon Jan  1 00:00:00 2024\n"
+            "From ada@x Thu Jan  1 00:00:00 2026\n"
             + "From: ada@x\n"
-            + "To: bo@x\n"
-            + "Subject: Topic " + str(n) + "\n"
             + "Message-ID: <m" + str(n) + "@x>\n"
-            + "Date: Mon, 01 Jan 2024 00:" + str(n).zfill(2) + ":00 +0000\n"
+            + "Subject: Plan\n"
             + "\n"
             + body + "\n"
             + "\n"
         )
-    data = "".join(parts).encode("utf-8")
-    with open(path, "wb") as f:
-        f.write(data)
-    return data
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("".join(parts))
 
 
-def test_ac_cpipe_010(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    sources_dir = tmp_path / "sources"
-    sources_dir.mkdir()
-    mbox_path = sources_dir / "t.mbox"
-    data = _write_mbox(str(mbox_path))
+def test_ac_cpipe_010_reader_locations_kept_out_of_prompts(tmp_path):
+    os.makedirs(tmp_path / "sources")
+    mbox_path = tmp_path / "sources" / "t.mbox"
+    _write_mbox(str(mbox_path))
     ledger_dir = tmp_path / "l"
-    ledger_dir.mkdir()
+    os.makedirs(ledger_dir)
 
-    prompts = []
-
-    def stub(system, user, schema, **kwargs):
-        prompts.append((str(system), str(user)))
-        required = list((schema or {}).get("required", []))
-        if QUOTE in str(user) and required == ["facts"]:
-            return {"facts": [{"kind": "entity", "entity_type": "action_item",
-                               "entity_name": "Launch plan", "quote": QUOTE,
-                               "confidence": 0.9}]}
-        return {name: [] for name in required}
+    with open(mbox_path, "rb") as f:
+        content_hash = hashlib.sha256(f.read()).hexdigest()
 
     source = types.SimpleNamespace(
         source_id="sources/t.mbox",
-        path=str(mbox_path),
+        path=str(mbox_path.resolve()),
         media_type="application/mbox",
-        content_hash=hashlib.sha256(data).hexdigest(),
+        content_hash=content_hash,
+        kind="text",
+        meta={},
     )
+
+    prompts = []
+
+    def stub(*args, **kwargs):
+        texts = [a for a in args if isinstance(a, str)]
+        texts += [v for k, v in kwargs.items() if isinstance(v, str) and k not in ("model", "cache_dir")]
+        prompts.extend(texts)
+        schema = None
+        for a in args:
+            if isinstance(a, dict):
+                schema = a
+        if schema is None:
+            schema = kwargs.get("schema") or {}
+        if any(QUOTE in t for t in texts):
+            return {"facts": [{"kind": "entity", "entity_type": "action_item",
+                               "entity_name": "Launch plan", "quote": QUOTE,
+                               "confidence": 0.9}]}
+        return {name: [] for name in schema.get("required", [])}
 
     result = conversation_pipeline.build_conversations(
         [source], model="m", call=stub, ledger_dir=str(ledger_dir))
 
-    # The extraction prompt holding the quote was actually sent.
-    assert any(QUOTE in user for _, user in prompts)
-
-    # No prompt contains "message 12".
-    for system, user in prompts:
-        assert "message 12" not in system
-        assert "message 12" not in user
+    assert prompts, "the stub call was never used"
+    assert any(QUOTE in p for p in prompts)
+    for p in prompts:
+        assert "message 12" not in p
 
     batches = list(field(result, "batches"))
+    all_rows = []
+    fact_batches = []
+    for b in batches:
+        prov = list(field(b, "provenance"))
+        all_rows.extend(prov)
+        if field(b, "entity") == "fact":
+            fact_batches.append(b)
 
-    found = False
-    for batch in batches:
-        for row in list(field(batch, "provenance")):
-            if field(row, "quote") == QUOTE and field(row, "location") == "message 12":
-                found = True
-    assert found, "no ProvenanceRow with the quote at location 'message 12'"
+    matching = [r for r in all_rows
+                if field(r, "quote") == QUOTE and field(r, "location") == "message 12"]
+    assert matching, "no provenance row with the quote at location message 12"
 
-    fact_batches = [b for b in batches if field(b, "entity") == "fact"]
     assert fact_batches, "no fact batch"
-    message_ids = []
+    found = False
     for b in fact_batches:
-        columns = list(field(b, "columns"))
-        qi = columns.index("quote")
-        mi = columns.index("message_id")
-        for r in field(b, "rows"):
-            if r[qi] == QUOTE:
-                message_ids.append(r[mi])
-    assert message_ids, "no fact row with the quote"
-    assert all(m == "<m12@x>" for m in message_ids)
+        cols = list(field(b, "columns"))
+        qi = cols.index("quote")
+        mi = cols.index("message_id")
+        for row in field(b, "rows"):
+            if row[qi] == QUOTE:
+                found = True
+                assert row[mi] == "<m12@x>"
+    assert found, "the fact row was not found"

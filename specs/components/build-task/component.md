@@ -3,7 +3,7 @@ id: comp-build-task
 title: Build Task
 status: draft
 owners: [factpull]
-depends_on: [comp-fp-config, comp-source-discovery, comp-table-ingest, comp-table-modeler, comp-dmt-writer, comp-dmt-runner, comp-record-loader, comp-conversation-pipeline, comp-party-resolver]
+depends_on: [comp-fp-config, comp-source-discovery, comp-table-ingest, comp-table-modeler, comp-dmt-writer, comp-dmt-runner, comp-record-loader, comp-conversation-pipeline, comp-party-resolver, comp-correction-ledger]
 realizes: [P-BUILD-MODEL]
 sealed: false
 ---

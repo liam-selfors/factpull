@@ -18,11 +18,21 @@
           "id": "CS-FACT-003",
           "kind": "generated-test",
           "result": "pass"
+        },
+        {
+          "id": "CS-FACT-004",
+          "kind": "generated-test",
+          "result": "pass"
+        },
+        {
+          "id": "CS-FACT-005",
+          "kind": "generated-test",
+          "result": "pass"
         }
       ]
     }
   },
-  "content_hash": "sha256:ac4d5a2593a72617150f9cfcfb0ccc7c1c26a0e9e268d43bb7a897e924364fdc",
+  "content_hash": "sha256:87a8746eff94ccd6e50edcea7583c9fd139f7fbc786e3829a60122f080608496",
   "environment": {
     "lockfile_sha256": null,
     "versions": {
@@ -78,6 +88,7 @@
     "comp-conv-modeler",
     "comp-conv-records",
     "comp-conversation-pipeline",
+    "comp-correction-ledger",
     "comp-cross-checker",
     "comp-discrepancy-detector",
     "comp-discrepancy-task",
