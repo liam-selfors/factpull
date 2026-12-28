@@ -1,5 +1,9 @@
-# hotdocs-criterion: sha256:7671286f9fb0a0ef0ed44b88e7451396b885613561a0412c5d675d23379a674d
+# hotdocs-criterion: sha256:7a8cf94bcd690828b549a82c785bae53341395b230257d7b0f2199e72ba5f1f1
+"""CS-FACT-004: a missing fact a person adds with "factpull correct --missing"
+is applied by the next build, and withdrawing it removes it again."""
+
 import importlib.util
+import json
 import os
 import stat
 import sys
@@ -8,25 +12,13 @@ from pathlib import Path
 import pytest
 
 import claim_identity
-import discrepancy_task
+import discrepancy_task  # noqa: F401  (the component is importable; the gen copy is used below)
 
 
 REPLY = (
-    '{"type": "result", "is_error": false, "structured_output": {"facts": [{"kind": "attribute", '
-    '"entity_type": "project", "entity_name": "Alpha", "attribute": "cost", "value": "2000", '
-    '"value_type": "integer", "quote": "Project Alpha costs 2000", "confidence": 0.9}], '
-    '"groups": [], "links": []}}'
-)
-
-MBOX = (
-    "From a@x.org Mon Mar  4 10:00:00 2024\n"
-    "From: Ada <a@x.org>\n"
-    "Message-ID: <m1@x.org>\n"
-    "Date: Mon, 4 Mar 2024 10:00:00 +0000\n"
-    "Content-Type: text/plain; charset=utf-8\n"
-    "\n"
-    "Project Alpha costs 2000. Mina owns the Lighthouse project.\n"
-    "\n"
+    '{"type": "result", "is_error": false, "structured_output": {"facts": [{"kind": "attribute", "entity_type": '
+    '"project", "entity_name": "Alpha", "attribute": "cost", "value": "2000", "value_type": "integer", "quote": '
+    '"Project Alpha costs 2000", "confidence": 0.9}], "groups": [], "links": []}}'
 )
 
 
@@ -42,188 +34,194 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _gen_dir():
+def gen_dir():
     return next(p for p in Path(claim_identity.__file__).resolve().parents if p.name == "gen")
 
 
-def _load_dep(gen, slug):
+def load_gen(slug):
     module_name = slug.replace("-", "_")
-    base = gen / slug
+    base = gen_dir() / slug
     flat = base / (module_name + ".py")
     path = flat if flat.is_file() else base / module_name / "__init__.py"
-    assert path.is_file(), "missing component " + slug
+    assert path.is_file(), "no module file for " + slug
     return load_module(str(path), module_name)
 
 
-def _config_text(default_text):
-    lines = default_text.splitlines()
-    out = []
-    provider_at = None
-    has_passes = False
-    for line in lines:
-        stripped = line.strip()
-        key = stripped.split("=", 1)[0].strip() if "=" in stripped and not stripped.startswith("#") else None
-        indent = line[: len(line) - len(line.lstrip())]
-        if key == "provider":
-            out.append(indent + 'provider = "anthropic"')
-            provider_at = len(out) - 1
-        elif key == "passes":
-            out.append(indent + "passes = 1")
-            has_passes = True
-        else:
-            out.append(line)
-    if provider_at is None:
-        if "[model]" in [l.strip() for l in out]:
-            idx = [l.strip() for l in out].index("[model]")
-            out.insert(idx + 1, 'provider = "anthropic"')
-            provider_at = idx + 1
-        else:
-            out.append("")
-            out.append("[model]")
-            out.append('provider = "anthropic"')
-            provider_at = len(out) - 1
-    if not has_passes:
-        indent = out[provider_at][: len(out[provider_at]) - len(out[provider_at].lstrip())]
-        out.insert(provider_at + 1, indent + "passes = 1")
-    return "\n".join(out) + "\n"
-
-
-def _code(fn):
+def run_main(main, argv, repo_root):
     try:
-        rc = fn()
+        rc = main(argv, repo_root=repo_root)
     except SystemExit as e:
         rc = e.code
     return 0 if rc is None else rc
 
 
-def _rows(con, sql, params=()):
-    cur = con.execute(sql, list(params))
-    cols = [d[0] for d in cur.description]
-    return [dict(zip(cols, r)) for r in cur.fetchall()]
-
-
-def test_cs_fact_004_missing_fact_correction_and_withdraw(tmp_path, monkeypatch, capsys):
+def rows(db_path, table):
     import duckdb
 
-    gen = _gen_dir()
-    repo_root = str(gen.parent)
+    con = duckdb.connect(str(db_path), read_only=True)
+    try:
+        cur = con.execute("SELECT * FROM main." + table)
+        cols = [d[0] for d in cur.description]
+        return [dict(zip(cols, r)) for r in cur.fetchall()]
+    finally:
+        con.close()
 
-    dmt = os.path.join(os.path.dirname(sys.executable), "dmt")
-    assert os.path.isfile(dmt), "real dmt command not found at " + dmt
 
-    fp_config = _load_dep(gen, "fp-config")
-    build_task = _load_dep(gen, "build-task")
+def write_workspace(ws):
+    ws.mkdir(parents=True, exist_ok=True)
+    (ws / "factpull.toml").write_text(
+        "[model]\n" + "provider = " + json.dumps("anthropic") + "\n\n" + "[extract]\n" + "passes = 1\n",
+        encoding="utf-8",
+    )
+    src = ws / "sources"
+    src.mkdir()
+    mbox = (
+        "From a@x.org Mon Mar  4 10:00:00 2024\n"
+        "From: Ada <a@x.org>\n"
+        "To: Team <team@x.org>\n"
+        "Subject: Projects\n"
+        "Message-ID: <m1@x.org>\n"
+        "Date: Mon, 4 Mar 2024 10:00:00 +0000\n"
+        "Content-Type: text/plain; charset=utf-8\n"
+        "\n"
+        "Project Alpha costs 2000. Mina owns the Lighthouse project.\n"
+        "\n"
+    )
+    (src / "box.mbox").write_text(mbox, encoding="utf-8")
 
-    ws = tmp_path / "ws"
-    (ws / "sources").mkdir(parents=True)
-    (ws / "factpull.toml").write_text(_config_text(fp_config.default_config_text()), encoding="utf-8")
-    (ws / "sources" / "box.mbox").write_text(MBOX, encoding="utf-8")
 
-    bindir = tmp_path / "bin"
-    bindir.mkdir()
-    script = bindir / "fake_claude"
-    script.write_text(
+def write_claude_script(directory):
+    directory.mkdir(parents=True, exist_ok=True)
+    script = directory / "fake_claude"
+    source = (
         "#!" + sys.executable + "\n"
         "import sys\n"
         "sys.stdin.read()\n"
-        "sys.stdout.write(" + repr(REPLY) + ")\n",
-        encoding="utf-8",
+        "sys.stdout.write(" + repr(REPLY) + " + '\\n')\n"
+        "sys.stdout.flush()\n"
+        "sys.exit(0)\n"
     )
+    script.write_text(source, encoding="utf-8")
     script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return script
+
+
+def db_path_for(ws, fp_config):
+    config = fp_config.load_config(str(ws))
+    path = field(field(config, "output"), "duckdb_path")
+    path = str(path)
+    if not os.path.isabs(path):
+        path = os.path.join(str(ws), path)
+    return path
+
+
+def test_cs_fact_004_missing_fact_applied_then_withdrawn(tmp_path, monkeypatch, capsys):
+    dmt = os.path.join(os.path.dirname(sys.executable), "dmt")
+    if not os.path.isfile(dmt):
+        pytest.fail("the real dmt command is missing at " + dmt)
+
+    ws = tmp_path / "ws"
+    write_workspace(ws)
+    script = write_claude_script(tmp_path / "bin")
 
     monkeypatch.setenv("FACTPULL_CLAUDE", str(script))
     monkeypatch.setenv("FACTPULL_DMT", dmt)
     monkeypatch.chdir(ws)
-    wsp = str(ws)
+
+    repo_root = str(gen_dir().parent)
+    build_task = load_gen("build-task")
+    disc_task = load_gen("discrepancy-task")
+    fp_config = load_gen("fp-config")
 
     def build():
-        rc = _code(lambda: build_task.main(["build", "--workspace", wsp], repo_root=repo_root))
+        capsys.readouterr()
+        rc = run_main(build_task.main, ["build", "--workspace", str(ws)], repo_root)
         out = capsys.readouterr()
         return rc, out.out + "\n" + out.err
 
     def correct(args):
-        rc = _code(lambda: discrepancy_task.main(["correct"] + args + ["--workspace", wsp], repo_root=repo_root))
+        capsys.readouterr()
+        rc = run_main(disc_task.main, ["correct"] + args + ["--workspace", str(ws)], repo_root)
         out = capsys.readouterr()
         return rc, out.out + "\n" + out.err
 
+    # First build.
     rc, out = build()
     assert rc == 0, out
 
-    rc, out = correct([
-        "--missing", "Lighthouse", "owner", "Mina",
-        "--type", "project",
-        "--source", "sources/box.mbox",
-        "--message", "<m1@x.org>",
-        "--quote", "Mina owns the Lighthouse project.",
-        "--note", "seen",
-    ])
+    # Add the missing fact.
+    rc, out = correct(
+        [
+            "--missing", "Lighthouse", "owner", "Mina",
+            "--type", "project",
+            "--source", "sources/box.mbox",
+            "--message", "<m1@x.org>",
+            "--quote", "Mina owns the Lighthouse project.",
+            "--note", "seen",
+        ]
+    )
     assert rc == 0, out
 
+    # Second build.
     rc, out = build()
     assert rc == 0, out
-    assert "Corrections: 1 applied, 0 not applied, 0 disputed" in [l.strip() for l in out.splitlines()], out
+    lines = [line.strip() for line in out.splitlines()]
+    assert "Corrections: 1 applied, 0 not applied, 0 disputed" in lines, out
 
-    db_path = str(field(field(fp_config.load_config(wsp), "output"), "duckdb_path"))
-    if not os.path.isabs(db_path):
-        db_path = os.path.join(wsp, db_path)
-    assert os.path.isfile(db_path)
+    db = db_path_for(ws, fp_config)
+    assert os.path.isfile(db), db
 
-    con = duckdb.connect(db_path, read_only=True)
-    try:
-        obs = _rows(con, "SELECT * FROM main.observation WHERE entity_name = 'Lighthouse'")
-        assert len(obs) == 1, obs
-        o = obs[0]
-        assert o["entity_type"] == "project"
-        assert o["attribute"] == "owner"
-        assert o["value"] == "Mina"
-        assert o["source_id"] == "sources/box.mbox"
-        assert o["message_id"] == "<m1@x.org>"
-        assert o["quote"] == "Mina owns the Lighthouse project."
-        assert o["entered_by"] is not None and o["entered_by"].startswith("person:")
-        assert len(o["entered_by"]) > len("person:")
-        cid = o["correction_id"]
-        assert cid
+    corrections = rows(db, "correction")
+    assert len(corrections) == 1, corrections
+    corr = corrections[0]
+    assert corr["verb"] == "missing"
+    assert corr["status"] == "applied"
+    cid = corr["correction_id"]
+    assert cid
 
-        runs = _rows(con, "SELECT * FROM main.extraction_run WHERE run_id = ?", [o["run_id"]])
-        assert len(runs) == 1, runs
-        assert runs[0]["kind"] == "correction"
-        assert runs[0]["model_name"] == "correction"
+    obs = [r for r in rows(db, "observation") if r.get("entity_name") == "Lighthouse"]
+    assert len(obs) == 1, obs
+    o = obs[0]
+    assert o["entity_type"] == "project"
+    assert o["attribute"] == "owner"
+    assert o["value"] == "Mina"
+    assert o["source_id"] == "sources/box.mbox"
+    assert o["message_id"] == "<m1@x.org>"
+    assert o["quote"] == "Mina owns the Lighthouse project."
+    entered_by = o["entered_by"]
+    assert isinstance(entered_by, str) and entered_by.startswith("person:") and len(entered_by) > len("person:")
+    assert o["correction_id"] == cid
 
-        claims = _rows(
-            con,
-            "SELECT * FROM main.claim WHERE entity_name = 'Lighthouse' AND subject = 'owner'",
-        )
-        assert claims, "no Lighthouse owner claim"
-        assert any(c["current_value"] == "mina" for c in claims), claims
+    runs = rows(db, "extraction_run")
+    run = [r for r in runs if r["run_id"] == o["run_id"]]
+    assert len(run) == 1, runs
+    assert run[0]["kind"] == "correction"
+    assert run[0]["model_name"] == "correction"
 
-        corr = _rows(con, "SELECT * FROM main.correction")
-        assert len(corr) == 1, corr
-        assert corr[0]["verb"] == "missing"
-        assert corr[0]["status"] == "applied"
-        assert corr[0]["correction_id"] == cid
-    finally:
-        con.close()
+    claims = [
+        r for r in rows(db, "claim")
+        if r.get("entity_name") == "Lighthouse" and r.get("subject") == "owner"
+    ]
+    assert claims, rows(db, "claim")
+    assert any(c["current_value"] == "mina" for c in claims), claims
 
-    rc, out = correct(["--withdraw", cid, "--note", "undo"])
+    # Withdraw it and build again.
+    rc, out = correct(["--withdraw", str(cid), "--note", "undo"])
     assert rc == 0, out
-
     rc, out = build()
     assert rc == 0, out
 
-    con = duckdb.connect(db_path, read_only=True)
-    try:
-        obs = _rows(con, "SELECT * FROM main.observation")
-        for r in obs:
-            assert "lighthouse" not in str(r.get("entity_name") or "").lower(), r
-            assert "lighthouse" not in str(r.get("target_name") or "").lower(), r
-        claims = _rows(con, "SELECT * FROM main.claim")
-        for r in claims:
-            assert "lighthouse" not in str(r.get("entity_name") or "").lower(), r
-            assert "lighthouse" not in str(r.get("target_name") or "").lower(), r
-        runs = _rows(con, "SELECT * FROM main.extraction_run WHERE kind = 'correction'")
-        assert runs == [], runs
-        corr = _rows(con, "SELECT * FROM main.correction WHERE correction_id = ?", [cid])
-        assert len(corr) == 1, corr
-        assert corr[0]["status"] == "withdrawn"
-    finally:
-        con.close()
+    def names_lighthouse(r):
+        for key in ("entity_name", "target_name"):
+            v = r.get(key)
+            if isinstance(v, str) and v.casefold() == "lighthouse":
+                return True
+        return False
+
+    assert not [r for r in rows(db, "observation") if names_lighthouse(r)]
+    assert not [r for r in rows(db, "claim") if names_lighthouse(r)]
+    assert not [r for r in rows(db, "extraction_run") if r.get("kind") == "correction"]
+
+    corrections = [r for r in rows(db, "correction") if r["correction_id"] == cid]
+    assert len(corrections) == 1, rows(db, "correction")
+    assert corrections[0]["status"] == "withdrawn"

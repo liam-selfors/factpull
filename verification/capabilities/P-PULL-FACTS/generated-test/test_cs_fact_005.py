@@ -1,16 +1,10 @@
-# hotdocs-criterion: sha256:334bac3b2b4f29a2ec78951002d5af625fd66543b8c01ed4fe16d237d9391dce
-"""CS-FACT-005: a misread correction, its withdrawal and a not-a-fact correction, end to end.
+# hotdocs-criterion: sha256:6e0be6d59c9d56ad171a6a9a9310975a78ac7ce7be10453709871464efea2eae
+"""CS-FACT-005: a misread correction applies on build; withdrawing it and
+marking the statement not a fact removes the claim's support."""
 
-Given the workspace, script and real dmt of CS-FACT-004, built once with "factpull build",
-"factpull correct Alpha cost 2500 --misread" and a rebuild show the corrected value with the
-stated one beside it; withdrawing it and marking the statement not a fact leaves no supported
-claim and no cost for "Alpha".
-"""
-
-import importlib
 import importlib.util
+import json
 import os
-import re
 import stat
 import sys
 from pathlib import Path
@@ -30,162 +24,154 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-COMPONENT_MODULES = (
-    "claim_identity",
-    "discrepancy_task",
-    "ledger_pipeline",
-    "correction_ledger",
-    "conversation_pipeline",
-    "fact_ledger",
-)
-
-
-def find_gen():
-    candidates = []
-    for name in COMPONENT_MODULES:
+def _find_repo_root():
+    starts = []
+    for name in ("claim_identity", "discrepancy_task", "correction_ledger"):
         try:
-            mod = importlib.import_module(name)
+            mod = __import__(name)
+            starts.append(Path(mod.__file__).resolve())
         except Exception:
-            continue
-        f = getattr(mod, "__file__", None)
-        if not f:
-            continue
-        for p in Path(f).resolve().parents:
-            if p.name == "gen":
-                candidates.append(p)
-                break
-    for p in Path(__file__).resolve().parents:
-        candidates.append(p / "gen")
-    candidates.append(Path.cwd() / "gen")
-    for c in candidates:
-        if (c / "build-task").is_dir() and (c / "discrepancy-task").is_dir():
-            return c
-    for c in candidates:
-        if c.is_dir():
-            return c
+            pass
+    starts.append(Path(__file__).resolve())
+    starts.append(Path.cwd().resolve())
+    for start in starts:
+        for p in [start] + list(start.parents):
+            if p.name == "gen" and (p / "build-task").is_dir():
+                return p.parent
+            if (p / "gen" / "build-task").is_dir():
+                return p
     return None
 
 
-def load_dep(gen, slug):
+def _load_gen(repo_root, slug):
     module_name = slug.replace("-", "_")
-    base = gen / slug
+    base = Path(repo_root) / "gen" / slug
     flat = base / (module_name + ".py")
     path = flat if flat.is_file() else base / module_name / "__init__.py"
-    if not path.is_file():
-        pytest.fail("cannot find " + slug + " under " + str(gen))
     return load_module(str(path), module_name)
 
 
-REPLY = (
-    '{"type": "result", "is_error": false, "structured_output": {"facts": [{"kind": "attribute", "entity_type": '
-    '"project", "entity_name": "Alpha", "attribute": "cost", "value": "2000", "value_type": "integer", "quote": '
-    '"Project Alpha costs 2000", "confidence": 0.9}], "groups": [], "links": []}}'
-)
+REPLY = {
+    "type": "result",
+    "is_error": False,
+    "structured_output": {
+        "facts": [
+            {
+                "kind": "attribute",
+                "entity_type": "project",
+                "entity_name": "Alpha",
+                "attribute": "cost",
+                "value": "2000",
+                "value_type": "integer",
+                "quote": "Project Alpha costs 2000",
+                "confidence": 0.9,
+            }
+        ],
+        "groups": [],
+        "links": [],
+    },
+}
 
 MBOX = (
     "From a@x.org Mon Mar  4 10:00:00 2024\n"
     "From: Ada <a@x.org>\n"
-    "To: team@x.org\n"
     "Subject: Projects\n"
     "Message-ID: <m1@x.org>\n"
-    "Date: Mon, 4 Mar 2024 10:00:00 +0000\n"
+    "Date: Mon, 04 Mar 2024 10:00:00 +0000\n"
+    "Content-Type: text/plain; charset=utf-8\n"
     "\n"
     "Project Alpha costs 2000. Mina owns the Lighthouse project.\n"
     "\n"
 )
 
-
-def write_config(ws, fp_config):
-    text = fp_config.default_config_text()
-    text, n_provider = re.subn(
-        r'(?m)^[ \t]*#?[ \t]*(provider[ \t]*=[ \t]*).*$', lambda m: m.group(1) + '"anthropic"', text, count=1
-    )
-    text, n_passes = re.subn(
-        r'(?m)^[ \t]*#?[ \t]*(passes[ \t]*=[ \t]*).*$', lambda m: m.group(1) + "1", text, count=1
-    )
-    if n_provider == 0 and n_passes == 0:
-        text = text.rstrip("\n") + '\n\n[model]\nprovider = "anthropic"\npasses = 1\n'
-    elif n_provider == 0 or n_passes == 0:
-        pytest.fail("cannot set the model provider and passes in the default config:\n" + text)
-    (ws / "factpull.toml").write_text(text, encoding="utf-8")
+CONFIG = (
+    "[model]\n"
+    "provider = \"anthropic\"\n"
+    "\n"
+    "[extract]\n"
+    "passes = 1\n"
+)
 
 
-def write_script(path):
-    src = (
+def _write_script(path):
+    source = (
         "#!" + sys.executable + "\n"
         "import sys\n"
-        "sys.stdin.read()\n"
-        "sys.stdout.write(" + repr(REPLY) + ")\n"
+        "try:\n"
+        "    sys.stdin.read()\n"
+        "except Exception:\n"
+        "    pass\n"
+        "sys.stdout.write(" + repr(json.dumps(REPLY)) + ")\n"
         "sys.exit(0)\n"
     )
-    path.write_text(src, encoding="utf-8")
-    path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    path.write_text(source, encoding="utf-8")
+    os.chmod(str(path), os.stat(str(path)).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
 
-def rows(db_path, table):
+def _rows(db_path, sql, params=()):
     import duckdb
 
     con = duckdb.connect(str(db_path), read_only=True)
     try:
-        found = con.execute(
-            "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'main' AND table_name = ?",
-            [table],
-        ).fetchone()[0]
-        if not found:
-            return []
-        cur = con.execute('SELECT * FROM main."' + table + '"')
+        cur = con.execute(sql, list(params))
         cols = [d[0] for d in cur.description]
         return [dict(zip(cols, r)) for r in cur.fetchall()]
     finally:
         con.close()
 
 
-def text(v):
-    return None if v is None else str(v)
+def _tables(db_path):
+    rows = _rows(
+        db_path,
+        "SELECT table_name FROM information_schema.tables WHERE table_schema = 'main'",
+    )
+    return {r["table_name"] for r in rows}
 
 
-def test_cs_fact_005(tmp_path, monkeypatch, capsys):
-    import claim_identity  # noqa: F401
+def test_cs_fact_005_misread_then_not_a_fact(tmp_path, monkeypatch, capsys):
     import discrepancy_task
-
-    gen = find_gen()
-    if gen is None:
-        pytest.fail("cannot find the gen directory of this repository")
-    repo_root = str(gen.parent)
 
     dmt = os.path.join(os.path.dirname(sys.executable), "dmt")
     if not os.path.isfile(dmt):
         pytest.fail("the real dmt command is missing: " + dmt)
-    monkeypatch.setenv("FACTPULL_DMT", dmt)
 
-    ws = tmp_path / "ws"
+    repo_root = _find_repo_root()
+    assert repo_root is not None, "cannot find the repository's gen/build-task"
+
+    ws = tmp_path.resolve() / "ws"
     (ws / "sources").mkdir(parents=True)
+    (ws / "factpull.toml").write_text(CONFIG, encoding="utf-8")
     (ws / "sources" / "box.mbox").write_text(MBOX, encoding="utf-8")
-    script = tmp_path / "claude-stub"
-    write_script(script)
-    monkeypatch.setenv("FACTPULL_CLAUDE", str(script))
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    script = tmp_path.resolve() / "fake_claude.py"
+    _write_script(script)
 
-    fp_config = load_dep(gen, "fp-config")
-    write_config(ws, fp_config)
-    build_task = load_dep(gen, "build-task")
-    monkeypatch.chdir(ws)
+    monkeypatch.setenv("FACTPULL_CLAUDE", str(script))
+    monkeypatch.setenv("FACTPULL_DMT", dmt)
+    monkeypatch.chdir(str(ws))
+
+    build_task = _load_gen(repo_root, "build-task")
+    fp_config = _load_gen(repo_root, "fp-config")
 
     def build():
-        rc = build_task.main(["build", "--workspace", str(ws)], repo_root=repo_root)
+        capsys.readouterr()
+        rc = build_task.main(["build", "--workspace", str(ws)], repo_root=str(repo_root))
         out = capsys.readouterr()
-        assert (0 if rc is None else rc) == 0, "build failed:\n" + out.out + "\n" + out.err
-        return out
+        assert (0 if rc is None else rc) == 0, "build failed: " + out.out + out.err
+        return out.out
 
     def correct(*args):
-        rc = discrepancy_task.main(["correct", *args, "--workspace", str(ws)], repo_root=repo_root)
+        capsys.readouterr()
+        rc = discrepancy_task.main(
+            ["correct"] + list(args) + ["--workspace", str(ws)], repo_root=str(repo_root)
+        )
         out = capsys.readouterr()
-        assert (0 if rc is None else rc) == 0, "correct failed:\n" + out.out + "\n" + out.err
-        return out
+        assert rc == 0, "correct failed: " + out.out + out.err
+        return out.out
 
     build()
-    config = fp_config.load_config(str(ws))
-    db_path = Path(field(field(config, "output"), "duckdb_path"))
+
+    cfg = fp_config.load_config(str(ws))
+    db_path = Path(str(field(field(cfg, "output"), "duckdb_path")))
     if not db_path.is_absolute():
         db_path = ws / db_path
     assert db_path.is_file()
@@ -194,39 +180,50 @@ def test_cs_fact_005(tmp_path, monkeypatch, capsys):
     correct("Alpha", "cost", "2500", "--misread", "--note", "it says 2500")
     build()
 
-    project = [r for r in rows(db_path, "project") if r.get("name") == "Alpha"]
-    assert len(project) == 1, project
-    assert text(project[0]["cost"]) == "2500"
+    projects = _rows(db_path, "SELECT * FROM project WHERE name = 'Alpha'")
+    assert len(projects) == 1
+    cost = projects[0]["cost"]
+    assert cost is not None and float(str(cost)) == 2500
 
-    claims = [r for r in rows(db_path, "claim") if r["entity_name"] == "Alpha" and r["subject"] == "cost"]
-    assert len(claims) == 1, claims
-    assert text(claims[0]["current_value"]) == "2500"
-    key = claims[0]["claim_key"]
+    claims = _rows(
+        db_path,
+        "SELECT * FROM claim WHERE entity_name = 'Alpha' AND subject = 'cost'",
+    )
+    assert len(claims) == 1
+    assert claims[0]["current_value"] == "2500"
 
-    observations = [r for r in rows(db_path, "observation") if r["claim_key"] == key]
-    assert observations
-    for o in observations:
-        assert text(o["value"]) == "2500"
-        assert text(o["stated_value"]) == "2000"
+    observations = _rows(
+        db_path,
+        "SELECT * FROM observation WHERE entity_name = 'Alpha' AND attribute = 'cost'",
+    )
+    assert observations, "no observation of the claim"
+    for obs in observations:
+        assert obs["value"] == "2500"
+        assert obs["stated_value"] == "2000"
 
-    corrections = rows(db_path, "correction")
-    assert len(corrections) == 1, corrections
+    corrections = _rows(db_path, "SELECT * FROM correction")
+    assert len(corrections) == 1
     assert corrections[0]["verb"] == "misread"
     assert corrections[0]["status"] == "applied"
-    misread_id = corrections[0]["correction_id"]
+    correction_id = corrections[0]["correction_id"]
 
     # Withdraw it, mark the statement not a fact, then build.
-    correct("--withdraw", misread_id, "--note", "undo")
+    correct("--withdraw", correction_id, "--note", "undo")
     correct("Alpha", "cost", "--not-a-fact", "--note", "an estimate")
     build()
 
-    claims = [r for r in rows(db_path, "claim") if r["entity_name"] == "Alpha" and r["subject"] == "cost"]
-    for c in claims:
-        assert not (c["support"] is not None and int(c["support"]) > 0), c
+    supported = _rows(
+        db_path,
+        "SELECT * FROM claim WHERE entity_name = 'Alpha' AND subject = 'cost' AND support > 0",
+    )
+    assert supported == []
 
-    for r in rows(db_path, "project"):
-        if r.get("name") == "Alpha":
-            assert r.get("cost") is None, r
+    if "project" in _tables(db_path):
+        projects = _rows(db_path, "SELECT * FROM project WHERE name = 'Alpha'")
+        for row in projects:
+            assert row["cost"] is None
 
-    corrections = rows(db_path, "correction")
-    assert any(r["verb"] == "not_a_fact" and r["status"] == "applied" for r in corrections), corrections
+    corrections = _rows(db_path, "SELECT * FROM correction")
+    assert any(
+        r["verb"] == "not_a_fact" and r["status"] == "applied" for r in corrections
+    ), corrections
