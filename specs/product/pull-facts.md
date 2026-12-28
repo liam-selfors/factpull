@@ -74,7 +74,7 @@ Covers: P-PULL-FACTS
 Kind: generated-test
 
 ```gherkin
-Given a workspace whose config sets the model provider to "anthropic" with passes 1, whose sources folder holds only
+Given a workspace whose config sets [model] provider = "anthropic" and [extract] passes = 1, whose sources folder holds only
   "box.mbox": one mail from "Ada <a@x.org>", Message-ID <m1@x.org>, dated 4 Mar 2024 10:00:00 +0000, saying
   "Project Alpha costs 2000. Mina owns the Lighthouse project."
   And FACTPULL_CLAUDE naming an executable script that prints
