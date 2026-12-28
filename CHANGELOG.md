@@ -5,6 +5,12 @@ All notable changes to Factpull are listed here. Factpull follows
 alpha (`0.1.0aN`), any release may change commands, `factpull.toml` or
 the tables it builds.
 
+## Unreleased
+
+### Changed
+- Factpull now uses biform-dmt 0.1.0a15. A workspace built with 0.1.0a9
+  rebuilds with the same tables and rows, on DuckDB and on PostgreSQL.
+
 ## 0.1.0a9 (2026-12-28)
 
 ### Added
