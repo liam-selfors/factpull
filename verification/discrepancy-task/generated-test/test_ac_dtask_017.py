@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:b6a830a683a1be521b32cfd111a516c789c6e7affbb4f5f047bf63b96d3b5b8d
+# hotdocs-criterion: sha256:38436088cbcd840f79d74640847b70aeb6811b1750e16dad865bf74d6176d2fa
 import json
 import os
 
@@ -11,15 +11,17 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _make_workspace(tmp_path):
+def _build_workspace(tmp_path):
     w = tmp_path / "w"
     w.mkdir()
+    db_path = w / "facts.duckdb"
     (w / "factpull.toml").write_text(
-        "[output]\n" + "duckdb_path = " + json.dumps("factpull.duckdb") + "\n",
+        "[output]\n"
+        "target = \"duckdb\"\n"
+        "duckdb_path = " + json.dumps(str(db_path)) + "\n",
         encoding="utf-8",
     )
-    db_path = str(w / "factpull.duckdb")
-    con = duckdb.connect(db_path)
+    con = duckdb.connect(str(db_path))
     try:
         con.execute(
             "CREATE TABLE main.claim (claim_key VARCHAR, kind VARCHAR, entity_type VARCHAR, "
@@ -55,31 +57,34 @@ def _make_workspace(tmp_path):
         con.execute(
             "CREATE TABLE main.discrepancy_observation (discrepancy_id VARCHAR, observation_id VARCHAR)"
         )
-        for oid in ("o1", "o2", "o3", "o4"):
+        for oid in ["o1", "o2", "o3", "o4"]:
             con.execute("INSERT INTO main.discrepancy_observation VALUES (?, ?)", ["d1", oid])
     finally:
         con.close()
-    assert not os.path.exists(str(w / ".factpull" / "ledger"))
+    assert not os.path.exists(os.path.join(str(w), ".factpull", "ledger"))
     return str(w)
 
 
-def test_ac_dtask_017_duplicate_pass_readings_listed_once(tmp_path, capsys):
-    w = _make_workspace(tmp_path)
+def test_ac_dtask_017_evidence_dedup_and_entered_by(tmp_path, capsys):
+    w = _build_workspace(tmp_path)
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
 
-    code = discrepancy_task.main(["discrepancies", "--workspace", w])
+    rc = discrepancy_task.main(["discrepancies", "--workspace", w], repo_root=str(repo_root))
     out, err = capsys.readouterr()
-    assert code == 0
+    assert rc == 0
     assert err == ""
-    assert out == (
+    expected = (
         'd1  value_conflict  open  project "Lighthouse" budget\n  values: $48000 / 47000\n  check: Values differ.\n'
         '  evidence: m.mbox [message <m1>]: "The budget is $48,000."\n'
         '  evidence: m.mbox [message <m2>]: "It is $48,000."\n'
         '  evidence: m.mbox [message <m1>]: "The budget is $48,000."  (entered by person:ann)\n1 discrepancy\n'
     )
+    assert out == expected
 
-    code = discrepancy_task.main(["discrepancies", "--json", "--workspace", w])
+    rc = discrepancy_task.main(["discrepancies", "--json", "--workspace", w], repo_root=str(repo_root))
     out, err = capsys.readouterr()
-    assert code == 0
+    assert rc == 0
     assert err == ""
     items = json.loads(out)
     assert len(items) == 1

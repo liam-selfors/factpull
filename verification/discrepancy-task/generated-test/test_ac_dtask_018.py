@@ -1,12 +1,12 @@
-# hotdocs-criterion: sha256:d1c90856f8588e3a74d5ce074443acc6bb436f6e50e5f0cae9b6e72a90aa4b78
+# hotdocs-criterion: sha256:5d74bbacb377114cb6f372cd911249966fa2029961ac12ace4b221710eb39d65
 import json
 import os
 
+import duckdb
 import pytest
 
 import discrepancy_task
 
-duckdb = pytest.importorskip("duckdb")
 
 NOW = "2026-01-10T00:00:00Z"
 
@@ -15,31 +15,32 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def make_workspace(path, with_conversation=True):
-    os.makedirs(path, exist_ok=True)
-    with open(os.path.join(path, "factpull.toml"), "w", encoding="utf-8") as fh:
-        fh.write("")
-    os.makedirs(os.path.join(path, ".factpull", "ledger"), exist_ok=True)
-    db = os.path.join(path, "factpull.duckdb")
-    con = duckdb.connect(db)
+def make_workspace(root, with_conversation=True):
+    root = str(root)
+    os.makedirs(root, exist_ok=True)
+    with open(os.path.join(root, "factpull.toml"), "w", encoding="utf-8") as f:
+        f.write("")
+    os.makedirs(os.path.join(root, ".factpull", "ledger"), exist_ok=True)
+    db_path = os.path.join(root, "factpull.duckdb")
+    con = duckdb.connect(db_path)
     try:
-        con.execute("CREATE TABLE contracts (contract_id VARCHAR, entity_name VARCHAR, value BIGINT)")
-        con.execute("INSERT INTO contracts VALUES ('ALD-1', 'Alder', 1500)")
+        con.execute("CREATE TABLE contracts (contract_id VARCHAR, phase_two_value VARCHAR)")
+        con.execute("INSERT INTO contracts VALUES ('ALD-1', '10000')")
         con.execute("CREATE TABLE notes (note_id VARCHAR, text VARCHAR)")
-        con.execute("INSERT INTO notes VALUES ('N-1', 'hello')")
+        con.execute("INSERT INTO notes VALUES ('N1', 'Alder signed')")
         con.execute(
             "CREATE TABLE factpull_provenance (entity VARCHAR, entity_key VARCHAR, field VARCHAR, "
             "source_id VARCHAR, location VARCHAR, quote VARCHAR, confidence DOUBLE)"
         )
         con.execute(
             "INSERT INTO factpull_provenance VALUES "
-            "('contracts', 'ALD-1', 'value', 'forecast.xlsx', 'row 1, column value', '1500', 1.0), "
-            "('notes', 'N-1', 'text', 'notes.csv', 'row 1, column text', 'hello', 1.0)"
+            "('contracts', 'ALD-1', 'phase_two_value', 'forecast.xlsx', 'row 1, column phase_two_value', '10000', 1.0), "
+            "('notes', 'N1', 'text', 'notes.csv', 'row 1, column text', 'Alder signed', 1.0)"
         )
         con.execute(
-            "CREATE TABLE observation (observation_id VARCHAR, run_id VARCHAR, claim_key VARCHAR, "
-            "kind VARCHAR, entity_type VARCHAR, entity_name VARCHAR, attribute VARCHAR, value VARCHAR, "
-            "source_id VARCHAR, message_id VARCHAR, location VARCHAR, quote VARCHAR, confidence DOUBLE)"
+            "CREATE TABLE observation (observation_id VARCHAR, run_id VARCHAR, claim_key VARCHAR, kind VARCHAR, "
+            "entity_type VARCHAR, entity_name VARCHAR, attribute VARCHAR, value VARCHAR, source_id VARCHAR, "
+            "message_id VARCHAR, location VARCHAR, quote VARCHAR, confidence DOUBLE)"
         )
         con.execute(
             "CREATE TABLE extraction_run (run_id VARCHAR, source_id VARCHAR, pass_no BIGINT, "
@@ -59,25 +60,7 @@ def make_workspace(path, with_conversation=True):
         )
     finally:
         con.close()
-    return path
-
-
-def snapshot(ledger_dir):
-    out = {}
-    for root, _dirs, files in os.walk(ledger_dir):
-        for name in files:
-            p = os.path.join(root, name)
-            with open(p, "rb") as fh:
-                out[os.path.relpath(p, ledger_dir)] = fh.read()
-    return out
-
-
-def read_corrections(ledger_dir):
-    p = os.path.join(ledger_dir, "corrections.jsonl")
-    if not os.path.exists(p):
-        return []
-    with open(p, encoding="utf-8") as fh:
-        return [json.loads(line) for line in fh if line.strip()]
+    return root
 
 
 def base_args(w):
@@ -85,80 +68,106 @@ def base_args(w):
             "--note", "x", "--workspace", w]
 
 
-def test_ac_dtask_018_missing_checks_source_message_and_quote(tmp_path, capsys):
-    repo_root = str(tmp_path / "repo_root")
-    os.makedirs(repo_root)
-    w = make_workspace(str(tmp_path / "w"))
-    ledger_dir = os.path.join(w, ".factpull", "ledger")
-    A = base_args(w)
+def ledger_snapshot(w):
+    ledger = os.path.join(w, ".factpull", "ledger")
+    snap = {}
+    if not os.path.isdir(ledger):
+        return snap
+    for dirpath, _dirs, files in os.walk(ledger):
+        for name in files:
+            p = os.path.join(dirpath, name)
+            with open(p, "rb") as f:
+                snap[os.path.relpath(p, ledger)] = f.read()
+    return snap
 
-    def run(extra):
-        capsys.readouterr()
-        rc = discrepancy_task.main(A + extra, repo_root=repo_root, now=NOW)
-        out, err = capsys.readouterr()
-        return rc, out, err
 
-    failures = [
-        (["--source", "forecast.xlsx", "--quote", "1500"],
-         "factpull: forecast.xlsx is a table; correct a cell of it with factpull correct "
-         "--cell TABLE KEY COLUMN VALUE\n"),
-        (["--source", "b.eml", "--quote", "1500"],
-         "factpull: b.eml is not a source of the last build; --missing takes mail, chat, a "
-         "transcript or a document\n"),
+def correction_records(w):
+    path = os.path.join(w, ".factpull", "ledger", "corrections.jsonl")
+    if not os.path.exists(path):
+        return []
+    out = []
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            if line.strip():
+                out.append(json.loads(line))
+    return out
+
+
+def ask_never(question):
+    raise AssertionError("ask must not be called for --missing")
+
+
+def run(capsys, argv):
+    capsys.readouterr()
+    code = discrepancy_task.main(argv, now=NOW, ask=ask_never)
+    captured = capsys.readouterr()
+    return code, captured.out, captured.err
+
+
+TABLE_ERR = ("factpull: forecast.xlsx is a table; correct a cell of it with factpull correct "
+             "--cell TABLE KEY COLUMN VALUE\n")
+NOT_SOURCE_B = ("factpull: b.eml is not a source of the last build; --missing takes mail, chat, a "
+                "transcript or a document\n")
+NOT_SOURCE_A = ("factpull: a.eml is not a source of the last build; --missing takes mail, chat, a "
+                "transcript or a document\n")
+
+
+@pytest.mark.parametrize(
+    "extra, expected_err",
+    [
+        (["--source", "forecast.xlsx", "--quote", "1500"], TABLE_ERR),
+        (["--source", "b.eml", "--quote", "1500"], NOT_SOURCE_B),
         (["--source", "a.eml", "--message", "m9", "--quote", "1,500"],
          "factpull: no message m9 in a.eml\n"),
         (["--source", "a.eml", "--message", "m2", "--quote", "1,500 for phase two"],
          'factpull: a.eml doesn\'t contain "1,500 for phase two"; quote its own words\n'),
-    ]
-    for extra, expected in failures:
-        before = snapshot(ledger_dir)
-        rc, _out, err = run(extra)
-        assert rc == 1, (extra, err)
-        assert err == expected
-        assert snapshot(ledger_dir) == before, extra
-
-    # Success without --message.
-    before_records = read_corrections(ledger_dir)
-    rc, _out, err = run(["--source", "a.eml", "--quote", "1,500 for PHASE  two"])
-    assert rc == 0, err
-    records = read_corrections(ledger_dir)
-    new = records[len(before_records):]
-    matching = [r for r in new
-                if r.get("action") == "corrected"
-                and field(r["target"], "quote") == "1,500 for PHASE  two"]
-    assert len(matching) == 1, new
-    rec = matching[0]
-    assert rec["verb"] == "missing"
-    assert field(rec["target"], "kind") == "missing"
-    assert field(rec["target"], "source_id") == "a.eml"
-    assert field(rec["target"], "message_id") is None
-
-    # Success with --message m1 and a line break in the quote.
-    before_records = read_corrections(ledger_dir)
-    rc, _out, err = run(["--source", "a.eml", "--message", "m1", "--quote", "and 1,500 for phase\ntwo"])
-    assert rc == 0, err
-    records = read_corrections(ledger_dir)
-    new = records[len(before_records):]
-    matching = [r for r in new
-                if r.get("action") == "corrected"
-                and field(r["target"], "quote") == "and 1,500 for phase\ntwo"]
-    assert len(matching) == 1, new
-    rec = matching[0]
-    assert rec["verb"] == "missing"
-    assert field(rec["target"], "message_id") == "m1"
+    ],
+)
+def test_missing_refusals_record_nothing(tmp_path, capsys, extra, expected_err):
+    w = make_workspace(tmp_path / "w")
+    before = ledger_snapshot(w)
+    code, _out, err = run(capsys, base_args(w) + extra)
+    assert code == 1
+    assert err == expected_err
+    assert ledger_snapshot(w) == before
+    assert correction_records(w) == []
 
 
-def test_ac_dtask_018_no_conversation_table(tmp_path, capsys):
-    repo_root = str(tmp_path / "repo_root")
-    os.makedirs(repo_root)
-    w2 = make_workspace(str(tmp_path / "w2"), with_conversation=False)
-    ledger_dir = os.path.join(w2, ".factpull", "ledger")
-    before = snapshot(ledger_dir)
-    capsys.readouterr()
-    rc = discrepancy_task.main(base_args(w2) + ["--source", "a.eml", "--quote", "1500"],
-                               repo_root=repo_root, now=NOW)
-    _out, err = capsys.readouterr()
-    assert rc == 1
-    assert err == ("factpull: a.eml is not a source of the last build; --missing takes mail, chat, a "
-                   "transcript or a document\n")
-    assert snapshot(ledger_dir) == before
+def test_missing_without_message_matches_any_message_casefolded(tmp_path, capsys):
+    w = make_workspace(tmp_path / "w")
+    code, _out, err = run(capsys, base_args(w) + ["--source", "a.eml", "--quote", "1,500 for PHASE  two"])
+    assert code == 0, err
+    records = [r for r in correction_records(w) if field(r, "action") == "corrected"]
+    assert len(records) == 1
+    rec = records[0]
+    assert field(rec, "verb") == "missing"
+    target = field(rec, "target")
+    assert field(target, "kind") == "missing"
+    assert field(target, "quote") == "1,500 for PHASE  two"
+    assert field(target, "message_id") is None
+    assert field(target, "source_id") == "a.eml"
+
+
+def test_missing_with_message_and_newline_in_quote(tmp_path, capsys):
+    w = make_workspace(tmp_path / "w")
+    code, _out, err = run(
+        capsys,
+        base_args(w) + ["--source", "a.eml", "--message", "m1", "--quote", "and 1,500 for phase\ntwo"],
+    )
+    assert code == 0, err
+    records = [r for r in correction_records(w) if field(r, "action") == "corrected"]
+    assert len(records) == 1
+    rec = records[0]
+    assert field(rec, "verb") == "missing"
+    target = field(rec, "target")
+    assert field(target, "message_id") == "m1"
+
+
+def test_no_conversation_table_means_not_a_source(tmp_path, capsys):
+    w2 = make_workspace(tmp_path / "w2", with_conversation=False)
+    before = ledger_snapshot(w2)
+    code, _out, err = run(capsys, base_args(w2) + ["--source", "a.eml", "--quote", "1500"])
+    assert code == 1
+    assert err == NOT_SOURCE_A
+    assert ledger_snapshot(w2) == before
+    assert correction_records(w2) == []

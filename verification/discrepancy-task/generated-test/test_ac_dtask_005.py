@@ -1,43 +1,79 @@
-# hotdocs-criterion: sha256:651482920901b9965b30c6444b304f687e38c75493b95e918c61bcde1543f801
+# hotdocs-criterion: sha256:794cfcab9fdcd8c11cf52cc759e92ed17204080cbf8a2379409db69b82df69f4
+"""AC-DTASK-005: resolve --value refuses a discrepancy on which no build would
+apply the value; --value works on a value kind and --accept works on every kind.
+
+Covers: R-DTASK-004
+"""
 import json
-import os
+from pathlib import Path
 
 import duckdb
+import pytest
 
 import discrepancy_task
 
 
-UNSTABLE_D2_ERR = (
+NOW1 = "2026-12-20T12:00:00Z"
+NOW2 = "2026-12-20T13:00:00Z"
+
+MSG_D2 = (
     "factpull: --value has no effect on this unstable discrepancy; "
     "use --accept to confirm it or --reopen to reopen it\n"
 )
-UNSTABLE_D4_ERR = (
+MSG_D4 = (
     "factpull: --value has no effect on this unstable discrepancy; "
     "use --accept to confirm it or --reopen to reopen it, "
     "or set the value on d1 (value_conflict)\n"
 )
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
+def _repo_root():
+    gen = next(
+        p for p in Path(discrepancy_task.__file__).resolve().parents if p.name == "gen"
+    )
+    return str(gen.parent)
 
 
-def _build_workspace(root):
-    w = os.path.join(str(root), "w")
-    os.makedirs(w)
-    with open(os.path.join(w, "factpull.toml"), "w", encoding="utf-8") as fh:
-        fh.write(
-            "[model]\n"
-            "provider = \"none\"\n"
-            "\n"
-            "[output]\n"
-            "target = \"duckdb\"\n"
-            "duckdb_path = \"factpull.duckdb\"\n"
-        )
+def _audit_events(w):
+    path = Path(w) / ".factpull" / "ledger" / "audit.jsonl"
+    text = path.read_text(encoding="utf-8")
+    return [json.loads(line) for line in text.splitlines() if line.strip()]
 
-    db_path = os.path.join(w, "factpull.duckdb")
-    con = duckdb.connect(db_path)
+
+@pytest.fixture
+def w(tmp_path):
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    (ws / "factpull.toml").write_text("", encoding="utf-8")
+
+    ledger = ws / ".factpull" / "ledger"
+    ledger.mkdir(parents=True)
+    for name in ("runs.jsonl", "observations.jsonl", "audit.jsonl"):
+        (ledger / name).write_text("", encoding="utf-8")
+
+    db = ws / "factpull.duckdb"
+    con = duckdb.connect(str(db))
     try:
+        con.execute(
+            "CREATE TABLE claim ("
+            "claim_key VARCHAR, kind VARCHAR, entity_type VARCHAR, entity_name VARCHAR, "
+            "subject VARCHAR, target_name VARCHAR, current_value VARCHAR, "
+            "support INTEGER, runs INTEGER, first_seen VARCHAR, last_seen VARCHAR)"
+        )
+        claims = [
+            # k1: an attribute claim with a value_conflict (d1) and an unstable row (d4)
+            ("k1", "attribute", "product", "widget", "material", None, "plastic",
+             1, 2, "2026-12-20T08:00:00Z", "2026-12-20T08:00:00Z"),
+            # k2: an entity claim: a value has no effect on it
+            ("k2", "entity", "product", "gadget", None, None, "true",
+             1, 2, "2026-12-20T08:00:00Z", "2026-12-20T08:00:00Z"),
+            # k3: an attribute claim with a value_conflict (d3)
+            ("k3", "attribute", "product", "gizmo", "material", None, "plastic",
+             2, 2, "2026-12-20T08:00:00Z", "2026-12-20T08:00:00Z"),
+        ]
+        for row in claims:
+            con.execute("INSERT INTO claim VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", list(row))
+
         con.execute(
             "CREATE TABLE discrepancy ("
             "discrepancy_id VARCHAR, kind VARCHAR, claim_key VARCHAR, status VARCHAR, "
@@ -46,107 +82,72 @@ def _build_workspace(root):
         )
         rows = [
             ("d1", "value_conflict", "k1", "open", "plastic / rubber", "a.vtt",
-             "Values differ: plastic / rubber. Check the quoted evidence and resolve to one value.",
-             "2026-12-20 08:00:00+00"),
-            ("d2", "unstable", "k2", "open", "red", "a.vtt",
-             "Seen in 1 of 2 passes.", "2026-12-20 08:00:00+00"),
-            ("d3", "superseded", "k3", "open", "plastic / rubber", "a.vtt",
-             "material was given as rubber, after plastic. Confirm the earlier value no longer holds.",
-             "2026-12-20 08:00:00+00"),
-            ("d4", "unstable", "k1", "open", "plastic", "a.vtt",
-             "Seen in 1 of 2 passes.", "2026-12-20 08:00:00+00"),
+             "Values differ: plastic / rubber. Check the quoted evidence and resolve to one value."),
+            ("d2", "unstable", "k2", "open", "true", "a.vtt", "Seen in 1 of 2 passes."),
+            ("d3", "value_conflict", "k3", "open", "plastic / rubber", "a.vtt",
+             "Values differ: plastic / rubber. Check the quoted evidence and resolve to one value."),
+            ("d4", "unstable", "k1", "open", "plastic", "a.vtt", "Seen in 1 of 2 passes."),
         ]
         for row in rows:
             con.execute(
-                "INSERT INTO discrepancy VALUES (?, ?, ?, ?, ?, ?, ?, CAST(? AS TIMESTAMPTZ))",
+                "INSERT INTO discrepancy VALUES (?, ?, ?, ?, ?, ?, ?, "
+                "TIMESTAMPTZ '2026-12-20 08:00:00+00')",
                 list(row),
             )
-
-        con.execute(
-            "CREATE TABLE claim ("
-            "claim_key VARCHAR, kind VARCHAR, entity_type VARCHAR, entity_name VARCHAR, "
-            "subject VARCHAR, target_name VARCHAR, current_value VARCHAR, "
-            "support INTEGER, runs INTEGER, first_seen TIMESTAMPTZ, last_seen TIMESTAMPTZ)"
-        )
-        claims = [
-            ("k1", "attribute", "widget", "W1", "material", None, "plastic", 1, 2),
-            ("k2", "attribute", "widget", "W2", "color", None, "red", 1, 2),
-            ("k3", "attribute", "widget", "W3", "material", None, "rubber", 2, 2),
-        ]
-        for c in claims:
-            con.execute(
-                "INSERT INTO claim VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, "
-                "CAST('2026-12-20 08:00:00+00' AS TIMESTAMPTZ), "
-                "CAST('2026-12-20 08:00:00+00' AS TIMESTAMPTZ))",
-                list(c),
-            )
-
-        con.execute(
-            "CREATE TABLE observation ("
-            "observation_id VARCHAR, run_id VARCHAR, claim_key VARCHAR, source_id VARCHAR, "
-            "message_id VARCHAR, location VARCHAR, quote VARCHAR, confidence DOUBLE, "
-            "kind VARCHAR, entity_type VARCHAR, entity_name VARCHAR, attribute VARCHAR, value VARCHAR)"
-        )
-        con.execute(
-            "CREATE TABLE discrepancy_observation (discrepancy_id VARCHAR, observation_id VARCHAR)"
-        )
     finally:
         con.close()
-
-    ledger = os.path.join(w, ".factpull", "ledger")
-    os.makedirs(ledger)
-    for name in ("runs.jsonl", "observations.jsonl", "audit.jsonl"):
-        with open(os.path.join(ledger, name), "w", encoding="utf-8"):
-            pass
-    return w, os.path.join(ledger, "audit.jsonl")
+    return str(ws)
 
 
-def _events(audit_path):
-    with open(audit_path, encoding="utf-8") as fh:
-        return [json.loads(line) for line in fh if line.strip()]
+def _main(argv, now):
+    return discrepancy_task.main(argv, repo_root=_repo_root(), now=now)
 
 
-def test_ac_dtask_005_value_refused_where_no_build_applies_it(tmp_path, capsys):
-    w, audit = _build_workspace(tmp_path)
-    capsys.readouterr()
-
-    rc = discrepancy_task.main(
-        ["resolve", "d2", "--value", "x", "--workspace", w], now="2026-12-20T12:00:00Z"
-    )
+def test_value_refused_on_unstable_without_value_kind_sibling(w, capsys):
+    rc = _main(["resolve", "d2", "--value", "x", "--workspace", w], NOW1)
     out, err = capsys.readouterr()
     assert rc == 3
     assert out == ""
-    assert err == UNSTABLE_D2_ERR
-    with open(audit, encoding="utf-8") as fh:
-        assert fh.read() == ""
+    assert err == MSG_D2
+    assert _audit_events(w) == []
 
-    rc = discrepancy_task.main(
-        ["resolve", "d4", "--value", "x", "--workspace", w], now="2026-12-20T12:00:00Z"
-    )
+
+def test_value_refused_on_unstable_names_value_kind_sibling(w, capsys):
+    rc = _main(["resolve", "d4", "--value", "x", "--workspace", w], NOW1)
     out, err = capsys.readouterr()
     assert rc == 3
-    assert err == UNSTABLE_D4_ERR
     assert out == ""
-    assert _events(audit) == []
+    assert err == MSG_D4
+    assert _audit_events(w) == []
 
-    rc = discrepancy_task.main(
-        ["resolve", "d3", "--value", "rubber", "--workspace", w], now="2026-12-20T12:00:00Z"
-    )
+
+def test_refusals_then_value_and_accept_are_recorded(w, capsys):
+    rc = _main(["resolve", "d2", "--value", "x", "--workspace", w], NOW1)
+    out, err = capsys.readouterr()
+    assert rc == 3
+    assert out == ""
+    assert err == MSG_D2
+    assert _audit_events(w) == []
+
+    rc = _main(["resolve", "d4", "--value", "x", "--workspace", w], NOW1)
+    out, err = capsys.readouterr()
+    assert rc == 3
+    assert err == MSG_D4
+    assert _audit_events(w) == []
+
+    rc = _main(["resolve", "d3", "--value", "rubber", "--workspace", w], NOW1)
     out, err = capsys.readouterr()
     assert rc == 0, err
     assert out == "Recorded resolved for d3. The next build applies it.\n"
-    events = _events(audit)
+    events = _audit_events(w)
     assert len(events) == 1
-    assert field(events[0], "discrepancy_id") == "d3"
-    assert field(events[0], "action") == "resolved"
-    assert field(events[0], "value") == "rubber"
+    assert events[0]["discrepancy_id"] == "d3"
+    assert events[0]["action"] == "resolved"
+    assert events[0]["value"] == "rubber"
 
-    rc = discrepancy_task.main(
-        ["resolve", "d2", "--accept", "--workspace", w], now="2026-12-20T13:00:00Z"
-    )
+    rc = _main(["resolve", "d2", "--accept", "--workspace", w], NOW2)
     out, err = capsys.readouterr()
     assert rc == 0, err
-    events = _events(audit)
-    assert len(events) == 2
-    assert field(events[-1], "discrepancy_id") == "d2"
-    assert field(events[-1], "action") == "accepted"
+    events = _audit_events(w)
+    assert events[-1]["discrepancy_id"] == "d2"
+    assert events[-1]["action"] == "accepted"
