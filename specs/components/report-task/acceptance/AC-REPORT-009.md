@@ -26,11 +26,15 @@ Then it returns 0, stderr is empty, and stdout has the line '    2026-12-16 09:0
   '  red  a.vtt [message a.vtt#2] "Paint it red."', and no line of stdout ends with "(earlier version)"
 Given instead the extraction_run table without its kind column and without the correction:x9 row, and no
   correction:x9 observation
-Then the same call's stdout has the yellow line and no line containing "red"
+Then the same call's stdout has the yellow line and no line containing '"Paint it red."'
 Given instead observation also has columns stated_value and correction_id VARCHAR, o2's being "$84,000" and "x1"
   (a correction changed o2's value) and the correction:x9 row's NULL
 When the same call is made
 Then stdout has the line '    2026-12-16 09:00  yellow (corrected; stated $84,000)  a.vtt [message a.vtt#2] "yellow"'
 And main(["history", "plastic case", "--json", "--workspace", w]) gives o2's timeline entry "stated": "$84,000" and the
   other entries "stated": None
+Given instead the database of the first case, with observation given a column entered_by VARCHAR, "person:liam" for
+  the correction:x9 row and NULL for the others
+Then the first call's stdout has a line that contains '  red (entered by person:liam)  a.vtt [message a.vtt#2] "Paint it red."'
+  and the yellow line as before
 ```

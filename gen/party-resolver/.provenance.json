@@ -1,10 +1,10 @@
 {
-  "spec_bundle_hash": "sha256:5b385cd02f0de2c3d6ef997152e9b56f229e9b327ee1dcfd9d7853f3003c250b",
+  "spec_bundle_hash": "sha256:039cdbdb43f7a51ab259178a652ec5684702f56855499f6e1a95f2a42e3eca5f",
   "spec_bundle_parts": {
-    "spec": "sha256:577c8aed4bdc83456efc16f4ead3a3a3c4545bc2b0f6cbb99e4ea5884142faf4",
+    "spec": "sha256:a0f2c4358fe6e7eef95c49ee7884e2f48a364c7489052a35b682a79ab2b4cea3",
     "dependency_code": "sha256:1dfd1ccd4255a006c259a0815e35c160ccc7f1a4a96de63d50614c9f6851c54f"
   },
-  "model_pin": "claude-cli:claude-opus-5-5",
+  "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
   "retry_feedback": null,
   "generation": {
@@ -15,7 +15,7 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 7,
+  "attempts": 1,
   "attempt_history": [
     {
       "number": 1,
@@ -36,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-24T04:59:00Z",
-  "verification_run_id": "party-resolver-attempt-7",
+  "generated_at": "2026-12-28T00:26:20Z",
+  "verification_run_id": "party-resolver-attempt-1",
   "verification_report": {
     "component_id": "comp-party-resolver",
     "criteria": [
@@ -82,6 +82,12 @@
         "covers": "R-PARTY-002",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-PARTY-008",
+        "covers": "R-PARTY-002",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -92,25 +98,32 @@
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.8839285714285714,
+    "mutation_score": 0.8412698412698413,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 112,
-    "mutation_killed": 99,
+    "mutation_mutants": 126,
+    "mutation_killed": 106,
     "mutation_survivors": [
-      "party_resolver.py:25: False -> True",
-      "party_resolver.py:44: True -> False",
-      "party_resolver.py:228: ra < rb -> ra >= rb",
-      "party_resolver.py:299: m['email'] is not None -> m['email'] is None",
-      "party_resolver.py:32: False -> True",
-      "party_resolver.py:195: first and last -> first or last",
-      "party_resolver.py:196: name is None and first and last -> name is None or first or last",
-      "party_resolver.py:275: m['email'] is not None -> m['email'] is None",
-      "party_resolver.py:196: name is None -> name is not None",
-      "party_resolver.py:197: first + ' ' + last -> first + ' ' - last",
-      "party_resolver.py:259: m['member_kind'] == 'participant' -> m['member_kind'] != 'participant'",
-      "party_resolver.py:197: first + ' ' -> first - ' '",
-      "party_resolver.py:375: start + chosen[0] -> start - chosen[0]"
+      "party_resolver.py:26: False -> True",
+      "party_resolver.py:81: existing is not None and os.path.realpath(getattr(existing, '__file__', None) or '') == path -> existing is not None or os.path.realpath(getattr(existing, '__file__', None) or '') == path",
+      "party_resolver.py:61: True -> False",
+      "party_resolver.py:81: existing is not None -> existing is None",
+      "party_resolver.py:81: os.path.realpath(getattr(existing, '__file__', None) or '') == path -> os.path.realpath(getattr(existing, '__file__', None) or '') != path",
+      "party_resolver.py:303: m['email'] is not None -> m['email'] is None",
+      "party_resolver.py:33: False -> True",
+      "party_resolver.py:81: getattr(existing, '__file__', None) or '' -> getattr(existing, '__file__', None) and ''",
+      "party_resolver.py:205: first is not None and last is not None -> first is not None or last is not None",
+      "party_resolver.py:206: name is None and first is not None and (last is not None) -> name is None or first is not None or last is not None",
+      "party_resolver.py:205: first is not None -> first is None",
+      "party_resolver.py:205: last is not None -> last is None",
+      "party_resolver.py:206: name is None -> name is not None",
+      "party_resolver.py:206: first is not None -> first is None",
+      "party_resolver.py:206: last is not None -> last is None",
+      "party_resolver.py:207: first + ' ' + last -> first + ' ' - last",
+      "party_resolver.py:262: m['member_kind'] == 'participant' -> m['member_kind'] != 'participant'",
+      "party_resolver.py:288: m['email'] is not None -> m['email'] is None",
+      "party_resolver.py:207: first + ' ' -> first - ' '",
+      "party_resolver.py:342: start + chosen[0] -> start - chosen[0]"
     ],
     "assets": [
       {
@@ -207,7 +220,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/ledger-pipeline/generated-test/test_ac_lpipe_001.py",
-        "line": 132
+        "line": 129
       }
     ],
     "digests": [
@@ -274,13 +287,14 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/party-resolver/party_resolver.py": "sha256:e04e6db88822982e591a3af45f887450489c82f01875b5205112cbba4bed3d2a",
-    "verification/party-resolver/generated-test/test_ac_party_001.py": "sha256:b6e58ef726686e54d4b386e7fc3a427064f3e8c28d958fbdb4187a9e3e1ca173",
-    "verification/party-resolver/generated-test/test_ac_party_002.py": "sha256:43ad735397c8c91ccba323dfc0b81ef6e3724b7dd1e766a69d8851baba999e97",
-    "verification/party-resolver/generated-test/test_ac_party_003.py": "sha256:eeced7a9f69384e5aa5cbe40d52d349110a024d9ef0a2c07d1de141de58a4b4b",
-    "verification/party-resolver/generated-test/test_ac_party_004.py": "sha256:46198a04cf6f4bf85b419ee7e07439849755bcac480aad1f27929648bf680b3a",
-    "verification/party-resolver/generated-test/test_ac_party_005.py": "sha256:e378aaf6b80e81713c7df57b8c16583d8caa85ed7d3e010054d67e33f217e354",
-    "verification/party-resolver/generated-test/test_ac_party_006.py": "sha256:1b8cac6d5bda3b35936338928f330947190e76191a8e7ff105bbf5d1f3ed0323",
-    "verification/party-resolver/generated-test/test_ac_party_007.py": "sha256:83081bbd6fc5e5633c7a33b706e9313f83ebdc6ebb6dd6c1a139722019b390d5"
+    "gen/party-resolver/party_resolver.py": "sha256:00377f6691214d5808c4b0ab1728cf6f08dccdbb3994ba4932fe62e117111388",
+    "verification/party-resolver/generated-test/test_ac_party_001.py": "sha256:6bf39127435b6c5fe5168be9a1dba2243741994961b8511b54147e8ae78af859",
+    "verification/party-resolver/generated-test/test_ac_party_002.py": "sha256:454ee7bb7e7a1681f0b39898dc105aa2df0a12d57b661122b5c278c9a543403e",
+    "verification/party-resolver/generated-test/test_ac_party_003.py": "sha256:dd747544ff34f7655875236b47c600e4df3868565f399cada04af5160d9030a2",
+    "verification/party-resolver/generated-test/test_ac_party_004.py": "sha256:1c424cf62ce78cedeb2ba71e22c55e79af0d3fa992e6f7fc08cb856d0a07ec7d",
+    "verification/party-resolver/generated-test/test_ac_party_005.py": "sha256:1c151fc30ab0d6bed8170093d432003c62e7d5b3baa22143c205025b703071d9",
+    "verification/party-resolver/generated-test/test_ac_party_006.py": "sha256:b9599b771b0fce23025625798a05c37bfcdc7c43241588feab98adf5102de25c",
+    "verification/party-resolver/generated-test/test_ac_party_007.py": "sha256:ca1669be71ec53ddfde5b84cceabe552b9d792152ca1e8d998a61bbd84d74e84",
+    "verification/party-resolver/generated-test/test_ac_party_008.py": "sha256:ddf0d4c3a7224d7a8a0db29a67b3eb2a88deede02461154ff61b72a4a4a15700"
   }
 }

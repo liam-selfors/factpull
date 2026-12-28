@@ -9,7 +9,7 @@ read(ledger_dir: str) -> list[dict]
 append(ledger_dir: str, records: list[dict]) -> None
 correction_id(target: dict, verb: str, value: str | None, actor: str) -> str
 in_force(records: list[dict]) -> list[dict]
-apply(ledger, current: dict[str, str], records: list[dict], *, repo_root: str = ".") -> Applied
+apply(ledger, current: dict[str, str], records: list[dict], *, texts: dict | None = None, repo_root: str = ".") -> Applied
 status_row(record: dict, status: str, reason: str | None) -> dict
 uncovered(ledger_dir: str, observations: list[dict], current: dict[str, str], *, repo_root: str = ".") -> list[dict]
 entity_type(*, name: str = "correction", repo_root: str = ".") -> EntityType
@@ -124,7 +124,10 @@ export changed its message ids.
   ledger order; the value written as compared, `canonical(normalize(...))`,
   so `12,000` gives `source_now_states 12000`); else `statement_gone`.
 
-A `missing` correction in force whose `source_id` is in `current` is
+A `missing` correction in force whose `source_id` is in `current`,
+and whose quote is in `texts[(source_id, message_id)]`, else
+`texts[(source_id, None)]` (casefolded, whitespace runs as one space;
+true without `texts` or either key), is
 `applied`: one run `{"run_id": "correction:<id>", "kind": "correction",
 "source_id", "content_hash": current[source], "model": "correction",
 "prompt_version": "correction", "pass_no": 1, "output_digest": <id>,

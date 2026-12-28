@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:015cc1187c55cf4bd08775d415c1b10546bbe5a7b1393f12e6a0ae7df6f00896
+# hotdocs-criterion: sha256:b97eb38b01285ffb54816ba7385f42d0170c276f68cfca79c34d63d2bd35accd
 import party_resolver
 
 
@@ -6,7 +6,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def test_ac_party_007_document_and_audio_participants_are_not_members():
+def test_ac_party_007_document_and_audio_participants_are_not_members(tmp_path):
     participants = [
         {"participant_id": "document:sources/a.pdf", "display_name": "document", "email": None, "handle": None},
         {"participant_id": "document:sources/b.html", "display_name": "document", "email": None, "handle": None},
@@ -17,19 +17,19 @@ def test_ac_party_007_document_and_audio_participants_are_not_members():
         {"entity_key": "1", "entity_type": "person", "name": "Ada Lovelace", "participant_id": None},
     ]
 
-    build = party_resolver.resolve_parties(participants, entities, [])
+    build = party_resolver.resolve_parties(participants, entities, [], repo_root=str(tmp_path))
 
     parties = list(field(build, "parties"))
-    assert len(parties) == 1
+    assert len(parties) == 1, parties
 
     party = parties[0]
     assert field(party, "kind") == "person"
     assert field(party, "name") == "Ada Lovelace"
-    member_refs = [field(m, "member_ref") for m in field(party, "members")]
-    assert member_refs == ["ada@x.com", "1"]
+    members = list(field(party, "members"))
+    assert [field(m, "member_ref") for m in members] == ["ada@x.com", "1"]
 
     for p in parties:
         for m in field(p, "members"):
             ref = field(m, "member_ref")
-            assert not ref.startswith("document:"), ref
-            assert not ref.startswith("audio:"), ref
+            assert not str(ref).startswith("document:"), ref
+            assert not str(ref).startswith("audio:"), ref

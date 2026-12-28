@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:24ababd5189527781238a77347b3b73b8df2a91665b542b08cae4d7ae1d3cc0b
+# hotdocs-criterion: sha256:c61d1f1e48c49655beae195e68dbd0924ba7495643015b2a5fa675ef6b73ddcf
 import os
 
 import duckdb
@@ -6,7 +6,7 @@ import duckdb
 import report_task
 
 
-def _build_database(db_path):
+def _build_db(db_path):
     con = duckdb.connect(db_path)
     try:
         con.execute(
@@ -15,12 +15,29 @@ def _build_database(db_path):
             "model_name VARCHAR, prompt_version VARCHAR, started_at TIMESTAMPTZ)"
         )
         con.execute(
+            "INSERT INTO main.extraction_run VALUES "
+            "('r0', 'a.vtt', 'h0', 'm', 'p1', TIMESTAMPTZ '2026-12-10 10:00:00+00'), "
+            "('r1', 'a.vtt', 'h1', 'm', 'p1', TIMESTAMPTZ '2026-12-18 10:00:00+00'), "
+            "('r2', 'b.docx', 'h2', 'm', 'p1', TIMESTAMPTZ '2026-12-19 09:00:00+00')"
+        )
+        con.execute(
             "CREATE TABLE main.message ("
             "message_id VARCHAR, conversation_id VARCHAR, sent_at TIMESTAMPTZ)"
         )
         con.execute(
+            "INSERT INTO main.message VALUES "
+            "('a.vtt#1', 'c1', TIMESTAMPTZ '2026-12-09 10:00:00+00'), "
+            "('a.vtt#2', 'c1', TIMESTAMPTZ '2026-12-16 09:00:00+00'), "
+            "('b.docx#4', 'c2', NULL)"
+        )
+        con.execute(
             "CREATE TABLE main.conversation ("
             "conversation_id VARCHAR, started_at TIMESTAMPTZ)"
+        )
+        con.execute(
+            "INSERT INTO main.conversation VALUES "
+            "('c1', TIMESTAMPTZ '2026-12-09 09:00:00+00'), "
+            "('c2', NULL)"
         )
         con.execute(
             "CREATE TABLE main.claim ("
@@ -28,63 +45,22 @@ def _build_database(db_path):
             "subject VARCHAR, target_name VARCHAR, current_value VARCHAR, "
             "support BIGINT, first_seen TIMESTAMPTZ)"
         )
+        fs = "TIMESTAMPTZ '2026-12-10 10:00:00+00'"
+        claims = [
+            "('kd', 'entity', 'decision', 'Plastic case', NULL, NULL, 'true', 1, " + fs + ")",
+            "('ka', 'attribute', 'decision', 'Plastic case', 'colour', NULL, 'yellow', 1, " + fs + ")",
+            "('kr', 'relationship', 'decision', 'Plastic case', 'decided_by', 'Jane', 'true', 1, " + fs + ")",
+            "('km', 'entity', 'decision', 'Metal case', NULL, NULL, 'true', 1, " + fs + ")",
+            "('ks', 'relationship', 'decision', 'Metal case', 'supersedes', 'plastic case', 'true', 1, " + fs + ")",
+        ]
+        for row in claims:
+            con.execute("INSERT INTO main.claim VALUES " + row)
         con.execute(
             "CREATE TABLE main.observation ("
             "observation_id VARCHAR, run_id VARCHAR, claim_key VARCHAR, source_id VARCHAR, "
             "message_id VARCHAR, location VARCHAR, value VARCHAR, target_name VARCHAR, "
             "quote VARCHAR, confidence DECIMAL(4,3))"
         )
-        con.execute(
-            "CREATE TABLE main.discrepancy ("
-            "discrepancy_id VARCHAR, kind VARCHAR, claim_key VARCHAR, status VARCHAR)"
-        )
-
-        runs = [
-            ("r0", "a.vtt", "h0", "m", "p1", "2026-12-10 10:00:00+00"),
-            ("r1", "a.vtt", "h1", "m", "p1", "2026-12-18 10:00:00+00"),
-            ("r2", "b.docx", "h2", "m", "p1", "2026-12-19 09:00:00+00"),
-        ]
-        for row in runs:
-            con.execute(
-                "INSERT INTO main.extraction_run VALUES (?, ?, ?, ?, ?, CAST(? AS TIMESTAMPTZ))",
-                list(row),
-            )
-
-        messages = [
-            ("a.vtt#1", "c1", "2026-12-09 10:00:00+00"),
-            ("a.vtt#2", "c1", "2026-12-16 09:00:00+00"),
-            ("b.docx#4", "c2", None),
-        ]
-        for row in messages:
-            con.execute(
-                "INSERT INTO main.message VALUES (?, ?, CAST(? AS TIMESTAMPTZ))",
-                list(row),
-            )
-
-        conversations = [
-            ("c1", "2026-12-09 09:00:00+00"),
-            ("c2", None),
-        ]
-        for row in conversations:
-            con.execute(
-                "INSERT INTO main.conversation VALUES (?, CAST(? AS TIMESTAMPTZ))",
-                list(row),
-            )
-
-        first_seen = "2026-12-10 10:00:00+00"
-        claims = [
-            ("kd", "entity", "decision", "Plastic case", None, None, "true", 1),
-            ("ka", "attribute", "decision", "Plastic case", "colour", None, "yellow", 1),
-            ("kr", "relationship", "decision", "Plastic case", "decided_by", "Jane", "true", 1),
-            ("km", "entity", "decision", "Metal case", None, None, "true", 1),
-            ("ks", "relationship", "decision", "Metal case", "supersedes", "plastic case", "true", 1),
-        ]
-        for row in claims:
-            con.execute(
-                "INSERT INTO main.claim VALUES (?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS TIMESTAMPTZ))",
-                list(row) + [first_seen],
-            )
-
         observations = [
             ("o1", "r0", "ka", "a.vtt", "a.vtt#1", "chars 0-4", "blue", None, "blue", "0.9"),
             ("o2", "r1", "ka", "a.vtt", "a.vtt#2", "chars 0-6", "yellow", None, "yellow", "0.9"),
@@ -97,39 +73,35 @@ def _build_database(db_path):
         ]
         for row in observations:
             con.execute(
-                "INSERT INTO main.observation VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS DECIMAL(4,3)))",
+                "INSERT INTO main.observation VALUES "
+                "(?, ?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS DECIMAL(4,3)))",
                 list(row),
             )
-
         con.execute(
-            "INSERT INTO main.discrepancy VALUES (?, ?, ?, ?)",
-            ["x1", "value_conflict", "ka", "open"],
+            "CREATE TABLE main.discrepancy ("
+            "discrepancy_id VARCHAR, kind VARCHAR, claim_key VARCHAR, status VARCHAR)"
+        )
+        con.execute(
+            "INSERT INTO main.discrepancy VALUES ('x1', 'value_conflict', 'ka', 'open')"
         )
     finally:
         con.close()
 
 
 def test_ac_report_005_history_text(tmp_path, capsys):
-    workspace = tmp_path / "w"
-    workspace.mkdir()
-    db_name = "fp.duckdb"
-    (workspace / "factpull.toml").write_text(
-        "[output]\n" + "duckdb_path = " + repr(db_name) + "\n",
+    w = tmp_path / "w"
+    w.mkdir()
+    db_path = str(w / "facts.duckdb")
+    (w / "factpull.toml").write_text(
+        "[output]\nduckdb_path = " + '"' + db_path.replace("\\", "\\\\") + '"' + "\n",
         encoding="utf-8",
     )
-    _build_database(str(workspace / db_name))
-    assert not os.path.exists(str(workspace / ".factpull" / "ledger"))
-
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
+    _build_db(db_path)
+    assert not os.path.exists(os.path.join(str(w), ".factpull", "ledger"))
 
     capsys.readouterr()
-    code = report_task.main(
-        ["history", "plastic  CASE", "--workspace", str(workspace)],
-        repo_root=str(repo_root),
-        now="2026-12-27T12:00:00Z",
-    )
-    captured = capsys.readouterr()
+    rc = report_task.main(["history", "plastic  CASE", "--workspace", str(w)])
+    out, err = capsys.readouterr()
 
     expected = (
         'decision "Plastic case"  2026-12-16  replaced by Metal case\n'
@@ -141,6 +113,6 @@ def test_ac_report_005_history_text(tmp_path, capsys):
         '  decided_by -> "Jane"\n'
         '    2026-12-16 09:00  Jane  a.vtt [message a.vtt#2] "Jane"\n'
     )
-    assert code == 0
-    assert captured.err == ""
-    assert captured.out == expected
+    assert rc == 0
+    assert err == ""
+    assert out == expected

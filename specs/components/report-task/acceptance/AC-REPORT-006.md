@@ -33,11 +33,11 @@ And w has no .factpull/ledger directory
 When main(["history", "--json", "--workspace", w, "Plastic case"]) is called (NAME after the options)
 Then it returns 0 and json.loads(stdout)[0]["claims"][0]["timeline"] is
   [{"value": "blue", "source_id": "a.vtt", "message_id": "a.vtt#1", "location": "chars 0-4", "quote": "blue",
-    "said": "2026-12-09T10:00:00Z", "current": False, "stated": None},
+    "said": "2026-12-09T10:00:00Z", "current": False, "stated": None, "entered_by": None},
    {"value": "yellow", "source_id": "a.vtt", "message_id": "a.vtt#2", "location": "chars 0-6", "quote": "yellow",
-    "said": "2026-12-16T09:00:00Z", "current": True, "stated": None},
+    "said": "2026-12-16T09:00:00Z", "current": True, "stated": None, "entered_by": None},
    {"value": "green", "source_id": "b.docx", "message_id": "b.docx#4", "location": "chars 9-14", "quote": "green",
-    "said": None, "current": True, "stated": None}]
+    "said": None, "current": True, "stated": None, "entered_by": None}]
 And json.loads(stdout)[0] has the keys claim_key, entity_type, name, date, date_source, replaced_by,
   open_discrepancies and claims in that order, with claim_key "kd", name "Plastic case", date "2026-12-16",
   date_source "said", replaced_by ["Metal case"] and open_discrepancies ["x1"]

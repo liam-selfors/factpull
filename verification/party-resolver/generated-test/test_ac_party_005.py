@@ -1,10 +1,5 @@
-# hotdocs-criterion: sha256:9afb3595d503fa6feed7a08e35b7baaae1f44da78c55a51ef1dad150e7a8f792
-"""AC-PARTY-005: with no gen directory under repo_root, resolve_parties loads its
-dependencies from the tool root (the parent of the gen directory holding
-party_resolver.py)."""
-
+# hotdocs-criterion: sha256:b9121b4c629fbc1ec9a5180c0d6c7f1c3f2bade796f882bf0b31952c8378cbf1
 import importlib.util
-import inspect
 import sys
 from pathlib import Path
 
@@ -23,55 +18,51 @@ def load_module(path, module_name):
     return module
 
 
-def _tool_root():
-    gen = next(p for p in Path(party_resolver.__file__).resolve().parents if p.name == "gen")
-    return gen.parent
+def tool_gen_dir():
+    return next(p for p in Path(party_resolver.__file__).resolve().parents if p.name == "gen")
 
 
-def _dep_path(tool_root, slug):
+def dependency_path(gen, slug):
     module_name = slug.replace("-", "_")
-    base = tool_root / "gen" / slug
+    base = gen / slug
     flat = base / (module_name + ".py")
     if flat.is_file():
         return flat
     return base / module_name / "__init__.py"
 
 
+def shared_module(path, module_name):
+    existing = sys.modules.get(module_name)
+    if existing is not None:
+        existing_file = getattr(existing, "__file__", None)
+        if existing_file is not None and Path(existing_file).resolve() == Path(path).resolve():
+            return existing
+    return load_module(str(path), module_name)
+
+
 def test_ac_party_005_falls_back_to_tool_root(tmp_path):
     r = tmp_path / "r"
     r.mkdir()
     assert not (r / "gen").exists()
+    assert list(r.iterdir()) == []
 
-    tool_root = _tool_root()
-    fp_path = _dep_path(tool_root, "fp-records")
-    rl_path = _dep_path(tool_root, "record-loader")
-    assert fp_path.is_file()
-    assert rl_path.is_file()
+    build = party_resolver.resolve_parties([], [], [], repo_root=str(r))
 
-    # Load the tool root's copies first; the dependency-loading rule makes the
-    # resolver reuse a sys.modules entry whose __file__ is the same file.
-    fp_records = load_module(str(fp_path), "fp_records")
-    record_loader = load_module(str(rl_path), "record_loader")
+    gen = tool_gen_dir()
+    fp_records_path = dependency_path(gen, "fp-records")
+    record_loader_path = dependency_path(gen, "record-loader")
+    assert fp_records_path.is_file()
+    assert record_loader_path.is_file()
 
-    result = party_resolver.resolve_parties([], [], [], repo_root=str(r))
+    fp_records = shared_module(fp_records_path, "fp_records")
+    record_loader = shared_module(record_loader_path, "record_loader")
 
-    model = field(result, "model")
-    batches = field(result, "batches")
-    parties = field(result, "parties")
-
-    # The model's class comes from the tool root's fp_records.py.
-    assert type(model).__name__ == "LogicalModel"
-    assert Path(inspect.getfile(type(model))).resolve() == fp_path.resolve()
+    model = field(build, "model")
     assert isinstance(model, fp_records.LogicalModel)
 
-    # Each batch's class comes from the tool root's record_loader.py.
-    assert len(list(batches)) > 0
+    batches = field(build, "batches")
+    assert len(batches) == 2
     for batch in batches:
-        assert type(batch).__name__ == "RowBatch"
-        assert Path(inspect.getfile(type(batch))).resolve() == rl_path.resolve()
         assert isinstance(batch, record_loader.RowBatch)
 
-    assert parties == []
-
-    # Nothing was created under the empty repo_root.
-    assert not (r / "gen").exists()
+    assert field(build, "parties") == []

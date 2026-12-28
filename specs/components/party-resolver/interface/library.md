@@ -141,6 +141,9 @@ characters of the SHA-256 of `kind + "|" + k`, where `k` is the
 smallest of its members' keys (`person_key(name)` for a person, else
 `org_key(name)`; members without a name use their casefolded email;
 empty keys are ignored; with none, its first member's `member_ref`).
+Parties kept apart can share that id (two people called `Omar`); each
+of those, and only those, uses instead `kind + "|" + k + "|" + d`, `d`
+its smallest casefolded member email, else its smallest `member_ref`.
 
 `parties` holds one dict per party `{"party_id", "kind", "name",
 "email", "members"}`, `members` its member dicts (with the keys above)

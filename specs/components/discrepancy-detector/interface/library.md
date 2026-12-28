@@ -45,9 +45,8 @@ workspace to its content hash. `now` is a UTC time `YYYY-MM-DDTHH:MM:SSZ`.
 A run is active when `current[run.source_id] == run.content_hash` and
 its `(model, prompt_version)` equals that of the active-hash run of the
 same source with the latest `started_at` (ties: later in the ledger),
-leaving runs of `kind` `correction` out of that choice; a run of `kind`
-`correction` is active when its `content_hash` equals
-`current[run.source_id]`.
+leaving runs of `kind` `correction` out of that choice; a `correction`
+run is active when its `content_hash` is `current[run.source_id]`.
 An observation is active when its run is active. `active_runs(runs,
 current)` is the set of `run_id`s of the active ones of `runs`. An observation's
 subject entity claim key is its `entity_key` when it has one (as
@@ -219,11 +218,11 @@ smallest).
 
 In claim order, each claim that is not dropped gives, in this order:
 
-- `unstable` when its group runs are at least 2 and `0 < support <
-  runs` (the unstable condition), unless it is an attribute or
+- `unstable` when its group runs are at least 2, `entered` is 0 and
+  `0 < support < runs` (the unstable condition; a claim a person
+  entered is confirmed), unless it is an attribute or
   relationship claim whose subject entity, or (for a relationship) whose
-  target entity, has an entity claim that meets the unstable condition:
-  such a claim only echoes its entity's instability.
+  target entity, has an entity claim that meets the unstable condition.
 - `value_conflict` when it is an attribute claim and any of these
   holds, unless `judgments` (a `claim-matcher`
   `judge_values` result; `None` counts as `{}`) holds its claim key with
@@ -240,10 +239,7 @@ In claim order, each claim that is not dropped gives, in this order:
     observation that is dated, not marked past, and whose subject
     entity claim key is not retired, whose value differs from the
     newest value, and that has no speaker or a speaker that is not the
-    speaker of any dated active observation with the newest value. A
-    later statement shows a change only when the same speaker made the
-    earlier one; otherwise either may be wrong, or they may be about
-    different things;
+    speaker of any dated active observation with the newest value;
   - it has no dated source values and at least two distinct source
     values;
   - it is reopened by a newer statement (see "Status and audit
@@ -299,8 +295,8 @@ the sorted distinct sources of those observations and the finding's
 `source_id`.
 
 After those, each entry of `disputes` whose `claim_key` is a claim of
-this detection gives one `correction_conflict` discrepancy: two people corrected one statement differently, and the
-later does not win. An entry is `{"claim_key", "source_id",
+this detection gives one `correction_conflict` discrepancy (the later
+correction does not win). An entry is `{"claim_key", "source_id",
 "corrections"}`, `corrections` a list of `{"correction_id", "actor",
 "at", "note", "value"}` in order (`value` `None` for not a fact):
 `claim_key` its claim key, `discrepancy_id`
@@ -310,9 +306,8 @@ correction ids>))`, `values` the sorted distinct values (`not a fact` for
 source in ledger order, `source_ids` `[source_id]`, and suggested check
 `<actor> corrected this to <value> on <date of at> (<note>); ...`, one
 part per correction in order joined by `; `, then `. Settle it: withdraw
-one with factpull correct --withdraw ID.`, with `not a fact` for a value
-of `None` and ` (<note>)` left out when the note is `None`. Its events
-follow the rules below like any other kind.
+one with factpull correct --withdraw ID.` (`not a fact` for a `None`
+value; ` (<note>)` left out for a `None` note).
 
 `discrepancy_id(kind, claim_key)` is the first 16 hex characters of
 the SHA-256 of `kind + "|" + claim_key`. `values` are the distinct

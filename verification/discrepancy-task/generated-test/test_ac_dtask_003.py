@@ -1,26 +1,26 @@
-# hotdocs-criterion: sha256:ac86f59847f84d368e29e77778251fa7e8dc0ccb0749b083e90f0772dece5498
+# hotdocs-criterion: sha256:f11d7be20a2f2c2212ee7a853aa7cabaf435b001691d4b2168c68ef038914638
 import json
-from pathlib import Path
+import os
 
 import duckdb
 
 import discrepancy_task
 
 
-def _repo_root():
-    gen = next(p for p in Path(discrepancy_task.__file__).resolve().parents if p.name == "gen")
-    return str(gen.parent)
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _make_workspace(tmp_path):
+def _build_workspace(tmp_path):
     w = tmp_path / "ws"
     w.mkdir()
+    db_path = w / "facts.duckdb"
     (w / "factpull.toml").write_text(
-        "[output]\n" + "duckdb_path = " + json.dumps("fp.duckdb") + "\n",
+        "[output]\n" + "target = " + json.dumps("duckdb") + "\n"
+        + "duckdb_path = " + json.dumps(str(db_path)) + "\n",
         encoding="utf-8",
     )
-    db_path = str(w / "fp.duckdb")
-    con = duckdb.connect(db_path)
+    con = duckdb.connect(str(db_path))
     try:
         con.execute(
             "CREATE TABLE main.claim (claim_key VARCHAR, kind VARCHAR, entity_type VARCHAR, "
@@ -28,9 +28,12 @@ def _make_workspace(tmp_path):
             "support BIGINT, runs BIGINT)"
         )
         con.execute(
-            "INSERT INTO main.claim VALUES "
-            "('k1', 'attribute', 'decision', 'Case', 'material', NULL, 'plastic', 2, 2), "
-            "('k2', 'entity', 'risk', 'Yellow', NULL, NULL, 'true', 1, 2)"
+            "INSERT INTO main.claim VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            ["k1", "attribute", "decision", "Case", "material", None, "plastic", 2, 2],
+        )
+        con.execute(
+            "INSERT INTO main.claim VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            ["k2", "entity", "risk", "Yellow", None, None, "true", 1, 2],
         )
         con.execute(
             "CREATE TABLE main.discrepancy (discrepancy_id VARCHAR, kind VARCHAR, claim_key VARCHAR, "
@@ -38,55 +41,50 @@ def _make_workspace(tmp_path):
             "opened_at TIMESTAMPTZ)"
         )
         con.execute(
-            "INSERT INTO main.discrepancy VALUES "
-            "('d1', 'value_conflict', 'k1', 'open', 'plastic / rubber', 'a.vtt, b.docx', 'Values differ.', "
-            "TIMESTAMPTZ '2026-12-20 10:00:00+00'), "
-            "('d2', 'unstable', 'k2', 'open', 'true', 'a.vtt', 'Seen in 1 of 2 passes.', "
-            "TIMESTAMPTZ '2026-12-20 09:00:00+00'), "
-            "('d3', 'superseded', 'k1', 'accepted', 'plastic / rubber', 'a.vtt', 'Confirm.', NULL)"
+            "INSERT INTO main.discrepancy VALUES ('d1', 'value_conflict', 'k1', 'open', "
+            "'plastic / rubber', 'a.vtt, b.docx', 'Values differ.', "
+            "TIMESTAMPTZ '2026-12-20 10:00:00+00')"
         )
         con.execute(
-            "CREATE TABLE main.observation (observation_id VARCHAR, source_id VARCHAR, message_id VARCHAR, "
-            "location VARCHAR, quote VARCHAR, confidence DECIMAL(4,3))"
+            "INSERT INTO main.discrepancy VALUES ('d2', 'unstable', 'k2', 'open', "
+            "'true', 'a.vtt', 'Seen in 1 of 2 passes.', "
+            "TIMESTAMPTZ '2026-12-20 09:00:00+00')"
         )
         con.execute(
-            "INSERT INTO main.observation VALUES "
-            "('o1', 'a.vtt', 'a.vtt#3', 'chars 0-7', 'Plastic.', 0.9), "
-            "('o2', 'b.docx', NULL, 'chars 5-11', 'rubber', 0.8), "
-            "('o3', 'a.vtt', 'a.vtt#9', 'chars 9-15', 'yellow', 0.6)"
+            "INSERT INTO main.discrepancy VALUES ('d3', 'superseded', 'k1', 'accepted', "
+            "'plastic / rubber', 'a.vtt', 'Confirm.', NULL)"
         )
+        con.execute(
+            "CREATE TABLE main.observation (observation_id VARCHAR, source_id VARCHAR, "
+            "message_id VARCHAR, location VARCHAR, quote VARCHAR, confidence DECIMAL(4,3))"
+        )
+        con.execute("INSERT INTO main.observation VALUES ('o1', 'a.vtt', 'a.vtt#3', 'chars 0-7', 'Plastic.', 0.9)")
+        con.execute("INSERT INTO main.observation VALUES ('o2', 'b.docx', NULL, 'chars 5-11', 'rubber', 0.8)")
+        con.execute("INSERT INTO main.observation VALUES ('o3', 'a.vtt', 'a.vtt#9', 'chars 9-15', 'yellow', 0.6)")
         con.execute(
             "CREATE TABLE main.discrepancy_observation (discrepancy_id VARCHAR, observation_id VARCHAR)"
         )
-        con.execute(
-            "INSERT INTO main.discrepancy_observation VALUES "
-            "('d1', 'o2'), ('d1', 'o1'), ('d2', 'o3'), ('d3', 'o1')"
-        )
+        for d, o in [("d1", "o2"), ("d1", "o1"), ("d2", "o3"), ("d3", "o1")]:
+            con.execute("INSERT INTO main.discrepancy_observation VALUES (?, ?)", [d, o])
     finally:
         con.close()
-    return w, db_path
 
-
-def _read_opened_at(db_path):
-    con = duckdb.connect(db_path, read_only=True)
+    con = duckdb.connect(str(db_path), read_only=True)
     try:
-        return con.execute(
+        opened_at = con.execute(
             "SELECT opened_at FROM main.discrepancy WHERE discrepancy_id = 'd1'"
         ).fetchone()[0]
     finally:
         con.close()
+    return w, opened_at
 
 
 def test_ac_dtask_003_json_listing_filtered_by_kind(tmp_path, capsys):
-    w, db_path = _make_workspace(tmp_path)
-    assert not (w / ".factpull" / "ledger").exists()
-    opened_at = _read_opened_at(db_path)
-    repo_root = _repo_root()
+    w, opened_at = _build_workspace(tmp_path)
+    assert not os.path.exists(os.path.join(str(w), ".factpull", "ledger"))
 
-    capsys.readouterr()
     rc = discrepancy_task.main(
-        ["discrepancies", "--json", "--kind", "value_conflict", "--workspace", str(w)],
-        repo_root=repo_root,
+        ["discrepancies", "--json", "--kind", "value_conflict", "--workspace", str(w)]
     )
     out = capsys.readouterr().out
     assert rc == 0
@@ -116,6 +114,7 @@ def test_ac_dtask_003_json_listing_filtered_by_kind(tmp_path, capsys):
                     "location": "chars 0-7",
                     "quote": "Plastic.",
                     "confidence": 0.9,
+                    "entered_by": None,
                 },
                 {
                     "observation_id": "o2",
@@ -124,26 +123,21 @@ def test_ac_dtask_003_json_listing_filtered_by_kind(tmp_path, capsys):
                     "location": "chars 5-11",
                     "quote": "rubber",
                     "confidence": 0.8,
+                    "entered_by": None,
                 },
             ],
         }
     ]
-    assert out == json.dumps(items, ensure_ascii=False, indent=2) + "\n"
+    expected = json.dumps(items, ensure_ascii=False, indent=2) + "\n"
+    assert out == expected
 
-    parsed = json.loads(out, object_pairs_hook=lambda pairs: pairs)
-    assert len(parsed) == 1
-    top_keys = [k for k, _ in parsed[0]]
-    assert top_keys == list(items[0].keys())
-    evidence = dict(parsed[0])["evidence"]
-    assert len(evidence) == 2
-    for ev in evidence:
-        assert [k for k, _ in ev] == [
-            "observation_id", "source_id", "message_id", "location", "quote", "confidence",
-        ]
+    parsed = json.loads(out)
+    assert list(parsed[0].keys()) == list(items[0].keys())
+    for got, want in zip(parsed[0]["evidence"], items[0]["evidence"]):
+        assert list(got.keys()) == list(want.keys())
 
     rc2 = discrepancy_task.main(
-        ["discrepancies", "--json", "--kind", "dropped", "--workspace", str(w)],
-        repo_root=repo_root,
+        ["discrepancies", "--json", "--kind", "dropped", "--workspace", str(w)]
     )
     out2 = capsys.readouterr().out
     assert rc2 == 0

@@ -1,4 +1,5 @@
-# hotdocs-criterion: sha256:50c7442acdfededf21b4e10376245705bf1d128d5cdfe505ef8430f0d43740d3
+# hotdocs-criterion: sha256:7a9188200c12885d06590b5a1ff33dffe8ccca533855899af926be3c237487e5
+import copy
 import types
 
 import conversation_pipeline
@@ -9,6 +10,9 @@ def field(value, name):
 
 
 VTT = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Ada Lovelace>The case material is plastic.\n"
+
+FACTS_REPLY = {"facts": [{"kind": "entity", "entity_type": "decision", "entity_name": "case material",
+                          "quote": "case material is plastic", "confidence": 0.9}]}
 
 
 def make_stub(calls):
@@ -26,17 +30,15 @@ def make_stub(calls):
             return {"links": []}
         if "checks" in props:
             return {"checks": [{"n": 1, "verdict": "disagrees", "column": "choice", "confidence": 0.9}]}
-        return {"facts": [{"kind": "entity", "entity_type": "decision", "entity_name": "case material",
-                           "quote": "case material is plastic", "confidence": 0.9}]}
+        return copy.deepcopy(FACTS_REPLY)
     return stub
 
 
-def test_ac_cpipe_006_ledger_parties_and_cross_source(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
+def test_ac_cpipe_006_ledger_parties_and_cross_source(tmp_path):
     src_dir = tmp_path / "src"
     src_dir.mkdir()
     vtt_path = src_dir / "b.vtt"
-    vtt_path.write_bytes(VTT.encode("utf-8"))
+    vtt_path.write_text(VTT, encoding="utf-8")
 
     d = tmp_path / "d"
     d.mkdir()
@@ -45,6 +47,7 @@ def test_ac_cpipe_006_ledger_parties_and_cross_source(tmp_path, monkeypatch):
                                    media_type="text/vtt", content_hash="h")
     table = {"source_id": "sources/spec.csv", "entity": "spec", "columns": ["item", "choice"],
              "rows": [["case material", "rubber"]]}
+
     calls = []
     stub = make_stub(calls)
 

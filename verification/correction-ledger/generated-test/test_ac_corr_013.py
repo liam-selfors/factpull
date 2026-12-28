@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:9442f2101d98bee3203efd22668cc5bcf6167b6dcdcdddd76a947b2f9c1f272a
+# hotdocs-criterion: sha256:1dd0e61d35334b34b325004dbe2d98133a223fc07880bb3bc29485f1e96ee3a1
 import json
 import os
 
@@ -10,73 +10,53 @@ def field(value, name):
 
 
 def _write_jsonl(path, records):
-    with open(path, "w", encoding="utf-8") as f:
-        for r in records:
-            f.write(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n")
-
-
-COLUMNS = (
-    "observation_id",
-    "run_id",
-    "claim_key",
-    "kind",
-    "source_id",
-    "message_id",
-    "entity_type",
-    "entity_name",
-    "attribute",
-    "value",
-    "quote",
-    "location",
-    "stated_value",
-    "correction_id",
-    "entered_by",
-)
+    with open(path, "w", encoding="utf-8") as fh:
+        for record in records:
+            fh.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
 
 
 def _row(observation_id, run_id, claim_key, attribute, value, quote, location, stated_value, correction_id):
-    row = {c: None for c in COLUMNS}
-    row.update(
-        {
-            "observation_id": observation_id,
-            "run_id": run_id,
-            "claim_key": claim_key,
-            "kind": "attribute",
-            "source_id": "b.eml",
-            "message_id": "m2",
-            "entity_type": "contract",
-            "entity_name": "Alder contract",
-            "attribute": attribute,
-            "value": value,
-            "quote": quote,
-            "location": location,
-            "stated_value": stated_value,
-            "correction_id": correction_id,
-        }
-    )
-    return row
+    return {
+        "observation_id": observation_id,
+        "run_id": run_id,
+        "claim_key": claim_key,
+        "kind": "attribute",
+        "source_id": "b.eml",
+        "message_id": "m2",
+        "entity_type": "contract",
+        "entity_name": "Alder contract",
+        "attribute": attribute,
+        "value": value,
+        "quote": quote,
+        "location": location,
+        "stated_value": stated_value,
+        "correction_id": correction_id,
+        "target_type": None,
+        "target_name": None,
+        "relation": None,
+        "confidence": None,
+        "entered_by": None,
+    }
 
 
-def test_ac_corr_013_uncovered_readings_of_the_same_words(tmp_path):
+def test_ac_corr_013_uncovered_readings_of_same_words(tmp_path):
     d = tmp_path / "ledger"
     d.mkdir()
 
     runs = []
     for run_id, pass_no in (("rb1", 1), ("rb2", 2)):
-        runs.append(
-            {
-                "run_id": run_id,
-                "kind": "extraction",
-                "source_id": "b.eml",
-                "content_hash": "hb",
-                "model": "m",
-                "prompt_version": "p",
-                "pass_no": pass_no,
-                "output_digest": "d",
-                "started_at": "2026-12-20T10:00:00Z",
-            }
-        )
-    _write_jsonl(str(d / "runs.jsonl"), runs)
+        runs.append({
+            "run_id": run_id,
+            "kind": "extraction",
+            "source_id": "b.eml",
+            "content_hash": "hb",
+            "model": "m",
+            "prompt_version": "p",
+            "pass_no": pass_no,
+            "output_digest": "d",
+            "started_at": "2026-12-20T10:00:00Z",
+        })
+    _write_jsonl(os.path.join(str(d), "runs.jsonl"), runs)
 
     record_c = {
         "correction_id": "x1",
@@ -97,7 +77,7 @@ def test_ac_corr_013_uncovered_readings_of_the_same_words(tmp_path):
             "entity_type": None,
         },
     }
-    _write_jsonl(str(d / correction_ledger.FILE), [record_c])
+    _write_jsonl(os.path.join(str(d), "corrections.jsonl"), [record_c])
 
     rows = [
         _row("c1", "rb1", "K", "value", "1000", "the Alder contract is worth 10,000", "chars 40-74", "10,000", "x1"),
@@ -109,6 +89,7 @@ def test_ac_corr_013_uncovered_readings_of_the_same_words(tmp_path):
     ]
 
     result = correction_ledger.uncovered(str(d), rows, {"b.eml": "hb"})
+    result = list(result)
 
     ids = [field(r, "observation_id") for r in result]
     assert ids == ["u1", "u3", "u5"]
@@ -121,7 +102,8 @@ def test_ac_corr_013_uncovered_readings_of_the_same_words(tmp_path):
     expected_command = 'factpull correct --id u1 1000 --source-wrong --note "n"'
     expected_message = (
         "correction x1 doesn't cover it: another reading in the same message states 10,000: "
-        'contract "Alder contract" contract_value. Run: ' + expected_command
+        'contract "Alder contract" contract_value. Run: '
+        + expected_command
     )
     assert field(u1, "message") == expected_message
     assert field(u1, "command") == expected_command

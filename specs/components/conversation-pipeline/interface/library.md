@@ -84,9 +84,19 @@ For each conversation source, in `source_id` order (others are ignored):
    message_id], ...]}` over that pass's kept facts and their pairs, in
    order.
 
+*Added facts* (with `ledger_dir`): each `correction-ledger`
+`in_force(read(ledger_dir))` record of verb `missing` whose target's
+source was read here and whose quote is in `<texts>` (as `apply` checks)
+gives a pair, in record order: `fp-records` `Fact(kind="attribute",
+value=<its value>, value_type="string", evidence=Evidence(location=Location(),
+confidence=1.0, ...))`, other fields the target's, and its `message_id`;
+modeled like extracted facts, but not in `extractions` or the counts.
+`<texts>` maps `(source_id, message_id)` to each message's `text`, and
+`(source_id, None)` to its source's message texts joined by `\n`.
+
 Then `conv-modeler` `model_conversations(all conversations, all
-(fact, message_id) pairs, reserved=reserved)` over every source read, in
-order, gives `model` and `batches`; when `ledger_dir` is given,
+(fact, message_id) pairs followed by the added pairs, reserved=reserved)`
+over every source read, in order, gives `model` and `batches`; when `ledger_dir` is given,
 `reserved` here is followed by `ledger-pipeline`'s `LEDGER_TABLES`.
 
 When `ledger_dir` is given, `ledger-pipeline`
@@ -98,7 +108,7 @@ cache_dir=cache_dir, participants=<one dict per row of the
 conversation model's "participant" batch, keyed by its columns>,
 entities=<likewise for its "entity" batch>, tables=tables, said=<said>, correct=<correct>)` follows, passing `call=call`
 only when `call` is not `None`, where `<correct>` is a function of a ledger returning `correction-ledger`
-`apply(<that ledger>, <the same content hashes>, correction-ledger read(ledger_dir))`; `ledger` is its
+`apply(<that ledger>, <the same content hashes>, correction-ledger read(ledger_dir), texts=<texts>)`; `ledger` is its
 `LedgerBuild`, its model's entity types and relationships are appended
 to the conversation model's, and its batches to the conversation
 batches. Then, the conversation model's batches are replaced by
@@ -108,8 +118,12 @@ message_id) pair given to it, in order, `[claim_key, *ledger.current[claim_key],
 <correction>]` when the pair's claim key (`ledger.fact_claims` of its source's pass-1
 extraction, at the pair's position in it) is a key of `ledger.current`,
 else `None`, with `<correction>` `ledger.fact_corrections` at the same
-place (`None` when it has none); the model and the ledger's batches
-are unchanged. So every typed table cell shows its claim's current
+place (`None` when it has none); an added pair's is `[k,
+*ledger.current[k], {"correction_id", "actor", "at", "value", "added":
+True}]` (from its record), `k` the `claim_key` of the ledger's
+`observation` batch row `correction:<its id>`, or `None` without that row
+or `k` in `ledger.current`;
+the model and the ledger's batches are unchanged. So every typed table cell shows its claim's current
 value (D15), and its provenance names a correction that gave it.
 Otherwise `ledger` is `None`.
 

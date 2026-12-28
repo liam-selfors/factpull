@@ -1,32 +1,103 @@
-# hotdocs-criterion: sha256:3b2f9c627c7f5d5f45afab1bb851028b685d9425620234518744360c7827c529
+# hotdocs-criterion: sha256:cf6879af9ccfbd454b8d5c6a35694021d25591e774d636e120c3c6350b82e39d
 import copy
-import dataclasses
+import importlib.util
+import sys
+from pathlib import Path
 
 import correction_ledger
+
+
+def load_module(path, module_name):
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-@dataclasses.dataclass(eq=True)
-class Ledger:
-    runs: list
-    observations: list
-    events: list
+def _fact_ledger():
+    gen = next(p for p in Path(correction_ledger.__file__).resolve().parents if p.name == "gen")
+    base = gen / "fact-ledger"
+    flat = base / "fact_ledger.py"
+    path = flat if flat.is_file() else base / "fact_ledger" / "__init__.py"
+    existing = sys.modules.get("fact_ledger")
+    if existing is not None and getattr(existing, "__file__", None):
+        try:
+            if Path(existing.__file__).resolve() == path.resolve():
+                return existing
+        except OSError:
+            pass
+    return load_module(str(path), "fact_ledger")
 
 
-SOURCE = "b.eml"
-HASH = "a" * 64
-CURRENT = {SOURCE: HASH}
 QUOTE = "The Alder contract is 10,000."
-CLAIM_KEY = "attribute|contract|alder|value"
+
+RUN = {
+    "run_id": "r1",
+    "kind": "extract",
+    "source_id": "b.eml",
+    "content_hash": "h1",
+    "model": "m",
+    "prompt_version": "p1",
+    "pass_no": 1,
+    "output_digest": "d1",
+    "started_at": "2026-12-01T00:00:00Z",
+}
+
+CURRENT = {"b.eml": "h1"}
+
+
+def _fact(name, attribute, value, quote, start):
+    return {
+        "kind": "attribute",
+        "entity_type": "contract",
+        "entity_name": name,
+        "attribute": attribute,
+        "value": value,
+        "value_type": "amount",
+        "target_type": None,
+        "target_name": None,
+        "relation": None,
+        "evidence": {
+            "source_id": "b.eml",
+            "location": {"row": None, "column": None, "pointer": None,
+                         "start": start, "end": start + len(quote), "page": None},
+            "quote": quote,
+            "confidence": 0.9,
+        },
+    }
+
+
+def _build(ob_value):
+    fl = _fact_ledger()
+    other_fact = _fact("Birch", "value", "500", "The Birch contract is 500.", 0)
+    ob_fact = _fact("Alder", "value", ob_value, QUOTE, 40)
+    other = {
+        "observation_id": "o0",
+        "run_id": "r1",
+        "claim_key": fl.claim_key(other_fact),
+        "fact": other_fact,
+        "message_id": "m1",
+    }
+    ob = {
+        "observation_id": "o1",
+        "run_id": "r1",
+        "claim_key": fl.claim_key(ob_fact),
+        "fact": ob_fact,
+        "message_id": "m2",
+    }
+    ledger = fl.Ledger(runs=[dict(RUN)], observations=[other, ob], events=[])
+    return ledger, ob
 
 
 def _target(stated_value="10,000"):
     return {
         "kind": "statement",
-        "source_id": SOURCE,
+        "source_id": "b.eml",
         "message_id": "m2",
         "quote": QUOTE,
         "stated_value": stated_value,
@@ -36,57 +107,17 @@ def _target(stated_value="10,000"):
     }
 
 
-def _record(cid="x1", actor="person:liam", value="1000", stated_value="10,000", at="2026-12-26T10:00:00Z"):
+def _record(target, value="1000", actor="person:liam", cid="x1"):
     return {
         "correction_id": cid,
-        "at": at,
+        "at": "2026-12-26T10:00:00Z",
         "action": "corrected",
         "actor": actor,
         "note": "per invoice",
         "verb": "source_wrong",
-        "target": _target(stated_value),
+        "target": target,
         "value": value,
     }
-
-
-def _ledger(ob_value):
-    run = {
-        "run_id": "run0000000000001",
-        "kind": "extract",
-        "source_id": SOURCE,
-        "content_hash": HASH,
-        "model": "model-a",
-        "prompt_version": "p1",
-        "pass_no": 1,
-        "output_digest": "digest1",
-        "started_at": "2026-12-01T00:00:00Z",
-    }
-    fact = {
-        "kind": "attribute",
-        "entity_type": "contract",
-        "entity_name": "Alder",
-        "attribute": "value",
-        "value": ob_value,
-        "value_type": "amount",
-        "target_type": None,
-        "target_name": None,
-        "relation": None,
-        "evidence": {
-            "source_id": SOURCE,
-            "location": {"row": None, "column": None, "pointer": None, "start": 0, "end": len(QUOTE), "page": None},
-            "quote": QUOTE,
-            "confidence": 0.9,
-        },
-    }
-    ob = {
-        "observation_id": "ob00000000000001",
-        "run_id": run["run_id"],
-        "claim_key": CLAIM_KEY,
-        "fact": fact,
-        "message_id": "m2",
-    }
-    ledger = Ledger(runs=[run], observations=[ob], events=[])
-    return ledger, copy.deepcopy(ob)
 
 
 def _status(applied, cid):
@@ -95,69 +126,78 @@ def _status(applied, cid):
     return rows[0]
 
 
-def _apply(tmp_path, ledger, records):
-    runs_before = copy.deepcopy(ledger.runs)
-    obs_before = copy.deepcopy(ledger.observations)
-    recs_before = copy.deepcopy(records)
-    result = correction_ledger.apply(ledger, dict(CURRENT), records, repo_root=str(tmp_path))
-    assert ledger.runs == runs_before
-    assert ledger.observations == obs_before
-    assert records == recs_before
-    return result
+def _obs_with_id(applied, observation_id):
+    return [o for o in field(applied, "observations") if field(o, "observation_id") == observation_id]
 
 
-def test_source_wrong_applied_with_copy(tmp_path):
-    ledger, ob = _ledger("10,000")
-    result = _apply(tmp_path, ledger, [_record()])
-    row = _status(result, "x1")
+def test_source_wrong_applied_copy_has_new_value_and_stated_value():
+    ledger, ob = _build("10,000")
+    before = copy.deepcopy(ledger.observations)
+    c = _record(_target())
+    applied = correction_ledger.apply(ledger, dict(CURRENT), [c])
+
+    row = _status(applied, "x1")
     assert field(row, "status") == "applied"
-    obs = field(result, "observations")
-    copies = [o for o in obs if o.get("fact", {}).get("value") == "1000"]
-    assert len(copies) == 1, obs
-    c = copies[0]
-    assert c["fact"]["entity_name"] == "Alder"
-    assert c["fact"]["attribute"] == "value"
-    assert c["fact"]["evidence"]["quote"] == QUOTE
-    assert c.get("message_id") == "m2"
-    assert c.get("claim_key") == ob["claim_key"]
-    stated = c.get("stated_value", c["fact"].get("stated_value"))
+
+    copies = [o for o in field(applied, "observations")
+              if isinstance(o, dict) and o.get("correction_id") == "x1"]
+    assert len(copies) == 1, field(applied, "observations")
+    cp = copies[0]
+    fact = cp["fact"]
+    assert fact["value"] == "1000"
+    stated = cp.get("stated_value", fact.get("stated_value"))
     assert stated == "10,000"
-    assert c.get("correction_id", c["fact"].get("correction_id")) == "x1"
-    assert not any(o.get("fact", {}).get("value") == "10,000" for o in obs)
+    assert cp["run_id"] == ob["run_id"]
+    assert cp["claim_key"] == ob["claim_key"]
+    assert cp["message_id"] == "m2"
+    assert fact["entity_name"] == "Alder"
+    assert fact["attribute"] == "value"
+    assert fact["evidence"]["quote"] == QUOTE
+    # The original unchanged observation is not kept beside the copy.
+    assert not [o for o in field(applied, "observations")
+                if isinstance(o, dict) and o.get("fact", {}).get("value") == "10,000"
+                and o.get("fact", {}).get("entity_name") == "Alder"]
+    # The input is not changed.
+    assert ledger.observations == before
 
 
-def test_stated_value_compared_as_value(tmp_path):
-    ledger, _ = _ledger("10,000")
-    result = _apply(tmp_path, ledger, [_record(stated_value="10000")])
-    assert field(_status(result, "x1"), "status") == "applied"
+def test_stated_value_compared_as_values():
+    ledger, _ob = _build("10,000")
+    c = _record(_target(stated_value="10000"))
+    applied = correction_ledger.apply(ledger, dict(CURRENT), [c])
+    assert field(_status(applied, "x1"), "status") == "applied"
 
 
-def test_source_now_agrees(tmp_path):
-    ledger, ob = _ledger("1,000")
-    result = _apply(tmp_path, ledger, [_record()])
-    row = _status(result, "x1")
+def test_source_now_agrees_when_file_fixed_with_separator():
+    ledger, ob = _build("1,000")
+    original = copy.deepcopy(ob)
+    c = _record(_target())
+    applied = correction_ledger.apply(ledger, dict(CURRENT), [c])
+    row = _status(applied, "x1")
     assert field(row, "status") == "not_applied"
     assert field(row, "reason") == "source_now_agrees"
-    obs = field(result, "observations")
-    assert ob in obs
-    assert len(obs) == 1
+    found = _obs_with_id(applied, "o1")
+    assert found == [original]
+    assert not [o for o in field(applied, "observations")
+                if isinstance(o, dict) and o.get("correction_id") == "x1"]
 
 
-def test_source_now_states_other_value(tmp_path):
-    ledger, ob = _ledger("12,000")
-    result = _apply(tmp_path, ledger, [_record()])
-    row = _status(result, "x1")
+def test_source_now_states_other_value():
+    ledger, _ob = _build("12,000")
+    c = _record(_target())
+    applied = correction_ledger.apply(ledger, dict(CURRENT), [c])
+    row = _status(applied, "x1")
     assert field(row, "status") == "not_applied"
     assert field(row, "reason") == "source_now_states 12000"
-    assert ob in field(result, "observations")
 
 
-def test_equal_values_not_disputed(tmp_path):
-    ledger, _ = _ledger("10,000")
-    c = _record()
-    d = _record(cid="x2", actor="person:mia", value="1,000", at="2026-12-26T11:00:00Z")
-    result = _apply(tmp_path, ledger, [c, d])
-    s1 = _status(result, "x1")
-    s2 = _status(result, "x2")
-    assert field(s1, "status") != "disputed"
-    assert field(s2, "status") != "disputed"
+def test_equal_values_by_two_people_are_not_disputed():
+    ledger, _ob = _build("10,000")
+    c = _record(_target())
+    d = _record(_target(), value="1,000", actor="person:mia", cid="x2")
+    applied = correction_ledger.apply(ledger, dict(CURRENT), [c, d])
+    row_c = _status(applied, "x1")
+    row_d = _status(applied, "x2")
+    assert field(row_c, "status") != "disputed"
+    assert field(row_d, "status") != "disputed"
+    assert list(field(applied, "disputes")) == []

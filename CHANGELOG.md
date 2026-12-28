@@ -16,8 +16,11 @@ the tables it builds.
   names the correction in provenance, closes the conflicts they settle with
   that reason, and lists every correction and whether it still applies in
   the new `correction` table, and `factpull history` marks a corrected
-  value with what the source stated. A fact added with `--missing` shows
-  in `claim`, `observation` and `history`, not yet in its type's table.
+  value with what the source stated. A fact added with `--missing` goes
+  into its type's table like an extracted one, a new column or row when
+  needed, with provenance "entered by <actor>"; `history` and
+  `discrepancies` mark it, it is never flagged `unstable`, and it stops
+  applying (`statement_gone`) when its quote leaves the source.
   `--withdraw` undoes one. Two people's
   different corrections of one statement stay open as a
   `correction_conflict`. A correction covers every reading of the
@@ -36,6 +39,11 @@ the tables it builds.
   get their names on the next build, with no model call.
 
 ### Fixed
+- `factpull discrepancies` lists a quote read by two passes once.
+- A build no longer fails with a duplicate key when two people are named
+  by one word only, such as an owner `Omar` on two rows, or `Dana` in a
+  table and in a mail (#65). People kept apart now always get their own
+  `party_id`; ids of other parties don't change.
 - A value worded as a past figure ("we used to budget 1,000") no longer says
   its source "has no date"; the check says the source gives it as a past
   figure.

@@ -1,26 +1,24 @@
-# hotdocs-criterion: sha256:a3a15d36b8ea4348b05305a3ea721e893f416c6f7cc52288cd939aa6129d2f95
+# hotdocs-criterion: sha256:b8d64484702acbf0e6b9f312f6649f8734cc1aa90824ced84ba6024f155e86f8
 import glob
-import json
 import os
-import re
 import shutil
 import socket
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 import pytest
-
-import psycopg
 
 import build_task
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
+def _repo_root():
+    gen = next(p for p in Path(build_task.__file__).resolve().parents if p.name == "gen")
+    return str(gen.parent)
 
 
-def find_pg_tool(name):
+def _find_pg_tool(name):
     found = shutil.which(name)
     if found:
         return found
@@ -30,7 +28,7 @@ def find_pg_tool(name):
     return None
 
 
-def free_port():
+def _free_port():
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     s.bind(("127.0.0.1", 0))
     port = s.getsockname()[1]
@@ -40,153 +38,146 @@ def free_port():
 
 @pytest.fixture
 def pg_server():
-    initdb = find_pg_tool("initdb")
-    pg_ctl = find_pg_tool("pg_ctl")
+    initdb = _find_pg_tool("initdb")
+    pg_ctl = _find_pg_tool("pg_ctl")
     if not initdb or not pg_ctl:
         pytest.fail("initdb and pg_ctl not found on PATH or under /usr/lib/postgresql/*/bin/")
-    data_dir = tempfile.mkdtemp(dir="/tmp")
+    base = tempfile.mkdtemp(dir="/tmp")
+    data = os.path.join(base, "data")
+    logfile = os.path.join(base, "server.log")
     env = dict(os.environ)
     env["LC_ALL"] = "C"
-    port = free_port()
+    port = _free_port()
     started = False
     try:
-        r = subprocess.run(
-            [initdb, "-D", data_dir, "-U", "factpull", "-A", "trust", "-E", "UTF8", "--no-sync"],
-            env=env, capture_output=True, text=True,
+        subprocess.run(
+            [initdb, "-D", data, "-U", "factpull", "-A", "trust", "-E", "UTF8", "--no-sync"],
+            env=env, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         )
-        assert r.returncode == 0, "initdb failed:\n" + r.stdout + r.stderr
-        log_path = os.path.join(data_dir, "server.log")
-        opts = "-h 127.0.0.1 -p " + str(port) + " -k " + data_dir + " -F"
-        r = subprocess.run(
-            [pg_ctl, "-w", "-D", data_dir, "-o", opts, "-l", log_path, "start"],
-            env=env, capture_output=True, text=True,
+        opts = "-h 127.0.0.1 -p " + str(port) + " -k " + base + " -F"
+        res = subprocess.run(
+            [pg_ctl, "-w", "-D", data, "-l", logfile, "-o", opts, "start"],
+            env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         )
         started = True
-        if r.returncode != 0:
+        if res.returncode != 0:
             log = ""
-            try:
-                with open(log_path, encoding="utf-8", errors="replace") as f:
-                    log = f.read()
-            except OSError:
-                pass
-            pytest.fail("pg_ctl start failed:\n" + r.stdout + r.stderr + log)
+            if os.path.exists(logfile):
+                with open(logfile, encoding="utf-8", errors="replace") as fh:
+                    log = fh.read()
+            pytest.fail("pg_ctl start failed: " + res.stderr.decode(errors="replace") + "\n" + log)
         yield port
     finally:
         if started:
             subprocess.run(
-                [pg_ctl, "-D", data_dir, "-m", "immediate", "stop"],
-                env=env, capture_output=True, text=True,
+                [pg_ctl, "-D", data, "-m", "immediate", "stop"],
+                env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             )
-        shutil.rmtree(data_dir, ignore_errors=True)
+        shutil.rmtree(base, ignore_errors=True)
 
 
-def write_text(path, text):
-    with open(path, "w", encoding="utf-8", newline="") as f:
-        f.write(text)
-
-
-def connect(port):
+def _connect(port):
+    import psycopg
     return psycopg.connect(
-        host="127.0.0.1", port=port, user="factpull", dbname="postgres", autocommit=True
+        "host=127.0.0.1 port=" + str(port) + " user=factpull dbname=postgres",
+        autocommit=True,
     )
 
 
-def fetch(port, sql):
-    with connect(port) as conn:
+def _rows(port, sql):
+    with _connect(port) as conn:
         with conn.cursor() as cur:
             cur.execute(sql)
-            return cur.fetchall()
+            return [tuple(r) for r in cur.fetchall()]
 
 
-def execute(port, sql):
-    with connect(port) as conn:
+def _execute(port, sql):
+    with _connect(port) as conn:
         with conn.cursor() as cur:
             cur.execute(sql)
 
 
-def run_build(capsys, repo_root, workspace, *extra):
-    capsys.readouterr()
-    code = build_task.main(["build", "--workspace", workspace] + list(extra), repo_root=repo_root)
-    out, err = capsys.readouterr()
-    return code, out, err
+def _write(path, text):
+    with open(path, "w", encoding="utf-8", newline="") as fh:
+        fh.write(text)
 
 
-def names_in(line, name):
-    return re.search(r"(?<![A-Za-z0-9_])" + re.escape(name) + r"(?![A-Za-z0-9_])", line) is not None
-
-
-def test_cs_model_005_postgres_rebuild_empties_only_factpull_tables(tmp_path, monkeypatch, capsys, pg_server):
-    port = pg_server
-
+def test_cs_model_005_postgres_rebuilds_keep_own_tables(tmp_path, monkeypatch, capsys, pg_server):
     dmt = os.path.join(os.path.dirname(sys.executable), "dmt")
     if not os.path.isfile(dmt):
         pytest.fail("real dmt not found at " + dmt)
     monkeypatch.setenv("FACTPULL_DMT", dmt)
 
-    repo_root = str(tmp_path / "repo")
-    os.makedirs(repo_root)
-
-    workspace = str(tmp_path / "ws")
-    sources = os.path.join(workspace, "sources")
-    os.makedirs(sources)
+    port = pg_server
+    ws = tmp_path / "ws"
+    sources = ws / "sources"
+    sources.mkdir(parents=True)
     url = "postgresql://factpull@127.0.0.1:" + str(port) + "/postgres"
     toml = (
         "[sources]\n"
-        "paths = [\"sources\"]\n"
+        "paths = [" + repr("sources") + "]\n"
         "\n"
         "[model]\n"
-        "provider = \"none\"\n"
+        "provider = " + repr("none") + "\n"
         "\n"
         "[output]\n"
-        "target = \"postgres\"\n"
-        "duckdb_path = " + json.dumps(str(tmp_path / "factpull.duckdb")) + "\n"
-        "postgres_url = " + json.dumps(url) + "\n"
+        "target = " + repr("postgres") + "\n"
+        "duckdb_path = " + repr(str(tmp_path / "factpull.duckdb")) + "\n"
+        "postgres_url = " + repr(url) + "\n"
     )
-    write_text(os.path.join(workspace, "factpull.toml"), toml)
-    write_text(os.path.join(sources, "accounts.csv"), "account_id,zone_id\n1,5\n2,6\n")
-    zones_path = os.path.join(sources, "zones.csv")
-    write_text(zones_path, "zone_id,label\n5,abc\n6,def\n")
+    _write(str(ws / "factpull.toml"), toml)
+    _write(str(sources / "accounts.csv"), "account_id,zone_id\n1,5\n2,6\n")
+    _write(str(sources / "zones.csv"), "zone_id,label\n5,abc\n6,def\n")
 
-    # First build, then a table of the user's own, then a forced build.
-    code, out, err = run_build(capsys, repo_root, workspace)
-    assert code == 0, "first build failed:\n" + out + err
-    assert "Emptied" not in out, out
+    repo_root = _repo_root()
 
-    execute(port, "create table public.mine (x integer)")
-    execute(port, "insert into public.mine (x) values (7)")
+    def build(*extra):
+        code = build_task.main(["build", "--workspace", str(ws)] + list(extra), repo_root=repo_root)
+        out = capsys.readouterr()
+        return code, out.out, out.err
 
-    code, out, err = run_build(capsys, repo_root, workspace, "--force")
-    assert code == 0, "forced build failed:\n" + out + err
-    assert "Emptied" not in out, out
+    zones_sql = "select zone_id, label from public.zones order by zone_id"
 
-    assert fetch(port, "select count(*) from public.accounts")[0][0] == 2
-    assert fetch(port, "select zone_id, label from public.zones order by zone_id") == [(5, "abc"), (6, "def")]
-    assert fetch(port, "select count(*) from public.factpull_provenance")[0][0] == 8
+    # First build, own table, forced build
+    code, out, err = build()
+    assert code == 0, out + "\n" + err
+    assert "Emptied" not in out
 
-    # A changed column type: Factpull's tables are emptied, the user's table stays.
-    write_text(zones_path, "zone_id,label\n5,10\n6,20\n")
-    code, out, err = run_build(capsys, repo_root, workspace)
-    assert code == 0, "build after type change failed:\n" + out + err
+    _execute(port, "create table public.mine (x integer)")
+    _execute(port, "insert into public.mine values (7)")
+
+    code, out, err = build("--force")
+    assert code == 0, out + "\n" + err
+    assert "Emptied" not in out
+
+    assert _rows(port, "select count(*) from public.accounts")[0][0] == 2
+    assert _rows(port, zones_sql) == [(5, "abc"), (6, "def")]
+    assert _rows(port, "select count(*) from public.factpull_provenance")[0][0] == 8
+
+    # Type change: labels become numbers
+    _write(str(sources / "zones.csv"), "zone_id,label\n5,10\n6,20\n")
+    code, out, err = build()
+    assert code == 0, out + "\n" + err
     emptied = [line for line in out.splitlines() if line.startswith("Emptied 2 table(s) ")]
-    assert emptied, "no Emptied line in stdout:\n" + out
-    assert any(names_in(line, "accounts") and names_in(line, "zones") for line in emptied), emptied
-    assert fetch(port, "select zone_id, label from public.zones order by zone_id") == [(5, 10), (6, 20)]
-    assert fetch(port, "select count(*) from public.accounts")[0][0] == 2
-    assert fetch(port, "select x from public.mine") == [(7,)]
+    assert emptied, out
+    assert any("accounts" in line and "zones" in line for line in emptied), emptied
+    assert _rows(port, zones_sql) == [(5, 10), (6, 20)]
+    assert _rows(port, "select count(*) from public.accounts")[0][0] == 2
+    assert _rows(port, "select x from public.mine") == [(7,)]
 
-    # A view blocks the type change: the build fails and the tables stay empty.
-    execute(port, "create view public.v as select label from public.zones")
-    write_text(zones_path, "zone_id,label\n5,abc\n6,def\n")
-    code, out, err = run_build(capsys, repo_root, workspace)
-    assert code == 1, "expected exit 1:\n" + out + err
-    err_lines = [line for line in err.splitlines() if line.strip()]
-    assert err_lines, "no stderr"
+    # A view blocks the change back
+    _execute(port, "create view public.v as select label from public.zones")
+    _write(str(sources / "zones.csv"), "zone_id,label\n5,abc\n6,def\n")
+    code, out, err = build()
+    assert code == 1, out + "\n" + err
+    err_lines = [line for line in err.splitlines() if line.strip() != ""]
+    assert err_lines, err
     assert err_lines[-1] == "factpull: the tables are empty until the next successful build", err
-    assert fetch(port, "select count(*) from public.zones")[0][0] == 0
+    assert _rows(port, "select count(*) from public.zones")[0][0] == 0
 
-    # Without the view the build succeeds again.
-    execute(port, "drop view public.v")
-    code, out, err = run_build(capsys, repo_root, workspace)
-    assert code == 0, "build after dropping the view failed:\n" + out + err
-    assert fetch(port, "select zone_id, label from public.zones order by zone_id") == [(5, "abc"), (6, "def")]
-    assert fetch(port, "select x from public.mine") == [(7,)]
+    # Drop the view and build again
+    _execute(port, "drop view public.v")
+    code, out, err = build()
+    assert code == 0, out + "\n" + err
+    assert _rows(port, zones_sql) == [(5, "abc"), (6, "def")]
+    assert _rows(port, "select x from public.mine") == [(7,)]

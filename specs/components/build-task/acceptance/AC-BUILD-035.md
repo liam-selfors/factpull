@@ -19,7 +19,7 @@ Given a workspace w2 with [model] provider "none" whose sources folder holds onl
   and a DuckDB file that already has the table of correction-ledger entity_type() and every table the conversation model
     names, created by the test from the model that conversation-pipeline build_conversations returns for standup.vtt with
     model None and ledger_dir a fresh temporary directory
-And the test replaces correction-ledger's apply with a stub that returns that module's Applied with the given ledger's
+And the test replaces correction-ledger's apply with a stub, taking its arguments and any keyword arguments, that returns that module's Applied with the given ledger's
   runs and observations, statuses [status_row(C, "applied", "quote_changed")], notes {} and disputes []
 When main(["build", "--workspace", w2]) is called with the fake dmt
 Then it returns 0, and the stdout line after "Corrections: 1 applied, 0 not applied, 0 disputed" is

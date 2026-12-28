@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:a566d8d74505af32b8f4c165c8de07125cfadc5932cfd3943fd80743ee67bfbc",
+  "spec_bundle_hash": "sha256:620e52077b6fc406759bbecd3ae2305c7b051f1e4c0b7af7cd68f3e92f165c17",
   "spec_bundle_parts": {
-    "spec": "sha256:530feadfb7f169c5488b1fd9a4c3655873b93bc29eb73ef42dc3b7ccb309ff52",
-    "dependency_code": "sha256:ea1ec54c0ad50976d7e31f32bcb58a9131e87de8661c85682229bd0320351114"
+    "spec": "sha256:d619f8940d2625e8c6b5a012108f0e03268b49b927da619e3aabe11d1b261335",
+    "dependency_code": "sha256:26999f1280264b5facab83869d21b357d35979f4f4deb84b0975a70d84a5c692"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -50,7 +50,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-27T18:22:08Z",
+  "generated_at": "2026-12-28T03:32:31Z",
   "verification_run_id": "ledger-pipeline-attempt-2",
   "verification_report": {
     "component_id": "comp-ledger-pipeline",
