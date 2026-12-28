@@ -227,6 +227,8 @@ already states `1000`.
 
 - **One statement:** it is the target.
 - **Several:** nothing is recorded; stdout lists one line per statement,
+  in the order of their first observations in the `observation` table as
+  `SELECT * FROM observation` returns it,
   `<observation_id>  <source_id>  <sender>  <sent_at>  "<quote>"  =
   <stated value>`, then `Name one: factpull correct --id <first observation_id>
   ...`, and it returns 1. `<sender>` and `<sent_at>` are those columns of
