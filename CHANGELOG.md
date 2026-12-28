@@ -15,6 +15,8 @@ the tables it builds.
 - The usage line of `factpull correct` shows `--cell` with a required
   value and only `--source-wrong`, and `--cell` with `--misread` or
   `--not-a-fact` says how to correct a table cell (#66).
+- Factpull now uses biform-dmt 0.1.0a15. A workspace built with 0.1.0a9
+  rebuilds with the same tables and rows, on DuckDB and on PostgreSQL.
 
 ## 0.1.0a9 (2026-12-28)
 
