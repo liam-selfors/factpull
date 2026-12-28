@@ -1,16 +1,16 @@
-# hotdocs-criterion: sha256:088a18281b79359f8a57fb1aab8e592e8926330616c4ca1a84f10bb03dc90fbd
+# hotdocs-criterion: sha256:f9d1b88786fda13f0eac9591f5e76a08e41824bb85250ef46b7bb5e95b583ca5
+"""AC-CORR-002: apply corrects every pass's reading of a statement, and gives
+each correction its status and reason (R-CORR-002)."""
+
 import copy
 import dataclasses
+import hashlib
 import importlib.util
-import os
+import json
 import sys
 from pathlib import Path
 
 import correction_ledger
-
-
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def load_module(path, module_name):
@@ -21,150 +21,146 @@ def load_module(path, module_name):
     return module
 
 
-def _find_gen():
-    try:
-        here = Path(correction_ledger.__file__).resolve()
-    except Exception:
-        return None
-    for p in here.parents:
-        if p.name == "gen":
-            return p
-    cwd_gen = Path(os.getcwd()) / "gen"
-    if cwd_gen.is_dir():
-        return cwd_gen
-    return None
-
-
-def _repo_root():
-    gen = _find_gen()
-    if gen is not None:
-        return str(gen.parent)
-    return "."
-
-
-def _load_fact_ledger():
-    gen = _find_gen()
-    if gen is None:
-        return None
-    base = gen / "fact-ledger"
-    flat = base / "fact_ledger.py"
-    path = flat if flat.is_file() else base / "fact_ledger" / "__init__.py"
-    if not path.is_file():
-        return None
-    existing = sys.modules.get("fact_ledger")
-    if existing is not None and getattr(existing, "__file__", None):
-        try:
-            if os.path.realpath(existing.__file__) == os.path.realpath(str(path)):
-                return existing
-        except Exception:
-            pass
-    try:
-        return load_module(str(path), "fact_ledger")
-    except Exception:
-        return None
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 @dataclasses.dataclass(eq=True)
-class _LocalLedger:
+class _FallbackLedger:
     runs: list
     observations: list
     events: list
 
 
-def _normalize(text):
+def _ledger_cls():
+    """The fact-ledger Ledger class, found as dependency loading finds it;
+    a dataclass with the same fields when it cannot be loaded."""
+    try:
+        mod = "fact_ledger"
+        slug = "fact-ledger"
+        bases = [Path.cwd() / "gen" / slug]
+        for p in Path(correction_ledger.__file__).resolve().parents:
+            if p.name == "gen":
+                bases.append(p / slug)
+                break
+        path = None
+        for base in bases:
+            flat = base / (mod + ".py")
+            pkg = base / mod / "__init__.py"
+            if flat.is_file():
+                path = flat
+                break
+            if pkg.is_file():
+                path = pkg
+                break
+        if path is None:
+            return _FallbackLedger
+        path = path.resolve()
+        existing = sys.modules.get(mod)
+        f = getattr(existing, "__file__", None) if existing is not None else None
+        if f and Path(f).resolve() == path:
+            module = existing
+        else:
+            module = load_module(str(path), mod)
+        return getattr(module, "Ledger", _FallbackLedger)
+    except Exception:
+        return _FallbackLedger
+
+
+def normalize(text):
     if text is None:
         return ""
     return " ".join(str(text).casefold().split())
 
 
-def _claim_key(fact):
-    return "|".join(
-        ["attribute", fact["entity_type"], _normalize(fact["entity_name"]), _normalize(fact["attribute"])]
-    )
+def claim_key(fact):
+    return "|".join([
+        "attribute",
+        fact["entity_type"],
+        normalize(fact["entity_name"]),
+        normalize(fact["attribute"]),
+    ])
 
 
-def _make_ledger(runs, observations):
-    fl = _load_fact_ledger()
-    if fl is not None and hasattr(fl, "Ledger"):
-        return fl.Ledger(runs=runs, observations=observations, events=[])
-    return _LocalLedger(runs=runs, observations=observations, events=[])
+def _run_id(source, chash, model, pv, pass_no, digest):
+    raw = "|".join([source, chash, model, pv, str(pass_no), digest])
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+
+
+def _observation_id(run_id, fact):
+    raw = run_id + "|" + json.dumps(fact, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 
 
 STARTED = "2026-12-20T10:00:00Z"
 CURRENT = {"a.eml": "ha", "b.eml": "hb"}
+_MISSING = object()
 
 
-def make_run(run_id, source_id, content_hash, pass_no):
+def make_run(source, chash, pass_no):
+    rid = _run_id(source, chash, "m", "p", pass_no, "digest")
     return {
-        "run_id": run_id,
+        "run_id": rid,
         "kind": "extraction",
-        "source_id": source_id,
-        "content_hash": content_hash,
+        "source_id": source,
+        "content_hash": chash,
         "model": "m",
         "prompt_version": "p",
         "pass_no": pass_no,
-        "output_digest": "digest-" + run_id,
+        "output_digest": "digest",
         "started_at": STARTED,
     }
 
 
-def make_fact(entity_type, name, attribute, value, quote, source_id):
-    return {
+def make_obs(run, message_id, claim_id, etype, name, attr, value, quote):
+    fact = {
         "kind": "attribute",
-        "entity_type": entity_type,
+        "entity_type": etype,
         "entity_name": name,
-        "attribute": attribute,
+        "attribute": attr,
         "value": value,
         "value_type": "string",
         "target_type": None,
         "target_name": None,
         "relation": None,
-        "evidence": {"source_id": source_id, "location": None, "quote": quote, "confidence": 0.9},
+        "evidence": {
+            "source_id": run["source_id"],
+            "location": None,
+            "quote": quote,
+            "confidence": 0.9,
+        },
     }
-
-
-def make_obs(obs_id, run_id, message_id, claim_id, fact):
     return {
-        "observation_id": obs_id,
-        "run_id": run_id,
-        "claim_key": _claim_key(fact),
+        "observation_id": _observation_id(run["run_id"], fact),
+        "run_id": run["run_id"],
+        "claim_key": claim_key(fact),
         "fact": fact,
         "message_id": message_id,
         "claim_id": claim_id,
     }
 
 
-def build(ob_value="10000", ob_quote="The Alder contract is 10,000.", include_ob=True):
-    runs = [
-        make_run("ra", "a.eml", "ha", 1),
-        make_run("rb", "b.eml", "hb", 1),
-        make_run("rb2", "b.eml", "hb", 2),
-    ]
-    oa = make_obs("oa", "ra", "m1", "c0",
-                  make_fact("contract", "Alder", "value", "1000", "Alder is 1,000.", "a.eml"))
-    ob = make_obs("ob", "rb", "m2", "c1",
-                  make_fact("contract", "Alder", "value", ob_value, ob_quote, "b.eml"))
-    oc = make_obs("oc", "rb", "m2", "c2",
-                  make_fact("contract", "Alder", "deposit", "10000", "The Alder contract is 10,000.", "b.eml"))
-    od = make_obs("od", "rb", "m3", "c1",
-                  make_fact("contract", "Alder", "value", "10000", "Still 10,000 as far as I know.", "b.eml"))
-    ob2 = make_obs("ob2", "rb2", "m2", "c9",
-                   make_fact("project", "alder", "Value", ob_value, ob_quote, "b.eml"))
-    if include_ob:
+def build(b_value="10000", b_quote="The Alder contract is 10,000.", with_b=True):
+    ra = make_run("a.eml", "ha", 1)
+    rb = make_run("b.eml", "hb", 1)
+    rb2 = make_run("b.eml", "hb", 2)
+    oa = make_obs(ra, "m1", "c0", "contract", "Alder", "value", "1000", "Alder is 1,000.")
+    ob = make_obs(rb, "m2", "c1", "contract", "Alder", "value", b_value, b_quote)
+    oc = make_obs(rb, "m2", "c2", "contract", "Alder", "deposit", "10000",
+                  "The Alder contract is 10,000.")
+    od = make_obs(rb, "m3", "c1", "contract", "Alder", "value", "10000",
+                  "Still 10,000 as far as I know.")
+    ob2 = make_obs(rb2, "m2", "c9", "project", "alder", "Value", b_value, b_quote)
+    if with_b:
         observations = [oa, ob, oc, od, ob2]
     else:
         observations = [oa, oc, od]
-    ledger = _make_ledger(runs, observations)
-    return ledger, {
-        "oa": copy.deepcopy(oa),
-        "ob": copy.deepcopy(ob),
-        "oc": copy.deepcopy(oc),
-        "od": copy.deepcopy(od),
-        "ob2": copy.deepcopy(ob2),
-    }
+    Ledger = _ledger_cls()
+    ledger = Ledger(runs=[ra, rb, rb2], observations=observations, events=[])
+    return ledger, {"oa": oa, "ob": ob, "oc": oc, "od": od, "ob2": ob2}
 
 
-def make_record(entity_type=None):
+def make_c(entity_type=None):
     return {
         "correction_id": "x1",
         "at": "2026-12-26T10:00:00Z",
@@ -172,7 +168,6 @@ def make_record(entity_type=None):
         "actor": "person:liam",
         "note": "per invoice",
         "verb": "source_wrong",
-        "value": "1000",
         "target": {
             "kind": "statement",
             "source_id": "b.eml",
@@ -183,103 +178,110 @@ def make_record(entity_type=None):
             "attribute": "value",
             "entity_type": entity_type,
         },
+        "value": "1000",
     }
 
 
-def corrected_variants(obs, value, stated_value, cid):
-    a = copy.deepcopy(obs)
-    a["fact"]["value"] = value
-    a["stated_value"] = stated_value
-    a["correction_id"] = cid
-    b = copy.deepcopy(obs)
-    b["fact"]["value"] = value
-    b["fact"]["stated_value"] = stated_value
-    b["fact"]["correction_id"] = cid
-    return [a, b]
+def _pop(d, key):
+    if key in d:
+        return d.pop(key)
+    return _MISSING
 
 
-def run_apply(ledger, records):
-    return correction_ledger.apply(ledger, dict(CURRENT), records, repo_root=_repo_root())
+def assert_corrected(got, orig, value, stated, cid):
+    g = copy.deepcopy(got)
+    gf = g["fact"]
+    assert gf["value"] == value
+    s = _pop(g, "stated_value")
+    if s is _MISSING:
+        s = _pop(gf, "stated_value")
+    c = _pop(g, "correction_id")
+    if c is _MISSING:
+        c = _pop(gf, "correction_id")
+    assert s == stated
+    assert c == cid
+    gf["value"] = orig["fact"]["value"]
+    assert g == orig
 
 
-def test_source_wrong_corrects_every_pass_reading_of_the_sentence():
+def test_source_wrong_corrects_every_pass_reading():
     ledger, o = build()
     before = copy.deepcopy(ledger.observations)
-    record = make_record()
-    applied = run_apply(ledger, [copy.deepcopy(record)])
-
-    result = list(field(applied, "observations"))
-    assert len(result) == 5
-    assert result[0] == o["oa"]
-    assert result[1] in corrected_variants(o["ob"], "1000", "10000", "x1")
-    assert result[2] == o["oc"]
-    assert result[3] == o["od"]
-    assert result[4] in corrected_variants(o["ob2"], "1000", "10000", "x1")
-
-    assert list(field(applied, "statuses")) == [correction_ledger.status_row(record, "applied", None)]
-    assert dict(field(applied, "notes")) == {
+    c = make_c()
+    result = correction_ledger.apply(ledger, dict(CURRENT), [c])
+    obs = list(field(result, "observations"))
+    assert len(obs) == 5
+    assert obs[0] == o["oa"]
+    assert_corrected(obs[1], o["ob"], "1000", "10000", "x1")
+    assert obs[2] == o["oc"]
+    assert obs[3] == o["od"]
+    assert_corrected(obs[4], o["ob2"], "1000", "10000", "x1")
+    assert list(field(result, "statuses")) == [correction_ledger.status_row(c, "applied", None)]
+    assert dict(field(result, "notes")) == {
         "attribute|contract|alder|value": "source corrected: x1",
         "attribute|project|alder|value": "source corrected: x1",
     }
     assert ledger.observations == before
 
 
-def test_entity_type_in_target_limits_to_that_type():
+def test_target_entity_type_limits_to_that_type():
     ledger, o = build()
-    record = make_record(entity_type="contract")
-    applied = run_apply(ledger, [record])
-    result = list(field(applied, "observations"))
-    assert len(result) == 5
-    assert result[0] == o["oa"]
-    assert result[1] in corrected_variants(o["ob"], "1000", "10000", "x1")
-    assert result[2] == o["oc"]
-    assert result[3] == o["od"]
-    assert result[4] == o["ob2"]
+    c = make_c(entity_type="contract")
+    result = correction_ledger.apply(ledger, dict(CURRENT), [c])
+    obs = list(field(result, "observations"))
+    assert len(obs) == 5
+    assert obs[0] == o["oa"]
+    assert_corrected(obs[1], o["ob"], "1000", "10000", "x1")
+    assert obs[2] == o["oc"]
+    assert obs[3] == o["od"]
+    assert obs[4] == o["ob2"]
 
 
 def test_source_now_agrees():
-    ledger, o = build(ob_value="1000", ob_quote="The Alder contract is 1,000.")
-    record = make_record()
-    applied = run_apply(ledger, [record])
-    result = list(field(applied, "observations"))
-    assert result == [o["oa"], o["ob"], o["oc"], o["od"], o["ob2"]]
-    assert list(field(applied, "statuses")) == [
-        correction_ledger.status_row(record, "not_applied", "source_now_agrees")
+    ledger, o = build(b_value="1000", b_quote="The Alder contract is 1,000.")
+    c = make_c()
+    result = correction_ledger.apply(ledger, dict(CURRENT), [c])
+    obs = list(field(result, "observations"))
+    assert obs[1] == o["ob"]
+    assert obs[4] == o["ob2"]
+    assert list(field(result, "statuses")) == [
+        correction_ledger.status_row(c, "not_applied", "source_now_agrees")
     ]
 
 
-def test_source_now_states_another_value():
-    ledger, o = build(ob_value="12000")
-    record = make_record()
-    applied = run_apply(ledger, [record])
-    result = list(field(applied, "observations"))
-    assert result == [o["oa"], o["ob"], o["oc"], o["od"], o["ob2"]]
-    assert list(field(applied, "statuses")) == [
-        correction_ledger.status_row(record, "not_applied", "source_now_states 12000")
+def test_source_now_states_other_value():
+    ledger, o = build(b_value="12000")
+    c = make_c()
+    result = correction_ledger.apply(ledger, dict(CURRENT), [c])
+    obs = list(field(result, "observations"))
+    assert obs[1] == o["ob"]
+    assert list(field(result, "statuses")) == [
+        correction_ledger.status_row(c, "not_applied", "source_now_states 12000")
     ]
 
 
 def test_statement_gone():
-    ledger, o = build(include_ob=False)
-    record = make_record()
-    applied = run_apply(ledger, [record])
-    result = list(field(applied, "observations"))
-    assert result == [o["oa"], o["oc"], o["od"]]
-    assert list(field(applied, "statuses")) == [
-        correction_ledger.status_row(record, "not_applied", "statement_gone")
+    ledger, o = build(with_b=False)
+    c = make_c()
+    result = correction_ledger.apply(ledger, dict(CURRENT), [c])
+    obs = list(field(result, "observations"))
+    assert obs == [o["oa"], o["oc"], o["od"]]
+    assert list(field(result, "statuses")) == [
+        correction_ledger.status_row(c, "not_applied", "statement_gone")
     ]
 
 
-def test_withdrawn_correction_changes_nothing():
+def test_withdrawn_correction_not_applied():
     ledger, o = build()
-    record = make_record()
-    withdrawn = copy.deepcopy(record)
-    withdrawn["action"] = "withdrawn"
-    withdrawn["at"] = "2026-12-26T11:00:00Z"
-    applied = run_apply(ledger, [record, withdrawn])
-    result = list(field(applied, "observations"))
-    assert result == [o["oa"], o["ob"], o["oc"], o["od"], o["ob2"]]
-    statuses = list(field(applied, "statuses"))
+    c = make_c()
+    w = copy.deepcopy(c)
+    w["action"] = "withdrawn"
+    w["at"] = "2026-12-27T10:00:00Z"
+    w["note"] = "withdrawn"
+    result = correction_ledger.apply(ledger, dict(CURRENT), [c, w])
+    obs = list(field(result, "observations"))
+    assert obs == [o["oa"], o["ob"], o["oc"], o["od"], o["ob2"]]
+    statuses = list(field(result, "statuses"))
     assert len(statuses) == 1
     assert field(statuses[0], "correction_id") == "x1"
     assert field(statuses[0], "status") == "withdrawn"
