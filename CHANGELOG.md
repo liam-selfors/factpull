@@ -10,11 +10,13 @@ the tables it builds.
 ### Changed
 - `factpull correct --missing` checks the source and quote when you enter
   them: it names the kinds of source it takes, points to `--cell` for a
-  table, and refuses a quote the source doesn't contain or a message it
-  doesn't have (#68).
+  table, and refuses a blank quote, a quote the source doesn't contain
+  or a message it doesn't have (#68).
 - The usage line of `factpull correct` shows `--cell` with a required
   value and only `--source-wrong`, and `--cell` with `--misread` or
-  `--not-a-fact` says how to correct a table cell (#66).
+  `--not-a-fact` says how to correct a table cell (#66). An option such
+  as `--not-a-fact` is never taken as another option's value, so a
+  forgotten value is reported instead of recorded.
 - Factpull now uses biform-dmt 0.1.0a15. A workspace built with 0.1.0a9
   rebuilds with the same tables and rows, on DuckDB and on PostgreSQL.
 

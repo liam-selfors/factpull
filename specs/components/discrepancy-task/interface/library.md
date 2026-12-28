@@ -30,8 +30,14 @@ dependency loading with `repo_root`. The ledger directory is
   VALUE`, `--accept` and `--reopen`, and optionally `--note NOTE`,
   `--actor ACTOR` and `--workspace DIR`.
 
-Arguments are checked before anything else is read. An unknown option,
-an option missing its value, an option given twice, a second argument
+Arguments are checked before anything else is read. An argument that
+looks like an option (all of it matches `--[A-Za-z][A-Za-z0-9-]*`, such
+as `--not-a-fact` or `--not-a-fct`) is never taken as a value by any
+verb here (`discrepancies`, `resolve` and `correct`), neither an
+option's nor a target's: where a value is expected it counts as
+missing.
+`-500`, `--`, `-- and then` and `--see the invoice` are values. An
+unknown option, an option missing its value, an option given twice, a second argument
 that is not an option, a missing `ID`, or for `resolve` not exactly
 one of `--value`, `--accept` and `--reopen`, prints exactly the verb's
 usage line to stderr, prints nothing to stdout, and returns 3:
@@ -180,10 +186,10 @@ and, except for `--missing` and `--withdraw`, at most one verb:
 `--source-wrong` (the source is wrong; VALUE required), `--misread`
 (Factpull misread the source; VALUE required) or `--not-a-fact` (no
 VALUE). `--cell` takes only `--source-wrong`: with `--misread` or
-`--not-a-fact` it prints `factpull: a table cell is corrected as wrong
+`--not-a-fact`, with or without VALUE, it prints `factpull: a table cell is corrected as wrong
 in the source: factpull correct --cell TABLE KEY COLUMN VALUE --note
-NOTE` to stderr and returns 3. A VALUE or NOTE that is empty or only
-whitespace counts as missing. Any other combination prints
+NOTE` to stderr and returns 3. A VALUE, NOTE or QUOTE that is empty or
+only whitespace counts as missing. Any other combination prints
 `factpull: usage: factpull correct (NAME ATTRIBUTE [VALUE] | --id OBSERVATION_ID [VALUE]) [--source-wrong | --misread | --not-a-fact] --note NOTE [--actor ACTOR] [--workspace DIR] | factpull correct --cell TABLE KEY COLUMN VALUE [--source-wrong] --note NOTE | factpull correct --missing NAME ATTRIBUTE VALUE --type TYPE --source SOURCE --quote QUOTE [--message ID] --note NOTE | factpull correct --withdraw CORRECTION_ID --note NOTE\n`
 to stderr and returns 3.
 
