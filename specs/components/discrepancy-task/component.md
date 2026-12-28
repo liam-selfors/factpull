@@ -51,3 +51,4 @@ None.
 - Initial draft (2026-12-20).
 - `resolve` takes its ID before or after the options (2026-12-20).
 - `correct` finds a statement by its value as stated, keeps the value as typed, and reopens a decision that rested on the statement, D22 (2026-12-26).
+- Statements and recording as functions, for `corrections-task`, D23 (2026-12-26).

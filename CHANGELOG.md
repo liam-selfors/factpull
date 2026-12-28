@@ -5,6 +5,15 @@ All notable changes to Factpull are listed here. Factpull follows
 alpha (`0.1.0aN`), any release may change commands, `factpull.toml` or
 the tables it builds.
 
+## Unreleased
+
+### Added
+- `factpull corrections export` and `factpull corrections apply`: correct
+  many statements at once in a CSV sheet. The whole sheet is checked
+  against the last build before anything is recorded, and it doesn't matter
+  what a spreadsheet program did to the columns that aren't yours to fill
+  in. Text from your sources is never exported as a formula.
+
 ## 0.1.0a9 (2026-12-28)
 
 ### Added

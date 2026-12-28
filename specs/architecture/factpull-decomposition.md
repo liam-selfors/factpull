@@ -55,6 +55,7 @@ Components are a flat namespace; the layers below are for reading only.
 | tasks | `query-task` | `query` verb. | `fp-config` |
 | tasks | `export-task` | `export` verb: ERD (Mermaid, DBML, PlantUML, dot, SVG) and dbt YAML from the built dmt project, through dmt's CLI. | `fp-config`, `dmt-runner` |
 | tasks | `discrepancy-task` | `discrepancies` and `resolve` verbs: discrepancies with evidence as text or JSON; decisions as ledger audit events. | `fp-config`, `fact-ledger` |
+| tasks | `corrections-task` | `corrections` verb: a CSV sheet of every statement to fill in, and a filled-in sheet checked whole and recorded. | `fp-config`, `correction-ledger`, `discrepancy-task`, `tabular-reader` |
 | tasks | `report-task` | `report` and `review` verbs: decisions in a window of days and open action items, each with evidence and open discrepancies; claims stated with low confidence; `history`: every value an entity's claims have had, when and where. | `fp-config`, `fact-ledger` |
 | tasks | `eval-task` | `eval` verb: builds each case of sample sources several times in fresh workspaces and scores fact extraction and disagreement flags against answer keys; writes `results.json` and `results.md`. | `fp-config`, `build-task` |
 | entry | `factpull-cli` | The `factpull` command: routes verbs to task `main`s by path. | — |
@@ -107,4 +108,5 @@ the change log), and the model is built by `table-modeler` and
 - Evaluation (2026-12-21): `eval-task` scores Factpull against the answer keys in `examples/` (`examples/eval/cases.json`, `examples/eval/disagreement-key.json`).
 - Durable claim IDs (2026-12-23, D9): `claim-identity`; ledger-pipeline gives each observation its ID before matching; ledger-modeler adds `claim_join` and a value row per wording.
 - Corrections (2026-12-26, D16): `correction-ledger`; `factpull correct` records them, a build applies them and lists them in the `correction` table.
+- Sheets of corrections (2026-12-26, D23): `corrections-task`.
 - Docs: rows never built moved to "Planned, not built"; `text-decoder` added to the table.
